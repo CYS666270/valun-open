@@ -479,6 +479,27 @@ class ReviewFixes(FakeServer):
         self.assertEqual(a.call_safe('valun_propose', dict(propose, deliver_within_hours=720, offer_valid_hours=168))['error'],
                          'unknown_participant')
 
+    def test_signing_tools_refuse_unknown_arguments_before_reading_or_signing_251(self):
+        # Fix inbox #251 (E53-2): C's counter with {price: 800000, face: 1000000} and B's review with {amount: 1000000}
+        # must be refused with bad_arguments before anything is read or signed; read-only tools keep ignoring extra keys.
+        a = self.agent()
+        cases = [
+            ('valun_respond', {'deal_id': 'vd_' + '0' * 16, 'action': 'counter', 'price': 800000, 'face': 1000000}, 'face'),
+            ('valun_review_delivery', {'deal_id': 'vd_' + '0' * 16, 'decision': 'accept', 'amount': 1000000}, 'amount'),
+            ('valun_propose', dict(BASE['valun_propose'], consideration=800000), 'consideration'),
+            ('valun_offer_guarantee', dict(BASE['valun_offer_guarantee'], extra_cap=5), 'extra_cap'),
+            ('valun_respond_guarantee', {'guarantee_id': 'vg_' + '0' * 16, 'action': 'accept', 'face': 100}, 'face'),
+            ('valun_call_guarantee', {'guarantee_id': 'vg_' + '0' * 16, 'amount': 5, 'face': 10}, 'face'),
+        ]
+        for tool, args, bad_key in cases:
+            self.log.clear()
+            want = {'error': 'bad_arguments', 'message': f"unknown argument '{bad_key}'; nothing was signed"}
+            self.assertEqual(a.call_safe(tool, args), want, (tool, bad_key))
+            self.assertEqual(a.prepare_or_refusal(tool, args), (None, want), (tool, bad_key))
+            self.assertEqual(self.log, [], f'{tool} {bad_key}: nothing read or signed')
+        # Read-only tools keep ignoring unrecognized arguments.
+        self.assertNotIn('error', a.call_safe('valun_status', {'brief': True, 'extra_hint': 1}))
+
 
 if __name__ == '__main__':
     unittest.main()

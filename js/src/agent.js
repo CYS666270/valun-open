@@ -662,6 +662,15 @@ export function toolArguments(name, args, unit = UNIT) {
   if (!isDict(a)) throw new ValunError('bad_arguments', 'the arguments are not a JSON object' + (signs ? '; nothing was signed' : ''));
   required(a, Object.hasOwn(REQUIRED_ARGUMENTS, name) ? REQUIRED_ARGUMENTS[name] : [], signs,
     Object.hasOwn(ARGUMENT_WORDS_OF, name) ? ARGUMENT_WORDS_OF[name] : null);
+  if (SIGNING_TOOLS.includes(name)) {
+    const props = Object.hasOwn(PROPERTIES, name) ? PROPERTIES[name] : {};
+    const pins = Object.hasOwn(PINNED_ARGUMENTS, name) ? PINNED_ARGUMENTS[name] : [];
+    for (const k of Object.keys(a)) {
+      if (!Object.hasOwn(props, k) && !pins.includes(k)) {
+        throw new ValunError('bad_arguments', `unknown argument '${k}'; nothing was signed`);
+      }
+    }
+  }
   for (const k of Object.keys(Object.hasOwn(PROPERTIES, name) ? PROPERTIES[name] : {})) {
     const e = argumentRefusal(name, k, get(a, k), unit);
     if (e !== null) throw e;
@@ -672,6 +681,13 @@ export function toolArguments(name, args, unit = UNIT) {
 // Fix inbox #58 (0.7.2): each argument a tool's schema gives is checked against its type there (argumentRefusal). The
 // schema's properties of each tool, in the order the check goes through them. The Python core's PROPERTIES.
 export const PROPERTIES = Object.freeze(Object.fromEntries(schemas.ALL.map(t => [t.name, t.parameters.properties ?? {}])));
+// Fix inbox #251 (E53-2): internal snapshot pins added by prepare() for signing tools.
+export const PINNED_ARGUMENTS = Object.freeze({
+  valun_respond: Object.freeze(['expected_terms_hash']),
+  valun_review_delivery: Object.freeze(['expected_deliverable_sha256', 'expected_terms_hash', 'expected_quote_digest', 'expected_claim_total']),
+  valun_respond_guarantee: Object.freeze(['expected_terms_hash']),
+  valun_call_guarantee: Object.freeze(['expected_terms_hash']),
+});
 /**
  * The id shapes the server's routes take (valun-app lib/pilot/http.mjs: /deals/(vd_[0-9a-f]{16}), /guarantees/(vg_[0-9a-f]
  * {16}) and .../calls/(vgc_[0-9a-f]{16}); lib/pilot/core.mjs and guarantees.mjs check them the same way): an id of another
