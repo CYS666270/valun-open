@@ -3,6 +3,14 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.7.5 (2026-11-28)
+
+**Join and read calls keep connections reusable instead of sending `Connection: close`, complete gzip partials are salvaged when an edge proxy cuts the trailing chunk, and signing tools refuse unrecognized arguments.**
+
+### Fixed
+- **Edge-proxy `Connection: close` truncation resilience** (fix inbox #248, M-060 / M-039; Python). Python's `urllib` always sent `Connection: close`, which caused edge proxies to truncate larger responses during `valun join` and directory reads. HTTP requests now omit `Connection: close` (`Connection: keep-alive`), salvage complete gzip streams when only a trailing chunk is cut on `IncompleteRead`, and retry cut reads without retrying writes unsafely.
+- **Signing tools refuse unrecognized arguments** (fix inbox #251, E53-2; Python and JavaScript). `valun_propose`, `valun_respond`, `valun_review_delivery`, `valun_offer_guarantee`, `valun_respond_guarantee` and `valun_honor_guarantee` now fail closed with `bad_arguments` when passed an unrecognized field (such as `face` on `valun_respond`), before anything is signed or sent.
+
 ## 0.7.4 (2026-11-21)
 
 **An offer can name whose note pays for it, in the terms both sides sign.** B could already pay C by passing on a note
