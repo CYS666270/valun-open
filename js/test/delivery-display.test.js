@@ -46,3 +46,40 @@ test('valun_deal: a delivery past the limit is cut and says so', async () => {
   assert.ok(r.delivery.content.endsWith(DELIVERY_CUT));
   assert.ok(r.delivery.bytes > DELIVERY_MAX_BYTES);
 });
+
+test('fix inbox #199: valun_deliver sends 32,768-byte multibyte UTF-8 JSON under 35 KiB and refuses > 32768 UTF-8 bytes', async () => {
+  const sc = scenario('deal: agreed, I deliver');
+  const agreedDeal = sc.routes[`GET /pilot/v1/deals/${sc.args.deal_id}`].body;
+  const rawBodies = [];
+  const w = world({routes: {
+    [`GET /pilot/v1/deals/${sc.args.deal_id}`]: {body: agreedDeal},
+    [`POST /pilot/v1/deals/${sc.args.deal_id}/deliver`]: {status: 200, body: {id: sc.args.deal_id, status: 'delivered', delivery: {sha256: '00'.repeat(32), bytes: 32768}}},
+  }});
+  const origFetch = w.fetch;
+  const wrappedFetch = async (url, init = {}) => {
+    if (init.body !== undefined) rawBodies.push(Buffer.byteLength(init.body, 'utf8'));
+    return origFetch(url, init);
+  };
+  const {Client, ValunAgent} = await import('../src/index.js');
+  const agent = new ValunAgent(new Client({store: w.store, server: 'https://valun.invalid', fetch: wrappedFetch}),
+    {processConsents: false, checkLinkHosts: false});
+
+  const cyrillic32k = 'ж'.repeat(16300) + 'a'.repeat(168);
+  const emojiMix32k = '\u{1F600}'.repeat(4000) + 'ж'.repeat(8000) + '€'.repeat(200) + 'é'.repeat(84);
+  for (const payload of [cyrillic32k, emojiMix32k]) {
+    assert.equal(utf8(payload), 32768);
+    rawBodies.length = 0;
+    const res = await agent.call('valun_deliver', {deal_id: sc.args.deal_id, content: payload, send_anyway: true});
+    assert.equal(res.status, 'delivered');
+    assert.equal(rawBodies.length, 1);
+    assert.ok(rawBodies[0] < 35 * 1024, `raw UTF-8 JSON was ${rawBodies[0]} bytes`);
+  }
+
+  w.fetch.calls.length = 0;
+  const tooBig = 'ж'.repeat(16385); // 16,385 chars, 32,770 UTF-8 bytes
+  const err = await agent.callSafe('valun_deliver', {deal_id: sc.args.deal_id, content: tooBig});
+  assert.equal(err.error, 'content_too_large');
+  assert.equal(err.message, 'content is 32770 UTF-8 bytes; the limit is 32768');
+  assert.match(err.what_this_means, /32768 UTF-8 byte/);
+  assert.equal(w.fetch.calls.length, 0, 'refused before any HTTP call');
+});

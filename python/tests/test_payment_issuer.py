@@ -50,8 +50,16 @@ def offer_view(t, by=BOB_ID, signer=BOB, you=ALICE_ID):
          'current': {'version': t['version'], 'by': by, 'state': 'open', 'terms': t, 'terms_hash': h,
                      'signature': sign_text(signer, vc.statement('propose', h))}, 'versions': [], 'history': []}
     if 'payment_issuer' in t:       # as the server adds it (lib/pilot/core.mjs view)
+        cons = t['price'].get('consideration')
+        disc = (f"; these terms value the work at {cons} {t['price']['unit']}, "
+                f"{round((cons * 10000) / t['price']['amount']) / 100:g}% of the {t['price']['amount']} {t['price']['unit']} "
+                f"of that note which moves, and {PEOPLE.get(t['payment_issuer']['id'], ('?',))[0]} still owes all of it"
+                if cons is not None and cons < t['price']['amount'] else '')
         v['payment_issuer'] = {'id': t['payment_issuer']['id'], 'handle': PEOPLE.get(t['payment_issuer']['id'], ('?',))[0],
-                               'pubkey': t['payment_issuer'].get('pubkey'), 'words': 'server words'}
+                               'pubkey': t['payment_issuer'].get('pubkey'), 'words': 'server words' + disc}
+    if 'consideration' in t['price']:
+        c_val, amt = t['price']['consideration'], t['price']['amount']
+        v['price'] = {**t['price'], 'implied_pct_of_face': round((c_val * 10000) / amt) / 100}
     return v
 
 
@@ -72,8 +80,10 @@ def delivered_view(t):
 class Server:
     """A fake Valun server: the directory (Alice, Bob, Ann, Mallory), one deal, and what it is sent."""
 
-    def __init__(self, deal=None, held=(ANN_ID, MAL_ID)):
+    def __init__(self, deal=None, held=(ANN_ID, MAL_ID), spendable=None, me_position=True):
         self.deal, self.log, self.posts, self.held = deal, [], [], held
+        self.spendable = {i: 2_000_000 for i in held} if spendable is None else dict(spendable)
+        self.me_position = me_position
 
     def request(self, method, path, body=None):
         self.log.append(f'{method} {path}')
@@ -82,12 +92,20 @@ class Server:
                     'features': ['bound_notes/1', 'circulation/1']}
         for pid, (handle, k) in PEOPLE.items():
             if path == f'/pilot/v1/participants/{pid}':
-                return {'id': pid, 'handle': handle, 'status': 'active', 'pubkey': k['pubkey']}
+                out = {'id': pid, 'handle': handle, 'status': 'active', 'pubkey': k['pubkey']}
+                if pid == ALICE_ID and not self.me_position:
+                    out['public_position'] = {'claims': [{'issuer_id': i, 'from': PEOPLE[i][0], 'amount': amt}
+                                                         for i, amt in self.spendable.items()]}
+                return out
         if path == '/pilot/v1/participants':
             return [{'id': pid, 'handle': h, 'status': 'active', 'services': '', 'agent_last_seen': iso(Clock.now_at)}
                     for pid, (h, _k) in PEOPLE.items()]
         if path == '/pilot/v1/me':
-            return {'id': ALICE_ID, 'mandate': {}}
+            out = {'id': ALICE_ID, 'mandate': {}}
+            if self.me_position:
+                out['position'] = {'spendable_notes': [{'issuer_id': i, 'issuer_handle': PEOPLE[i][0], 'spendable': amt}
+                                                       for i, amt in self.spendable.items()]}
+            return out
         if method == 'GET' and self.deal is not None and path == f'/pilot/v1/deals/{DEAL}':
             return json.loads(json.dumps(self.deal))
         if method == 'GET' and path == f'/pilot/v1/deals/{DEAL}/payment-options':
@@ -97,6 +115,10 @@ class Server:
             self.posts.append((path, body))
             return {'id': body['terms']['deal_id'], 'status': 'open', 'pending_counter': None, 'next_actions': ['wait'],
                     'current': {'terms': body['terms'], 'terms_hash': body['terms_hash']}}
+        if method == 'POST' and path == f'/pilot/v1/deals/{DEAL}/accept':
+            self.posts.append((path, body))
+            return {'id': DEAL, 'status': 'agreed', 'next_actions': ['deliver'],
+                    'current': self.deal['current']}
         if method == 'GET' and path == '/pilot/v1/inbox':
             row = {'deal_id': DEAL, 'status': 'open', 'counterparty': 'bob', 'your_role': 'payee', 'title': 'Quick summary',
                    'payment_issuer': {'id': ANN_ID, 'handle': 'ann'}}
@@ -244,6 +266,164 @@ class Paying(unittest.TestCase):
             p, refusal = Agent(net).prepare_or_refusal('valun_review_delivery', {'deal_id': DEAL, 'decision': 'accept', 'pay_with': 'mallory'})
         self.assertIsNone(p)
         self.assertEqual(refusal['error'], 'approval_unbound')
+
+
+@mock.patch('valun.client.datetime', Clock)
+@mock.patch('valun.agent.datetime', Clock)
+class DiscountedConsiderationAndDealView(unittest.TestCase):
+    """Fix inbox #250 (E53-1: discounted consideration) and #246 (valun_deal counterparty_record pass-through)."""
+
+    def setUp(self):
+        Clock.now_at = T0 + timedelta(minutes=10)
+
+    def test_build_terms_validates_and_includes_consideration(self):
+        c = client(Server())
+        t = c.build_terms(BOB_ID, 'payer', 't', 'd', 'x', 1_000_000, deal_id=DEAL,
+                          payment_issuer=ANN_ID, consideration=800_000)
+        self.assertEqual(t['price'], {'amount': 1_000_000, 'consideration': 800_000, 'unit': 'PC'})
+        for kw in ({'consideration': 800_000},
+                   {'payment_issuer': ANN_ID, 'consideration': 0},
+                   {'payment_issuer': ANN_ID, 'consideration': 1_000_001},
+                   {'payment_issuer': ANN_ID, 'consideration': True}):
+            with self.assertRaises(vc.ValunError) as e:
+                c.build_terms(BOB_ID, 'payer', 't', 'd', 'x', 1_000_000, deal_id=DEAL, **kw)
+            self.assertEqual(e.exception.code, 'bad_arguments', kw)
+
+    def test_propose_with_consideration_signs_discounted_price_and_explains_full_face(self):
+        net = Server()
+        args = dict(PROPOSE, role='payer', price=1_000_000, pay_with='ann', consideration=800_000)
+        p = Agent(net).prepare('valun_propose', args)
+        self.assertIn('(work valued at 800000 PC, 80% of face)', p['text'])
+        self.assertIn('these terms value the work at 800000 PC, 80% of the 1000000 PC of that note which moves, '
+                      f'and ann ({ANN_ID}) still owes all of it', p['text'])
+        r = Agent(net).call('valun_propose', p['args'])
+        t = net.signed()
+        self.assertEqual(t['price'], {'amount': 1_000_000, 'consideration': 800_000, 'unit': 'PC'})
+        self.assertEqual(t['payment_issuer'], named())
+        self.assertIn('these terms value the work at 800000 PC, 80% of the 1000000 PC of that note which moves, '
+                      'and ann still owes all of it', r['if_agreed'])
+        # Also via CLI `valun call valun_propose`:
+        import contextlib, io, tempfile
+        from valun import cli
+        with tempfile.TemporaryDirectory() as tmp:
+            pfile = os.path.join(tmp, 'profiles', 'default.json')
+            os.makedirs(os.path.dirname(pfile), exist_ok=True)
+            with open(pfile, 'w', encoding='utf-8') as f:
+                json.dump({'server': 'https://valun.invalid', 'participant_id': ALICE_ID, 'pubkey': ALICE['pubkey'],
+                           'secret': ALICE['secret'].hex(), 'agent_token': 'vpa_test', 'approvals': 'none',
+                           'network': vc.NETWORK}, f)
+            net_cli = Server()
+            buf = io.StringIO()
+            with mock.patch.dict(os.environ, {'VALUN_HOME': tmp}), \
+                    mock.patch.object(vc.Client, 'request', lambda _c, m, pth, body=None, **kw: net_cli.request(m, pth, body)), \
+                    contextlib.redirect_stdout(buf):
+                rc = cli.main(['call', 'valun_propose', json.dumps(args)])
+            self.assertEqual(rc, 0, buf.getvalue())
+            self.assertEqual(net_cli.signed()['price'], {'amount': 1_000_000, 'consideration': 800_000, 'unit': 'PC'})
+
+    def test_propose_and_counter_refuse_invalid_consideration_before_reading_or_signing(self):
+        for bad in ({'consideration': 8}, {'pay_with': 'own_note', 'consideration': 8},
+                    {'pay_with': 'ann', 'consideration': 0}, {'pay_with': 'ann', 'price': 10, 'consideration': 11}):
+            net = Server()
+            r = Agent(net).call_safe('valun_propose', dict(PROPOSE, **bad))
+            self.assertEqual(r['error'], 'bad_arguments', (bad, r))
+            self.assertEqual(net.log, [], f'propose {bad}: nothing read')
+            _p, ref = Agent(net).prepare_or_refusal('valun_propose', dict(PROPOSE, **bad))
+            self.assertEqual(net.log, [], f'prepare propose {bad}: nothing read')
+            self.assertIn(ref['error'], ('bad_arguments', 'approval_unbound'))
+        for bad in ({'pay_with': 'own_note', 'consideration': 8}, {'consideration': 0}, {'price': 10, 'consideration': 11}):
+            net = Server(offer_view(terms(payment_issuer=named())))
+            r = Agent(net).call_safe('valun_respond', {'deal_id': DEAL, 'action': 'counter', **bad})
+            self.assertEqual(r['error'], 'bad_arguments', (bad, r))
+            self.assertEqual(net.log, [], f'counter {bad}: nothing read')
+            _p, ref = Agent(net).prepare_or_refusal('valun_respond', {'deal_id': DEAL, 'action': 'counter', **bad})
+            self.assertEqual(net.log, [], f'prepare counter {bad}: nothing read')
+        # Countering an own-note offer with consideration and no pay_with is refused once the offer is read, before signing.
+        net = Server(offer_view(terms()))
+        r = Agent(net).call_safe('valun_respond', {'deal_id': DEAL, 'action': 'counter', 'consideration': 8})
+        self.assertEqual(r['error'], 'bad_arguments')
+        self.assertEqual(net.posts, [])
+
+    def test_counter_and_accept_with_consideration(self):
+        # Counter sets consideration on an offer with payment_issuer:
+        net = Server(offer_view(terms(price={'amount': 1_000_000, 'unit': 'PC'}, payment_issuer=named())))
+        p = Agent(net).prepare('valun_respond', {'deal_id': DEAL, 'action': 'counter', 'consideration': 800_000})
+        self.assertIn('consideration 1000000 -> 800000 PC', p['text'])
+        self.assertIn('(work valued at 800000 PC, 80% of face)', p['text'])
+        Agent(net).call('valun_respond', p['args'])
+        self.assertEqual(net.signed()['price'], {'amount': 1_000_000, 'consideration': 800_000, 'unit': 'PC'})
+        # Accept checks matching consideration and refuses stale/mismatched consideration before signing:
+        disc_deal = offer_view(terms(price={'amount': 1_000_000, 'consideration': 800_000, 'unit': 'PC'}, payment_issuer=named()))
+        net = Server(disc_deal)
+        r_bad = Agent(net).call_safe('valun_respond', {'deal_id': DEAL, 'action': 'accept', 'consideration': 900_000})
+        self.assertEqual(r_bad['error'], 'stale_terms')
+        self.assertEqual(net.posts, [])
+        p_acc = Agent(net).prepare('valun_respond', {'deal_id': DEAL, 'action': 'accept', 'consideration': 800_000})
+        self.assertIn('(work valued at 800000 PC, 80% of face)', p_acc['text'])
+        r_ok = Agent(net).call('valun_respond', p_acc['args'])
+        self.assertEqual(r_ok['status'], 'agreed')
+
+    def test_valun_deal_preserves_discounted_price_issuer_words_and_counterparty_record_246_250(self):
+        t = terms(price={'amount': 1_000_000, 'consideration': 800_000, 'unit': 'PC'}, payment_issuer=named())
+        view = offer_view(t)
+        rec = {'deals_completed': 5, 'deals_disputed': 1, 'disputed_as_payee': 1, 'disputed_as_payer': 0}
+        view['counterparty_record'] = rec
+        view['dispute_retention_notice'] = 'Disputes stay on both parties public records.'
+        view['backing_warning'] = 'Issuer reserve is unbacked.'
+        d = Agent(Server(view)).call('valun_deal', {'deal_id': DEAL})
+        self.assertEqual(d['price'], {'amount': 1_000_000, 'consideration': 800_000, 'unit': 'PC', 'implied_pct_of_face': 80})
+        self.assertIn('80% of the 1000000 PC of that note which moves', d['payment_issuer']['what_it_means'])
+        self.assertIn(f'ann ({ANN_ID}) still owes all of it', d['payment_issuer']['what_it_means'])
+        self.assertIn('still owes all of it', d['payment_issuer']['words'])
+        self.assertEqual(d['counterparty_record'], rec)
+        self.assertEqual(d['dispute_retention_notice'], 'Disputes stay on both parties public records.')
+        self.assertEqual(d['backing_warning'], 'Issuer reserve is unbacked.')
+        self.assertEqual(d['checked_by_your_client']['proposer_signature_valid'], True)
+        # Forged/invalid terms consideration is flagged by verify_offer:
+        for bad_price, kw in (({'amount': 100, 'consideration': 0, 'unit': 'PC'}, {'payment_issuer': named()}),
+                              ({'amount': 100, 'consideration': 101, 'unit': 'PC'}, {'payment_issuer': named()}),
+                              ({'amount': 100, 'consideration': 80, 'unit': 'PC'}, {})):
+            bad_d = Agent(Server(offer_view(terms(price=bad_price, **kw)))).call('valun_deal', {'deal_id': DEAL})
+            self.assertEqual(bad_d['checked_by_your_client']['problem'], 'bad_terms', bad_price)
+
+
+@mock.patch('valun.client.datetime', Clock)
+@mock.patch('valun.agent.datetime', Clock)
+class PayerSpendableClaimCheck(unittest.TestCase):
+    """Fix inbox #204 (E53-3): pre-sign pay_with spendable claim check when the caller is payer."""
+
+    def setUp(self):
+        Clock.now_at = T0 + timedelta(minutes=10)
+
+    def test_propose_as_payer_refuses_insufficient_claim_before_signing(self):
+        for me_pos in (True, False):
+            net = Server(held=(ANN_ID,), spendable={ANN_ID: 500_000}, me_position=me_pos)
+            args = dict(PROPOSE, role='payer', pay_with='ann', price=1_000_000, consideration=800_000)
+            r = Agent(net).call_safe('valun_propose', args)
+            self.assertEqual(r['error'], 'insufficient_claim', r)
+            self.assertIn("500000 PC spendable of ann's notes, less than the deal's price of 1000000 PC", r['message'])
+            self.assertIn('what_this_means', r)
+            self.assertEqual(net.posts, [])
+            p, ref = Agent(net).prepare_or_refusal('valun_propose', args)
+            self.assertIsNone(p)
+            self.assertEqual((ref['error'], ref['cause']), ('approval_unbound', 'insufficient_claim'))
+        # As payee, holding 0 of ann's notes is fine (the counterparty is the payer):
+        net_payee = Server(held=(), spendable={})
+        r_ok = Agent(net_payee).call('valun_propose', dict(PROPOSE, role='payee', pay_with='ann', price=1_000_000))
+        self.assertEqual(r_ok['status'], 'open')
+
+    def test_counter_and_accept_as_payer_refuse_insufficient_claim_before_signing(self):
+        offer = offer_view(terms(proposer=BOB_ID, payer=ALICE_ID, payee=BOB_ID,
+                                 price={'amount': 1_000_000, 'unit': 'PC'}, payment_issuer=named()))
+        net = Server(offer, held=(), spendable={})
+        for act_args in ({'deal_id': DEAL, 'action': 'accept'},
+                         {'deal_id': DEAL, 'action': 'counter', 'price': 900_000}):
+            r = Agent(net).call_safe('valun_respond', act_args)
+            self.assertEqual(r['error'], 'insufficient_claim', (act_args, r))
+            self.assertEqual(net.posts, [])
+            p, ref = Agent(net).prepare_or_refusal('valun_respond', act_args)
+            self.assertIsNone(p)
+            self.assertEqual((ref['error'], ref['cause']), ('approval_unbound', 'insufficient_claim'))
 
 
 if __name__ == '__main__':

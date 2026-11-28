@@ -373,3 +373,21 @@ test('the hours of an offer are at most the schema\'s maximum, refused before an
   assert.equal((await world().agent.callSafe('valun_propose', {...SWEEP_BASE.valun_propose, deliver_within_hours: 720, offer_valid_hours: 168})).error,
     'unknown_participant', 'at the maximum it is the tool\'s own business as before');
 });
+
+test('signing tools refuse unknown arguments before reading or signing (#251), and consideration is accepted in schema (#250)', async () => {
+  const cases = [
+    ['valun_respond', {deal_id: 'vd_' + '0'.repeat(16), action: 'counter', price: 800000, face: 1000000}, 'face'],
+    ['valun_review_delivery', {deal_id: 'vd_' + '0'.repeat(16), decision: 'accept', amount: 1000000}, 'amount'],
+    ['valun_propose', {...SWEEP_BASE.valun_propose, face: 800000}, 'face'],
+    ['valun_offer_guarantee', {...SWEEP_BASE.valun_offer_guarantee, extra_cap: 5}, 'extra_cap'],
+    ['valun_respond_guarantee', {guarantee_id: 'vg_' + '0'.repeat(16), action: 'accept', face: 100}, 'face'],
+    ['valun_call_guarantee', {guarantee_id: 'vg_' + '0'.repeat(16), amount: 5, face: 10}, 'face'],
+  ];
+  for (const [tool, args, badKey] of cases) {
+    const w = world();
+    const want = {error: 'bad_arguments', message: `unknown argument '${badKey}'; nothing was signed`};
+    assert.deepEqual(await w.agent.callSafe(tool, args), want, `${tool} ${badKey}`);
+    assert.deepEqual(await w.agent.prepareOrRefusal(tool, args), [null, want], `${tool} ${badKey}`);
+    assert.deepEqual(w.fetch.calls, [], `${tool} ${badKey}: nothing read or signed`);
+  }
+});

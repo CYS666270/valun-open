@@ -44,7 +44,17 @@ function offerView(t, {by = BOB_ID, signer = BOB} = {}) {
   const h = termsHash(t), role = t.payer.id === ALICE_ID ? 'payer' : 'payee', other = role === 'payer' ? t.payee.id : t.payer.id;
   const v = {id: DEAL, status: 'open', your_role: role, counterparty: {id: other, handle: PEOPLE[other][0]},
     current: {version: t.version, by, state: 'open', terms: t, terms_hash: h, signature: signText(signer, statements.propose(h))}, versions: [], history: []};
-  if (t.payment_issuer) v.payment_issuer = {id: t.payment_issuer.id, handle: PEOPLE[t.payment_issuer.id]?.[0] ?? '?', pubkey: t.payment_issuer.pubkey, words: 'server words'};
+  if (t.payment_issuer) {
+    const handle = PEOPLE[t.payment_issuer.id]?.[0] ?? '?';
+    const cons = t.price.consideration;
+    const disc = cons !== undefined && cons < t.price.amount
+      ? `; these terms value the work at ${cons} ${t.price.unit}, ${Math.round((cons * 10000) / t.price.amount) / 100}% of the ${t.price.amount} ${t.price.unit} of that note which moves, and ${handle} still owes all of it`
+      : '';
+    v.payment_issuer = {id: t.payment_issuer.id, handle, pubkey: t.payment_issuer.pubkey, words: 'server words' + disc};
+  }
+  if ('consideration' in t.price) {
+    v.price = {...t.price, implied_pct_of_face: Math.round((t.price.consideration * 10000) / t.price.amount) / 100};
+  }
   return v;
 }
 
@@ -59,8 +69,9 @@ function deliveredView(t) {
   return v;
 }
 
-function server(deal = null, held = [ANN_ID, MAL_ID]) {
+function server(deal = null, held = [ANN_ID, MAL_ID], {spendable = null, mePosition = true} = {}) {
   const s = {log: [], posts: []};
+  const sp = spendable ?? Object.fromEntries(held.map(i => [i, 2_000_000]));
   s.fetch = async (url, init = {}) => {
     const p = url.slice(SERVER.length), method = init.method || 'GET';
     s.log.push(`${method} ${p}`);
@@ -69,12 +80,22 @@ function server(deal = null, held = [ANN_ID, MAL_ID]) {
         features: ['bound_notes/1', 'circulation/1'], novation: {...nv.CONTRACT}});
     }
     for (const [pid, [handle, k]] of Object.entries(PEOPLE)) {
-      if (p === `/pilot/v1/participants/${pid}`) return jsonResponse(200, {id: pid, handle, status: 'active', pubkey: k.pubkey});
+      if (p === `/pilot/v1/participants/${pid}`) {
+        const out = {id: pid, handle, status: 'active', pubkey: k.pubkey};
+        if (pid === ALICE_ID && !mePosition) {
+          out.public_position = {claims: Object.entries(sp).map(([i, amount]) => ({issuer_id: i, from: PEOPLE[i][0], amount}))};
+        }
+        return jsonResponse(200, out);
+      }
     }
     if (p === '/pilot/v1/participants') {
       return jsonResponse(200, Object.entries(PEOPLE).map(([id, [handle]]) => ({id, handle, status: 'active', services: '', agent_last_seen: iso(NOW)})));
     }
-    if (p === '/pilot/v1/me') return jsonResponse(200, {id: ALICE_ID, mandate: {}});
+    if (p === '/pilot/v1/me') {
+      const out = {id: ALICE_ID, mandate: {}};
+      if (mePosition) out.position = {spendable_notes: Object.entries(sp).map(([i, amt]) => ({issuer_id: i, issuer_handle: PEOPLE[i][0], spendable: amt}))};
+      return jsonResponse(200, out);
+    }
     if (method === 'GET' && deal && p === `/pilot/v1/deals/${DEAL}`) return jsonResponse(200, deal);
     if (method === 'GET' && p === `/pilot/v1/deals/${DEAL}/payment-options`) {
       return jsonResponse(200, {deal_id: DEAL, own_note: {available: false, why_not: 'terms_name_payment_issuer'},
@@ -85,6 +106,11 @@ function server(deal = null, held = [ANN_ID, MAL_ID]) {
       s.posts.push([p, body]);
       return jsonResponse(200, {id: body.terms.deal_id, status: 'open', pending_counter: null, next_actions: ['wait'],
         current: {terms: body.terms, terms_hash: body.terms_hash}});
+    }
+    if (method === 'POST' && p === `/pilot/v1/deals/${DEAL}/accept`) {
+      const body = JSON.parse(init.body);
+      s.posts.push([p, body]);
+      return jsonResponse(200, {id: DEAL, status: 'agreed', next_actions: ['deliver'], current: deal.current});
     }
     if (method === 'GET' && p === '/pilot/v1/inbox') {
       return jsonResponse(200, {respond: [{deal_id: DEAL, status: 'open', counterparty: 'bob', your_role: 'payee', title: 'Quick summary',
@@ -200,4 +226,112 @@ test("paying: the own note is refused before any template; left out, pay_with is
   assert.equal(p, null);
   assert.equal(r.error, 'approval_unbound');
   assert.deepEqual(s.log.filter(x => x.includes('template')), []);
+});
+
+test('fix inbox #250: buildTerms, valun_propose, valun_respond and valun_deal support discounted consideration', async () => {
+  const c = client(server());
+  const t0 = await c.buildTerms({dealId: DEAL, role: 'payer', counterpartyId: BOB_ID,
+    title: 't', description: 'd', deliverable: 'x', price: 1_000_000, paymentIssuer: ANN_ID, consideration: 800_000});
+  assert.deepEqual(t0.price, {amount: 1_000_000, consideration: 800_000, unit: 'PC'});
+  for (const kw of [{consideration: 800_000}, {paymentIssuer: ANN_ID, consideration: 0},
+    {paymentIssuer: ANN_ID, consideration: 1_000_001}, {paymentIssuer: ANN_ID, consideration: true}]) {
+    await assert.rejects(c.buildTerms({dealId: DEAL, role: 'payer', counterpartyId: BOB_ID,
+      title: 't', description: 'd', deliverable: 'x', price: 1_000_000, ...kw}), e => e.code === 'bad_arguments');
+  }
+
+  let s = server();
+  const args = {...PROPOSE, role: 'payer', price: 1_000_000, pay_with: 'ann', consideration: 800_000};
+  const p = await agent(s).prepare('valun_propose', args);
+  assert.ok(p.text.includes('(work valued at 800000 PC, 80% of face)'), p.text);
+  assert.ok(p.text.includes(`these terms value the work at 800000 PC, 80% of the 1000000 PC of that note which moves, and ann (${ANN_ID}) still owes all of it`), p.text);
+  const r = await agent(s).call('valun_propose', p.args);
+  assert.deepEqual(s.signed().price, {amount: 1_000_000, consideration: 800_000, unit: 'PC'});
+  assert.ok(r.if_agreed.includes('these terms value the work at 800000 PC, 80% of the 1000000 PC of that note which moves, and ann still owes all of it'), r.if_agreed);
+
+  // Invalid consideration refused before any read or signing:
+  for (const bad of [{consideration: 8}, {pay_with: 'own_note', consideration: 8},
+    {pay_with: 'ann', consideration: 0}, {pay_with: 'ann', price: 10, consideration: 11}]) {
+    s = server();
+    assert.equal((await agent(s).callSafe('valun_propose', {...PROPOSE, ...bad})).error, 'bad_arguments');
+    assert.deepEqual(s.log, []);
+    await agent(s).prepareOrRefusal('valun_propose', {...PROPOSE, ...bad});
+    assert.deepEqual(s.log, []);
+  }
+  for (const bad of [{pay_with: 'own_note', consideration: 8}, {consideration: 0}, {price: 10, consideration: 11}]) {
+    s = server(offerView(terms({payment_issuer: named()})));
+    assert.equal((await agent(s).callSafe('valun_respond', {deal_id: DEAL, action: 'counter', ...bad})).error, 'bad_arguments');
+    assert.deepEqual(s.log, []);
+    await agent(s).prepareOrRefusal('valun_respond', {deal_id: DEAL, action: 'counter', ...bad});
+    assert.deepEqual(s.log, []);
+  }
+  s = server(offerView(terms()));
+  assert.equal((await agent(s).callSafe('valun_respond', {deal_id: DEAL, action: 'counter', consideration: 8})).error, 'bad_arguments');
+  assert.deepEqual(s.posts, []);
+
+  // Counter & accept with consideration:
+  s = server(offerView(terms({price: {amount: 1_000_000, unit: 'PC'}, payment_issuer: named()})));
+  const pc = await agent(s).prepare('valun_respond', {deal_id: DEAL, action: 'counter', consideration: 800_000});
+  assert.ok(pc.text.includes('consideration 1000000 -> 800000 PC'), pc.text);
+  assert.ok(pc.text.includes('(work valued at 800000 PC, 80% of face)'), pc.text);
+  await agent(s).call('valun_respond', pc.args);
+  assert.deepEqual(s.signed().price, {amount: 1_000_000, consideration: 800_000, unit: 'PC'});
+
+  const discDeal = offerView(terms({price: {amount: 1_000_000, consideration: 800_000, unit: 'PC'}, payment_issuer: named()}));
+  s = server(discDeal);
+  assert.equal((await agent(s).callSafe('valun_respond', {deal_id: DEAL, action: 'accept', consideration: 900_000})).error, 'stale_terms');
+  assert.deepEqual(s.posts, []);
+  const pa = await agent(s).prepare('valun_respond', {deal_id: DEAL, action: 'accept', consideration: 800_000});
+  assert.ok(pa.text.includes('(work valued at 800000 PC, 80% of face)'), pa.text);
+  assert.equal((await agent(s).call('valun_respond', pa.args)).status, 'agreed');
+});
+
+test('fix inbox #246 and #250: valun_deal preserves discounted price, issuer words, and counterparty_record', async () => {
+  const view = offerView(terms({price: {amount: 1_000_000, consideration: 800_000, unit: 'PC'}, payment_issuer: named()}));
+  const rec = {deals_completed: 5, deals_disputed: 1, disputed_as_payee: 1, disputed_as_payer: 0};
+  view.counterparty_record = rec;
+  view.dispute_retention_notice = 'Disputes stay on both parties public records.';
+  view.backing_warning = 'Issuer reserve is unbacked.';
+  const d = await agent(server(view)).call('valun_deal', {deal_id: DEAL});
+  assert.deepEqual(d.price, {amount: 1_000_000, consideration: 800_000, unit: 'PC', implied_pct_of_face: 80});
+  assert.ok(d.payment_issuer.what_it_means.includes('80% of the 1000000 PC of that note which moves'));
+  assert.ok(d.payment_issuer.what_it_means.includes(`ann (${ANN_ID}) still owes all of it`));
+  assert.ok(d.payment_issuer.words.includes('still owes all of it'));
+  assert.deepEqual(d.counterparty_record, rec);
+  assert.equal(d.dispute_retention_notice, 'Disputes stay on both parties public records.');
+  assert.equal(d.backing_warning, 'Issuer reserve is unbacked.');
+  assert.equal(d.checked_by_your_client.proposer_signature_valid, true);
+  for (const [badPrice, kw] of [[{amount: 100, consideration: 0, unit: 'PC'}, {payment_issuer: named()}],
+    [{amount: 100, consideration: 101, unit: 'PC'}, {payment_issuer: named()}],
+    [{amount: 100, consideration: 80, unit: 'PC'}, {}]]) {
+    const bad = await agent(server(offerView(terms({price: badPrice, ...kw})))).call('valun_deal', {deal_id: DEAL});
+    assert.equal(bad.checked_by_your_client.problem, 'bad_terms');
+  }
+});
+
+test('fix inbox #204 (E53-3): payer pre-sign pay_with balance check refuses insufficient_claim before signing', async () => {
+  for (const mePosition of [true, false]) {
+    const s = server(null, [ANN_ID], {spendable: {[ANN_ID]: 500_000}, mePosition});
+    const args = {...PROPOSE, role: 'payer', pay_with: 'ann', price: 1_000_000, consideration: 800_000};
+    const r = await agent(s).callSafe('valun_propose', args);
+    assert.equal(r.error, 'insufficient_claim');
+    assert.match(r.message, /500000 PC spendable of ann's notes, less than the deal's price of 1000000 PC/);
+    assert.ok(r.what_this_means);
+    assert.deepEqual(s.posts, []);
+    const [p, ref] = await agent(s).prepareOrRefusal('valun_propose', args);
+    assert.equal(p, null);
+    assert.deepEqual([ref.error, ref.cause], ['approval_unbound', 'insufficient_claim']);
+  }
+  const sPayee = server(null, [], {spendable: {}});
+  assert.equal((await agent(sPayee).call('valun_propose', {...PROPOSE, role: 'payee', pay_with: 'ann', price: 1_000_000})).status, 'open');
+
+  const offer = offerView(terms({proposer: BOB_ID, payer: ALICE_ID, payee: BOB_ID, price: {amount: 1_000_000, unit: 'PC'}, payment_issuer: named()}));
+  const s = server(offer, [], {spendable: {}});
+  for (const actArgs of [{deal_id: DEAL, action: 'accept'}, {deal_id: DEAL, action: 'counter', price: 900_000}]) {
+    const r = await agent(s).callSafe('valun_respond', actArgs);
+    assert.equal(r.error, 'insufficient_claim');
+    assert.deepEqual(s.posts, []);
+    const [p, ref] = await agent(s).prepareOrRefusal('valun_respond', actArgs);
+    assert.equal(p, null);
+    assert.deepEqual([ref.error, ref.cause], ['approval_unbound', 'insufficient_claim']);
+  }
 });

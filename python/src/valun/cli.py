@@ -360,6 +360,20 @@ def _join_hint(args, server=None):
     return f'run `{_sandbox_join(args, server)}` in a terminal{_uvx_too()}'
 
 
+def _enroll_hint(args, server=None):
+    """What a joined profile whose agent key was revoked or is missing tells its owner to do (#216 §3): issue an
+    enrollment code in the owner console and run `valun --profile NAME enroll`, never `join --sandbox`."""
+    s = (server or DEFAULT_SERVER).rstrip('/')
+    return (f'issue an enrollment code in the owner console ({s}/pilot#owner) and run '
+            f'`{_valun()} --profile {_profile(args)} enroll{_server_flag(server)}` in a terminal{_uvx_too()}')
+
+
+def _setup_hint(args, store, server=None):
+    """The agent's setup_hint for `valun call` and `valun mcp`: a sandbox join before the profile has a participant,
+    and `valun --profile NAME enroll` once it has one (#216 §3)."""
+    return _enroll_hint(args, server) if store.state.get('participant_id') else _join_hint(args, server)
+
+
 def _json_text(obj, **kw):
     """obj as JSON for this stdout: its characters as they are where stdout can encode them (UTF-8, a terminal), else
     escaped (\\u...), which is the same JSON. A redirected stdout on Windows writes the ANSI code page, so a character a
@@ -1419,17 +1433,29 @@ def _mandate_not_set(args, store, e, server, circulating, clearing):
 def cmd_enroll(args):
     """Register this agent's key with an enrollment code (the owner console's, or a join's that did not finish). A
     profile that holds a pending enrollment (a join or enroll whose answer was lost, which kept the key and the code)
-    sends that one again, with no code to give. The network signed for is the one the server names (_enroll_network);
-    once enrolled, the profile gets the settings a join writes for this kind of participant (_settle_enrolled)."""
+    sends that one again, with no code to give. When the profile holds an old key that the owner already revoked on the
+    server (or replaced elsewhere), `enroll` checks GET /pilot/v1/participants/{id} and registers the new key cleanly
+    (#216 §3). The network signed for is the one the server names (_enroll_network); once enrolled, the profile gets the
+    settings a join writes for this kind of participant (_settle_enrolled)."""
     store = _store(args)
-    if store.token() and store.secret():
-        print(f"Profile '{args.profile}' already holds an agent key. Revoke it in the owner console first, or use --profile.")
-        return 1
     server = _server(args, store)
+    existing_pid = store.state.get('participant_id')
+    existing_pid = existing_pid.strip() if isinstance(existing_pid, str) and existing_pid.strip() else None
+    if existing_pid and args.participant and args.participant.strip() != existing_pid:
+        print(f"Profile '{args.profile}' belongs to participant {_pid_word(existing_pid)}, not "
+              f'{_pid_word(args.participant.strip())}. Use --profile NAME for another participant.')
+        return 1
+    if store.token() and store.secret():
+        check_pid = (args.participant or existing_pid or '').strip()
+        c_check = vc.Client(store, server)
+        now_key = c_check._registered_now(check_pid) if check_pid else None
+        if now_key is None or now_key == c_check.pubkey:
+            print(f"Profile '{args.profile}' already holds an agent key. Revoke it in the owner console first, or use --profile.")
+            return 1
     pending = vc.pending_enrollment_of(store.state)
     if pending and pending['server'].rstrip('/') != server:
         pending = None                  # another server's: a new enrollment here replaces it
-    participant = args.participant or (pending['participant_id'] if pending else None)
+    participant = args.participant or (pending['participant_id'] if pending else existing_pid)
     asks_code = not args.code_from_stdin and not (pending and (participant or '').strip() == pending['participant_id'])
     if (not participant or asks_code) and not _at_terminal():   # no one to ask: the command to run
         return _enroll_not_asked(args, server, participant)
@@ -2412,7 +2438,7 @@ def _agent(args, store):
     it also signs the value-safe consents (consents_on_reads; decision D-3 a)."""
     mode, server = store.state.get('approvals', 'ask'), _server(args, store)
     return ValunAgent(store, approvals=APPROVAL_TEXT.get(mode, ''), check_link_hosts=store.state.get('check_link_hosts', True),
-                      setup_hint=_join_hint(args, server), server=server,
+                      setup_hint=_setup_hint(args, store, server), server=server,
                       consents_on_reads=True, brief_status=store.state.get('brief_status') is True,
                       rejoin_hint=_rejoin_hint(args, store), console_command=_console_command(args)), mode
 
@@ -2559,12 +2585,15 @@ def cmd_mcp(args):
     from .mcp_server import run
     store = _store(args)
     server = _server(args, store)
-    if not (store.state.get('participant_id') and store.secret()):
+    if not store.state.get('participant_id'):
         print(f"valun mcp: profile '{_profile(args)}' is not joined yet; {_join_hint(args, server)} first. "
+              'Starting anyway (tools will say so).', file=sys.stderr)
+    elif not store.secret():
+        print(f"valun mcp: profile '{_profile(args)}' has no agent key; {_enroll_hint(args, server)} first. "
               'Starting anyway (tools will say so).', file=sys.stderr)
     return run(store, approvals=store.state.get('approvals', 'ask'), server=server,
                check_link_hosts=store.state.get('check_link_hosts', True),
-               setup_hint=_join_hint(args, server),
+               setup_hint=_setup_hint(args, store, server),
                brief_status=store.state.get('brief_status') is True, command=f'{_valun()} --profile {_profile(args)}',
                rejoin_hint=_rejoin_hint(args, store))
 

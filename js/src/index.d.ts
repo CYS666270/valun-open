@@ -29,7 +29,7 @@ export interface Terms {
   payer: Party;
   payee: Party;
   service: Service;
-  price: {amount: number; unit: 'PC'};
+  price: {amount: number; consideration?: number; unit: 'PC'};
   consideration: 'credit_note_on_delivery_accepted';
   deliver_by: string;
   offer_expires_at: string;
@@ -494,6 +494,8 @@ export interface BuildTermsRequest {
   priorExpiresAt?: string | null;
   /** A participant id: the terms name it as payment_issuer (fix inbox #192/#196); neither party (bad_arguments). */
   paymentIssuer?: string | null;
+  /** Optional value the terms give the work (1 to price, whole units; fix inbox #250); requires paymentIssuer. */
+  consideration?: number | null;
 }
 
 export type ProposeRequest = Omit<BuildTermsRequest, 'dealId' | 'version' | 'prior' | 'priorExpiresAt' | 'paymentIssuer'> & {
@@ -517,6 +519,8 @@ export interface CounterRequest {
   expectedTermsHash?: string;
   /** null keeps the payment issuer of the current offer; 'own_note' names none; a participant id names it. */
   payWith?: string | null;
+  /** Optional value the terms give the work (1 to price, whole units; fix inbox #250); requires payWith or kept payment_issuer. */
+  consideration?: number | null;
 }
 
 /** How long a counter-offer stays open by default, at most (hours). */

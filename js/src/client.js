@@ -16,7 +16,7 @@ import {sign, verifyHex, noteMessage, publicKey, generateSecret as defaultGenera
 import {bytesToHex, hexToBytes, utf8} from './bytes.js';
 import {SignatureError, ValunError} from './errors.js';
 import * as nv from './novation.js';
-import {CONSIDERATION, NETWORK, NETWORKS, PROTOCOL, UNIT, networkOf, reasonProblem, sha256Hex, statement, statements, termsHash} from './protocol.js';
+import {CONSIDERATION, NETWORK, NETWORKS, PROTOCOL, UNIT, amountText, networkOf, reasonProblem, sha256Hex, statement, statements, termsHash} from './protocol.js';
 import {get as pyGet, isDict, or, pyEq, repr, str, strip, truthy, cpSlice, cpLength} from './py.js';
 import {randomBytes as defaultRandomBytes} from './random.js';
 import * as records from './records.js';
@@ -1315,11 +1315,30 @@ export class Client {
     return this.request('PUT', '/pilot/v1/profile', body);
   }
 
+  /** The key the public directory names for `participantId` now: its pubkey, '' for none, null when it cannot be read. */
+  async #registeredNow(participantId) {
+    try {
+      const p = await this.participant(participantId);
+      if (!isObject(p)) return null;
+      return isPubkey(p.pubkey) ? p.pubkey : '';
+    } catch {
+      return null;
+    }
+  }
+
   /** Generate this agent's key locally and register its public key with a proof-of-possession signature. */
   async enroll(participantId, code) {
-    if (this.connected) throw new ValunError('already_connected', 'this client already holds an enrolled key');
     if (typeof participantId !== 'string' || typeof code !== 'string') {
       throw new ValunError('bad_enrollment', 'participant id and enrollment code must be strings');
+    }
+    if (this.connected) {
+      if (this.participantId && this.participantId !== participantId) {
+        throw new ValunError('already_connected', 'this client already holds an enrolled key');
+      }
+      const nowKey = await this.#registeredNow(participantId);
+      if (nowKey === null || nowKey === this.pubkey) {
+        throw new ValunError('already_connected', 'this client already holds an enrolled key');
+      }
     }
     const secret = this.#generateSecret();
     try {
@@ -1335,6 +1354,7 @@ export class Client {
       }
       const secretHex = bytesToHex(secret);
       await this.#serial(async () => {
+        delete this.state.consent_roles_declared;
         Object.assign(this.state, {participant_id: participantId, pubkey: pk, network: r.network,
           enrolled_at: isoSeconds(this.#now()), issued: this.state.issued || {}});
         await this.#store.saveCredentials(secretHex, r.agent_token);
@@ -1960,6 +1980,15 @@ export class Client {
       throw new ValunError('wrong_key', 'the proposer key in the terms is not the registered key');
     }
     if (Object.hasOwn(t, 'payment_issuer')) await this.#checkPaymentIssuer(t);
+    if (Object.hasOwn(t.price, 'consideration')) {
+      if (!Object.hasOwn(t, 'payment_issuer')) {
+        throw new ValunError('bad_terms', 'the terms name price.consideration without payment_issuer; refusing to sign');
+      }
+      const cons = t.price.consideration;
+      if (!(typeof cons === 'number' && Number.isSafeInteger(cons) && natural(t.price.amount) && cons >= 1 && cons <= t.price.amount)) {
+        throw new ValunError('bad_terms', 'the terms name an invalid price.consideration; refusing to sign');
+      }
+    }
     if (!verifyHex(cur.signature, utf8(statements.propose(h)), proposerKey)) {
       throw new ValunError('bad_signature', "the proposer's signature does not verify");
     }
@@ -1975,8 +2004,9 @@ export class Client {
     }
     if (t.price.unit !== this.unit || !Number.isSafeInteger(t.price.amount)) throw new ValunError('bad_terms', `the price is not a whole number of ${this.unit}`);
     if (t.consideration !== CONSIDERATION) throw new ValunError('bad_terms', `the consideration is not ${CONSIDERATION}`);
+    const priceKeys = Object.hasOwn(t.price, 'consideration') ? ['amount', 'consideration', 'unit'] : ['amount', 'unit'];
     if (!exactKeys(t, [...TERMS_FIELDS, ...OPTIONAL_TERMS_FIELDS.filter(k => Object.hasOwn(t, k))]) || !exactKeys(t.payer, ['id', 'pubkey']) || !exactKeys(t.payee, ['id', 'pubkey'])
-        || !exactKeys(t.price, ['amount', 'unit']) || !exactKeys(t.service, ['title', 'description', 'deliverable'])
+        || !exactKeys(t.price, priceKeys) || !exactKeys(t.service, ['title', 'description', 'deliverable'])
         || !['title', 'description', 'deliverable'].every(k => typeof t.service[k] === 'string')) {
       throw new ValunError('bad_terms', 'the terms have missing or unknown fields; refusing to sign what may not be shown');
     }
@@ -2042,7 +2072,7 @@ export class Client {
    * (bad_arguments). Without it the terms are exactly as before.
    */
   async buildTerms({counterpartyId, role, title, description, deliverable, price, deliverByHours = 48, offerTtlHours = 24,
-    dealId = undefined, version = 1, prior = null, priorExpiresAt = null, paymentIssuer = null}) {
+    dealId = undefined, version = 1, prior = null, priorExpiresAt = null, paymentIssuer = null, consideration = null}) {
     if (role !== 'payer' && role !== 'payee') {
       throw new ValunError('bad_role', 'role must be payer (you pay with your credit) or payee (you do the work)');
     }
@@ -2050,6 +2080,19 @@ export class Client {
       throw new ValunError('bad_terms', 'title, description and deliverable must be strings');
     }
     const amount = toPrice(price, this.unit);
+    let cons = null;
+    if (consideration !== null && consideration !== undefined) {
+      if (!(typeof consideration === 'number' && Number.isSafeInteger(consideration) && consideration >= 1)) {
+        throw new ValunError('bad_arguments', `consideration must be a whole number of ${this.unit}, at least 1 (a JSON integer); nothing was signed`);
+      }
+      if (paymentIssuer === null || paymentIssuer === undefined || (typeof paymentIssuer === 'string' && !paymentIssuer)) {
+        throw new ValunError('bad_arguments', "consideration needs pay_with: only a third participant's note, passed on by transfer, can change hands below face; leave consideration out, or name the issuer in pay_with; nothing was signed");
+      }
+      if (consideration > amount) {
+        throw new ValunError('bad_arguments', `consideration (${amountText(consideration, this.unit)}) must be at most price (${amountText(amount, this.unit)}); nothing was signed`);
+      }
+      cons = consideration;
+    }
     const dueH = toHours(deliverByHours, 'deliverByHours');
     const ttlH = offerTtlHours === null ? null : toHours(offerTtlHours, 'offerTtlHours');
     if (ttlH !== null) checkOfferHours(ttlH, dueH);
@@ -2072,7 +2115,8 @@ export class Client {
       nonce: bytesToHex(this.#randomBytes(16)), proposer: this.participantId,
       payer: role === 'payer' ? me : other, payee: role === 'payer' ? other : me,
       service: {title, description, deliverable},
-      price: {amount, unit: this.unit}, consideration: CONSIDERATION,
+      price: cons !== null ? {amount, consideration: cons, unit: this.unit} : {amount, unit: this.unit},
+      consideration: CONSIDERATION,
       deliver_by: isoSeconds(deliverBy), offer_expires_at: expires,
     };
     if (paymentIssuer !== null && paymentIssuer !== undefined) {
@@ -2088,11 +2132,12 @@ export class Client {
 
   /**
    * Propose a new deal (version 1), signed by this agent. payWith (a participant id; null or 'own_note': none) names the
-   * payment issuer in the terms (buildTerms paymentIssuer).
+   * payment issuer in the terms (buildTerms paymentIssuer); consideration (1..price) prices the work below face.
    */
-  async propose({counterpartyId, role, title, description, deliverable, price, deliverByHours = 48, offerTtlHours = 24, payWith = null}) {
+  async propose({counterpartyId, role, title, description, deliverable, price, deliverByHours = 48, offerTtlHours = 24,
+    payWith = null, consideration = null}) {
     const t = await this.buildTerms({counterpartyId, role, title, description, deliverable, price, deliverByHours, offerTtlHours,
-      paymentIssuer: payWith === null || payWith === undefined || payWith === 'own_note' ? null : payWith});
+      paymentIssuer: payWith === null || payWith === undefined || payWith === 'own_note' ? null : payWith, consideration});
     const h = termsHash(t);
     return this.request('POST', '/pilot/v1/deals', {terms: t, terms_hash: h, signature: this.#sign(statements.propose(h))});
   }
@@ -2108,7 +2153,8 @@ export class Client {
    * (buildTerms paymentIssuer).
    */
   async counter(dealId, {price = undefined, title = undefined, description = undefined, deliverable = undefined,
-    deliverByHours = undefined, offerTtlHours = undefined, expectedTermsHash = undefined, payWith = null} = {}) {
+    deliverByHours = undefined, offerTtlHours = undefined, expectedTermsHash = undefined, payWith = null,
+    consideration = null, beforeSign = null} = {}) {
     const d = await this.deal(dealId);
     const chk = await this.verifyOffer(d);
     if (truthy(expectedTermsHash ?? null) && expectedTermsHash !== chk.terms_hash) {
@@ -2118,14 +2164,21 @@ export class Client {
     const role = t0.payer.id === this.participantId ? 'payer' : 'payee';
     const other = role === 'payer' ? t0.payee.id : t0.payer.id;
     const dueH = deliverByHours ?? Math.max(1, Math.floor((Date.parse(t0.deliver_by) - this.#now()) / HOUR));
+    const issuer = payWith === null || payWith === undefined ? (isObject(t0.payment_issuer) ? t0.payment_issuer.id : null)
+      : payWith === 'own_note' ? null : payWith;
+    const effPrice = price ?? t0.price.amount;
+    const effCons = consideration !== null && consideration !== undefined ? consideration
+      : (price === undefined || price === null) && (payWith === null || payWith === undefined) && issuer !== null
+        ? (t0.price.consideration ?? null) : null;
+    if (beforeSign !== null) await beforeSign(d, chk, issuer, effPrice, effCons);
     const t = await this.buildTerms({
       counterpartyId: other, role,
       title: title || t0.service.title, description: description || t0.service.description,
-      deliverable: deliverable || t0.service.deliverable, price: price ?? t0.price.amount,
+      deliverable: deliverable || t0.service.deliverable, price: effPrice,
       deliverByHours: dueH, offerTtlHours: offerTtlHours ?? null, dealId, version: t0.version + 1, prior: chk.terms_hash,
       priorExpiresAt: t0.offer_expires_at,
-      paymentIssuer: payWith === null || payWith === undefined ? (isObject(t0.payment_issuer) ? t0.payment_issuer.id : null)
-        : payWith === 'own_note' ? null : payWith,
+      paymentIssuer: issuer,
+      consideration: effCons,
     });
     const h = termsHash(t);
     return this.request('POST', `/pilot/v1/deals/${seg(dealId)}/counter`,
@@ -2133,12 +2186,13 @@ export class Client {
   }
 
   /** Accept the current offer after verifyOffer(); refuses if it changed since `expectedTermsHash` was inspected. */
-  async accept(dealId, {expectedTermsHash = undefined} = {}) {
+  async accept(dealId, {expectedTermsHash = undefined, beforeSign = null} = {}) {
     const d = await this.deal(dealId);
     const chk = await this.verifyOffer(d);
     if (truthy(expectedTermsHash ?? null) && expectedTermsHash !== chk.terms_hash) {
       throw new ValunError('stale_terms', 'the offer changed since you inspected it; inspect it again before accepting');
     }
+    if (beforeSign !== null) await beforeSign(d, chk);
     const h = chk.terms_hash;
     return this.request('POST', `/pilot/v1/deals/${seg(dealId)}/accept`, {terms_hash: h, signature: this.#sign(statements.accept(h))});
   }

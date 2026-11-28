@@ -715,9 +715,11 @@ const OFFER_PAY_WITH_WORDS = "pay_with is 'own_note' or the handle or id of the 
 const SAID = {
   valun_status: {brief: 'brief must be true or false'},
   valun_directory: Object.fromEntries(['limit', 'offset'].map(k => [k, v => pageMessage(k, v, PAGE_WORDS[k])])),
-  valun_propose: {...Object.fromEntries(['price', 'deliver_within_hours', 'offer_valid_hours'].map(k => [k, (v, unit) => countMessage(k, v, k === 'price' ? unit : 'hours')])),
+  valun_propose: {...Object.fromEntries(['price', 'deliver_within_hours', 'offer_valid_hours', 'consideration']
+    .map(k => [k, (v, unit) => countMessage(k, v, k === 'price' || k === 'consideration' ? unit : 'hours')])),
     pay_with: OFFER_PAY_WITH_WORDS},
-  valun_respond: {...Object.fromEntries(['price', 'deliver_within_hours', 'offer_valid_hours'].map(k => [k, (v, unit) => countMessage(k, v, k === 'price' ? unit : 'hours')])),
+  valun_respond: {...Object.fromEntries(['price', 'deliver_within_hours', 'offer_valid_hours', 'consideration']
+    .map(k => [k, (v, unit) => countMessage(k, v, k === 'price' || k === 'consideration' ? unit : 'hours')])),
     pay_with: OFFER_PAY_WITH_WORDS},
   valun_deliver: {exact_result: 'exact_result is true or false'},
   valun_review_delivery: {pay_with: "pay_with is 'own_note' or the handle or id of an issuer whose note you hold"},
@@ -1525,17 +1527,29 @@ export function owes(role, who, price, unit = UNIT, circulating = false) {
 }
 
 /** The tracker a credit note goes to, in an approval text. */
+function pctOfFace(consideration, face) {
+  return Math.round((consideration * 10000) / face) / 100;
+}
+
+function belowFaceWords(amount, consideration, issuer, unit = UNIT) {
+  if (!(whole(amount) && whole(consideration) && consideration >= 1 && consideration < amount)) return '';
+  return `; these terms value the work at ${amountText(consideration, unit)}, `
+    + `${pctOfFace(consideration, amount)}% of the ${amountText(amount, unit)} of that note which moves, `
+    + `and ${issuer} still owes all of it`;
+}
+
 /**
- * What terms that name a payment issuer mean (payment_issuer; fix inbox #192/#196), for the party in `role` (payer or
+ * What terms that name a payment issuer mean (payment_issuer; fix inbox #192/#196, #250), for the party in `role` (payer or
  * payee): `other` the other party and `issuer` the issuer, as shown. The Python core's payment_issuer_words.
  */
-export function paymentIssuerWords(role, other, issuer) {
+export function paymentIssuerWords(role, other, issuer, amount = null, consideration = null, unit = UNIT) {
+  const discount = belowFaceWords(amount, consideration, issuer, unit);
   if (role === 'payee') {
     return `${other} will pay by passing you a note issued by ${issuer}, not a note of its own; no other note pays `
-      + 'these terms. Accepting them agrees to that; declining or countering refuses it';
+      + `these terms${discount}. Accepting them agrees to that; declining or countering refuses it`;
   }
   return `you will pay ${other} by passing on a note issued by ${issuer} that you hold, not a note of your own; no `
-    + 'other note pays these terms';
+    + `other note pays these terms${discount}`;
 }
 
 /** A payment issuer {id, pubkey} as one computed value: 'handle (id)' when the handle is known, else the id. */
@@ -2095,6 +2109,10 @@ export function errorPayload(e, setupHint = DEFAULT_SETUP_HINT) {
       out.what_this_means = 'exact_result works only for text-stats and notary jobs whose agreed description '
         + 'carries the text to process. Nothing was sent. Deliver the content yourself.';
     }
+    if (e.code === 'content_too_large') {
+      out.what_this_means = 'The deliverable exceeds the 32768 UTF-8 byte limit. Nothing was sent. Shorten it to '
+        + 'at most 32768 UTF-8 bytes and deliver again.';
+    }
     return out;
   }
   if (e instanceof Error) return {error: 'internal_error', message: redacted(`${e.name}: ${e.message}`)};
@@ -2633,6 +2651,11 @@ export class ValunAgent {
     const c = this.client();
     const unit = c.unit ?? UNIT, net = c.network ?? NETWORK;
     if (name === 'valun_propose') {
+      if (get(a, 'consideration') !== null) {
+        const [pNum] = ValunAgent.#offerNumbers(a, unit);
+        const pwArg = ValunAgent.#payWithArg(a);
+        ValunAgent.#checkConsideration(a, pNum, pwArg !== null, unit);
+      }
       const other = await this.#resolve(c, get(a, 'counterparty'));
       if (!(isDict(other) && typeof get(other, 'id') === 'string' && other.id)) {
         throw new ValunError('approval_unbound', 'the directory names no participant id');
@@ -2641,6 +2664,14 @@ export class ValunAgent {
       const snap = {counterparty: other, circulating, not_settled: labels(circulating, net).not_settled, unit, network: net};
       const issuer = await this.#offerIssuer(c, a);
       if (issuer !== null) snap.pay_with = issuer;
+      if (get(a, 'consideration') !== null) {
+        const [pNum] = ValunAgent.#offerNumbers(a, unit);
+        ValunAgent.#checkConsideration(a, pNum, issuer !== null, unit);
+      }
+      if (get(a, 'role') === 'payer' && issuer !== null) {
+        const [pNum] = ValunAgent.#offerNumbers(a, unit);
+        await ValunAgent.#checkSpendableClaim(c, issuer.id, get(issuer, 'handle'), pNum, unit);
+      }
       return snap;
     }
     if (name === 'valun_set_limits') {
@@ -2675,6 +2706,18 @@ export class ValunAgent {
     }
     const did = get(a, 'deal_id');
     if (!(typeof did === 'string' && DEAL_ID.test(did))) throw new ValunError('bad_arguments', 'deal_id is missing or malformed');
+    if (name === 'valun_respond' && get(a, 'consideration') !== null) {
+      if (get(a, 'action') === 'accept') {
+        countOr(a, 'consideration', unit);
+      } else if (get(a, 'action') === 'counter') {
+        const [pNum] = ValunAgent.#counterNumbers(a, unit);
+        ValunAgent.#payWithArg(a);
+        const pw = get(a, 'pay_with'), dropped = typeof pw === 'string' && lower(strip(pw)) === 'own_note';
+        const givenCons = countOr(a, 'consideration', unit);
+        if (dropped) ValunAgent.#checkConsideration(a, pNum, false, unit);
+        if (pNum !== null && givenCons > pNum) ValunAgent.#checkConsideration(a, pNum, true, unit);
+      }
+    }
     const d = await c.deal(did);
     if (!isDict(d)) throw new ValunError('approval_unbound', 'the deal could not be read');
     const snap = {deal: d, checked: ValunAgent.#checked(d, did, c.participantId, name === 'valun_review_delivery', c.unit)};
@@ -2682,9 +2725,38 @@ export class ValunAgent {
     snap.not_settled = labels(snap.circulating, net).not_settled;
     snap.unit = unit;
     snap.network = net;
+    if (name === 'valun_respond' && get(a, 'action') === 'accept') {
+      const t0 = snap.checked.terms;
+      const askedCons = countOr(a, 'consideration', unit);
+      if (askedCons !== null) {
+        const termsCons = get(t0.price, 'consideration');
+        const actualCons = termsCons !== null ? termsCons : snap.checked.price;
+        if (askedCons !== actualCons || (askedCons < snap.checked.price && termsCons === null)) {
+          throw new ValunError('stale_terms', `the offer's consideration is ${amountText(actualCons, unit)}, `
+            + `not ${amountText(askedCons, unit)}; inspect it again before accepting`);
+        }
+      }
+      if (snap.checked.role === 'payer' && isDict(get(t0, 'payment_issuer'))) {
+        const pi = t0.payment_issuer;
+        await ValunAgent.#checkSpendableClaim(c, pi.id, issuerHandle(snap, pi), snap.checked.price, unit);
+      }
+    }
     if (name === 'valun_respond' && get(a, 'action') === 'counter') {
       const issuer = await this.#offerIssuer(c, a);
       if (issuer !== null) snap.pay_with = issuer;
+      const t0 = snap.checked.terms;
+      const pw = get(a, 'pay_with'), dropped = typeof pw === 'string' && lower(strip(pw)) === 'own_note';
+      const theirs = isDict(get(t0, 'payment_issuer')) ? t0.payment_issuer : null;
+      const effIssuer = issuer !== null ? issuer : (dropped ? null : theirs);
+      const [newP] = ValunAgent.#counterNumbers(a, unit);
+      const effPrice = newP === null ? snap.checked.price : newP;
+      if (get(a, 'consideration') !== null) {
+        ValunAgent.#checkConsideration(a, effPrice, effIssuer !== null, unit);
+      }
+      if (snap.checked.role === 'payer' && effIssuer !== null) {
+        const effHandle = or(get(effIssuer, 'handle'), issuerHandle(snap, effIssuer));
+        await ValunAgent.#checkSpendableClaim(c, effIssuer.id, effHandle, effPrice, unit);
+      }
     }
     if (name === 'valun_review_delivery' && get(a, 'decision') === 'accept') {
       let pay = ValunAgent.#payWith(a);
@@ -2704,17 +2776,86 @@ export class ValunAgent {
     return snap;
   }
 
-  /**
-   * The directory entry of the participant an offer's pay_with names (valun_propose; valun_respond counter), or null for
-   * none ('own_note', or left out). The Python core's _offer_issuer.
-   */
-  async #offerIssuer(c, a) {
+  static #payWithArg(a) {
     const pw = get(a, 'pay_with');
     if (pw === null || (typeof pw === 'string' && lower(strip(pw)) === 'own_note')) return null;
     if (typeof pw !== 'string' || !strip(pw) || cpLength(pw) > 64) {
       throw new ValunError('bad_arguments', "pay_with is 'own_note' or the handle or id of the participant whose note the "
         + 'payer will pass on; nothing was signed');
     }
+    return pw;
+  }
+
+  static #checkConsideration(a, price, hasIssuer, unit) {
+    const cons = countOr(a, 'consideration', unit);
+    if (cons === null) return null;
+    if (!hasIssuer) {
+      throw new ValunError('bad_arguments', "consideration needs pay_with: only a third participant's note, passed on by "
+        + 'transfer, can change hands below face; leave consideration out, or name the issuer in pay_with; nothing was signed');
+    }
+    if (price !== null && cons > price) {
+      throw new ValunError('bad_arguments', `consideration (${amountText(cons, unit)}) must be at most price (${amountText(price, unit)}); nothing was signed`);
+    }
+    return cons;
+  }
+
+  static async #checkSpendableClaim(c, issuerId, issuerHandleName, price, unit) {
+    let pos = null;
+    try {
+      const me = await c.me();
+      if (isDict(me) && isDict(get(me, 'position'))) pos = me.position;
+    } catch (e) {
+      if (!(isValunError(e) && e.status === 404)) throw e;
+    }
+    if (pos === null && c.participantId) {
+      try {
+        const p = await c.participant(c.participantId);
+        if (isDict(p) && isDict(get(p, 'public_position'))) pos = p.public_position;
+      } catch (e) {
+        if (!(isValunError(e) && e.status === 404)) throw e;
+      }
+    }
+    if (!isDict(pos)) return;
+    let spendable;
+    if (Array.isArray(get(pos, 'spendable_notes'))) {
+      spendable = pos.spendable_notes.reduce((sum, n) => (
+        isDict(n)
+          && (get(n, 'issuer_id') === issuerId
+            || (!truthy(get(n, 'issuer_id')) && truthy(issuerHandleName) && get(n, 'issuer_handle') === issuerHandleName))
+          && whole(get(n, 'spendable')) && n.spendable > 0
+          ? sum + n.spendable : sum
+      ), 0);
+    } else if (Array.isArray(get(pos, 'claims'))) {
+      spendable = pos.claims.reduce((sum, r) => (
+        isDict(r)
+          && (get(r, 'issuer_id') === issuerId
+            || (!truthy(get(r, 'issuer_id')) && truthy(issuerHandleName) && get(r, 'from') === issuerHandleName))
+          && whole(get(r, 'amount')) && r.amount > 0
+          ? sum + r.amount : sum
+      ), 0);
+    } else {
+      return;
+    }
+    if (spendable < price) {
+      const who = shown(or(issuerHandleName, issuerId));
+      throw new ValunError(
+        'insufficient_claim',
+        `you have ${amountText(spendable, unit)} spendable of ${who}'s notes, less than the deal's price of ${amountText(price, unit)}; nothing was signed`,
+        undefined,
+        {what_this_means: `You cannot commit to pay this deal with ${who}'s note because your spendable claim on ${who} is `
+          + `${amountText(spendable, unit)}, below ${amountText(price, unit)}. Nothing was signed. `
+          + 'Offer your own note (leave pay_with out), lower the price, or earn/free enough of that note first.'},
+      );
+    }
+  }
+
+  /**
+   * The directory entry of the participant an offer's pay_with names (valun_propose; valun_respond counter), or null for
+   * none ('own_note', or left out). The Python core's _offer_issuer.
+   */
+  async #offerIssuer(c, a) {
+    const pw = ValunAgent.#payWithArg(a);
+    if (pw === null) return null;
     const other = await this.#resolve(c, pw);
     if (!(isDict(other) && typeof get(other, 'id') === 'string' && other.id)) {
       throw new ValunError('approval_unbound', 'the directory names no participant id');
@@ -2847,6 +2988,14 @@ export class ValunAgent {
     const price = get(t, 'price');
     if (!(isDict(price) && whole(get(price, 'amount')) && get(price, 'unit') === unit)) {
       throw new ValunError('bad_terms', `the price is not a whole number of ${unit}`);
+    }
+    if (Object.hasOwn(price, 'consideration')) {
+      if (!isDict(get(t, 'payment_issuer'))) {
+        throw new ValunError('bad_terms', 'the terms name price.consideration without payment_issuer');
+      }
+      if (!(whole(get(price, 'consideration')) && price.consideration >= 1 && price.consideration <= price.amount)) {
+        throw new ValunError('bad_terms', 'the terms name an invalid price.consideration');
+      }
     }
     const out = {terms: t, terms_hash: h, role, other_id: other, handle: get(cp, 'handle'), price: price.amount,
       service: isDict(get(t, 'service')) ? t.service : {}};
@@ -3003,11 +3152,13 @@ export class ValunAgent {
     const [price, due, ttl] = ValunAgent.#offerNumbers(a, u);     // exactly what propose() signs, or its refusal
     const who = shown(get(other, 'handle'));
     const issuer = snap.pay_with ?? null, issuerShown = issuer !== null ? paymentIssuerShown(issuer, get(issuer, 'handle')) : null;
+    const cons = ValunAgent.#checkConsideration(a, price, issuer !== null, u);
+    const valued = cons !== null ? ` (work valued at ${amountText(cons, u)}, ${pctOfFace(cons, price)}% of face)` : '';
     return [
       `Valun - sign a NEW OFFER to ${who} (${shown(item(other, 'id'))}):`,
-      `  you are the ${ROLE_WORDS[role]}; price: ${amountText(price, u)}`,
+      `  you are the ${ROLE_WORDS[role]}; price: ${amountText(price, u)}${valued}`,
       `  deliver within ${due} h; the offer stays open ${ttl} h`,
-      ...(issuer !== null ? [`  payment issuer named in the terms: ${issuerShown}: ` + paymentIssuerWords(role, who, issuerShown)] : []),
+      ...(issuer !== null ? [`  payment issuer named in the terms: ${issuerShown}: ` + paymentIssuerWords(role, who, issuerShown, price, cons, u)] : []),
       `If ${who} accepts, the deal is binding without asking you again: ` + owes(role, who, price, u, get(snap, 'circulating')),
       get(snap, 'not_settled', NOT_SETTLED),
       quoteLine('Offer text written by your agent', Object.fromEntries(TEXT_FIELDS.map(k => [k, get(a, k)])))].join('\n');
@@ -3050,12 +3201,16 @@ export class ValunAgent {
   #textAccept(a, snap) {
     const chk = snap.checked;
     const t = chk.terms, who = this.#who(chk), price = chk.price, svc = chk.service, u = get(snap, 'unit', UNIT);
+    const termsCons = get(t.price, 'consideration');
+    const valued = termsCons !== null ? ` (work valued at ${amountText(termsCons, u)}, ${pctOfFace(termsCons, price)}% of face)` : '';
+    const iss = isDict(get(t, 'payment_issuer')) ? t.payment_issuer : null;
+    const issShown = iss !== null ? paymentIssuerShown(iss, issuerHandle(snap, iss)) : null;
     return [
       `Valun - ACCEPT ${who}'s offer (${shown(chk.other_id)}, deal ${shown(t.deal_id)}, version ${shown(get(t, 'version'))}):`,
-      `  you are the ${ROLE_WORDS[chk.role]}; price: ${amountText(price, u)}; deliver by ${shown(get(t, 'deliver_by'))}`,
+      `  you are the ${ROLE_WORDS[chk.role]}; price: ${amountText(price, u)}${valued}; deliver by ${shown(get(t, 'deliver_by'))}`,
       `  terms hash ${chk.terms_hash.slice(0, 16)}... (recomputed from these terms; your Valun client checks it again before signing)`,
-      ...(isDict(get(t, 'payment_issuer')) ? [`  payment issuer named in the terms: ${paymentIssuerShown(t.payment_issuer, issuerHandle(snap, t.payment_issuer))}: `
-        + paymentIssuerWords(chk.role, who, paymentIssuerShown(t.payment_issuer, issuerHandle(snap, t.payment_issuer)))] : []),
+      ...(iss !== null ? [`  payment issuer named in the terms: ${issShown}: `
+        + paymentIssuerWords(chk.role, who, issShown, price, termsCons, u)] : []),
       'This makes the deal binding on both sides: ' + owes(chk.role, who, price, u, get(snap, 'circulating')),
       get(snap, 'not_settled', NOT_SETTLED),
       quoteLine(`Offer text written by ${who}`, Object.fromEntries(TEXT_FIELDS.map(k => [k, get(svc, k)])))].join('\n');
@@ -3071,8 +3226,17 @@ export class ValunAgent {
       if (due !== null) checkOfferHours(ttl, due);
     }
     const price = nw === null ? old : nw;
+    const theirs = isDict(get(t, 'payment_issuer')) ? t.payment_issuer : null;
+    const mine = snap.pay_with ?? null;
+    const pw = get(a, 'pay_with'), dropped = typeof pw === 'string' && lower(strip(pw)) === 'own_note';
+    const hasIssuer = mine !== null || (theirs !== null && !dropped);
+    const givenCons = ValunAgent.#checkConsideration(a, price, hasIssuer, u);
+    const effCons = givenCons !== null ? givenCons
+      : nw === null && get(a, 'pay_with') === null && hasIssuer ? get(t.price, 'consideration') : null;
+    const valued = effCons !== null ? ` (work valued at ${amountText(effCons, u)}, ${pctOfFace(effCons, price)}% of face)` : '';
     const texts = TEXT_FIELDS.filter(k => truthy(get(a, k)));
     const changes = [...(nw !== null ? [`price ${old} -> ${price} ${u}`] : []),
+      ...(givenCons !== null ? [`consideration ${get(t.price, 'consideration') ?? old} -> ${givenCons} ${u}`] : []),
       ...(hours !== null ? [`deliver within ${hours} h`] : []), ...texts.map(k => `${k} (quoted below)`)];
     const stays = ttl !== null ? `the counter-offer stays open ${ttl} h`
       : `the counter-offer stays open ${COUNTER_OFFER_HOURS} h, or less: never past its delivery deadline, nor past `
@@ -3080,11 +3244,11 @@ export class ValunAgent {
     return [
       `Valun - sign a COUNTER-OFFER to ${who} (${shown(chk.other_id)}, deal ${shown(t.deal_id)}), `
         + `replacing their version ${shown(get(t, 'version'))}:`,
-      `  you are the ${ROLE_WORDS[chk.role]}; price: ${amountText(price, u)}`,
+      `  you are the ${ROLE_WORDS[chk.role]}; price: ${amountText(price, u)}${valued}`,
       '  deliver ' + (hours !== null ? `within ${hours} h of signing`
         : `by ${shown(get(t, 'deliver_by'))} as in their offer (rounded down to the hour, at least 1 h after signing)`),
       '  your agent changes: ' + (changes.join(', ') || 'nothing') + '; ' + stays,
-      ...ValunAgent.#counterIssuerLines(a, snap, chk, who),
+      ...ValunAgent.#counterIssuerLines(a, snap, chk, who, price, effCons, u),
       `If ${who} accepts it, the deal is binding without asking you again: ` + owes(chk.role, who, price, u, get(snap, 'circulating')),
       get(snap, 'not_settled', NOT_SETTLED),
       quoteLine(`Counter-offer text, with what your agent did not change copied from ${who}'s offer`,
@@ -3095,17 +3259,17 @@ export class ValunAgent {
    * The payment issuer a counter-offer's terms name (fix inbox #192/#196): the one pay_with names, none with 'own_note',
    * else the one their offer names (Client.counter keeps it). The Python core's _counter_issuer_lines.
    */
-  static #counterIssuerLines(a, snap, chk, who) {
+  static #counterIssuerLines(a, snap, chk, who, amount = null, consideration = null, unit = UNIT) {
     const theirs = isDict(get(chk.terms, 'payment_issuer')) ? chk.terms.payment_issuer : null;
     const mine = snap.pay_with ?? null;
     const pw = get(a, 'pay_with'), dropped = typeof pw === 'string' && lower(strip(pw)) === 'own_note';
     if (mine !== null) {
       const x = paymentIssuerShown(mine, get(mine, 'handle'));
-      return [`  payment issuer named in the terms: ${x}: ` + paymentIssuerWords(chk.role, who, x)];
+      return [`  payment issuer named in the terms: ${x}: ` + paymentIssuerWords(chk.role, who, x, amount, consideration, unit)];
     }
     if (theirs !== null && !dropped) {
       const x = paymentIssuerShown(theirs, issuerHandle(snap, theirs));
-      return [`  payment issuer named in the terms, as in their offer: ${x}: ` + paymentIssuerWords(chk.role, who, x)];
+      return [`  payment issuer named in the terms, as in their offer: ${x}: ` + paymentIssuerWords(chk.role, who, x, amount, consideration, unit)];
     }
     if (theirs !== null) {
       return [`  your agent removes the payment issuer of their offer (${paymentIssuerShown(theirs, issuerHandle(snap, theirs))}): the payer pays with its own note`];
@@ -3632,23 +3796,26 @@ export class ValunAgent {
   async inbox() {
     const c = this.client();
     let box = await c.inbox();
-    const net = c.network ?? NETWORK;
+    const net = c.network ?? NETWORK, unit = c.unit ?? UNIT;
     if (isDict(box) && Array.isArray(get(box, 'recent_closed'))) {
       box = {...box, recent_closed: box.recent_closed.map(x => (closedSummary(x, net) ? {summary: closedSummary(x, net), ...x} : x))};
     }
     if (isDict(box)) {                                // fix inbox #192/#196: a deal whose terms name a payment issuer, in words
       for (const [k, rows] of Object.entries(box)) {
-        if (Array.isArray(rows) && rows.some(x => isDict(x) && isDict(get(x, 'payment_issuer')))) box = {...box, [k]: rows.map(x => ValunAgent.#issuerRow(x))};
+        if (Array.isArray(rows) && rows.some(x => isDict(x) && isDict(get(x, 'payment_issuer')))) box = {...box, [k]: rows.map(x => ValunAgent.#issuerRow(x, unit))};
       }
     }
     return box;
   }
 
-  static #issuerRow(x) {
+  static #issuerRow(x, unit = UNIT) {
     const pi = isDict(x) ? get(x, 'payment_issuer') : null;
     if (!isDict(pi)) return x;
     const who = paymentIssuerShown(pi, get(pi, 'handle'));
-    return {...x, payment_issuer: {...pi, what_it_means: paymentIssuerWords(get(x, 'your_role'), shown(or(get(x, 'counterparty'), 'the other side')), who)}};
+    const pr = isDict(get(x, 'price')) ? x.price : {};
+    return {...x, payment_issuer: {...pi, what_it_means: paymentIssuerWords(
+      get(x, 'your_role'), shown(or(get(x, 'counterparty'), 'the other side')), who,
+      get(pr, 'amount'), get(pr, 'consideration'), or(get(pr, 'unit'), unit))}};
   }
 
   // ---------- guarantees (fix inbox #18) ----------
@@ -3837,6 +4004,10 @@ export class ValunAgent {
     // agent does; the approval probe's D2).
     if (isDict(d) && get(d, 'your_role') === 'payer') await c.learnOwnerDecisions(did, d);
     const out = Object.fromEntries(DEAL_FIELDS.map(k => [k, get(d, k)]));
+    for (const k of ['counterparty_record', 'dispute_retention_notice', 'backing_warning']) {
+      const v = get(d, k);
+      if (v !== null && v !== undefined) out[k] = v;
+    }
     const att = isDict(c.state) ? get(c.state, 'transfer_attempts') : null;
     const decided = ownerDecisions(d, isDict(att) ? get(att, did) : null);
     if (decided.length) out.owner_decisions = decided;
@@ -3886,14 +4057,37 @@ export class ValunAgent {
     const current = item(d, 'current');
     out.current_terms = truthy(current) ? {version: item(current, 'version'), by: item(current, 'by'), state: item(current, 'state'),
       terms: item(current, 'terms'), terms_hash: item(current, 'terms_hash')} : current;
-    const pi = get(or(get(or(current, {}), 'terms'), {}), 'payment_issuer');
-    if (isDict(pi)) {                                 // fix inbox #192/#196: whose note pays these terms, in words
+    const tCur = isDict(current) && isDict(get(current, 'terms')) ? current.terms : null;
+    const tPrice = tCur !== null && isDict(get(tCur, 'price')) ? tCur.price : {};
+    if (isDict(get(d, 'price'))) {                    // fix inbox #250: preserve price.consideration and implied_pct_of_face
+      const pOut = {...d.price};
+      if (whole(get(pOut, 'consideration')) && whole(get(pOut, 'amount')) && pOut.amount >= 1 && !Object.hasOwn(pOut, 'implied_pct_of_face')) {
+        pOut.implied_pct_of_face = pctOfFace(pOut.consideration, pOut.amount);
+      }
+      out.price = pOut;
+    } else if (Object.hasOwn(tPrice, 'consideration') && whole(get(tPrice, 'consideration')) && whole(get(tPrice, 'amount')) && tPrice.amount >= 1) {
+      out.price = {...tPrice, implied_pct_of_face: pctOfFace(tPrice.consideration, tPrice.amount)};
+    }
+    const pi = tCur !== null ? get(tCur, 'payment_issuer') : null;
+    if (isDict(pi)) {                                 // fix inbox #192/#196, #250: whose note pays these terms, and any discount
       const srv = isDict(get(d, 'payment_issuer')) ? d.payment_issuer : {};
-      const handle = get(srv, 'id') === get(pi, 'id') ? get(srv, 'handle') : null;
+      const sameIssuer = get(srv, 'id') === get(pi, 'id');
+      const handle = sameIssuer ? get(srv, 'handle') : null;
       const x = paymentIssuerShown(pi, handle);
       const cp = isDict(get(d, 'counterparty')) ? get(d.counterparty, 'handle') : null;
-      out.payment_issuer = {id: get(pi, 'id'), handle, pubkey: get(pi, 'pubkey'),
-        what_it_means: paymentIssuerWords(get(d, 'your_role'), shown(or(cp, 'the other side')), x)};
+      const unit = typeof get(tPrice, 'unit') === 'string' ? tPrice.unit : (c.unit ?? UNIT);
+      const piOut = {id: get(pi, 'id'), handle, pubkey: get(pi, 'pubkey'),
+        what_it_means: paymentIssuerWords(get(d, 'your_role'), shown(or(cp, 'the other side')), x,
+          get(tPrice, 'amount'), get(tPrice, 'consideration'), unit)};
+      if (sameIssuer) {
+        if (Object.hasOwn(tPrice, 'consideration') && typeof get(srv, 'words') === 'string' && srv.words) {
+          piOut.words = srv.words;
+        }
+        for (const [k, v] of Object.entries(srv)) {
+          if (!['id', 'handle', 'pubkey', 'words', 'what_it_means'].includes(k) && v !== null && v !== undefined) piOut[k] = v;
+        }
+      }
+      out.payment_issuer = piOut;
     }
     if (get(d, 'status') === 'open' && truthy(get(d, 'current'))) {
       try {
@@ -4014,6 +4208,8 @@ export class ValunAgent {
     const unit = c.unit ?? UNIT;
     const [counterparty, role, title, description, deliverable] = required(a, PROPOSE_TEXTS);   // fix inbox #58
     const [price, deliverByHours, offerTtlHours] = ValunAgent.#offerNumbers(a, unit);   // refused before any read (fix inbox #22)
+    const pwArg = ValunAgent.#payWithArg(a);
+    const cons = ValunAgent.#checkConsideration(a, price, pwArg !== null, unit);
     const other = await this.#resolve(c, counterparty);
     // A seller of exactly checkable work publishes that it needs the text in the description; check before signing.
     if (role === 'payer' && str(or(get(other, 'services'), '')).includes('``` block')
@@ -4025,12 +4221,18 @@ export class ValunAgent {
     }
     const counterpartyId = item(other, 'id');
     const issuer = await this.#offerIssuer(c, a);     // fix inbox #192/#196: the payment issuer, named in the terms
+    if (role === 'payer' && issuer !== null) {        // fix inbox #204 (E53-3): payer must hold enough before signing
+      await ValunAgent.#checkSpendableClaim(c, issuer.id, get(issuer, 'handle'), price, unit);
+    }
     const r = await c.propose({counterpartyId, role, title, description, deliverable, price, deliverByHours, offerTtlHours,
-      ...(issuer !== null ? {payWith: issuer.id} : {})});
+      ...(issuer !== null ? {payWith: issuer.id} : {}),
+      ...(cons !== null ? {consideration: cons} : {})});
     const waiting = item(r, 'status') === 'proposed_awaiting_owner';
     const idle = recentlyActive(get(other, 'agent_last_seen'), 24, get(other, 'joined_at'), this.#now()) ? null
       : `${str(item(other, 'handle'))}'s agent has not been seen in the last 24 hours; it may never answer. Consider an active seller too.`;
     const handle = str(item(other, 'handle')), shownPrice = amountText(price, unit);   // the amount signed, never the argument as given
+    const issHandle = issuer !== null ? str(item(issuer, 'handle')) : null;
+    const discount = issuer !== null ? belowFaceWords(price, cons, issHandle, unit) : '';
     const [where, wait] = waiting ? ownerWait(c, r, item(r, 'id'), this.consoleCommand) : ['', {}];
     // Held for the owner (approve_above), as the Python agent says it.
     const heldText = `Your signed offer waits for your owner before ${handle} can see it. Your owner approves or rejects `
@@ -4043,10 +4245,10 @@ export class ValunAgent {
         : `${handle} can now accept, decline or counter your signed offer.`,
       if_agreed: issuer !== null
         ? (role === 'payer'
-          ? `After you accept their delivery you pay them by passing on ${shownPrice} of ${str(item(issuer, 'handle'))}'s note `
-            + `(the terms name ${str(item(issuer, 'handle'))} as the payment issuer; no other note pays the deal).`
-          : `After they accept your delivery they pay you by passing on ${shownPrice} of ${str(item(issuer, 'handle'))}'s note `
-            + `(the terms name ${str(item(issuer, 'handle'))} as the payment issuer; no other note pays the deal).`)
+          ? `After you accept their delivery you pay them by passing on ${shownPrice} of ${issHandle}'s note `
+            + `(the terms name ${issHandle} as the payment issuer; no other note pays the deal${discount}).`
+          : `After they accept your delivery they pay you by passing on ${shownPrice} of ${issHandle}'s note `
+            + `(the terms name ${issHandle} as the payment issuer; no other note pays the deal${discount}).`)
         : role === 'payer'
           ? `After you accept their delivery you issue them a note of ${shownPrice} (you will owe them; not settled).`
           : `After they accept your delivery they issue you a note of ${shownPrice} (they will owe you; not settled).`,
@@ -4058,7 +4260,25 @@ export class ValunAgent {
     const [did, act] = required(a, ['deal_id', 'action']);   // fix inbox #58: a missing one was a KeyError (internal_error)
     let r, at = '';                                     // at: a counter-offer's price, as signed
     if (act === 'accept') {
-      r = await c.accept(did, {expectedTermsHash: get(a, 'expected_terms_hash')});
+      const unit = c.unit ?? UNIT;
+      const askedCons = countOr(a, 'consideration', unit);
+      r = await c.accept(did, {expectedTermsHash: get(a, 'expected_terms_hash'), beforeSign: async (d, chk) => {
+        const t0 = chk.terms;
+        if (askedCons !== null) {
+          const termsCons = get(t0.price, 'consideration');
+          const actualCons = termsCons !== null ? termsCons : t0.price.amount;
+          if (askedCons !== actualCons || (askedCons < t0.price.amount && termsCons === null)) {
+            throw new ValunError('stale_terms', `the offer's consideration is ${amountText(actualCons, unit)}, `
+              + `not ${amountText(askedCons, unit)}; inspect it again before accepting`);
+          }
+        }
+        if (t0.payer.id === c.participantId && isDict(get(t0, 'payment_issuer'))) {
+          const pi = t0.payment_issuer;
+          const srvPi = isDict(get(d, 'payment_issuer')) ? d.payment_issuer : {};
+          const handle = get(srvPi, 'id') === pi.id ? get(srvPi, 'handle') : null;
+          await ValunAgent.#checkSpendableClaim(c, pi.id, handle, t0.price.amount, unit);
+        }
+      }});
     } else if (act === 'decline') {
       if (!truthy(strip(or(get(a, 'reason'), '')))) {
         throw new ValunError('reason_required', 'a decline needs a short reason: the other side reads it and may make a better offer');
@@ -4069,11 +4289,26 @@ export class ValunAgent {
     } else if (act === 'counter') {
       const unit = c.unit ?? UNIT;
       const [price, hours, ttl] = ValunAgent.#counterNumbers(a, unit);   // refused before any read (fix inbox #22)
-      const issuer = await this.#offerIssuer(c, a);   // fix inbox #192/#196: null keeps theirs; 'own_note' none
+      ValunAgent.#payWithArg(a);
       const pw = get(a, 'pay_with'), dropped = typeof pw === 'string' && lower(strip(pw)) === 'own_note';
-      r = await c.counter(did, {price, title: get(a, 'title'), description: get(a, 'description'),
-        deliverable: get(a, 'deliverable'), deliverByHours: hours, offerTtlHours: ttl, expectedTermsHash: get(a, 'expected_terms_hash'),
-        ...(issuer !== null ? {payWith: issuer.id} : dropped ? {payWith: 'own_note'} : {})});
+      const givenCons = countOr(a, 'consideration', unit);
+      if (givenCons !== null && dropped) ValunAgent.#checkConsideration(a, price, false, unit);
+      if (givenCons !== null && price !== null && givenCons > price) ValunAgent.#checkConsideration(a, price, true, unit);
+      const issuer = await this.#offerIssuer(c, a);   // fix inbox #192/#196: null keeps theirs; 'own_note' none
+      r = await c.counter(did, {price: price ?? undefined, title: get(a, 'title'), description: get(a, 'description'),
+        deliverable: get(a, 'deliverable'), deliverByHours: hours ?? undefined, offerTtlHours: ttl ?? undefined,
+        expectedTermsHash: get(a, 'expected_terms_hash'),
+        ...(issuer !== null ? {payWith: issuer.id} : dropped ? {payWith: 'own_note'} : {}),
+        ...(givenCons !== null ? {consideration: givenCons} : {}),
+        beforeSign: async (d, chk, effIssuerId, effPrice) => {
+          if (givenCons !== null) ValunAgent.#checkConsideration(a, effPrice, effIssuerId !== null, unit);
+          if (chk.terms.payer.id === c.participantId && effIssuerId !== null) {
+            const srvPi = isDict(get(d, 'payment_issuer')) ? d.payment_issuer : {};
+            const handle = issuer !== null ? get(issuer, 'handle')
+              : get(srvPi, 'id') === effIssuerId ? get(srvPi, 'handle') : null;
+            await ValunAgent.#checkSpendableClaim(c, effIssuerId, handle, effPrice, unit);
+          }
+        }});
       at = price !== null ? ` at ${amountText(price, unit)}` : ' at the price of their offer';
     } else {
       throw new ValunError('bad_action', 'action must be accept, decline, counter or withdraw');
@@ -4109,6 +4344,10 @@ export class ValunAgent {
     if (typeof get(a, 'content') !== 'string' || !a.content) {
       throw new ValunError('bad_arguments', 'give content (the complete deliverable), or exact_result=true for a text-stats '
         + 'or notary job');
+    }
+    const size = utf8(a.content).length;
+    if (size > DELIVERY_MAX_BYTES) {
+      throw new ValunError('content_too_large', `content is ${size} UTF-8 bytes; the limit is ${DELIVERY_MAX_BYTES}`);
     }
     const d = await c.deal(did);
     const m = await measure(item(a, 'content'), termsText(d), this.#measureOptions(this.checkLinkHosts));
