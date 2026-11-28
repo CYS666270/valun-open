@@ -50,7 +50,7 @@ const CAPS = {tracker: 'basis', build: 'valun-circulating-credit/4', commit: 'x'
   anchored_netting: {version: 1, authorization_floor: true, fresh_blocks: 1440, keepalive_blocks: 720, observation_max_age_ms: 7200000}};
 const POLICY = {auto_clear: true, novate_own_debt: true, accept_transfers: true, accept_notes_from: 'any', refuse_notes_from: [], pay_with_held_notes: 'when_asked'};
 
-export async function approvalsWorld({clock = {t: Date.now()}, heldAgo = 3 * MIN, confirm = false, lab = false, answeredH = 20, ownerToken = `vpo_${hex(16)}`} = {}) {
+export async function approvalsWorld({clock = {t: Date.now()}, heldAgo = 3 * MIN, confirm = false, lab = false, issuer = false, answeredH = 20, ownerToken = `vpo_${hex(16)}`} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'valun-approvals-'));
   const notes = new Map(), now = () => clock.t, t0 = clock.t;
   const basis = {nft: NFT, denomination: 'erg', note: async (i, r) => notes.get(`${i}>${r}`) ?? null, allNotes: async () => [...notes.values()],
@@ -61,7 +61,8 @@ export async function approvalsWorld({clock = {t: Date.now()}, heldAgo = 3 * MIN
     const p = {id: 'vp_' + hex(6), handle, display_name: handle, operator, about: '', services: '', wants: '', pubkey: '02' + hex(32), status: 'active',
       created_at: iso(t0 - 2 * DAY), owner_token_hash: sha('vpo_' + hex(16)), agent_token_hash: sha('vpa_' + hex(16)), enrollment: null,
       mandate: {...core.DEFAULT_MANDATE, expires_at: iso(t0 + 7 * DAY), ...POLICY, approve_above: pc(25), ...m}, mandate_version: 1, past_pubkeys: [],
-      last_seen_agent: iso(t0 - MIN), last_seen_owner: null, key_registered_at: iso(t0 - 2 * DAY), ...extra};
+      last_seen_agent: iso(t0 - MIN), last_seen_owner: null, key_registered_at: iso(t0 - 2 * DAY),
+      client_features: {consents: true, roles: ['issuer', 'creditor', 'setoff'], at: iso(t0)}, ...extra};
     pilot.s.participants[p.id] = p;
     return p;
   };
@@ -134,6 +135,20 @@ export async function approvalsWorld({clock = {t: Date.now()}, heldAgo = 3 * MIN
       await pilot.accept(mira, job.id, {terms_hash: pilot.s.deals[job.id].versions[0].terms_hash, signature: sig()});
       ids[key] = job.id;
     }
+  }
+  if (issuer) {
+    // Terms that name a payment issuer (fix inbox #192/#196, #203), each waiting for mira-research's owner: a job
+    // dave-docs offered, to be paid by passing on carol-research's note, which mira-research's agent accepted
+    // (issuerAccept); and mira-research's own offer to dave-docs, paid by passing on the note carol-research owes it
+    // (issuerOffer).
+    const named = t => ({...t, payment_issuer: {id: carol.id, pubkey: carol.pubkey}});
+    ago(3 * MIN);
+    const job = await pilot.propose(dave, {signature: sig(), terms: named(terms(dave, dave, mira, pc(2), 'Check the citations', 'Check every citation in the text below.', {validH: 24, deliverH: 48}))});
+    ago(2 * MIN);
+    await pilot.accept(mira, job.id, {terms_hash: pilot.s.deals[job.id].versions[0].terms_hash, signature: sig()});
+    ids.issuerAccept = job.id;
+    ago(2 * MIN);
+    ids.issuerOffer = (await pilot.propose(mira, {signature: sig(), terms: named(terms(mira, mira, dave, pc(2), 'Proofread the release notes', 'Proofread the text below.', {validH: 24, deliverH: 48}))})).id;
   }
   // An agreed deal, delivered (agreed `agreedAgo` ago, delivered `deliveredAgo` ago).
   const delivered = (payer, payee, price, title, content, agreedAgo, deliveredAgo) => {

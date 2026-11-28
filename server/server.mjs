@@ -130,7 +130,7 @@ if (pilotCfg.trackerUrl) {
   // only once the tracker's NFT was minted (the launcher sets PILOT_TRACKER_ON_CHAIN=1 then).
   if (ON_TESTNET) pilot.chain = {name: 'ergo-testnet', on_chain: env.PILOT_TRACKER_ON_CHAIN === '1', tracker_nft_id: pilotCfg.nftId,
     tracker_address: env.PILOT_TRACKER_ADDRESS || null, reserve_contract: env.PILOT_RESERVE_CONTRACT || null,
-    node: env.ERGO_NODE_URL || 'http://213.239.193.208:9052', explorer: 'https://testnet.ergoplatform.com',
+    node: env.ERGO_NODE_URL || 'http://176.9.15.237:9052', explorer: 'https://testnet.ergoplatform.com',
     // the wallet adapter's spend ledger (ergo/wallet-shim.mjs): which tracker-box updates it signed, when (never public)
     spend_ledger: path.join(pilotCfg.dataDir, 'tracker', 'spend-ledger.jsonl')};
   // Admin (invites) only from loopback inside the host, with a token kept on the data volume. No public admin route.

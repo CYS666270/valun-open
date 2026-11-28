@@ -7,7 +7,7 @@ import {toErgoJson} from '../ergo-json.mjs';
 import {featuresFor, NOVATION_INFO} from './caps.mjs';
 import {METRICS_CACHE_MS} from './clearing.mjs';
 import {loopsOf, loopsBefore, loopOf, memberRecords, LOOP_ID_RE, renderLoopPage, renderLoopNotFound} from './loops.mjs';
-import {AnchorWatch, BLOCK_WAIT, CHECK_INTERVAL_S, DAILY_TRACKER_SIGNATURES, boxWindows, confirmedUpdates, creatingTx, dailyCap, loopAnchor, nodeHeight, trackerBoxUpdates} from './anchors.mjs';
+import {AnchorWatch, BLOCK_WAIT, CHECK_INTERVAL_S, DAILY_TRACKER_SIGNATURES, boxWindows, chainUpdates, confirmedUpdates, creatingTx, dailyCap, isAnchored, loopAnchor, nodeTip, nodeTipStatus, trackerBoxUpdates} from './anchors.mjs';
 import {AGENT_HANDLE_RE, agentPageShown, agentView, pageHandles, renderAgentPage, renderAgentNotFound} from './agents.mjs';
 import {assertCardPublic, budgetCard, cardPublic, checkPayer, dealUnderReview, findPayee, parseAmount, parseDeliverBy, parsePath, roomOf} from './card.mjs';
 import {withUnitNeutralNames as unitNeutral} from './amount-names.mjs';
@@ -492,21 +492,29 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
       if (p === '/chain') return sendCached(res, send, 'chain', async () => {
         const st = await pilot.basis.trackerState().catch(() => null);
         const ex = pilot.chain.explorer, chain = publicChain(pilot.chain);
-        // fix inbox #14: the anchoring's state (anchored, waiting for the next update, an update in flight, overdue) and
-        // what it means for redeeming, the updater's interval, and the last tracker-box update the server knows of.
-        const last = st ? confirmedUpdates(trackerBoxUpdates(pilot.chain.spend_ledger), st).at(-1) : null;
+        // fix inbox #14, #241: the anchoring's state (anchored, waiting_for_next_update, update_in_flight, overdue),
+        // verified confirmed last_update (avoiding dropped spend-ledger entries), pending/dropped updates, and node_tip.
+        const rows = trackerBoxUpdates(pilot.chain.spend_ledger);
+        const boxTx = st && rows.length && st.confirmed_box_id ? await creatingTx(pilot.chain.node, st.confirmed_box_id) : null;
+        const {last, pending, dropped} = st ? chainUpdates(rows, st, boxTx) : {last: null, pending: null, dropped: null};
         // The owner's daily cap on tracker boxes: once used up, the state says so (daily_cap_reached), not "overdue".
         const cap = pilot.chain.spend_ledger ? dailyCap(pilot.chain.spend_ledger) : null;
-        // fix inbox #62: the confirmed box's age (the node's height, read only when the box's height is known) and the
-        // heights from which the tracker refuses novations on edges with an on-chain total and the reserve contract
-        // takes a redemption without the tracker's signature (lib/pilot/anchors.mjs boxWindows).
-        const h = st?.confirmed_height, age = st ? boxWindows(h, Number.isSafeInteger(h) && h > 0 ? await nodeHeight(pilot.chain.node) : null) : null;
+        // fix inbox #62, #241: confirmed box age + node_tip stall detection (read whenever confirmed_height is known or
+        // anchoring is unanchored / in flight).
+        const h = st?.confirmed_height, knownHeight = Number.isSafeInteger(h) && h > 0;
+        const tip = st && (knownHeight || st.pending_tx_id || !isAnchored(st)) ? await nodeTip(pilot.chain.node) : null;
+        const tipStatus = nodeTipStatus(tip);
+        const age = st ? boxWindows(h, knownHeight ? (tip?.height ?? null) : null) : null;
         return {network: NETWORK, ...chain, anchoring: st && {local_digest: st.local_digest, confirmed_digest: st.confirmed_digest ?? null,
-          confirmed_box_id: st.confirmed_box_id ?? null, confirmed_height: st.confirmed_height ?? null, ...age, pending_tx_id: st.pending_tx_id ?? null,
-          anchored: !!st.confirmed_digest && st.confirmed_digest === st.local_digest, check_interval_seconds: CHECK_INTERVAL_S,
+          confirmed_box_id: st.confirmed_box_id ?? null, confirmed_height: st.confirmed_height ?? null, ...age,
+          ...(tipStatus ? {node_tip: tipStatus} : {}),
+          pending_tx_id: st.pending_tx_id ?? null,
+          anchored: isAnchored(st), check_interval_seconds: CHECK_INTERVAL_S,
           ...(cap ? {daily_cap: {limit: cap.limit, signed_today: cap.signed_today, resets_at: cap.resets_at}} : {}),
-          ...anchorWatch.state(st, cap, last?.t ?? null),
-          ...(last ? {last_update: {tx_id: last.tx_id, signed_at: new Date(last.t).toISOString(), explorer_url: explorerTx(last.tx_id)}} : {})},
+          ...anchorWatch.state(st, cap, last?.t ?? null, {tip: tipStatus, pendingSignedMs: pending?.t ?? null}),
+          ...(last ? {last_update: {tx_id: last.tx_id, ...(last.t === null ? {} : {signed_at: new Date(last.t).toISOString()}), ...(last.confirmed === null ? {} : {confirmed: last.confirmed}), explorer_url: explorerTx(last.tx_id)}} : {}),
+          ...(pending ? {pending_update: {tx_id: pending.tx_id, signed_at: new Date(pending.t).toISOString(), explorer_url: explorerTx(pending.tx_id)}} : {}),
+          ...(dropped ? {dropped_update: {tx_id: dropped.tx_id, signed_at: new Date(dropped.t).toISOString(), explorer_url: explorerTx(dropped.tx_id), note: 'This signed update was superseded or dropped by the node and is not on chain.'}} : {})},
           links: {tracker_nft: `${ex}/en/token/${pilot.chain.tracker_nft_id}`, tracker_address: pilot.chain.tracker_address && `${ex}/en/addresses/${pilot.chain.tracker_address}`}};
       });
       // Each reserve's debt and ratio from the tracker's notes, never the tracker's own total_debt placeholder (reserveRows,
@@ -569,7 +577,7 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
       // agent: authenticate renews a self-serve agent on the open network first, as on every route, and the check
       // answers on that state. So a HEAD sent with a token is refused here, never authenticated.
       if (H && bearer(req)) return headRefused(res, send, 'GET');
-      const asker = bearer(req) ? pilot.authenticate(bearer(req)) : null, ownCheck = asker?.p?.id === payee.id;
+      const asker = bearer(req) ? pilot.authenticate(bearer(req), {features: req.headers['x-valun-features']}) : null, ownCheck = asker?.p?.id === payee.id;
       if (!ownCheck) assertCardPublic(x);
       // Fix inbox #60: deal=vd_... names the offer the payee is deciding on, so the check counts it once, as accepting it
       // does. It is the payee's business: answered only to a check sent with the payee's token, never cached. So is

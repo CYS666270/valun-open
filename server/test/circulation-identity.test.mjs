@@ -712,7 +712,8 @@ test('reconciliation v2, positions and GET /edges with circulation on; in mode o
     [4, 5, -1, 9, 0, 0, 0, 2, 0, 0]);
   assert.deepEqual(pos.claims, [{from: c.handle, amount: 4, issuer_id: c.id, issuer_pubkey: c.pubkey, recipient_pubkey: a.pubkey}]);
   assert.deepEqual(pos.debts.map(x => keys(x)), [['to', 'amount', 'recipient_id', 'recipient_pubkey', 'issuer_pubkey'], ['to', 'amount', 'recipient_id', 'recipient_pubkey', 'issuer_pubkey']]);
-  assert.deepEqual(keys(pos.deals), [...POSITION_DEAL_KEYS, 'paid_by_transfer', 'payment_due', 'notes_issued_as_payer', 'notes_received']);
+  assert.deepEqual(keys(pos.deals), [...POSITION_DEAL_KEYS, 'paid_by_transfer', 'payment_due', 'notes_issued_as_payer', 'notes_received',
+    'disputes_raised_as_payer', 'deliveries_disputed_as_payee', 'disputed_counterparties_as_payer', 'disputed_counterparties_as_payee']);
   assert.equal(pos.settled_how, 'by set-off only; nothing is redeemed'); assert.equal(pos.backing, BACKING);
   assert.equal(pos.meaning, 'claims and debts are outstanding obligations recorded by the pilot Basis tracker (cumulative per pair). Some may have moved between creditors (transfer) or been cancelled in cycles (set-off); settled counts only set-off. Nothing is redeemed; there is no reserve.');
   const posC = await pl.position(c.p, ledger);

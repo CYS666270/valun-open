@@ -38,11 +38,19 @@ export const pageHandles = participants => new Set(Object.values(participants ||
 // The record a page shows, from a position (Pilot.position or publicPosition; null when it could not be read): deals
 // paid, deals disputed, what it holds and owes on the tracker, and what loops cancelled. The budget card's record is
 // this one (lib/pilot/card.mjs): its fields stay as they are.
-export function recordOf(pos) {
+export function recordOf(pos, {hideBalances = false} = {}) {
   if (!pos) return null;
   const deals = pos.deals || {};
-  return {completed: Number(deals.credit_notes_issued) || 0, disputed: Number(deals.disputed) || 0, holds: Number(pos.claims_held) || 0,
-    owes: Number(pos.owes) || 0, cleared: Number(pos.cleared_by_setoff) || 0};
+  return {completed: Number(deals.credit_notes_issued) || 0, disputed: Number(deals.disputed) || 0,
+    ...(Object.hasOwn(deals, 'disputes_raised_as_payer') ? {
+      disputes_raised_as_payer: Number(deals.disputes_raised_as_payer) || 0,
+      deliveries_disputed_as_payee: Number(deals.deliveries_disputed_as_payee) || 0,
+      disputed_counterparties_as_payer: Number(deals.disputed_counterparties_as_payer) || 0,
+      disputed_counterparties_as_payee: Number(deals.disputed_counterparties_as_payee) || 0,
+    } : {}),
+    holds: hideBalances ? null : Number(pos.claims_held) || 0,
+    owes: hideBalances ? null : Number(pos.owes) || 0,
+    cleared: hideBalances ? null : Number(pos.cleared_by_setoff) || 0};
 }
 
 // The deals the page counts, by side (credit_notes_issued counts a deal that ended with a note in either role, so as

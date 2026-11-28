@@ -532,6 +532,9 @@ export async function checkPayer(pilot, p, {amount, payee, showCover = false, de
   const ledger = await pilot.ledger();
   const step = deal ? 'deal' : path ?? 'payer_proposes';
   const card = cardPublic(p) ? await budgetCard(pilot, p, {ledger}) : null;
+  const record = card ? card.record : (showCover ? recordOf(await pilot.position(p, ledger), {hideBalances: true}) : null);
+  const disputeNote = record?.disputes_raised_as_payer >= 2
+    ? [`It has raised ${record.disputes_raised_as_payer} dispute${record.disputes_raised_as_payer === 1 ? '' : 's'} as payer across ${record.disputed_counterparties_as_payer} counterpart${record.disputed_counterparties_as_payer === 1 ? 'y' : 'ies'} (${record.completed} completed).`] : [];
   const payer = card ? await payerSideOf(pilot, p, payee, amount, {ledger, card, deal, step}) : null;
   const P = payer?.side ?? {verdict: 'unknown', rule: null, reasons: [PAYER_NOT_PUBLISHED]};
   // The payee's own figures are shown with the payer's card only (fix inbox #87 review: without it they would show the
@@ -541,7 +544,7 @@ export async function checkPayer(pilot, p, {amount, payee, showCover = false, de
   const counted = figures && !deal ? countedOffers(pilot, p, payee) : [];
   const own = showCover ? await payeeSideOf(pilot, p, payee, amount, {ledger, deal, step, deliverBy, cover: coverReasons}) : null;
   const Q = own && (card ? own : unpublishedSide(pilot, payee, own));
-  let top = {verdict: P.verdict, rule: P.rule, reasons: [...P.reasons, PAYEE_NOT_CHECKED]};
+  let top = {verdict: P.verdict, rule: P.rule, reasons: [...disputeNote, ...P.reasons, PAYEE_NOT_CHECKED]};
   if (Q) {
     // Both sides refuse a new deal the payer proposes: the payer's refusal may come only at its re-check, once the
     // payee's agent accepts, when what it owes a dormant payee counts (room.woken). Its proposal, checked as the payee is
@@ -549,12 +552,12 @@ export async function checkPayer(pilot, p, {amount, payee, showCover = false, de
     const late = step === 'payer_proposes' && P.verdict === 'decline' && Q.verdict === 'decline' && P.rule === 'max_issue_outstanding' && payer.room.woken > 0
       && await pilot.checkMandate(payer.P, 'payer', payee.id, amount, {ledger}).then(() => true, e => { if (e?.code !== 'mandate_exceeded') throw e; return false; });
     const both = combined(P, Q, stepOrder(pilot, deal, p, step, {late}));
-    top = {...both, reasons: [bothSides(P, Q, both.verdict), ...P.reasons, ...countedWords(counted)]};
+    top = {...both, reasons: [bothSides(P, Q, both.verdict), ...disputeNote, ...P.reasons, ...countedWords(counted)]};
   }
   return {verdict: top.verdict, reasons: top.reasons, rule: top.rule,
     payer: {id: p.id, handle: p.handle}, payee: {id: payee.id, handle: payee.handle}, amount,
     mandate: card ? {version: card.mandate.version, expires_at: card.mandate.expires_at} : null, room_left: card ? card.room.room_left : null,
-    approval_needed: top.verdict === 'ask_owner', cover, record: card ? card.record : null,
+    approval_needed: top.verdict === 'ask_owner', cover, record,
     card_hash: card ? card.card_hash : null, checked_at: iso(pilot.now()), took_ms: Math.round(performance.now() - started),
     ...(deal ? {deal_id: deal.id} : {}), ...(counted.length ? {counted_offers: counted} : {}), ...(path !== null ? {path} : {}),
     payer_side: card ? P : null, ...(Q ? {payee_side: Q} : {})};

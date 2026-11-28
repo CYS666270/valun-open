@@ -10,7 +10,7 @@ import {createRequire} from 'node:module';
 const require = createRequire(import.meta.url);
 export const E = require('ergo-lib-wasm-nodejs');
 
-export const PUBLIC_TESTNET_NODE = 'http://213.239.193.208:9052';   // ergo-testnet-6.0.8, extraIndex (checked 2026-11-12)
+export const PUBLIC_TESTNET_NODE = 'http://176.9.15.237:9052';   // ergo-testnet-6.0.8, extraIndex (checked 2026-11-12)
 export const NANO = 1_000_000_000n;                                   // nanoERG per ERG
 export const FEE = 1_000_000;                                         // 0.001 tERG, the node's minimal fee
 export const TRACKER_BOX_VALUE = 10_000_000;                          // 0.01 tERG kept in the tracker box

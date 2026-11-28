@@ -610,10 +610,9 @@ async function runCase(W, live, c) {
   assert.deepEqual([U.payee_side.verdict, U.payee_side.rule, U.payee_side.reasons.length], [Q.verdict, Q.rule, 1], where0);
   assert.deepEqual([U.verdict, U.rule, U.approval_needed], Q.verdict === 'decline' ? ['decline', Q.rule, false] : ['unknown', null, false], where0);
   assert.equal(U.reasons.at(-1), PAYER_NOT_PUBLISHED, where0);
-  // None of the payer's figures (the review of #87): nothing of its card or room, no cover or record, and words with no
-  // number but the payee's own coverage bar and the open-offer limit.
-  assert.deepEqual([U.payer_side, U.mandate, U.room_left, U.card_hash, U.record, U.cover, 'counted_offers' in U, U.deal_id],
-    [null, null, null, null, null, {covered: null, for_other_deals: null, guarantees: []}, false, A.deal_id], where0);
+  // None of the payer's card/room/balance figures (fix #87; deal record stays non-null with redacted balances per #246).
+  assert.deepEqual([U.payer_side, U.mandate, U.room_left, U.card_hash, U.record.holds, U.record.owes, U.record.cleared, U.cover, 'counted_offers' in U, U.deal_id],
+    [null, null, null, null, null, null, null, {covered: null, for_other_deals: null, guarantees: []}, false, A.deal_id], where0);
   assert.doesNotMatch([...U.reasons, ...U.payee_side.reasons].join(' ').replace(/\(min_payer_coverage_pct, \d+%\)/, '').replace(`(${OPEN_NETWORK_MAX_OPEN_OFFERS})`, ''), /\d/, where0);
   if (U.verdict === 'decline') assert.equal(full.outcome, 'refused', where0);
   if (c.kind === 'new') for (const t of [null, W.tokens[W.payer].agent]) assert.deepEqual([(await ask(routes0, W0, q, t)).body.error], ['card_not_public'], where0);

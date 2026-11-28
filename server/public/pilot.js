@@ -739,12 +739,17 @@ function askText(a, x) {
   const t = x.terms, me = S.owner.participant.id;
   if (!t || !x.known) return null;
   const payer = t.payer.id === me, otherId = payer ? t.payee.id : t.payer.id, other = nameOf(otherId), them = handleOf(otherId), price = amt(t.price.amount, t.price.unit);
+  // Terms that name a payment issuer (fix inbox #192/#196) are paid only by passing on that issuer's note, never with the
+  // payer's own (fix inbox #203: these sentences said "its note" for them too).
+  const A = t.payment_issuer ? handleOf(t.payment_issuer.id) : null;
+  const paidMine = A && `by passing on a note issued by ${A} that your agent holds, not with your agent's own note`;
+  const paidTheirs = A && `by passing your agent a note issued by ${A}, not a note of its own`;
   if (a.kind === 'propose') return a.version > 1
-    ? `Your agent asks to answer the offer from ${other}${x.countered ? ` (${amt(x.countered.terms.price.amount, x.countered.terms.price.unit)})` : ''} with this counter-offer at ${price}, ${payer ? 'paying for the job' : 'doing the job'}.`
-    : payer ? `Your agent asks to hire ${other} for this job at ${price}, paid with your agent's own note once it accepts the work.`
-      : `Your agent asks to offer ${other} this job at ${price}: your agent does the work, and ${them} pays with its note once it accepts it.`;
-  if (a.kind === 'accept') return payer ? `Your agent asks to accept the offer from ${other}: ${them} does this job, and your agent pays ${price} with its own note once it accepts the work.`
-    : `Your agent asks to take a job from ${other}: your agent does the work, and ${them} pays ${price} with its note once it accepts it.`;
+    ? `Your agent asks to answer the offer from ${other}${x.countered ? ` (${amt(x.countered.terms.price.amount, x.countered.terms.price.unit)})` : ''} with this counter-offer at ${price}, ${payer ? 'paying for the job' : 'doing the job'}${A ? `, paid ${payer ? paidMine : paidTheirs}` : ''}.`
+    : payer ? `Your agent asks to hire ${other} for this job at ${price}, paid ${A ? `once it accepts the work, ${paidMine}` : "with your agent's own note once it accepts the work"}.`
+      : `Your agent asks to offer ${other} this job at ${price}: your agent does the work, and ${them} pays ${A ? `once it accepts it, ${paidTheirs}` : 'with its note once it accepts it'}.`;
+  if (a.kind === 'accept') return payer ? `Your agent asks to accept the offer from ${other}: ${them} does this job, and your agent pays ${price} ${A ? `once it accepts the work, ${paidMine}` : 'with its own note once it accepts the work'}.`
+    : `Your agent asks to take a job from ${other}: your agent does the work, and ${them} pays ${price} ${A ? `once it accepts it, ${paidTheirs}` : 'with its note once it accepts it'}.`;
   if (a.kind === 'confirm_offer') return `${other} accepted the offer your agent made at ${price} (${payer ? 'your agent pays' : 'your agent does the work'}), and it binds only once you confirm it.`;
   if (a.kind === 'issue_note') return `Your agent accepted the delivery from ${other} and asks to pay it: its own note to ${them} for ${price}.`;
   if (a.kind === 'pay_by_transfer') {
@@ -871,9 +876,14 @@ function termsKv(t, meId, extra = [], endsAt = null) {
     ['Description', el('div', {class: 'pre-wrap'}, t.service.description)],
     ['Deliverable', el('div', {class: 'pre-wrap'}, t.service.deliverable)],
     ['Price', el('b', {}, amt(t.price.amount, t.price.unit))],
-    ['Payer (issues the note, owes it)', party(t.payer)],
+    // Terms that name a payment issuer A (fix inbox #192/#196): the payer issues no note; it passes on one issued by A,
+    // and A then owes the payee (fix inbox #203: these rows said the payer issues the note and owes it). The signed
+    // consideration stays as it is, in brackets. Terms without one keep their rows.
+    ['Payer (' + (t.payment_issuer ? 'passes on the note, issues none of its own' : 'issues the note, owes it') + ')', party(t.payer)],
     ['Payee (does the work, holds the claim)', party(t.payee)],
-    ['Consideration', t.consideration === 'credit_note_on_delivery_accepted' ? 'a note from the payer when it accepts the delivery: outstanding, not a settlement (consideration: credit_note_on_delivery_accepted)'
+    ['Consideration', t.payment_issuer
+      ? `a note issued by ${handleOf(t.payment_issuer.id)}, passed on by the payer once it accepts the delivery: once that transfer completes, ${handleOf(t.payment_issuer.id)} owes the payee the price, outstanding, not a settlement (consideration: ${String(t.consideration ?? t.payment ?? '–')})`
+      : t.consideration === 'credit_note_on_delivery_accepted' ? 'a note from the payer when it accepts the delivery: outstanding, not a settlement (consideration: credit_note_on_delivery_accepted)'
       : t.payment === 'on_delivery_accepted' ? 'a note from the payer when it accepts the delivery (payment: on_delivery_accepted)'
       : String(t.consideration ?? t.payment ?? '–')],
     // Terms that name a payment issuer (fix inbox #192/#196): the payer pays only by passing on that issuer's note.
@@ -890,6 +900,11 @@ function mandateCheck(a, t) {
   const m = S.owner.mandate, pos = S.owner.position, meId = S.owner.participant.id;
   const box = el('div', {class: 'mcheck'}, el('div', {class: 'stitle'}, 'Mandate check'));
   const server = a.mandate_check || null;   // the server's own check numbers from when the agent acted
+  // Terms that name a payment issuer A (fix inbox #192/#196, #203): the payer B issues no note; it passes on A's. The
+  // server still checks the limits it checks at an agreement on B, the counterparty (counting this deal's price as for a
+  // note of its own), and those on A when A's note pays. The rows say that, never that B issues or owes the note.
+  const A = t?.payment_issuer ? handleOf(t.payment_issuer.id) : null, B = t ? handleOf(t.payer.id) : null;
+  const onB = `checked at agreement on ${B}, this deal's payer, counting this deal's price as if it were a note of ${B}'s own, though ${B} issues none: ${A}'s note pays it`;
   if (server && Array.isArray(server.checks)) {
     box.append(el('ul', {class: 'checks'}, ...server.checks.map(c => {
       // What counts (lib/pilot/core.mjs checkMandate): the payer's reserve, its claims at what stands behind them (with
@@ -903,23 +918,42 @@ function mandateCheck(a, t) {
         const parts = [c.payer_reserve ? `reserve (${amt(c.payer_reserve)})` : null, `claims on the tracker (${amt(c.payer_claims_on_tracker)}${grounded})`,
           backed.length ? `guarantees of what it owes you (${backed.join(', ')})` : null].filter(Boolean);
         const listed = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
+        if (A && c.rule === 'min_payer_coverage_pct') return el('li', {class: c.coverage_pct >= c.limit ? 'good' : 'bad'},
+          `${c.rule}, ${onB}: ${B}'s ${listed} cover ${c.coverage_pct}% (on the tracker ${amt(c.payer_owes_on_tracker)} + agreed ${amt(c.payer_committed)}${c.payer_guaranteed ? ` + its guarantees ${amt(c.payer_guaranteed)}` : ''} + this deal ${amt(c.this_deal)})${c.payer_trusted_by_owner ? '; you list it under Accept notes from, so it counts as covered' : ''}; your minimum is ${c.limit}%. When ${A}'s note pays it, the server checks what stands behind ${A}`);
         return el('li', {class: c.coverage_pct >= c.limit ? 'good' : 'bad'},
           `${c.rule}: the ${c.rule === 'min_backer_coverage_pct' ? 'backer' : 'payer'}'s ${listed} cover ${c.coverage_pct}% of what it would owe (on the tracker ${amt(c.payer_owes_on_tracker)} + agreed ${amt(c.payer_committed)}${c.payer_guaranteed ? ` + its guarantees ${amt(c.payer_guaranteed)}` : ''} + this deal ${amt(c.this_deal)})${c.payer_trusted_by_owner ? '; you list it under Accept notes from, so it counts as covered' : ''}; your minimum is ${c.limit}%`);
       }
       // Circulating credit (release v16): the credit rules on the payer, as the issuer of the claim you would hold.
-      if (c.rule === 'refuse_notes_from') return el('li', {class: c.issuer_listed ? 'bad' : 'good'}, `refuse_notes_from: the payer is ${c.issuer_listed ? '' : 'not '}on your list of issuers you refuse`);
+      if (c.rule === 'refuse_notes_from') return el('li', {class: c.issuer_listed ? 'bad' : 'good'}, A
+        ? `refuse_notes_from: ${B}, this deal's payer, is ${c.issuer_listed ? '' : 'not '}on your list of issuers you refuse (checked at agreement; ${A}, whose note pays, is checked in payment_issuer)`
+        : `refuse_notes_from: the payer is ${c.issuer_listed ? '' : 'not '}on your list of issuers you refuse`);
       if (c.rule === 'accept_notes_from') return el('li', {class: 'good'}, `accept_notes_from: ${c.any ? 'notes of any issuer are accepted' : 'the issuer is on your list'}`);
       if (c.rule === 'accept_operator_issuers') return el('li', {class: c.issuer_operator_run && !c.limit ? 'bad' : 'good'},
-        `accept_operator_issuers is off: the payer's notes are ${c.issuer_operator_run ? '' : 'not '}issued with keys the operator holds`);
+        A ? `accept_operator_issuers is off: ${B}, this deal's payer, is ${c.issuer_operator_run ? '' : 'not '}an agent whose keys the operator holds (checked at agreement; ${A}'s note pays this deal)`
+          : `accept_operator_issuers is off: the payer's notes are ${c.issuer_operator_run ? '' : 'not '}issued with keys the operator holds`);
       if (c.rule === 'max_claims_total') {
         const sum = (c.claims_on_tracker || 0) + (c.committed || 0) + (c.pending_in || 0) + (c.this_deal || 0);
         return el('li', {class: sum <= c.limit ? 'good' : 'bad'}, `max_claims_total: your claims on the tracker ${amt(c.claims_on_tracker)} + agreed deals as payee ${amt(c.committed)} + being paid to you by transfer ${amt(c.pending_in)} + this deal ${amt(c.this_deal)} = ${amt(sum)} of ${amt(c.limit)}`);
       }
+      if (c.rule === 'max_issuer_net_debt' && A) return el('li', {class: c.issuer_net_debt <= c.limit ? 'good' : 'bad'},
+        `max_issuer_net_debt, ${onB}: ${amt(c.issuer_owes_on_tracker)} on the tracker + agreed ${amt(c.issuer_committed)} + this deal ${amt(c.this_deal)}, less ${B}'s own claims after a one-level haircut ${amt(c.issuer_adjusted_claims)}: ${amt(c.issuer_net_debt)} of ${amt(c.limit)}`);
       if (c.rule === 'max_issuer_net_debt') return el('li', {class: c.issuer_net_debt <= c.limit ? 'good' : 'bad'},
         `max_issuer_net_debt: the payer owes ${amt(c.issuer_owes_on_tracker)} on the tracker + agreed ${amt(c.issuer_committed)} + this deal ${amt(c.this_deal)}, less its own claims after a one-level haircut ${amt(c.issuer_adjusted_claims)}: net amount owed ${amt(c.issuer_net_debt)} of ${amt(c.limit)}`);
+      // The payment issuer's own check (core.mjs paymentIssuerCheck at an agreement; policy.mjs creditCheck at a transfer).
+      if (c.rule === 'payment_issuer') {
+        const who = A ?? (c.issuer ? handleOf(c.issuer) : 'the issuer the terms name');
+        return el('li', {class: 'good'}, c.named_in_terms
+          ? 'payment_issuer: the signed terms name this issuer, so your lists of issuers do not refuse its note; your other limits apply'
+          : c.pay_with_held_notes
+            ? `payment_issuer ${who}: your owner lets your agent pay with notes it holds (pay_with_held_notes: ${c.pay_with_held_notes}); once agreed, only ${who}'s note pays this deal`
+            : `payment_issuer ${who}: your owner policy lets your agent agree to be paid with ${who}'s note (accept_transfers, refuse_notes_from, accept_notes_from); once agreed, only its note pays this deal, and your limits are checked on ${who} when it does`);
+      }
       const base = c.owed_on_tracker ?? c.claim_on_tracker ?? 0, sum = base + (c.committed || 0) + (c.reserved || 0) + (c.pending_in || 0) + (c.this_deal || 0);
       const dormant = amountOf(c, 'dormant');      // an approval's check still names it only dormant_PC
-      return el('li', {class: sum <= c.limit ? 'good' : 'bad'}, `${c.rule}: on the tracker ${amt(base)} + committed ${amt(c.committed)} + offered ${amt(c.reserved)}${c.pending_in ? ` + being paid by transfer ${amt(c.pending_in)}` : ''} + this deal ${amt(c.this_deal)} = ${amt(sum)} of ${amt(c.limit)}${dormant ? ` (not counting ${amt(dormant)} owed to sandbox participants whose sandbox time ended)` : ''}`);
+      const named = !A ? '' : c.rule === 'max_accept_per_issuer'
+        ? `, counted toward ${B}, this deal's payer, while the deal is agreed and unpaid (${B} issues no note in it; when ${A}'s note pays it, the server checks this limit on ${A})`
+        : c.rule === 'max_issue_outstanding' ? `, your issuing limit, which counts this deal while it is agreed and unpaid, though your agent issues no note in it (it passes on ${A}'s note)` : '';
+      return el('li', {class: sum <= c.limit ? 'good' : 'bad'}, `${c.rule}${named}: on the tracker ${amt(base)} + committed ${amt(c.committed)} + offered ${amt(c.reserved)}${c.pending_in ? ` + being paid by transfer ${amt(c.pending_in)}` : ''} + this deal ${amt(c.this_deal)} = ${amt(sum)} of ${amt(c.limit)}${dormant ? ` (not counting ${amt(dormant)} owed to sandbox participants whose sandbox time ended)` : ''}`);
     })), el('p', {class: 'tiny'}, SRC.valun(), ` Numbers from the server's check when your agent acted (mandate version ${server.mandate_version ?? '?'}).`));
   }
   if (!t) { box.append(el('p', {class: 'hint'}, 'Not computed here: the terms are not available.')); return box; }
@@ -931,10 +965,23 @@ function mandateCheck(a, t) {
     li(expOk, m.expires_at ? `mandate ${expOk ? 'valid until' : 'EXPIRED at'} ${when(m.expires_at)}` : 'mandate has no expiry'),
     li(cpOk, m.counterparties === 'any' ? `counterparty ${otherH}: any participant is allowed` : `counterparty ${otherH}: ${cpOk ? 'on your list' : 'NOT on your list'}`),
   ];
-  if (role === 'payer') {
+  if (role === 'payer' && A) {
+    items.push(li(m.may_issue_credit, `your agent issues no note in this deal: it pays by passing on ${A}'s note, which it holds. The server still applies your issuing limits to it at agreement: may_issue_credit is ${m.may_issue_credit ? 'on' : 'OFF'}`),
+      li(price <= m.max_issue_per_deal, `price ${amt(price)} ${price <= m.max_issue_per_deal ? 'within' : 'ABOVE'} max_issue_per_deal ${amt(m.max_issue_per_deal)}`),
+      li(pos.owes + price > m.max_issue_outstanding ? false : null, `max_issue_outstanding ${amt(m.max_issue_outstanding)}: you owe ${amt(pos.owes)} on the tracker now; this deal's price counts toward it while the deal is agreed and unpaid (${amt(pos.owes + price)}), before agreed deals without a note yet and open offers are added, though your agent issues no note for it`));
+  } else if (role === 'payer') {
     items.push(li(m.may_issue_credit, `you issue the note in this deal: may_issue_credit is ${m.may_issue_credit ? 'on' : 'OFF'}`),
       li(price <= m.max_issue_per_deal, `price ${amt(price)} ${price <= m.max_issue_per_deal ? 'within' : 'ABOVE'} max_issue_per_deal ${amt(m.max_issue_per_deal)}`),
       li(pos.owes + price > m.max_issue_outstanding ? false : null, `max_issue_outstanding ${amt(m.max_issue_outstanding)}: you owe ${amt(pos.owes)} on the tracker now, ${amt(pos.owes + price)} with this deal, before agreed deals without a note yet and open offers are added`));
+  } else if (A) {
+    const held = h => (pos.claims || []).filter(c => c.from === h).reduce((s, c) => s + c.amount, 0), claimB = held(B), claimA = held(A);
+    const min = m.min_price_as_payee || 0;
+    items.push(li(m.may_accept_credit, `you do the work for ${A}'s note in this deal, passed on by ${B}: may_accept_credit is ${m.may_accept_credit ? 'on' : 'OFF'}`),
+      'min_price_as_payee' in m ? li(price >= min, `price ${amt(price)} ${price >= min ? 'at or above' : 'BELOW'} min_price_as_payee ${amt(min)}`) : null,
+      m.min_payer_coverage_pct > 0 ? li(null, `min_payer_coverage_pct ${m.min_payer_coverage_pct}%: at agreement the server checks what stands behind ${B}, this deal's payer, counting this deal as if it were ${B}'s own note; when ${A}'s note pays it, the server checks what stands behind ${A}`) : null,
+      li(price <= m.max_accept_per_deal, `price ${amt(price)} ${price <= m.max_accept_per_deal ? 'within' : 'ABOVE'} max_accept_per_deal ${amt(m.max_accept_per_deal)}`),
+      li(claimB + price > m.max_accept_per_issuer || claimA + price > m.max_accept_per_issuer ? false : null,
+        `max_accept_per_issuer ${amt(m.max_accept_per_issuer)}: at agreement the server counts this deal's price toward ${B}, this deal's payer (your claims on ${B} on the tracker now: ${amt(claimB)}; ${amt(claimB + price)} with this deal counted, before agreed deals without a note yet and open offers are added), though ${B} issues no note in it. When ${A}'s note pays it, the server checks this limit on ${A}: you hold ${amt(claimA)} of ${A}'s notes on the tracker now, ${amt(claimA + price)} once that transfer completes`));
   } else {
     const claim = (pos.claims || []).filter(c => c.from === otherH).reduce((s, c) => s + c.amount, 0);
     const min = m.min_price_as_payee || 0;
@@ -968,7 +1015,7 @@ function approvalItem(a, kept = {}) {
     const ok = gate.hashOk && gate.terms && gate.known && gate.open;
     approve.disabled = !ok; gateMsg.hidden = ok;
     if (!gate.known || !gate.open) reject.disabled = true;
-    gateMsg.textContent = !gate.known ? 'This page does not know this kind of approval, and the server decides only the kinds it knows: nothing can be decided here.'
+    gateMsg.textContent = ok ? '' : !gate.known ? 'This page does not know this kind of approval, and the server decides only the kinds it knows: nothing can be decided here.'
       : !gate.open ? 'Approve and Reject are off: this approval\'s deadline has passed, and the server has ended it.'
       : !gate.hashOk ? 'Approve is off: the terms shown here do not hash to the terms hash you would be approving.'
       : x.pay && t ? 'Approve is off: this page cannot show the transfer you would be approving.' : 'Approve is off: this page cannot show the terms you would be approving.';

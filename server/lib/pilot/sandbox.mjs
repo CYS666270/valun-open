@@ -302,7 +302,7 @@ export class Sandbox {
       if (!this.participant(handle)) {
         if (Object.values(p.s.participants).some(x => x.handle === handle)) { this.log(`sandbox: handle ${handle} is taken; skipped`); continue; }
         const inv = p.createInvite({note: `sandbox agent ${handle}`, maxUses: 1, ttlDays: 1});
-        const j = await p.join({invite: inv.code, handle, operator: OPERATOR, display_name: a.display_name, about: a.about, services: SERVICES_TEXT.slice(0, 300)});
+        const j = await p.join({invite: inv.code, handle, operator: OPERATOR, display_name: a.display_name, about: a.about, services: SERVICES_TEXT.slice(0, 300)}, {allowOperatorName: true});
         const key = await p.basis.keygen();
         const codeHash = crypto.createHash('sha256').update(j.enrollment_code).digest('hex');
         const pop = await p.basis.signHex(key.pubkey_hex, Buffer.from(statements.enroll(j.participant_id, key.pubkey_hex, codeHash), 'utf8').toString('hex'), key.secret_hex);
@@ -416,6 +416,7 @@ export class Sandbox {
     if (text == null) return decline('I could not find the text to process. Put it in a ``` fenced block, after a "TEXT:" label at the end, or as the only quoted string in the description.');
     if (Buffer.byteLength(text, 'utf8') > 16000) return decline('The text is longer than 16,000 bytes; send a shorter one.');
     if (t.price.amount < SERVICES[service].price) return decline(`My price for ${service} is ${amt(SERVICES[service].price)}; offer again at that price.`);
+    if ((t.price.consideration ?? t.price.amount) < t.price.amount) return decline(`I price ${service} at par and do not quote discounts on third-party notes; offer again without price.consideration below price.amount.`);
     // The agent's own limit first: an offer above it could never be accepted, so it is declined, not retried.
     const cap = p.effectiveLimits(x).max_accept_per_deal;
     if (t.price.amount > cap) return decline(`Above my limit: I accept at most ${amt(cap)} per deal. My price for ${service} is ${amt(SERVICES[service].price)}; offer again at that price.`);

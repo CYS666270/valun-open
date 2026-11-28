@@ -52,23 +52,58 @@ export function boxWindows(confirmedHeight, nodeHeight) {
 // node is under way share it, so a node that is down or hangs costs GET /chain one wait of timeoutMs at most once per
 // NODE_HEIGHT_FAILED_KEEP_MS after the last one ended, whatever the number of readers.
 export const NODE_HEIGHT_KEEP_MS = 20_000, NODE_HEIGHT_FAILED_KEEP_MS = 5_000;
-const heights = new Map(), reading = new Map();
-export async function nodeHeight(node, {fetchFn = fetch, timeoutMs = 4000, clock = Date.now} = {}) {
+// The node's tip (fix inbox #241: the testnet node stopped advancing, and GET /chain still said a box in flight would
+// be in a block "usually within minutes"): {height, header_id, block_ms, seen_ms}, read as nodeHeight's height is (one
+// read, kept and shared as above). block_ms is the tip block's timestamp (GET /blocks/<bestFullHeaderId>/header, read
+// once per header, within the same timeoutMs as GET /info; null when the node names no header or that read fails);
+// seen_ms is when this server first read that height (it outlives a failed read, not a restart).
+const heights = new Map(), reading = new Map(), tips = new Map();
+export async function nodeTip(node, {fetchFn = fetch, timeoutMs = 4000, clock = Date.now} = {}) {
   if (typeof node !== 'string' || !/^https?:\/\//.test(node)) return null;
   const kept = heights.get(node), now = clock();
-  if (kept && now >= kept.at && now - kept.at < (kept.height === null ? NODE_HEIGHT_FAILED_KEEP_MS : NODE_HEIGHT_KEEP_MS)) return kept.height;
+  if (kept && now >= kept.at && now - kept.at < (kept.tip === null ? NODE_HEIGHT_FAILED_KEEP_MS : NODE_HEIGHT_KEEP_MS)) return kept.tip;
   if (reading.has(node)) return reading.get(node);
   const read = (async () => {
-    let height = null;
+    let tip = null;
     try {
-      const r = await fetchFn(`${node.replace(/\/+$/, '')}/info`, {signal: AbortSignal.timeout(timeoutMs)});
-      if (r.ok) height = block((await r.json())?.fullHeight);
+      const base = node.replace(/\/+$/, ''), signal = AbortSignal.timeout(timeoutMs);
+      const r = await fetchFn(`${base}/info`, {signal});
+      const info = r.ok ? await r.json() : null, height = block(info?.fullHeight);
+      if (height !== null) {
+        const prev = tips.get(node) ?? null, id = HEX64.test(String(info.bestFullHeaderId)) ? info.bestFullHeaderId : null;
+        let blockMs = prev && id && prev.header_id === id ? prev.block_ms : null;
+        if (id && blockMs === null) {
+          try {
+            const hr = await fetchFn(`${base}/blocks/${id}/header`, {signal});
+            if (hr.ok) blockMs = block((await hr.json())?.timestamp);
+          } catch { /* no header time: the age counts from when this server first saw the height */ }
+        }
+        tip = {height, header_id: id, block_ms: blockMs, seen_ms: prev && prev.height === height ? prev.seen_ms : clock()};
+        tips.set(node, tip);
+      }
     } catch { /* the node did not answer: null */ }
-    heights.set(node, {at: clock(), height});
-    return height;
+    heights.set(node, {at: clock(), tip});
+    return tip;
   })();
   reading.set(node, read);
   try { return await read; } finally { if (reading.get(node) === read) reading.delete(node); }
+}
+export async function nodeHeight(node, opts) { return (await nodeTip(node, opts))?.height ?? null; }
+
+// A node whose newest block is older than this has stalled (fix inbox #241): Ergo testnet aims at a block every 2
+// minutes, and a slow stretch has gone about 30 minutes without one (BLOCK_WAIT), never an hour as it did then.
+export const NODE_STALL_S = 3600;
+const iso = ms => new Date(ms).toISOString();
+// What GET /chain shows of the node's tip (anchoring.node_tip), at `now`: its height; the tip block's time (block_time,
+// null when the node did not give it); when this server first read that height (first_seen_at); how old the tip is
+// (age_seconds, from block_time, else from first_seen_at, so then at least that old: age_from says which); and whether
+// the node has stalled (stalled: age_seconds over stalled_after_seconds). null when the node could not be read.
+export function nodeTipStatus(tip, now = Date.now()) {
+  if (!tip || block(tip.height) === null || !Number.isFinite(tip.seen_ms)) return null;
+  const at = Number.isFinite(tip.block_ms) ? tip.block_ms : null;
+  const age = Math.max(0, Math.floor((now - (at ?? tip.seen_ms)) / 1000));
+  return {height: tip.height, block_time: at === null ? null : iso(at), first_seen_at: iso(tip.seen_ms), age_seconds: age,
+    age_from: at === null ? 'first_seen_at' : 'block_time', stalled: age > NODE_STALL_S, stalled_after_seconds: NODE_STALL_S};
 }
 
 let cache = null;
@@ -118,6 +153,28 @@ export function confirmedUpdates(rows, st, confirmedTx = null) {
   return rows.filter(u => u.tx_id !== pending);
 }
 
+// The updates GET /chain names (fix inbox #241: last_update linked a box update the node had dropped, as if it were on
+// chain). `boxTx`: the transaction that made the tracker's confirmed box, as the node names it (creatingTx), or null.
+//   - last: the update that made the confirmed box ({tx_id, t, confirmed: true}; t null when the spend ledger does not
+//     have it); without boxTx, the newest update not in flight, as before, with confirmed null (not checked);
+//   - pending: the update in flight (pending_tx_id) as the spend ledger has it (t: when it was signed), or null;
+//   - dropped: with boxTx in the ledger, the newest update signed after it that is not in flight, signed more than
+//     DROPPED_AFTER_MS before `now` (the tracker names a box in flight only once it has broadcast it): the tracker no
+//     longer waits for it, so the node dropped it or never took it. null when there is none, or it cannot be told.
+export const DROPPED_AFTER_MS = 60_000;
+export function chainUpdates(rows, st, boxTx = null, now = Date.now()) {
+  const inFlight = st?.pending_tx_id ?? null;
+  const pending = inFlight ? rows.find(u => u.tx_id === inFlight) ?? null : null;
+  if (!HEX64.test(String(boxTx))) {
+    const last = confirmedUpdates(rows, st).at(-1);
+    return {last: last ? {...last, confirmed: null} : null, pending, dropped: null};
+  }
+  const i = rows.findIndex(u => u.tx_id === boxTx);
+  if (i < 0) return {last: {tx_id: boxTx, t: null, input: null, confirmed: true}, pending, dropped: null};
+  const dropped = rows.slice(i + 1).filter(u => u.tx_id !== inFlight && now - u.t > DROPPED_AFTER_MS).at(-1) ?? null;
+  return {last: {...rows[i], confirmed: true}, pending, dropped};
+}
+
 export const isAnchored = st => !!st?.confirmed_digest && st.confirmed_digest === st.local_digest;
 
 // How long the tracker trusts its last observation of its box on chain for a novation that lowers an edge with an
@@ -151,6 +208,17 @@ export const NETTING_FINALITY = 'it stays committed only as long as the tracker 
 // round 2: one wording everywhere, and no date in a server's text). The muse report's replay of the Nov 16-17 blocks, from
 // an IOU to its confirmed box: a median of 5 to 7 minutes, the longest at least 21, while testnet blocks were slow.
 export const BLOCK_WAIT = 'usually within minutes, up to about 30 when Ergo testnet blocks are slow';
+// BLOCK_WAIT's longest wait ("up to about 30"). A box in flight longer than that and the grace is overdue (fix inbox
+// #241: one waited for hours while GET /chain still said "usually within minutes"), and so is one in flight while the
+// node has stalled (NODE_STALL_S): no block can include it until blocks come again.
+export const BLOCK_WAIT_MAX_S = 1800;
+export const IN_FLIGHT_OVERDUE_S = BLOCK_WAIT_MAX_S + OVERDUE_GRACE_S;
+// How long, in words: whole minutes under 2 hours, else whole hours (said as "more than", of a time that is more).
+const longer = s => (s < 7200 ? `${Math.floor(s / 60)} minutes` : `${Math.floor(s / 3600)} hours`);
+// The wait for a block, as the states that name it say it: BLOCK_WAIT, unless the node has stalled (node_tip).
+const STALL = tip => `the Ergo testnet node this server reads has seen no new block for more than ${longer(tip.age_seconds)} (node_tip)`;
+const blockWait = tip => (tip?.stalled ? `not before Ergo testnet blocks come again: ${STALL(tip)}` : BLOCK_WAIT);
+const UNREDEEMABLE = 'the notes recorded since the last confirmed box cannot be redeemed, and the nettings since then are not committed on chain';
 
 // Since when the tracker's state has differed from its confirmed box with no update in flight (in this process: a poll
 // and every GET /chain observe it). null while it is anchored or an update is in flight. A confirmed box that changed
@@ -162,30 +230,49 @@ export const BLOCK_WAIT = 'usually within minutes, up to about 30 when Ergo test
 // the wait nor the box it is compared with (the review of gap/first-use: a tracker restarting every few minutes was
 // never overdue).
 export class AnchorWatch {
-  constructor({now = () => Date.now()} = {}) { this.now = now; this.since = null; this.box = null; }
+  constructor({now = () => Date.now()} = {}) {
+    this.now = now; this.since = null; this.box = null; this.inFlightSince = null; this.pendingTx = null;
+  }
   observe(st) {
     if (!st) return this.since;
-    const box = st.confirmed_box_id ?? null;
-    if (isAnchored(st) || st.pending_tx_id) this.since = null;
+    const box = st.confirmed_box_id ?? null, pending = st.pending_tx_id ?? null;
+    if (isAnchored(st) || pending) this.since = null;
     else if (this.since === null || (box !== null && this.box !== null && box !== this.box)) this.since = this.now();
     if (box !== null) this.box = box;
+    if (isAnchored(st) || !pending) { this.inFlightSince = null; this.pendingTx = null; }
+    else if (this.inFlightSince === null || pending !== this.pendingTx) {
+      this.inFlightSince = this.now(); this.pendingTx = pending;
+    }
     return this.since;
   }
   // The anchoring state GET /chain shows, with what it means for a creditor who wants to redeem. `cap`: the owner's
-  // daily cap as dailyCap() gives it (none: not known, as before). `lastSignedMs`: when the newest tracker box the
-  // wallet adapter signed was signed (the spend ledger), if known: a wait is overdue only past the check interval and
-  // its grace after both that and the state's change, since the tracker posts a box only at its next check.
-  state(st, cap = null, lastSignedMs = null) {
+  // daily cap as dailyCap() gives it (none: not known, as before). `lastSignedMs`: when the newest confirmed tracker
+  // box the wallet adapter signed was signed, if known. `tip`: nodeTipStatus() for stall detection; `pendingSignedMs`:
+  // when the pending tx was signed (spend ledger). An in-flight update is `overdue` when `tip.stalled` or waited
+  // past IN_FLIGHT_OVERDUE_S.
+  state(st, cap = null, lastSignedMs = null, {tip = null, pendingSignedMs = null} = {}) {
     const since = this.observe(st);
     if (!st) return {state: 'unknown', what_this_means: 'The tracker\'s state could not be read just now; try again in a minute.'};
-    const n = CHECK_INTERVAL_S;
+    const n = CHECK_INTERVAL_S, wait = blockWait(tip);
     if (isAnchored(st)) return {state: 'anchored', what_this_means: ANCHORED_MEANS};
     if (st.pending_tx_id) {
-      return {state: 'update_in_flight', what_this_means: `The tracker posted a new tracker box (pending_tx_id): once a block includes it (${BLOCK_WAIT}), the notes recorded before it can be redeemed and the nettings before it are committed (${NETTING_FINALITY}).`};
+      const inFlightAt = Number.isFinite(pendingSignedMs) ? pendingSignedMs : this.inFlightSince;
+      const inFlightSince = inFlightAt === null ? {} : {in_flight_since: new Date(inFlightAt).toISOString()};
+      const inFlightOverdue = inFlightAt !== null && this.now() - inFlightAt > IN_FLIGHT_OVERDUE_S * 1000;
+      if (tip?.stalled) {
+        return {state: 'overdue', ...inFlightSince,
+          what_this_means: `The tracker posted a new tracker box (pending_tx_id), which is not in a block yet because ${STALL(tip)}: until blocks come again, ${UNREDEEMABLE}.`};
+      }
+      if (inFlightOverdue) {
+        return {state: 'overdue', ...inFlightSince,
+          what_this_means: `The tracker posted a new tracker box (pending_tx_id) more than ${Math.round(IN_FLIGHT_OVERDUE_S / 60)} minutes ago and no block has included it yet: ${UNREDEEMABLE}.`};
+      }
+      return {state: 'update_in_flight', ...inFlightSince,
+        what_this_means: `The tracker posted a new tracker box (pending_tx_id): once a block includes it (${wait}), the notes recorded before it can be redeemed and the nettings before it are committed (${NETTING_FINALITY}).`};
     }
     if (cap?.used_up) {
       return {state: 'daily_cap_reached', ...(since !== null ? {unanchored_since: new Date(since).toISOString()} : {}), resumes_at: cap.resets_at,
-        what_this_means: `The tracker's state changed since its last tracker box, and the operator's daily cap of ${cap.limit} tracker boxes (per UTC day) is used up: the next box is posted after ${cap.resets_at} (within ${Math.round(n / 60) + 3} minutes of it). This is a limit the operator set, not a fault. Nothing is lost: once a block includes that box (${BLOCK_WAIT}), the notes recorded since the last box can be redeemed, and the nettings since then are committed (${NETTING_FINALITY}).`};
+        what_this_means: `The tracker's state changed since its last tracker box, and the operator's daily cap of ${cap.limit} tracker boxes (per UTC day) is used up: the next box is posted after ${cap.resets_at} (within ${Math.round(n / 60) + 3} minutes of it). This is a limit the operator set, not a fault. Nothing is lost: once a block includes that box (${wait}), the notes recorded since the last box can be redeemed, and the nettings since then are committed (${NETTING_FINALITY}).`};
     }
     const from = since === null ? null : Math.max(since, Number.isFinite(lastSignedMs) ? lastSignedMs : -Infinity);
     const overdue = from !== null && this.now() - from > (n + OVERDUE_GRACE_S) * 1000;
@@ -194,7 +281,7 @@ export class AnchorWatch {
         what_this_means: `The tracker's state changed and no new tracker box has been posted for more than ${Math.round((n + OVERDUE_GRACE_S) / 60)} minutes: that is a fault of the tracker, not of your note. Until it is fixed, the notes recorded since its last box cannot be redeemed, and the nettings since then are not committed on chain.`};
     }
     return {state: 'waiting_for_next_update', ...(since !== null ? {unanchored_since: new Date(since).toISOString()} : {}),
-      what_this_means: `The tracker's state changed since its last tracker box. The tracker checks every ${n} seconds and posts a new box when its state changed; once a block includes that box (${BLOCK_WAIT}), the notes recorded since its last box can be redeemed, and the nettings since then are committed (${NETTING_FINALITY}).`};
+      what_this_means: `The tracker's state changed since its last tracker box. The tracker checks every ${n} seconds and posts a new box when its state changed; once a block includes that box (${wait}), the notes recorded since its last box can be redeemed, and the nettings since then are committed (${NETTING_FINALITY}).`};
   }
 }
 

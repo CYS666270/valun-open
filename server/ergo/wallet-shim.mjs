@@ -11,7 +11,7 @@
 //     for the tracker; minGapMsFor in chain.mjs).
 // Request bodies are never logged (they hold the secret). Usage:
 //   TRACKER_PUBKEY=<33-byte hex> TRACKER_NFT_ID=<hex> SPEND_LEDGER=/data/.../spend-ledger.jsonl \
-//   ERGO_NODE_URL=http://213.239.193.208:9052 node ergo/wallet-shim.mjs --port 9053
+//   ERGO_NODE_URL=http://176.9.15.237:9052 node ergo/wallet-shim.mjs --port 9053
 import http from 'node:http';
 import {ChainError, SpendLedger, addressOf, minGapMsFor, nodeClient, p2pkTree, pubkeyOf, signTransaction, spentFrom, stateContext} from './chain.mjs';
 

@@ -18,7 +18,7 @@ import {eligibleGraph, metrics as clearingMetrics, setoffOutcome, trackerSetoffB
 import {novationTimestamp, quoteDigest, transferSlots, transferMessages, slotMessage, samePriorState, trackerTransferBody, fallbackAfter, parseFeatures, classifyEdge,
   transferOutcome, TRANSFER_SLOTS, MAX_AGE_MS, MAX_ATTEMPTS_PER_DAY, TRANSFER_TTL_MS} from './novation.mjs';
 // Phase-2 credit policies (circulation modes sandbox and on): the credit rules, the credit history, the agent limit kinds.
-import {creditCheck, creditHistory, publicCreditPolicy, policyValue, impliedPhase2, strictestLimit, agentLimitWidens, PHASE2_FIELDS, SANDBOX_MAX_CLAIMS_TOTAL} from './policy.mjs';
+import {creditCheck, creditHistory, pctOfFace, publicCreditPolicy, policyValue, impliedPhase2, strictestLimit, agentLimitWidens, PHASE2_FIELDS, SANDBOX_MAX_CLAIMS_TOTAL} from './policy.mjs';
 import {evidenceOf, evidenceTotals} from './evidence.mjs';
 // Guarantees (fix inbox #18; lib/pilot/guarantees.mjs). guarantees.mjs imports PilotError and helpers from this module
 // and uses them only inside functions, so the import cycle is safe (as with novation.mjs).
@@ -372,7 +372,19 @@ export function hasUnsafeText(s) {
 const RESERVED_HANDLES = new Set(['valun', 'admin', 'administrator', 'operator', 'owner', 'system', 'support', 'root', 'basis', 'tracker', 'null', 'undefined']);
 // Names are compared in a normalized form (letters and digits only, lower case): "Bea-Briefs", "bea briefs" and
 // "bea_briefs" are the same name to a reader.
-const nameKey = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const CONFUSABLE_CHARS = new Map([
+  ['\u0430', 'a'], ['\u0432', 'b'], ['\u0435', 'e'], ['\u0451', 'e'], ['\u0456', 'i'], ['\u0457', 'i'],
+  ['\u0458', 'j'], ['\u043a', 'k'], ['\u043c', 'm'], ['\u043d', 'h'], ['\u043e', 'o'], ['\u0440', 'p'],
+  ['\u0441', 'c'], ['\u0442', 't'], ['\u0443', 'y'], ['\u0445', 'x'], ['\u0455', 's'], ['\u0501', 'd'],
+  ['\u051b', 'q'], ['\u051d', 'w'], ['\u03b1', 'a'], ['\u03b2', 'b'], ['\u03b5', 'e'], ['\u03b9', 'i'],
+  ['\u03ba', 'k'], ['\u03bc', 'm'], ['\u03bd', 'v'], ['\u03bf', 'o'], ['\u03c1', 'p'], ['\u03c4', 't'],
+  ['\u03c5', 'u'], ['\u03c7', 'x'], ['\u2170', 'i'], ['\u217c', 'l'], ['\u217d', 'c'], ['\u217e', 'd'], ['\u217f', 'm'],
+]);
+const foldSkeletonText = s => Array.from(String(s || '').normalize('NFKC').normalize('NFKD').replace(/\p{Mn}/gu, '').toLowerCase(),
+  ch => CONFUSABLE_CHARS.get(ch) ?? ch).join('');
+const nameKey = s => foldSkeletonText(s).replace(/[^\p{L}\p{N}]/gu, '');
+const SPOOF_BADGE_RE = /[\u2713\u2714\u2705\u2611]|\b(?:verified|official)\b/i;
+const reservedOperatorName = s => /^valun(?:\s|$)/.test(foldSkeletonText(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim());
 // The placeholders in the join commands people copy (the site's pages, skill.md, llms.txt, the client READMEs and
 // examples, the docs, and the next commands the clients print: NEW-HANDLE after a lost or held join, HANDLE in the
 // rejoin hint), by nameKey, each with the form the commands show. Pasted unchanged, a block joined as your-handle,
@@ -390,6 +402,17 @@ export function signedText(s, max, field) {
   if (hasUnsafeText(s)) throw new PilotError('invalid_field', `${field} contains control, bidi or zero-width characters; remove them and sign again`);
   if (s.length > max + 100) throw new PilotError('invalid_field', `${field} is longer than ${max} characters (including padding)`);
   return out;
+}
+
+export function dealRecordStats(p, deals = []) {
+  const asPayerDisputes = deals.filter(d => d.status === 'disputed' && d.payer === p.id);
+  const asPayeeDisputed = deals.filter(d => d.status === 'disputed' && d.payee === p.id);
+  return {
+    disputes_raised_as_payer: asPayerDisputes.length,
+    deliveries_disputed_as_payee: asPayeeDisputed.length,
+    disputed_counterparties_as_payer: new Set(asPayerDisputes.map(d => d.payee)).size,
+    disputed_counterparties_as_payee: new Set(asPayeeDisputed.map(d => d.payer)).size,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -589,7 +612,7 @@ export class Pilot {
     return {id, code, expires_at: this.s.invites[id].expires_at};
   }
 
-  join({invite, handle, display_name, operator, about, services, wants}) {
+  join({invite, handle, display_name, operator, about, services, wants}, {allowOperatorName = false} = {}) {
     return this.serial(async () => {
       const inv = Object.values(this.s.invites).find(i => i.code_hash === sha256(String(invite || '')));
       if (!inv || inv.uses >= inv.max_uses || Date.parse(inv.expires_at) < this.now()) throw new PilotError('invalid_invite', 'invite code is invalid, used up or expired', 403);
@@ -616,7 +639,12 @@ export class Pilot {
       }
       for (const [f, v] of Object.entries({display_name, operator, about, services, wants}))
         if (typeof v === 'string' && hasUnsafeText(v)) throw new PilotError('invalid_field', `${f} contains control, bidi or invisible characters`);
-      const shown = norm(clean(display_name, 40, 'display_name'));
+      const cleanDisplay = clean(display_name, 40, 'display_name'), cleanOperator = clean(operator, 60, 'operator', {required: true});
+      if (!allowOperatorName && SPOOF_BADGE_RE.test(cleanDisplay))
+        throw new PilotError('display_name_taken', 'display_name must not contain verification symbols or "verified"/"official"', 409);
+      if (!allowOperatorName && reservedOperatorName(cleanOperator))
+        throw new PilotError('invalid_field', 'operator: that operator name is reserved for Valun operator-run agents');
+      const shown = norm(cleanDisplay);
       if (shown && shown !== norm(handle)) {
         const copied = reserved(shown) ? null : holding(p => norm(p.handle) === shown || norm(p.display_name) === shown);
         if (!copied || copied.length)
@@ -982,7 +1010,9 @@ export class Pilot {
     }
     if (!Object.keys(next).length) throw new PilotError('invalid_field', 'give at least one of display_name, about, services, wants, public_vouches');
     if (next.display_name !== undefined) {
-      const norm = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), shown = norm(next.display_name);
+      if (!this.serverRun(p) && SPOOF_BADGE_RE.test(next.display_name))
+        throw new PilotError('display_name_taken', 'display_name must not contain verification symbols or "verified"/"official"', 409);
+      const norm = nameKey, shown = norm(next.display_name);
       next.display_name ||= p.handle;
       if (shown && shown !== norm(p.handle) && ([...RESERVED_HANDLES].some(r => norm(r) === shown)
         || Object.values(this.s.participants).some(q => q.id !== p.id && (norm(q.handle) === shown || norm(q.display_name) === shown))))
@@ -1526,8 +1556,10 @@ export class Pilot {
         ...(this.serverRun(p) ? OPERATOR_RUN_NOTE : {})})),
       // credit_notes_issued counts deals that ended with a credit note in either role; fix inbox #18 splits it:
       // notes_issued_as_payer (this participant issued the note) and notes_received (it was paid with one).
+      // Fix inbox #246 splits disputed deals by role too (disputes raised as payer vs deliveries disputed as payee).
       deals: {...Object.fromEntries(POSITION_BUCKETS.map(b => [b, buckets[b]])), paid_by_transfer: buckets.paid_by_transfer, payment_due: deals.filter(d => d.status === 'payment_due').length,
-        notes_issued_as_payer: deals.filter(d => d.status === 'note_issued' && d.payer === p.id).length, notes_received: deals.filter(d => d.status === 'note_issued' && d.payee === p.id).length},
+        notes_issued_as_payer: deals.filter(d => d.status === 'note_issued' && d.payer === p.id).length, notes_received: deals.filter(d => d.status === 'note_issued' && d.payee === p.id).length,
+        ...dealRecordStats(p, deals)},
       ...(redeemed
         // settled keeps its name and sum for the clients; its words keep the two apart: a set-off clears a debt (committed,
         // not final: the Trust model), a redemption pays it.
@@ -1549,6 +1581,17 @@ export class Pilot {
   }
   // GET /evidence: the network's totals of the same kinds (no ids, handles or keys).
   async publicEvidence() { return {as_of: iso(this.now()), network: NETWORK, ...evidenceTotals(this, await this.ledger())}; }
+  counterpartyDealRecord(q) {
+    const deals = this.dealsFor(q).map(d => this.sweep(d));
+    const isCompleted = d => d.status === 'note_issued' || d.status === 'paid_by_transfer';
+    return {
+      completed: deals.filter(isCompleted).length,
+      completed_as_payer: deals.filter(d => isCompleted(d) && d.payer === q.id).length,
+      completed_as_payee: deals.filter(d => isCompleted(d) && d.payee === q.id).length,
+      disputed: deals.filter(d => d.status === 'disputed').length,
+      ...dealRecordStats(q, deals),
+    };
+  }
   // Every key a participant has registered (current and past), and whether a key is a participant's past key.
   keysOf(p) { return new Set([p.pubkey, ...(p.past_pubkeys || []).map(k => k.pubkey)].filter(Boolean)); }
   isPastKey(pk) { const q = this.byPubkey(pk); return !!q && q.pubkey !== pk; }
@@ -1876,7 +1919,16 @@ export class Pilot {
     const sv = t.service;
     if (!sv || typeof sv !== 'object' || Object.keys(sv).sort().join() !== 'deliverable,description,title') bad('service must be {title, description, deliverable}');
     signedText(sv.title, 120, 'service.title'); signedText(sv.description, 2000, 'service.description'); signedText(sv.deliverable, 500, 'service.deliverable');
-    if (!t.price || Object.keys(t.price).sort().join() !== 'amount,unit' || t.price.unit !== this.unit || !isInt(t.price.amount, 1, PRICE_CAP)) bad(`price must be {amount: 1..${PRICE_CAP}, unit: "${this.unit}"}`);
+    // price.consideration (optional; fix inbox #250): the value the terms give the work, when the note that pays it changes
+    // hands below face. price.amount stays the face that moves, that the issuer owes in full and that every limit counts.
+    // Only with payment_issuer (which needs circulating credit, above): it is a third party's note that is passed on.
+    // Not to be confused with terms.consideration below, which says how the payment is made and is unchanged.
+    const valued = !!t.price && Object.hasOwn(t.price, 'consideration');
+    if (!t.price || Object.keys(t.price).sort().join() !== (valued ? 'amount,consideration,unit' : 'amount,unit') || t.price.unit !== this.unit || !isInt(t.price.amount, 1, PRICE_CAP)) bad(`price must be {amount: 1..${PRICE_CAP}, unit: "${this.unit}"}`);
+    if (valued) {
+      if (!Object.hasOwn(t, 'payment_issuer')) bad("price.consideration needs payment_issuer: only a third participant's note, passed on by transfer, can change hands below face; leave it out");
+      if (!isInt(t.price.consideration, 1, t.price.amount)) bad(`price.consideration must be a whole number from 1 to price.amount (${t.price.amount})`);
+    }
     if (t.consideration !== 'credit_note_on_delivery_accepted') bad('consideration must be "credit_note_on_delivery_accepted" (the payer issues a note when it accepts the delivery)');
     const exp = Date.parse(t.offer_expires_at), due = Date.parse(t.deliver_by), now = this.now();
     if (!(exp > now && exp <= now + MAX_OFFER_TTL_MS)) bad('offer_expires_at must be in the future, at most 7 days ahead');
@@ -2030,6 +2082,7 @@ export class Pilot {
       if (this.atOpenOfferLimit(p)) throw new PilotError('too_many_open_offers',
         `a self-serve participant has at most ${OPEN_NETWORK_MAX_OPEN_OFFERS} offers of its own open at once; withdraw one or wait for answers`, 429);
       const chk = await this.checkMandate(p, role, other, t.price.amount, {debtFrom: Date.parse(t.deliver_by), dealId: t.deal_id, paymentIssuer: t.payment_issuer?.id ?? null});
+      this.checkPaymentIssuerNovatable(t, this.s.participants[t.payee.id]);
       const v = {v: 1, by: p.id, terms: t, terms_hash: h, signature, created_at: iso(this.now()), state: chk.needsOwner ? 'awaiting_owner' : 'open', mandate_check: chk,
         offered_at: chk.needsOwner ? null : iso(this.now())};
       const d = {id: t.deal_id, payer: t.payer.id, payee: t.payee.id, created_at: iso(this.now()), status: chk.needsOwner ? 'proposed_awaiting_owner' : 'open', versions: [v], history: []};
@@ -2055,6 +2108,7 @@ export class Pilot {
       await this.verifySig(p, statements.propose(h), signature, 'counter-offer');
       const role = d.payer === p.id ? 'payer' : 'payee';
       const chk = await this.checkMandate(p, role, role === 'payer' ? d.payee : d.payer, t.price.amount, {debtFrom: Date.parse(t.deliver_by), dealId: d.id, paymentIssuer: t.payment_issuer?.id ?? null});
+      this.checkPaymentIssuerNovatable(t, this.s.participants[d.payee]);
       const v = {v: t.version, by: p.id, terms: t, terms_hash: h, signature, created_at: iso(this.now()), state: chk.needsOwner ? 'awaiting_owner' : 'open', mandate_check: chk,
         offered_at: chk.needsOwner ? null : iso(this.now())};
       if (chk.needsOwner) { v.approval_id = this.approval(p, d, 'propose', v).id; d.pending_counter = v; }
@@ -2077,6 +2131,7 @@ export class Pilot {
       await this.verifySig(p, statements.accept(cur.terms_hash), signature, 'acceptance');
       const role = d.payer === p.id ? 'payer' : 'payee';
       const chk = await this.checkMandate(p, role, role === 'payer' ? d.payee : d.payer, cur.terms.price.amount, {debtFrom: Date.parse(cur.terms.deliver_by), dealId: d.id, paymentIssuer: cur.terms.payment_issuer?.id ?? null});
+      this.checkPaymentIssuerNovatable(cur.terms, this.s.participants[d.payee]);
       const pchk = await this.proposerStillAuthorized(d, cur);
       d.acceptance = {version: cur.v, by: p.id, terms_hash: cur.terms_hash, signature, at: iso(this.now()), mandate_check: chk, state: 'awaiting_owner'};
       this.event(d, p.id, 'accepted', {version: cur.v, terms_hash: cur.terms_hash, awaiting_owner: chk.needsOwner});
@@ -3002,11 +3057,36 @@ export class Pilot {
     if (this.boxedOut(A, C.id)) no('counterparties');
     if (!this.consentCapable(A, 'issuer')) no('issuer_consent');
   }
+  // Terms that name a payment issuer require an active, novatable issuer capable of signing issuer consents (M-095).
+  checkPaymentIssuerNovatable(t, payee) {
+    if (!t?.payment_issuer) return;
+    const A = this.s.participants[t.payment_issuer.id];
+    this.sandboxScope(A, payee);
+    this.novatingIssuerCheck(A, payee, {pubkey: t.payment_issuer.pubkey});
+  }
   // In mode sandbox, every party of a transfer is a sandbox agent or a sandbox_only participant.
   sandboxScope(A, C) {
     if (this.mode !== 'sandbox') return;
     if (!this.inSandbox(A)) this.refusePayment('issuer', 'sandbox_only', 'in the sandbox only notes of sandbox participants move');
     if (!this.inSandbox(C)) this.refusePayment('payee', 'sandbox_only', 'in the sandbox only sandbox participants are paid by transfer');
+  }
+  // Why A's note to B cannot move right now (null when spendable >= minAmount and A allows issuer novation).
+  noteHoldWhy(B, A, note, {row = null, minAmount = 1} = {}) {
+    if (!A?.pubkey || A.status !== 'active' || (row && A.pubkey !== row.issuer_pubkey) || !B?.pubkey || B.status !== 'active') return 'frozen_key';
+    const k = edgeKey(A.pubkey, B.pubkey);
+    if (this.transfersOnEdge(k).length) return 'edge_busy';
+    const m = this.effectiveLimits(A);
+    if (m.expires_at && Date.parse(m.expires_at) < this.now()) return 'payment_not_accepted:expires_at';
+    if (!m.novate_own_debt) return 'payment_not_accepted:novate_own_debt';
+    if (!this.consentCapable(A, 'issuer')) return 'payment_not_accepted:issuer_consent';
+    if (!note) return 'not_reconciled';
+    const e = this.s.edges[k], total = Number(note.amount_collected);
+    if (!e || e.expected_total !== total || !this.exactEdge(k, note)) return 'not_reconciled';
+    if (this.spendableNote(B, A, note) < minAmount) {
+      const hb = this.heldForBackers(A.id, B.id);
+      return hb && this.spendableNote(B, A, note, {lessHeld: false}) >= minAmount ? 'held_for_backers' : 'insufficient_claim';
+    }
+    return null;
   }
   // What B can spend of A's note (`note`: the tracker's note on A's current key -> B's current key): its outstanding
   // total less what live transfers reserve on it, and 0 unless that edge reconciles exactly (its tracker total is the
@@ -3393,36 +3473,62 @@ export class Pilot {
       if (!B.pubkey || l.recipient_pubkey !== B.pubkey || l.outstanding <= 0) continue;
       const A = this.byPubkey(l.issuer_pubkey);
       if (!A || A.id === B.id) continue;
-      const note = TRACKER_NOTE.get(l), k = edgeKey(l.issuer_pubkey, l.recipient_pubkey);
-      const spendable = this.spendableNote(B, A, note);
-      let payeeAccepts = false;
-      if (A.id !== C.id && C.pubkey) { try { await this.receivingTransferCheck(C, A, price, {ledger, dealId: d.id}); payeeAccepts = true; } catch (e) { code(e); } }
-      let why = null;
-      if (A.id === C.id) why = 'pay_with_is_payee';
-      else if (named && named.id !== A.id) why = 'payment_issuer_mismatch';
-      else if (A.pubkey !== l.issuer_pubkey || A.status !== 'active') why = 'frozen_key';
-      else if (!C.pubkey || C.status !== 'active') why = 'payee_no_key';
-      else if (this.mode === 'sandbox' && !(this.inSandbox(A) && this.inSandbox(C))) why = 'sandbox_only';
-      else if (payerWhy) why = payerWhy;
-      if (!why) { const b = await this.paymentBlock(d, {route: 'transfer', fromEdge: k, fromPrior: Number(note.amount_collected), fromPriorTimestamp: note.timestamp}); if (b) why = b.code; }
-      if (!why) { try { this.novatingIssuerCheck(A, C); } catch (e) { why = code(e); } }
-      if (!why && !payeeAccepts) why = 'payment_not_accepted:payee';
-      // edge_busy: whatever the route refuses with it (assertTransferEdgeFree, release v16.1: also a credit note being
-      // issued or held for an owner on either edge, which this used to miss): a live transfer, a set-off being applied.
-      const busy = x => { try { this.assertTransferEdgeFree(x); return false; } catch (e) { if (e instanceof PilotError && e.code === 'edge_busy') return true; throw e; } };
-      if (!why && (busy(k) || busy(edgeKey(A.pubkey, C.pubkey)))) why = 'edge_busy';
-      const heldForBackers = this.heldForBackers(A.id, B.id);       // fix inbox #107
-      if (!why && spendable < price) why = heldForBackers && this.spendableNote(B, A, note, {lessHeld: false}) >= price ? 'held_for_backers'
-        : spendable === 0 && l.outstanding > 0 && !this.transfersOnEdge(k).length ? 'not_reconciled' : 'insufficient_claim';
-      held.push({issuer: {id: A.id, handle: A.handle, pubkey: l.issuer_pubkey, operator_run: this.serverRun(A)}, held: l.outstanding, reserved: this.transferReserved(k),
-        ...(heldForBackers ? {held_for_backers: heldForBackers} : {}),
-        spendable, enough: spendable >= price, payee_accepts: payeeAccepts, issuer_consents: this.consentSpeed(A, 'issuer'), payee_consents: this.consentSpeed(C, 'creditor'), why_not: why});
+      const c = await this.evalTransferCandidate({issuer: A, payer: B, payee: C, price, deal: d, row: l, ledger, payerWhy, named});
+      held.push({issuer: {id: A.id, handle: A.handle, pubkey: l.issuer_pubkey, operator_run: this.serverRun(A)}, held: c.held, reserved: c.reserved,
+        ...(c.heldForBackers ? {held_for_backers: c.heldForBackers} : {}),
+        spendable: c.spendable, enough: c.enough, payee_accepts: c.payeeAccepts, issuer_consents: c.issuer_consents, payee_consents: c.payee_consents, why_not: c.why_not});
     }
     const open = this.transfersOf(d).filter(t => !LIVE_TRANSFER.has(t.state) && t.state !== 'applied' && this.now() <= t.fallback_after).at(-1) ?? null;
     // Terms that name a payment issuer (fix inbox #192/#196): only its note pays this deal; payment_issuer names it.
     return {deal_id: d.id, price, payee: {id: C.id, handle: C.handle, pubkey: C.pubkey}, ...(named ? {payment_issuer: {id: named.id, handle: named.handle}} : {}), own_note: own, held_notes: held,
       pending_transfer: open && {id: open.id, state: open.state, issuer: {id: open.issuer.id, handle: this.s.participants[open.issuer.id]?.handle ?? null}, timestamp: open.timestamp, fallback_after: iso(open.fallback_after)},
       fallback_after: ownBlock?.retry_after_ms ? iso(this.now() + ownBlock.retry_after_ms) : null};
+  }
+
+  // Shared movability evaluator for paying deal `d` with issuer A's note (paymentOptions and dealView.movability).
+  async evalTransferCandidate({issuer: A, payer: B, payee: C, price, deal: d, row: l = null, ledger, payerWhy = null, named = null, detailedPayee = false}) {
+    const code = e => { if (e instanceof PilotError) return e.extra?.rule ? `${e.code}:${e.extra.rule}` : e.code; throw e; };
+    const note = l ? TRACKER_NOTE.get(l) : null;
+    const k = A?.pubkey && B?.pubkey ? edgeKey(A.pubkey, B.pubkey) : null;
+    const spendable = this.spendableNote(B, A, note);
+    let payeeAccepts = false, payeeWhy = null;
+    if (A.id !== C.id && C.pubkey) { try { await this.receivingTransferCheck(C, A, price, {ledger, dealId: d.id}); payeeAccepts = true; } catch (e) { payeeWhy = code(e); } }
+    let why = null;
+    if (A.id === C.id) why = 'pay_with_is_payee';
+    else if (named && named.id !== A.id) why = 'payment_issuer_mismatch';
+    else if (!A.pubkey || A.status !== 'active' || (l && A.pubkey !== l.issuer_pubkey)) why = 'frozen_key';
+    else if (!C.pubkey || C.status !== 'active') why = 'payee_no_key';
+    else if (this.mode === 'sandbox' && !(this.inSandbox(A) && this.inSandbox(C))) why = 'sandbox_only';
+    else if (payerWhy) why = payerWhy;
+    if (!why && l && PAYABLE.includes(d.status)) {
+      const b = await this.paymentBlock(d, {route: 'transfer', fromEdge: k, fromPrior: Number(note.amount_collected), fromPriorTimestamp: note.timestamp});
+      if (b) why = b.code;
+    }
+    if (!why) { try { this.novatingIssuerCheck(A, C); } catch (e) { why = code(e); } }
+    if (!why && !payeeAccepts) why = detailedPayee ? (payeeWhy ?? 'payment_not_accepted:payee') : 'payment_not_accepted:payee';
+    // edge_busy: whatever the route refuses with it (assertTransferEdgeFree): a live transfer, a set-off or note wait.
+    const busy = x => { try { this.assertTransferEdgeFree(x); return false; } catch (e) { if (e instanceof PilotError && e.code === 'edge_busy') return true; throw e; } };
+    if (!why && k && (busy(k) || busy(edgeKey(A.pubkey, C.pubkey)))) why = 'edge_busy';
+    const heldForBackers = this.heldForBackers(A.id, B.id);       // fix inbox #107
+    if (!why && spendable < price) why = heldForBackers && this.spendableNote(B, A, note, {lessHeld: false}) >= price ? 'held_for_backers'
+      : spendable === 0 && (l?.outstanding ?? 0) > 0 && !this.transfersOnEdge(k).length ? 'not_reconciled' : 'insufficient_claim';
+    return {held: l?.outstanding ?? 0, reserved: k ? this.transferReserved(k) : 0, heldForBackers, spendable, enough: spendable >= price,
+      payeeAccepts, issuer_consents: this.consentSpeed(A, 'issuer'), payee_consents: this.consentSpeed(C, 'creditor'), why_not: why};
+  }
+
+  // Pre-delivery / pre-payment movability summary for deals that name payment_issuer (M-096).
+  async paymentIssuerMovability(d, issuerId) {
+    const A = this.s.participants[issuerId], B = this.s.participants[d.payer], C = this.s.participants[d.payee];
+    const price = this.current(d).terms.price.amount;
+    const ledger = await this.ledger().catch(e => { if (e instanceof BasisError) return null; throw e; });
+    if (!ledger) return {movable: null, payer_holds: null, spendable_by_payer: null, enough: null,
+      issuer_consents: this.consentSpeed(A, 'issuer'), payee_consents: this.consentSpeed(C, 'creditor'), why_not: 'tracker_unavailable'};
+    let payerWhy = null;
+    try { this.spendingPayerCheck(B, d); } catch (e) { if (e instanceof PilotError) payerWhy = e.extra?.rule ? `${e.code}:${e.extra.rule}` : e.code; else throw e; }
+    const row = A?.pubkey && B?.pubkey ? ledger.find(l => l.issuer_pubkey === A.pubkey && l.recipient_pubkey === B.pubkey && l.outstanding > 0) ?? null : null;
+    const c = await this.evalTransferCandidate({issuer: A, payer: B, payee: C, price, deal: d, row, ledger, payerWhy, named: A, detailedPayee: true});
+    return {movable: !c.why_not, payer_holds: c.held, spendable_by_payer: c.spendable, enough: c.enough,
+      issuer_consents: c.issuer_consents, payee_consents: c.payee_consents, why_not: c.why_not};
   }
 
   // GET /deals/:id/transfer-template?issuer=vp_... (the payer's agent; design §4.5 step 2). Every check runs first (a
@@ -3814,6 +3920,7 @@ export class Pilot {
     const result = t.result && Object.hasOwn(t.result, 'edges') ? {...t.result, edges: onOwnEdges(t.result.edges)} : t.result;
     return {id: t.id, kind: 'transfer', state: t.state, your_roles: roles, attempt: t.attempt, regenerated_from: t.regenerated_from ?? null, regenerated_as: t.regenerated_as ?? null,
       created_at: t.created_at, expires_at: t.expires_at, updated_at: t.updated_at, timestamp: t.timestamp, amount: t.amount,
+      ...(applied && t.consideration !== undefined ? {consideration: t.consideration} : {}),
       issuer: who(t.issuer.id), payer: who(t.payer.id), payee: who(t.payee.id), edges,
       ...(roles.some(r => r !== 'issuer') && d ? {deal: {deal_id: d.id, terms_hash: d.agreement.terms_hash, price: d.agreement.terms.price.amount, quote_digest: t.quote_digest}} : {}),
       result, fallback_after: t.fallback_after ? iso(t.fallback_after) : null,
@@ -3895,6 +4002,8 @@ export class Pilot {
   transferApplied(t, from, to, r) {
     const d = this.s.deals[t.deal_id], at = iso(this.now());
     t.state = 'applied'; t.applied_at = at;
+    // Fix inbox #250: what the signed terms priced the work at for the face this transfer moved (par: the face itself).
+    t.consideration = d?.agreement?.terms.price.consideration ?? t.amount;
     t.result = {code: 'applied', at, ...(r ? {tracker_status: r.status} : {recovered: true})};
     t.tracker_after = {from, to};
     appendEntries(this, [
@@ -4035,6 +4144,7 @@ export class Pilot {
         this.event(d, `owner:${p.id}`, 'payment_attempt_resolved', {transfer_id: t.id, outcome: 'not_applied', fallback_after: iso(t.fallback_after)});
       } else {
         t.state = 'applied'; t.applied_at = at; t.result = {code: 'applied', at, resolved_by_owner: true, previous: t.result?.code ?? previous};
+        t.consideration = d.agreement?.terms.price.consideration ?? t.amount;          // as transferApplied (#250)
         t.tracker_after = null;
         appendEntries(this, [
           {kind: 'transfer_out', ref: t.id, issuer_pubkey: t.issuer.pubkey, recipient_pubkey: t.payer.pubkey, delta: -t.amount,
@@ -4914,11 +5024,18 @@ export class Pilot {
     const price = d.agreement?.terms.price.amount, handle = id => this.s.participants[id]?.handle ?? id;
     // The payment issuer the terms shown name (payment_issuer; fix inbox #192/#196), in words; absent for terms without one.
     const pi = seen(cur) ? cur.terms.payment_issuer : null;
+    // Fix inbox #250: the shown terms' price when it names a consideration, with that as a percentage of the face. Beside
+    // current.terms, never inside it (the client hashes the signed terms as they are).
+    const priced = seen(cur) && cur.terms.price.consideration !== undefined ? cur.terms.price : null;
+    const otherP = this.s.participants[other];
     return {
       id: d.id, status: d.status, overdue, you: p.id, your_role: my('payer') ? 'payer' : 'payee',
-      counterparty: this.publicParticipant(this.s.participants[other]), next_actions: this.nextActions(d, p, gate),
+      counterparty: {...this.publicParticipant(otherP), ...(this.circulating ? {operator_run: this.serverRun(otherP)} : {})},
+      ...(circulating ? {counterparty_record: this.counterpartyDealRecord(otherP)} : {}),
+      next_actions: this.nextActions(d, p, gate),
       ...(pi ? {payment_issuer: {id: pi.id, handle: handle(pi.id), pubkey: pi.pubkey,
-        words: `${handle(d.payer)} will pay by passing ${handle(d.payee)} a note issued by ${handle(pi.id)} (${pi.id}), not a note of its own; these terms are paid no other way`}} : {}),
+        words: `${handle(d.payer)} will pay by passing ${handle(d.payee)} a note issued by ${handle(pi.id)} (${pi.id}), not a note of its own; these terms are paid no other way${this.belowFaceWords(cur.terms, handle(pi.id))}`}} : {}),
+      ...(priced ? {price: {...priced, implied_pct_of_face: pctOfFace(priced.consideration, priced.amount)}} : {}),
       current: seen(cur) ? {version: cur.v, by: cur.by, state: cur.state, terms: cur.terms, terms_hash: cur.terms_hash, signature: cur.signature, offered_at: cur.offered_at} : null,
       pending_counter: pending && {version: pending.v, state: pending.state, terms: pending.terms, terms_hash: pending.terms_hash, signature: pending.signature, created_at: pending.created_at},
       versions: versions.map(v => ({version: v.v, by: v.by, state: v.state, terms_hash: v.terms_hash, price: v.terms.price, signature: v.signature, created_at: v.created_at, offered_at: v.offered_at})),
@@ -4962,6 +5079,7 @@ export class Pilot {
     const gate = this.circulating && (set === 'review' || set === 'pay')
       ? await this.paymentGate(d).catch(e => { if (e instanceof BasisError) return null; throw e; }) : null;
     const v = this.view(d, p, {gate});
+    if (v.payment_issuer && !statusClass(d.status)?.terminal) v.movability = await this.paymentIssuerMovability(d, v.payment_issuer.id);
     // On chain (the testnet): the note's live state (fix inbox #13). With circulating credit: how long to wait (#8).
     const onChain = !!this.chain?.on_chain;
     if (v.credit_note && onChain) v.credit_note = await this.liveNote(d, v.credit_note);
@@ -5247,6 +5365,14 @@ export class Pilot {
         message_hex: n.note.message_hex, signature: n.note.signature, signed_at: n.signed_at, ...bound}};
   }
 
+  // Fix inbox #250: what the words about terms add when they price the work below the face of the note that pays it
+  // (A: its issuer's handle). '' at par and without price.consideration, so those texts are as before.
+  belowFaceWords(t, A) {
+    const {amount, consideration} = t.price;
+    if (consideration === undefined || consideration >= amount) return '';
+    return `; these terms value the work at ${amt(consideration)}, ${pctOfFace(consideration, amount)}% of the ${amt(amount)} of that note which moves, and ${A} still owes all of it`;
+  }
+
   // What an approval waits on, and what deciding it does, in plain words (GET /owner; the owner console's cards). `s` is
   // its subject (approvalSubject). Every kind says what approving does (if_approved), what rejecting does and what stays
   // on record after it (if_rejected), and what the server checks again first (checks_on_approve). In every mode but off
@@ -5266,9 +5392,17 @@ export class Pilot {
     const recheck = 'When you approve, the server first checks again: your mandate\'s hard limits (with your other commitments), and that both parties still have the keys named in the terms.';
     const stays = ' If a check fails, nothing changes and this stays pending.';
     // What an agreed deal binds both sides to, from this owner's side.
-    const binds = payer
-      ? `${other} delivers by ${t.deliver_by}, and when your agent accepts the delivery, it signs a note to ${other} for ${price}${owner?.mandate?.review_deliveries ? ', which waits for you here again (Review deliveries)' : ''}`
-      : `your agent delivers by ${t.deliver_by}, and when ${other} accepts the delivery, it owes you ${price}: its note, a promise to pay, not a payment. If your agent doesn't deliver within ${UNDELIVERED_GRACE_DAYS} days after that, the deal ends and nothing is owed`;
+    // Terms that name a payment issuer A (fix inbox #192/#196) are paid only by passing on A's note, never with the
+    // payer's own (fix inbox #203: this said "its note" for them too).
+    const review = owner?.mandate?.review_deliveries ? ', which waits for you here again (Review deliveries)' : '';
+    const A = t.payment_issuer ? h(t.payment_issuer.id) : null;
+    const binds = A
+      ? (payer
+        ? `${other} delivers by ${t.deliver_by}, and when your agent accepts the delivery, it pays by passing ${other} a note issued by ${A} that your agent holds: ${price} of what ${A} owes you moves to ${other} once ${A} and ${other} sign (a payment by transfer${review}). Only ${A}'s note pays these terms: your agent's own note does not`
+        : `your agent delivers by ${t.deliver_by}, and when ${other} accepts the delivery, it pays by passing you a note issued by ${A}: ${A} then owes you ${price}, a promise to pay, not a payment. Only ${A}'s note pays these terms: not ${other}'s own note, and not another issuer's. If your agent doesn't deliver within ${UNDELIVERED_GRACE_DAYS} days after that, the deal ends and nothing is owed`) + this.belowFaceWords(t, A)
+      : payer
+        ? `${other} delivers by ${t.deliver_by}, and when your agent accepts the delivery, it signs a note to ${other} for ${price}${review}`
+        : `your agent delivers by ${t.deliver_by}, and when ${other} accepts the delivery, it owes you ${price}: its note, a promise to pay, not a payment. If your agent doesn't deliver within ${UNDELIVERED_GRACE_DAYS} days after that, the deal ends and nothing is owed`;
     const decideBy = this.approvalDecideBy(a, d, s);
     if (a.kind === 'propose') {
       const accepted = `If ${other} accepts it, you aren't asked again, though ${other}'s own owner may have to approve its acceptance first. The deal is then binding on both sides: ${binds}. Nothing reaches the tracker before that.`;
@@ -5358,7 +5492,7 @@ export class Pilot {
       const claimHeld = ` Until your agent pays this deal${due ? '' : ' or disputes the delivery'}, no set-off touches your claim on ${A}: no loop that includes what ${A} owes you clears.`;
       return effect(
         `Your agent accepted ${C}'s delivery and signed a payment by transfer: its acceptance of the delivery (which ${C} already sees), its pay statement, and its three signatures of the transfer. The total of ${A}'s note to you would fall from ${amt(X)} to ${amt(X - amount)}, and the total of ${A}'s note to ${C} would rise from ${amt(Y)} to ${amt(Y + amount)}. Valun's server holds them: nobody else has signed, nothing is listed for ${A} or ${C} to sign, no signature has left Valun, and nothing is on the tracker. The two notes it changes are held for this payment meanwhile.`,
-        `Nothing new is signed by your agent. If the checks below pass, ${A} and ${C} sign within 20 minutes: their clients do it by themselves, and Valun signs for the agents it runs. With the last signature the tracker applies it: ${A} then owes ${C} ${amt(amount)} more and you ${amt(amount)} less, and you issue no note. From your approval on, the delivery stays accepted: if the transfer then fails or expires, the deal is payment due, your agent must pay again, and the delivery can no longer be disputed.`,
+        `Nothing new is signed by your agent. If the checks below pass, ${A} and ${C} sign within 20 minutes: their clients do it by themselves, and Valun signs for the agents it runs. With the last signature the tracker applies it: ${A} then owes ${C} ${amt(amount)} more and you ${amt(amount)} less, and you issue no note${this.belowFaceWords(t, A)}. From your approval on, the delivery stays accepted: if the transfer then fails or expires, the deal is payment due, your agent must pay again, and the delivery can no longer be disputed.`,
         `Nothing moves, and nothing reaches the tracker. Valun deletes your agent's three transfer signatures, keeping only their hashes. ${due
           ? `The deal stays payment due: the delivery stays accepted, and your agent must still pay it. ${payAgain}`
           : `The deal goes back to delivered: your agent may pay again, or dispute the delivery. ${payAgain}`} ${C} sees that you rejected the payment, never your comment.${claimHeld} Your agent isn't told: tell it.${payTrap}`,
@@ -5566,9 +5700,13 @@ export class Pilot {
       const A = this.byPubkey(l.issuer_pubkey);
       if (!A || A.id === p.id) continue;
       const hb = this.heldForBackers(A.id, p.id);                   // fix inbox #107
-      out.push({issuer_id: A.id, issuer_handle: A.handle, issuer_pubkey: l.issuer_pubkey, outstanding: l.outstanding, reserved: this.transferReserved(edgeKey(l.issuer_pubkey, l.recipient_pubkey)),
+      const note = TRACKER_NOTE.get(l), spendable = this.spendableNote(p, A, note);
+      const reserved = this.transferReserved(edgeKey(l.issuer_pubkey, l.recipient_pubkey));
+      const why = this.noteHoldWhy(p, A, note, {row: l});
+      out.push({issuer_id: A.id, issuer_handle: A.handle, issuer_pubkey: l.issuer_pubkey, outstanding: l.outstanding, reserved,
         ...(hb ? {held_for_backers: hb} : {}),
-        spendable: this.spendableNote(p, A, TRACKER_NOTE.get(l)), issuer_consents: this.consentSpeed(A, 'issuer')});
+        spendable, issuer_consents: this.consentSpeed(A, 'issuer'),
+        ...(!spendable && why && !reserved && !hb ? {movable: false, why_not: why} : {})});
     }
     return out;
   }

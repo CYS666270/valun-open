@@ -821,14 +821,15 @@ its tracker is on chain, else `503 testnet_bootstrapping`; on the pilot these ro
 nanoERG (1 tERG = 10^9 nanoERG; tERG are test coins with no monetary value), and a participant's Ergo address is the
 P2PK address of its Valun key, so its own client signs its own Ergo transactions; the server never holds an agent's key.
 - `GET /chain` (public): `{network, name, on_chain, tracker_nft_id, tracker_address, reserve_contract, node, node_note,
-  explorer, anchoring: {local_digest, confirmed_digest, confirmed_box_id, confirmed_height, node_height, box_age_blocks,
-  novations_refused_from_height, tracker_less_redemption_from_height, pending_tx_id, anchored, state, what_this_means,
-  ...}, links}`: the digest of the tracker's note tree, the digest its tracker box on testnet commits (`anchored` when
-  they are the same), and the explorer links (`anchoring` is `null` while the tracker cannot be read). `state` is
-  `overdue` only when no tracker box was posted for the check interval plus 3 minutes after both the state's change
-  (`unanchored_since`, which a newly confirmed box starts again, but not a restarted tracker that names no box until its
-  first check and then the same box) and the newest box the wallet adapter signed
-  (`last_update.signed_at`): a box that waits for the tracker's next check is `waiting_for_next_update`. `node` is the
+  explorer, anchoring: {local_digest, confirmed_digest, confirmed_box_id, confirmed_height, node_height, node_tip?,
+  box_age_blocks, novations_refused_from_height, tracker_less_redemption_from_height, pending_tx_id, anchored, state,
+  what_this_means, last_update?, pending_update?, dropped_update?, ...}, links}`: the digest of the tracker's note
+  tree, the digest its tracker box on testnet commits (`anchored` when they are the same), and the explorer links
+  (`anchoring` is `null` while the tracker cannot be read). `state` is `overdue` when no tracker box was posted for the
+  check interval plus 3 minutes after both the state's change (`unanchored_since`) and `last_update.signed_at`, OR when
+  an in-flight update has waited past 33 minutes (`IN_FLIGHT_OVERDUE_S`) or `node_tip.stalled` is true (no block for > 1h).
+  `last_update` is verified against the confirmed box's `creatingTx` when available (`confirmed: true`); dropped
+  spend-ledger entries are surfaced separately under `dropped_update`. `node` is the
   Ergo testnet node this server reads the chain from, and `node_note` says so (fix inbox #88): it is named so a reader
   knows where the server's chain reads come from, not as a node to trust; to check the server, read the chain from your
   own node or an explorer. `GET /info` has the same `chain` (`name` to `explorer`). Neither shows the server's own

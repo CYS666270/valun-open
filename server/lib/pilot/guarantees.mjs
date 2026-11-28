@@ -871,7 +871,33 @@ export class GuaranteeBook {
     const ledger = await this.P.ledger();
     return this.list().filter(g => this.visibleTo(g, p)).map(g => this.view(g, p, ledger)).reverse();
   }
-  async viewFor(p, id) { const g = this.party(id, p); return this.view(g, p, await this.P.ledger()); }
+  async viewFor(p, id) {
+    const g = this.guarantee(id);
+    const ledger = await this.P.ledger();
+    if (this.visibleTo(g, p)) return this.view(g, p, ledger);
+    if (!g.offer?.offered_at) throw new PilotError('not_found', `unknown guarantee ${id}`, 404);
+    if (this.P.mode === 'sandbox' && !this.P.inSandbox(this.P.s.participants[g.backer])) {
+      throw new PilotError('not_found', `unknown guarantee ${id}`, 404);
+    }
+    return this.publicSummary(g, ledger);
+  }
+  // #245 (M-098): non-parties see that an offered guarantee exists and its key state without leaking private creditor terms.
+  publicSummary(g, ledger = null) {
+    this.sweep(g);
+    if (ledger) this.lapseStale(ledger, [g]);
+    const P = this.P, t = g.terms, who = id => { const q = P.s.participants[id]; return {id, handle: q?.handle ?? null}; };
+    const owed = ledger ? this.owed(g, ledger) : null, unpaid = ledger ? this.dealsUnpaid(g, ledger) : null;
+    const claimed = this.claimed(g), honored = this.honoredAmount(g), callable = this.callable(g, owed, unpaid);
+    return {
+      guarantee_id: g.id, exists: true, your_role: null, visibility: 'non_party_summary', covers_you: false,
+      effective_cover_for_you: 0,
+      state: g.state, backer: who(g.backer), issuer: who(g.issuer), unit: P.unit, cap: t.cap.amount,
+      claimed, honored, remaining_cap: Math.max(0, t.cap.amount - claimed),
+      callable_now: callable, callable_from: t.due_at, due_at: t.due_at, expires_at: t.expires_at,
+      covers: t.covers === COVERS_DEALS ? COVERS_DEALS_TEXT : COVERS_TEXT,
+      what_this_means: 'This guarantee names another creditor, not you; it does not cover you if you take this note.',
+    };
+  }
   // The owner's approval view (GET /owner, POST /owner/approvals answers): the held offer, until when the owner can
   // decide it (decide_by: the offer's expiry, sweep), and its effect in the deal approvals' shape (Pilot.approvalEffect):
   // what is already signed and held, what approving and rejecting do, the deadline and what is checked again. Approving

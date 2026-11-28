@@ -208,7 +208,8 @@ test('the card: its shape, the mandate the server enforces, the room as checkMan
     {guarantee_id: g1.id, backer: {id: cy.id, handle: 'cy-backer'}, creditor: null, cap: 3, remaining: 3, expires_at: g1.terms.expires_at}]});
   assert.ok(!r.text.includes(bob.id) && !r.text.includes(eve.id) && !r.text.includes('bob-creditor') && !r.text.includes('eve-creditor'), 'no creditor is named');
   assert.ok(!r.text.includes('dan-backer'), 'a backer who did not choose public vouches is not named');
-  assert.deepEqual(card.record, {completed: 1, disputed: 1, holds: 2, owes: 4, cleared: 0});
+  assert.deepEqual(card.record, {completed: 1, disputed: 1, disputes_raised_as_payer: 1, deliveries_disputed_as_payee: 0,
+    disputed_counterparties_as_payer: 1, disputed_counterparties_as_payee: 0, holds: 2, owes: 4, cleared: 0});
   assert.equal(card.check, `https://valun.tech/pilot/v1/participants/${amy.id}/check?amount={amount}&payee={payee}`);
   assert.equal(card.page, 'https://valun.tech/agent/amy-payer');
   assert.deepEqual(keysDeep(card).filter(k => /_PC$|^PC$/.test(k)), [], 'unit-neutral names only (fix inbox #32)');
@@ -263,7 +264,8 @@ test('the verdicts, each the answer the server gives when the payer\'s agent pro
   assert.deepEqual([c.payer, c.payee], [{id: ann.id, handle: 'ann-payer'}, {id: bob.id, handle: 'bob-payee'}]);
   assert.deepEqual(c.mandate, {version: 2, expires_at: ann.mandate.expires_at});
   assert.deepEqual(c.cover, {covered: null, for_other_deals: null, guarantees: []}, 'no token: the payee\'s cover is not shown');
-  assert.deepEqual(c.record, {completed: 0, disputed: 0, holds: 0, owes: 9, cleared: 0});
+  assert.deepEqual(c.record, {completed: 0, disputed: 0, disputes_raised_as_payer: 0, deliveries_disputed_as_payee: 0,
+    disputed_counterparties_as_payer: 0, disputed_counterparties_as_payee: 0, holds: 0, owes: 9, cleared: 0});
   assert.equal(c.card_hash, (await budgetCard(pilot, ann)).card_hash);
   assert.ok(Math.abs(Date.parse(c.checked_at) - clock.t) < 1000 && Number.isInteger(c.took_ms) && c.took_ms >= 0);
   assert.equal(await server(ann, 5), 'open');
@@ -974,8 +976,11 @@ test('fix inbox #87: a payer without a published card: the payee\'s own check an
   assert.deepEqual(c.payee_side, {verdict: 'decline', rule: 'min_payer_coverage_pct',
     reasons: ["Your owner's coverage bar (min_payer_coverage_pct, 100%) refuses this payer's note for this amount; it has published no budget card, so its own figures are not shown."]});
   assert.deepEqual(c.reasons, ['Your side refuses it (min_payer_coverage_pct); its side was not checked.', PAYER_NOT_PUBLISHED]);
-  // Nothing of pz's card or room, nor the cover and record beside them (the payee's own figures on pz, review of #87).
-  assert.deepEqual([c.mandate, c.room_left, c.card_hash, c.record, c.cover], [null, null, null, null, {covered: null, for_other_deals: null, guarantees: []}]);
+  // Nothing of pz's card or room, nor the cover and balance figures beside them (fix inbox #87; deal record stays non-null per #246).
+  assert.deepEqual([c.mandate, c.room_left, c.card_hash, c.record, c.cover], [null, null, null,
+    {completed: 0, disputed: 0, disputes_raised_as_payer: 0, deliveries_disputed_as_payee: 0,
+      disputed_counterparties_as_payer: 0, disputed_counterparties_as_payee: 0, holds: null, owes: null, cleared: null},
+    {covered: null, for_other_deals: null, guarantees: []}]);
   assert.equal(exit071(c), 1);
   assert.ok(summary071(c).startsWith('Decline: Your side refuses it (min_payer_coverage_pct); its side was not checked, Its owner has not published its budget card'), summary071(c));
   const d = await w.propose(pz, py, 2);
@@ -1032,7 +1037,10 @@ test('fix inbox #87: the payee\'s own check of a payer without a card shows none
   for (const n of [777, 779, 333, 1110, 4141, 7890, 5959]) assert.doesNotMatch(data(c), new RegExp(`\\b${n}\\b`), `${n} is not shown`);
   assert.deepEqual(data(c).match(/\d+%/g), ['100%'], "no coverage %: only py's own bar");
   assert.doesNotMatch(data(c), /payer_committed|payer_claims|payer_owes|backing_for_you|would owe|claims on the tracker|covered \d|counted_offers/);
-  assert.deepEqual([c.mandate, c.room_left, c.card_hash, c.record, c.cover], [null, null, null, null, {covered: null, for_other_deals: null, guarantees: []}]);
+  assert.deepEqual([c.mandate, c.room_left, c.card_hash, c.record, c.cover], [null, null, null,
+    {completed: 0, disputed: 0, disputes_raised_as_payer: 0, deliveries_disputed_as_payee: 0,
+      disputed_counterparties_as_payer: 0, disputed_counterparties_as_payee: 0, holds: null, owes: null, cleared: null},
+    {covered: null, for_other_deals: null, guarantees: []}]);
   // Every reason is figure-free, whatever py's own side says: refused on another rule, allowed, or held for its owner.
   for (const [mandate, expected] of [[{max_accept_per_deal: 1}, ['decline', 'max_accept_per_deal', 'Your own limits refuse it (max_accept_per_deal); this payer has published no budget card, so the check shows no figures.']],
     [{max_accept_per_deal: 900, min_payer_coverage_pct: 0}, ['accept', null, 'Your own limits allow it.']],

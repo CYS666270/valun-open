@@ -421,6 +421,81 @@ test('an agent of the operator\'s lab is named as one of the operator\'s test ag
   assert.equal(rec('house-scribe').operator_test_agent, undefined, 'a house agent keeps its own label');
 });
 
+// Fix inbox #203: terms that name a payment issuer are paid only by passing on that issuer's note. The card's ask and
+// its "If you approve" say so, on the payee's acceptance and on the payer's offer, and never "its note" / "own note" as
+// what pays; the exact terms keep their Payment issuer row. Cards for terms without one are unchanged (the tests above).
+test("a card for terms that name a payment issuer says the payer pays by passing on that issuer's note, never with its own (fix inbox #203)", async () => {
+  const w = await world({issuer: true}), page = await openPage({base: w.base, token: w.ownerToken});
+  await until(() => cardOf(page, w, 'issuerAccept') && cardOf(page, w, 'issuerOffer'), 'both cards');
+  const acc = cardOf(page, w, 'issuerAccept'), off = cardOf(page, w, 'issuerOffer');
+  assert.equal(text(acc.querySelector('.appr-ask')),
+    `Your agent asks to take a job from dave-docs: your agent does the work, and dave-docs pays ${NANO(2e6)} once it accepts it, by passing your agent a note issued by carol-research, not a note of its own.`);
+  assert.match(rows(acc)['If you approve'], new RegExp(`when dave-docs accepts the delivery, it pays by passing you a note issued by carol-research: carol-research then owes you ${esc(NANO(2e6))}, a promise to pay, not a payment\\. Only carol-research's note pays these terms: not dave-docs's own note, and not another issuer's\\.`));
+  assert.doesNotMatch(rows(acc)['If you approve'], /it owes you [^:]*: its note/);
+  assert.equal(text(off.querySelector('.appr-ask')),
+    `Your agent asks to hire dave-docs for this job at ${NANO(2e6)}, paid once it accepts the work, by passing on a note issued by carol-research that your agent holds, not with your agent's own note.`);
+  assert.match(rows(off)['If you approve'], new RegExp(`when your agent accepts the delivery, it pays by passing dave-docs a note issued by carol-research that your agent holds: ${esc(NANO(2e6))} of what carol-research owes you moves to dave-docs once carol-research and dave-docs sign \\(a payment by transfer, which waits for you here again \\(Review deliveries\\)\\)\\. Only carol-research's note pays these terms: your agent's own note does not`));
+  assert.doesNotMatch(rows(off)['If you approve'], /it signs a note to dave-docs/);
+  for (const c of [acc, off]) assert.match(text(c), /Payment issuerthe payer pays only by passing the payee a note issued by carol-research, not a note of its own/);
+});
+
+// Fix inbox #203, the exact-terms table: for terms that name a payment issuer, the Payer row and the Consideration row say
+// the payer passes on the issuer's note and issues none, and that the issuer owes the payee once the transfer completes;
+// every row of the card agrees, and the terms hash still checks out (Approve on). Display only: terms without one keep
+// their rows.
+const termsRows = card => {
+  const dl = card.querySelectorAll('dl').find(d => d.querySelectorAll('dt').some(x => text(x) === 'Price'));
+  const dt = dl.querySelectorAll('dt'), dd = dl.querySelectorAll('dd');
+  return Object.fromEntries(dt.map((x, i) => [text(x), text(dd[i])]));
+};
+test("the exact terms of a card naming a payment issuer: the payer passes on the issuer's note and issues none, and the issuer owes the payee once the transfer completes (fix inbox #203)", async () => {
+  const w = await world({issuer: true}), page = await openPage({base: w.base, token: w.ownerToken});
+  await until(() => cardOf(page, w, 'issuerAccept') && cardOf(page, w, 'issuerOffer') && cardOf(page, w, 'accept'), 'the cards');
+  const CONS = "a note issued by carol-research, passed on by the payer once it accepts the delivery: once that transfer completes, carol-research owes the payee the price, outstanding, not a settlement (consideration: credit_note_on_delivery_accepted)";
+  for (const key of ['issuerAccept', 'issuerOffer']) {
+    const c = cardOf(page, w, key), r = termsRows(c);
+    assert.ok(Object.hasOwn(r, 'Payer (passes on the note, issues none of its own)'), `${key}: the payer row says it passes on the note`);
+    assert.ok(!Object.hasOwn(r, 'Payer (issues the note, owes it)'), `${key}: never that the payer issues the note`);
+    assert.equal(r.Consideration, CONS);
+    assert.match(r['Payment issuer'], /^the payer pays only by passing the payee a note issued by carol-research, not a note of its own/);
+    assert.doesNotMatch(text(c), /a note from the payer when it accepts the delivery/);
+    assert.equal(button(c, 'Approve').disabled, false, `${key}: the terms hash still checks out`);
+  }
+  // The payee's card: its ask, If you approve and its terms all name carol-research's note, passed on by dave-docs.
+  const acc = cardOf(page, w, 'issuerAccept');
+  assert.match(text(acc.querySelector('.appr-ask')), /dave-docs pays .* once it accepts it, by passing your agent a note issued by carol-research, not a note of its own\./);
+  assert.match(rows(acc)['If you approve'], /it pays by passing you a note issued by carol-research: carol-research then owes you /);
+  assert.match(termsRows(acc)['Payer (passes on the note, issues none of its own)'], /^dave-docs /);
+  // The Mandate check (fix inbox #203): the server's rows and the page's own say what is checked on the payer at agreement
+  // and on the issuer at payment, never that the payer issues or owes the note; the payment issuer's own check is a
+  // sentence, not an empty sum. Approve is on, and the hidden gate message is empty.
+  const mc = key => cardOf(page, w, key).querySelector('.mcheck').querySelectorAll('li').map(text);
+  const pay = mc('issuerAccept'), offer = mc('issuerOffer');
+  for (const [key, lines] of [['issuerAccept', pay], ['issuerOffer', offer]]) {
+    const all = lines.join('\n');
+    assert.doesNotMatch(all, /dave-docs owes you|mira-research owes you|you issue the note in this deal|the payer owes|the payer's notes are/, `${key}: no row says the payer issues or owes the note`);
+    assert.doesNotMatch(all, /payment_issuer: on the tracker|of –/, `${key}: the payment issuer's check is not drawn as a sum`);
+    assert.equal(text(cardOf(page, w, key).querySelector('.gate-msg')), '', `${key}: the hidden gate message is empty while Approve is on`);
+  }
+  assert.ok(pay.includes("payment_issuer carol-research: your owner policy lets your agent agree to be paid with carol-research's note (accept_transfers, refuse_notes_from, accept_notes_from); once agreed, only its note pays this deal, and your limits are checked on carol-research when it does"));
+  assert.ok(pay.some(l => /^max_accept_per_issuer, counted toward dave-docs, this deal's payer, while the deal is agreed and unpaid \(dave-docs issues no note in it; when carol-research's note pays it, the server checks this limit on carol-research\): on the tracker /.test(l)));
+  assert.ok(pay.includes("you do the work for carol-research's note in this deal, passed on by dave-docs: may_accept_credit is on"));
+  assert.ok(pay.some(l => new RegExp(`^max_accept_per_issuer ${esc(NANO(40e6))}: at agreement the server counts this deal's price toward dave-docs, this deal's payer \\(your claims on dave-docs on the tracker now: ${esc(NANO(0))}; ${esc(NANO(2e6))} with this deal counted, .*\\), though dave-docs issues no note in it\\. When carol-research's note pays it, the server checks this limit on carol-research: you hold ${esc(NANO(3e6))} of carol-research's notes on the tracker now, ${esc(NANO(5e6))} once that transfer completes$`).test(l)));
+  assert.ok(offer.includes("payment_issuer carol-research: your owner lets your agent pay with notes it holds (pay_with_held_notes: when_asked); once agreed, only carol-research's note pays this deal"));
+  assert.ok(offer.includes("your agent issues no note in this deal: it pays by passing on carol-research's note, which it holds. The server still applies your issuing limits to it at agreement: may_issue_credit is on"));
+  assert.ok(offer.some(l => /^max_issue_outstanding, your issuing limit, which counts this deal while it is agreed and unpaid, though your agent issues no note in it \(it passes on carol-research's note\): on the tracker /.test(l)));
+  // A card for terms without a payment issuer keeps its Mandate check as before.
+  const plainMc = mc('accept').join('\n');
+  assert.match(plainMc, new RegExp(`max_accept_per_issuer ${esc(NANO(40e6))}: sandbox-exact owes you ${esc(NANO(0))} on the tracker now, ${esc(NANO(3e6))} with this deal`));
+  assert.match(plainMc, /you do the work for a note in this deal: may_accept_credit is on/);
+  assert.doesNotMatch(plainMc, /payment_issuer|issues no note/);
+  // A card for terms without a payment issuer keeps its rows.
+  const plain = termsRows(cardOf(page, w, 'accept'));
+  assert.ok(Object.hasOwn(plain, 'Payer (issues the note, owes it)'));
+  assert.equal(plain.Consideration, 'a note from the payer when it accepts the delivery: outstanding, not a settlement (consideration: credit_note_on_delivery_accepted)');
+  assert.ok(!Object.hasOwn(plain, 'Payment issuer'));
+});
+
 // The review of console/first-use: a card's deadline is kept true while the page shows it, also when no refresh comes
 // (the 30-s refresh waits while a note is being typed): at decide_by the card says the approval expired and turns
 // Approve and Reject off.

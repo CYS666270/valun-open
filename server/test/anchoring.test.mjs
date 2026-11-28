@@ -510,7 +510,7 @@ test('a box confirmed between two looks starts the wait again, and one signed la
   const next = w3.state(ahead(H('d')), null, lastBox);
   assert.equal(next.state, 'waiting_for_next_update', 'X, null, Y: a new box, so the wait starts again');
   assert.equal(next.unanchored_since, new Date(now).toISOString());
-  assert.match(fs.readFileSync(new URL('../lib/pilot/http.mjs', import.meta.url), 'utf8'), /\.\.\.anchorWatch\.state\(st, cap, last\?\.t \?\? null\)/, 'GET /chain passes the newest box signed');
+  assert.match(fs.readFileSync(new URL('../lib/pilot/http.mjs', import.meta.url), 'utf8'), /\.\.\.anchorWatch\.state\(st, cap, last\?\.t \?\? null\b/, 'GET /chain passes the newest box signed');
 });
 
 // The node that names a box's transaction (creatingTx), now also read for positions and agent pages: a lookup that
@@ -636,4 +636,59 @@ test('loop words on the testnet: amounts in tERG, the chain named, never the pil
   assert.match(loops.loopDescription(loop), /cancelled 0\.002 tERG of notes in one set-off\. No coins moved\./);
   assert.match(loops.loopDescription(loop), /anchors its state on Ergo testnet/);
   assert.doesNotMatch(loops.loopDescription(loop), /pilot|credits/);
+});
+
+test('a dropped box and a stalled testnet node (fix inbox #241): update_in_flight becomes overdue and dropped updates are surfaced safely', async () => {
+  const limit = anchors.IN_FLIGHT_OVERDUE_S * 1000;
+  let now = 10_000_000;
+  const w = new anchors.AnchorWatch({now: () => now});
+  const inFlight = {local_digest: 'b', confirmed_digest: 'a', confirmed_box_id: H('c'), pending_tx_id: H('5')};
+  assert.equal(w.state(inFlight).state, 'update_in_flight');
+  now += limit + 1;
+  const timedOut = w.state(inFlight);
+  assert.equal(timedOut.state, 'overdue');
+  assert.match(timedOut.what_this_means, /more than 33 minutes ago/);
+  assert.doesNotMatch(timedOut.what_this_means, /usually within minutes/);
+
+  const tip = anchors.nodeTipStatus({height: 645300, header_id: H('a'), block_ms: now - 7_200_000, seen_ms: now}, now);
+  assert.equal(tip.stalled, true);
+  assert.equal(tip.age_from, 'block_time');
+  const w2 = new anchors.AnchorWatch({now: () => now});
+  const stalled = w2.state(inFlight, null, null, {tip, pendingSignedMs: now - 60_000});
+  assert.equal(stalled.state, 'overdue');
+  assert.match(stalled.what_this_means, /seen no new block for more than 2 hours \(node_tip\)/);
+
+  // GET /chain exposes node_tip, pending_update, dropped_update, and confirmed last_update when creatingTx resolves.
+  const rows = [
+    {t: new Date(now - 600_000).toISOString(), kind: 'tracker_box', tx_id: H('2'), inputs: [H('a')]},
+    {t: new Date(now - 120_000).toISOString(), kind: 'tracker_box', tx_id: H('3'), inputs: [H('b')]},
+  ];
+  const nodeSrv = http.createServer((req, res) => {
+    if (req.url === '/info') {
+      return res.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({fullHeight: 645300, bestFullHeaderId: H('a')}));
+    }
+    if (req.url === `/blocks/${H('a')}/header`) {
+      return res.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({timestamp: Date.now() - 7_200_000}));
+    }
+    if (req.url === `/utxo/byId/${H('9')}`) {
+      return res.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({transactionId: H('2')}));
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise(r => nodeSrv.listen(0, '127.0.0.1', r));
+  const {srv, call} = await server({
+    trackerState: async () => ({local_digest: 'e', confirmed_digest: 'd', confirmed_box_id: H('9'), confirmed_height: 645200, pending_tx_id: H('4')}),
+    spendLedger: ledgerFile(rows),
+    node: `http://127.0.0.1:${nodeSrv.address().port}`,
+  });
+  try {
+    const a = (await call('GET', '/pilot/v1/chain')).body.anchoring;
+    assert.equal(a.state, 'overdue');
+    assert.equal(a.node_tip.height, 645300);
+    assert.equal(a.node_tip.stalled, true);
+    assert.equal(a.last_update.tx_id, H('2'));
+    assert.equal(a.last_update.confirmed, true);
+    assert.equal(a.dropped_update.tx_id, H('3'));
+    assert.match(a.dropped_update.note, /dropped/);
+  } finally { srv.close(); nodeSrv.close(); }
 });

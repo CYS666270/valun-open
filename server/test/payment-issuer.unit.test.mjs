@@ -228,3 +228,64 @@ test("the payer's own note is refused (409 terms_name_payment_issuer) at the tem
   const d2 = await delivered(w, null);
   assert.ok((await pilot.dealView(d2, P)).next_actions.includes('complete'));
 });
+
+test('M-095: propose, counter and accept refuse a payment_issuer that cannot novate (missing issuer consent or novate_own_debt disabled) before recording anything', async () => {
+  const w = world(), {pilot, P, Q, A, X} = w;
+  A.client_features = {consents: false, roles: [], at: iso(w.clock.t)};
+  await assert.rejects(propose(w, terms(w, {extra: {payment_issuer: party(A)}})), e => code('payment_not_accepted')(e) && e.status === 403 && e.extra.rule === 'issuer_consent');
+  assert.equal(Object.keys(pilot.s.deals).length, 0);
+  X.mandate.novate_own_debt = false;
+  await assert.rejects(propose(w, terms(w, {extra: {payment_issuer: party(X)}})), e => code('payment_not_accepted')(e) && e.status === 403 && e.extra.rule === 'novate_own_debt');
+  // Counter naming unconsenting issuer fails cleanly without adding a version.
+  const openT = terms(w); await propose(w, openT);
+  const cur = pilot.current(pilot.deal(openT.deal_id));
+  const c = {...terms(w, {by: Q, extra: {payment_issuer: party(A)}}), deal_id: openT.deal_id, version: 2, prior_terms_hash: cur.terms_hash};
+  await assert.rejects(pilot.counter(Q, openT.deal_id, {terms: c, terms_hash: termsHash(c), signature: sig()}), e => code('payment_not_accepted')(e) && e.extra.rule === 'issuer_consent');
+  assert.equal(pilot.deal(openT.deal_id).versions.length, 1);
+  // Offer valid at propose, then issuer loses consent before accept -> accept refuses.
+  A.client_features = {consents: true, roles: ['issuer', 'creditor'], at: iso(w.clock.t)};
+  const t2 = terms(w, {extra: {payment_issuer: party(A)}}); await propose(w, t2);
+  A.client_features = {consents: false, roles: [], at: iso(w.clock.t)};
+  await assert.rejects(accept(w, t2.deal_id), e => code('payment_not_accepted')(e) && e.extra.rule === 'issuer_consent');
+  assert.equal(pilot.deal(t2.deal_id).status, 'open');
+});
+
+test('M-094 and M-096: spendableNotes and dealView.movability expose consent, novation and claim blockers before delivery', async () => {
+  const w = world(), {pilot, P, Q, A, X} = w;
+  Q.client_features = {consents: false, roles: [], at: iso(w.clock.t)};
+  const t = terms(w, {extra: {payment_issuer: party(A)}});
+  await propose(w, t);
+  let seen = await pilot.dealView(pilot.deal(t.deal_id), Q);
+  assert.deepEqual([seen.movability.movable, seen.movability.payee_consents, seen.movability.why_not], [false, 'unavailable', 'payment_not_accepted:creditor_consent']);
+  Q.client_features = {consents: true, roles: ['creditor'], at: iso(w.clock.t)};
+  seen = await pilot.dealView(pilot.deal(t.deal_id), Q);
+  assert.deepEqual([seen.movability.movable, seen.movability.enough, seen.movability.why_not], [false, false, 'insufficient_claim']);
+  // Fund P with reconciled notes from A (movable) and X (issuer consent missing -> spendable 0 with why_not).
+  for (const I of [A, X]) {
+    const s = sig(), ts = w.clock.t - 60e3;
+    J.appendEntries(pilot, [{kind: 'issue', ref: 'vd_' + hex(8), issuer_pubkey: I.pubkey, recipient_pubkey: P.pubkey, delta: 5, total_after: 5, timestamp: ts, signature: s}]);
+    w.edges.set(`${I.pubkey}>${P.pubkey}`, note(5, ts, s));
+  }
+  X.client_features = {consents: false, roles: [], at: iso(w.clock.t)};
+  const sn = pilot.spendableNotes(P, await pilot.ledger());
+  assert.deepEqual(sn.find(n => n.issuer_id === X.id), {issuer_id: X.id, issuer_handle: X.handle, issuer_pubkey: X.pubkey, outstanding: 5, reserved: 0,
+    spendable: 0, issuer_consents: 'unavailable', movable: false, why_not: 'payment_not_accepted:issuer_consent'});
+  assert.equal(Object.hasOwn(sn.find(n => n.issuer_id === A.id), 'why_not'), false);
+  seen = await pilot.dealView(pilot.deal(t.deal_id), Q);
+  assert.deepEqual([seen.movability.movable, seen.movability.spendable_by_payer, seen.movability.enough, seen.movability.why_not], [true, 5, true, null]);
+});
+
+test('M-094 (#244): issuer with null client_features stays spendable=0 until X-Valun-Features declares issuer role via authenticate', async () => {
+  const w = world(), {pilot, P, Q} = w;
+  const rawTok = 'vpa_' + hex(16);
+  P.agent_token_hash = crypto.createHash('sha256').update(rawTok, 'utf8').digest('hex');
+  P.client_features = null;
+  const s = sig(), ts = w.clock.t - 60e3;
+  J.appendEntries(pilot, [{kind: 'issue', ref: 'vd_' + hex(8), issuer_pubkey: P.pubkey, recipient_pubkey: Q.pubkey, delta: 3, total_after: 3, timestamp: ts, signature: s}]);
+  w.edges.set(`${P.pubkey}>${Q.pubkey}`, note(3, ts, s));
+  let rowP = pilot.spendableNotes(Q, await pilot.ledger()).find(n => n.issuer_id === P.id);
+  assert.deepEqual([rowP.spendable, rowP.issuer_consents, rowP.movable, rowP.why_not], [0, 'unavailable', false, 'payment_not_accepted:issuer_consent']);
+  pilot.authenticate(rawTok, {features: 'consents/1;roles=issuer,creditor,setoff'});
+  rowP = pilot.spendableNotes(Q, await pilot.ledger()).find(n => n.issuer_id === P.id);
+  assert.deepEqual([rowP.spendable, rowP.issuer_consents, Object.hasOwn(rowP, 'why_not')], [3, 'auto', false]);
+});

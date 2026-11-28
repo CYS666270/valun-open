@@ -410,6 +410,17 @@ test('HTTP: /info lists guarantees/1 and the statements; the routes take agent t
     assert.deepEqual([ok.status, ok.body.state], [200, 'active']);
     const unknown = await req('GET', `/guarantees/vg_${'0'.repeat(16)}`, {token: C.token});
     assert.equal(unknown.status, 404);
+    // #245 (M-098): a non-party sees existence and key state (guarantor, cap, callable state, expiry) without creditor leak.
+    const D = await w.person('dan', {approve_above: 1000});
+    const nonParty = await req('GET', `/guarantees/${t.guarantee_id}`, {token: D.token});
+    assert.equal(nonParty.status, 200, JSON.stringify(nonParty.body));
+    assert.deepEqual(
+      [nonParty.body.exists, nonParty.body.visibility, nonParty.body.covers_you, nonParty.body.effective_cover_for_you,
+       nonParty.body.your_role, nonParty.body.backer.id, nonParty.body.cap, nonParty.body.state, nonParty.body.expires_at,
+       'creditor' in nonParty.body],
+      [true, 'non_party_summary', false, 0, null, B.id, t.cap.amount, 'active', t.expires_at, false],
+    );
+    assert.match(nonParty.body.what_this_means, /does not cover you if you take this note/);
   } finally { server.close(); }
 });
 

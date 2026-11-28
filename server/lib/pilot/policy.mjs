@@ -210,7 +210,28 @@ export async function creditCheck(pilot, C, X, amount, {via, ledger = null, excl
 }
 
 // ---------- what GET /participants/{id} publishes (circulation modes sandbox and on) ----------
+// Fix inbox #250: the value the terms give the work as a percentage of the face of the note that pays it, to two
+// decimals (100: par).
+export const pctOfFace = (consideration, face) => Math.round(consideration * 10000 / face) / 100;
+
+// Fix inbox #250: how p's notes changed hands. Every applied payment by transfer of a note p issued, by what its signed
+// terms priced the work at (t.consideration; absent, as on every transfer recorded before: par) against the face moved.
+// Discounted or par is judged on the whole numbers, never the rounded percentage (999999 of 1000000 rounds to 100).
+// null while none of p's notes has moved. The figures are the payer's and the payee's: p signs none of them, and p owes
+// the full face whatever they are.
+function transferDiscounts(pilot, p) {
+  const rows = Object.values(pilot.s.transfers || {}).filter(t => t.state === 'applied' && t.issuer.id === p.id)
+    .sort((a, b) => Date.parse(a.applied_at) - Date.parse(b.applied_at));
+  if (!rows.length) return null;
+  const worth = t => t.consideration ?? t.amount, pct = rows.map(t => pctOfFace(worth(t), t.amount));
+  const discounted = rows.filter(t => worth(t) < t.amount).length;
+  return {discounted_count: discounted, par_count: rows.length - discounted,
+    min_pct_of_face: pct.reduce((a, x) => Math.min(a, x)), max_pct_of_face: pct.reduce((a, x) => Math.max(a, x)), last_pct_of_face: pct.at(-1)};
+}
+
 // The credit history: aggregates only (no deal, counterparty or amount of a single deal), from Valun's own records.
+// transfer_discounts (transferDiscounts, present once a note of its has moved) gives percentages only, of which the
+// minimum, maximum and last are each one transfer's.
 // `deals`: the participant's deals, swept (Pilot.position). Counts and PC: notes it issued as payer (note_issued), deals it
 // paid by transfer as payer and was paid by transfer as payee, set-offs applied with it as a member and the PC they
 // cleared on its edges (one side: its claims fell by as much as its debts), deals it accepted and has not paid
@@ -228,10 +249,12 @@ export function creditHistory(pilot, p, deals) {
   for (const [k, e] of Object.entries(pilot.s.edges || {})) if (keys.has(k.split('>')[0])) cleared += e.setoff_PC ?? 0;
   let first = null;
   for (const d of deals) { const at = d.versions?.[0]?.offered_at; if (typeof at === 'string' && (first === null || at < first)) first = at; }
+  const discounts = transferDiscounts(pilot, p);
   return {
     notes_issued: honors.length ? {count: issued.count + viaG.count, PC: issued.PC + viaG.PC, via_guarantee: viaG} : issued,
     paid_by_transfer: sum(of('payer', 'paid_by_transfer')),
     received_by_transfer: sum(of('payee', 'paid_by_transfer')),
+    ...(discounts ? {transfer_discounts: discounts} : {}),
     cleared_by_setoff: {count: Object.values(pilot.s.setoffs || {}).filter(o => o.state === 'applied' && o.members?.includes(p.id)).length, PC: cleared},
     payment_due: of('payer', 'payment_due').length,
     disputes: {raised: of('payer', 'disputed').length, received: of('payee', 'disputed').length},
