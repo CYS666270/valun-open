@@ -89,6 +89,8 @@ class FaultServer:
             return 200, ME
         if method == 'POST' and path == '/pilot/v1/deals':
             return 201, {'id': 'vd_0123456789abcdef', 'status': 'open'}
+        if method == 'POST' and path == '/pilot/v1/join-sandbox':
+            return 201, {'participant_id': 'vp_0123456789ab', 'network': 'valun-testnet-1', 'pad': 'x' * 6000}
         return 404, {'error': 'not_found', 'message': 'no such route'}
 
     def handle(self, h):
@@ -110,6 +112,7 @@ class FaultServer:
             n = self.counts.get(key, 0)
             self.counts[key] = n + 1
             self.seen.append((method, path, headers.get('accept-encoding')))
+            self.headers = getattr(self, 'headers', []) + [dict(headers)]
         modes = self.schedule.get(key, ['ok'])
         mode = modes[min(n, len(modes) - 1)]
         if mode == 'nothing':
@@ -125,13 +128,15 @@ class FaultServer:
             status, body = 502, b'<html><body>502 Bad Gateway</body></html>'
         elif mode == 'busy503':
             status, body = 503, json.dumps({'error': 'tracker_unavailable', 'message': 'try again in a minute'}).encode()
-        elif mode == 'gzip':
+        elif mode in ('gzip', 'gzip_noterm', 'gzip_partial'):
             body, extra = gzip.compress(body), 'Content-Encoding: gzip\r\n'
         head = (f'HTTP/1.1 {status} X\r\nContent-Type: application/json; charset=utf-8\r\n{extra}Connection: close\r\n'
                 'Transfer-Encoding: chunked\r\n\r\n').encode()
         if mode == 'partial':
             h.wfile.write(head + f'{len(body):X}\r\n'.encode() + body[:4337])
-        elif mode == 'noterm':
+        elif mode == 'gzip_partial':
+            h.wfile.write(head + f'{len(body):X}\r\n'.encode() + body[:-5])
+        elif mode in ('noterm', 'gzip_noterm'):
             h.wfile.write(head + f'{len(body):X}\r\n'.encode() + body + b'\r\n')
         else:
             h.wfile.write(head + f'{len(body):X}\r\n'.encode() + body + b'\r\n0\r\n\r\n')
@@ -1895,6 +1900,34 @@ class AnHttpsProxyUrlWithoutCredentials(AnHttpsProxyUrlWithCredentials):
         self.assertNotIn('proxy-authorization', self.listener.saw[0].lower())
         rc, out = self.cli('doctor')
         self.assertIn('The proxy URL Python sets for https starts with https://, but Python reaches a proxy without TLS', out)
+
+
+class NoCloseAndGzipSalvage(Base):
+    """#248: Client requests omit urllib's Connection: close and salvage complete gzip bodies when the trailing chunk is cut."""
+
+    def test_requests_do_not_send_connection_close(self):
+        self.client().request('GET', '/pilot/v1/info', auth=False)
+        self.assertEqual(len(self.fs.headers), 1)
+        self.assertNotEqual((self.fs.headers[0].get('connection') or '').lower(), 'close')
+        self.assertNotIn('connection', self.fs.headers[0])
+
+    def test_complete_gzip_without_terminating_chunk_succeeds_without_retrying_writes(self):
+        self.cut('GET /pilot/v1/info', 'gzip_noterm')
+        self.assertEqual(self.client().request('GET', '/pilot/v1/info', auth=False)['network'], 'valun-testnet-1')
+        self.assertEqual(self.fs.count('GET /pilot/v1/info'), 1)
+
+        self.cut('POST /pilot/v1/join-sandbox', 'gzip_noterm')
+        res = self.client().join_sandbox('alice', 'op')
+        self.assertEqual(res['network'], 'valun-testnet-1')
+        self.assertEqual(self.fs.count('POST /pilot/v1/join-sandbox'), 1)
+
+    def test_truncated_gzip_is_still_refused_and_never_retries_writes(self):
+        self.cut('POST /pilot/v1/join-sandbox', 'gzip_partial')
+        with self.assertRaises(vc.ValunError) as e:
+            self.client().join_sandbox('alice', 'op')
+        self.assertEqual((e.exception.code, e.exception.extra.get('cause'), e.exception.extra.get('transport_error')),
+                         ('unreachable', 'connection_cut', 'IncompleteRead'))
+        self.assertEqual(self.fs.count('POST /pilot/v1/join-sandbox'), 1)
 
 
 if __name__ == '__main__':
