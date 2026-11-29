@@ -692,3 +692,61 @@ test('a dropped box and a stalled testnet node (fix inbox #241): update_in_fligh
     assert.match(a.dropped_update.note, /dropped/);
   } finally { srv.close(); nodeSrv.close(); }
 });
+
+test('#241 & #255: peer/header lag flags node_tip.lagging + overdue + novation_fresh=false, loop wait is stall-aware, and lagging explorer omits 404 explorer_url in favor of node_tx_url', async () => {
+  const rows = [
+    {t: new Date(Date.now() - 300_000).toISOString(), kind: 'tracker_box', tx_id: H('2'), inputs: [H('a')]},
+  ];
+  const peerSrv = http.createServer((req, res) => {
+    if (req.url === '/info') return res.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({fullHeight: 672676, bestFullHeaderId: H('f')}));
+    res.writeHead(404).end();
+  });
+  const exSrv = http.createServer((req, res) => {
+    if (req.url === '/api/v1/info') return res.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({height: 666327}));
+    res.writeHead(404).end();
+  });
+  let nodeInfo = {fullHeight: 666326, headersHeight: 666327, maxPeerHeight: 672671, bestFullHeaderId: H('b')};
+  const nodeSrv = http.createServer((req, res) => {
+    if (req.url === '/info') return res.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify(nodeInfo));
+    if (req.url === `/blocks/${H('b')}/header` || req.url === `/blocks/${H('f')}/header`) {
+      return res.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({timestamp: Date.now() - 15_000}));
+    }
+    if (req.url === `/utxo/byId/${H('9')}`) {
+      return res.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify({transactionId: H('2')}));
+    }
+    res.writeHead(404).end();
+  });
+  await Promise.all([peerSrv, exSrv, nodeSrv].map(s => new Promise(r => s.listen(0, '127.0.0.1', r))));
+  const nodeUrl = `http://127.0.0.1:${nodeSrv.address().port}`;
+  const peerUrl = `http://127.0.0.1:${peerSrv.address().port}`;
+  const exApi = `http://127.0.0.1:${exSrv.address().port}/api/v1`;
+  const loopId = 'vs_0123456789abcdef';
+  const setoffs = {[loopId]: {id: loopId, state: 'applied', applied_at: new Date().toISOString(), amount: 2_000_000, members: ['vp_aaaaaaaaaaaa', 'vp_bbbbbbbbbbbb']}};
+  const {srv, call} = await server({
+    trackerState: async () => ({local_digest: 'e', confirmed_digest: 'd', confirmed_box_id: H('9'), confirmed_height: 665603, pending_tx_id: H('4')}),
+    setoffs,
+    spendLedger: ledgerFile(rows),
+    node: nodeUrl,
+    extra: {chain: {name: 'ergo-testnet', on_chain: true, tracker_nft_id: 'ab'.repeat(32), explorer: 'https://testnet.ergoplatform.com',
+      explorer_api: exApi, node: nodeUrl, peer_urls: peerUrl, spend_ledger: ledgerFile(rows)}},
+  });
+  try {
+    const c = (await call('GET', '/pilot/v1/chain')).body;
+    assert.equal(c.anchoring.node_tip.lagging, true);
+    assert.equal(c.anchoring.node_tip.lag_blocks, 672676 - 666326);
+    assert.equal(c.anchoring.node_tip.stalled, true);
+    assert.equal(c.anchoring.state, 'overdue');
+    assert.equal(c.anchoring.novation_fresh, false);
+    assert.equal(c.anchoring.novation_blocked_reason, 'node_tip_lagging');
+    assert.match(c.anchoring.what_this_means, /blocks behind its peers\/headers/);
+    // Loop wait words are stall-aware (never "usually within minutes" while lagging/stalled).
+    const lp = (await call('GET', `/pilot/v1/loops/${loopId}`)).body;
+    assert.equal(lp.on_chain.anchored, false);
+    assert.doesNotMatch(lp.on_chain.what_this_means, /usually within minutes/);
+    assert.match(lp.on_chain.what_this_means, /blocks behind its peers\/headers/);
+    // Explorer lagging (#255): explorer_url is null (not a 404 link) and node_tx_url is provided.
+    assert.equal(c.explorer_status.lagging, true);
+    assert.equal(c.anchoring.last_update.explorer_url, null);
+    assert.equal(c.anchoring.last_update.node_tx_url, `${nodeUrl}/blockchain/transaction/byId/${H('2')}`);
+  } finally { srv.close(); nodeSrv.close(); peerSrv.close(); exSrv.close(); }
+});

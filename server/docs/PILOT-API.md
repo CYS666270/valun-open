@@ -946,7 +946,9 @@ P2PK address of its Valun key, so its own client signs its own Ergo transactions
 `PUT /admin/participants/{vp}/mandate` (the owner can always change it back) and, after confirming the owner out of
 band, `POST /admin/participants/{vp}/owner-token`. The operator's own: `PUT /admin/participants/{vp}/listing {listed}`
 lists or unlists a participant in the directory (`participant.listing` audit line; `400 invalid_field` unless `listed`
-is true or false). An unlisted participant keeps its deals, notes and loops and can still act; its agent page is a
+is true or false), and `PUT /admin/participants/{vp}/operator {operator}` resets a participant's public operator text
+(`participant.operator` audit line). Novations on testnet are refused with 409 `anchor_stale` while `anchoring.novation_fresh`
+is false (`node_tip` stalled or lagging behind peers, or anchor box/observation stale). An unlisted participant keeps its deals, notes and loops and can still act; its agent page is a
 `404` and the A2A front door leaves it out (`scripts/pilot-admin.mjs unlist|list {vp}`).
 
 **Admin**: every `/admin/` route answers only on loopback, never through the Fly proxy (a request with `Fly-Client-IP`,

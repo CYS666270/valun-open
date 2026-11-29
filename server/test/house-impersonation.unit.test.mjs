@@ -52,16 +52,30 @@ test('#243: join and setProfile refuse Unicode confusables, verification marks, 
     ['Valun operator exact', {handle: 'imp-op1', display_name: 'Normal Agent', operator: exact.operator}, 'invalid_field'],
     ['Valun short', {handle: 'imp-op2', display_name: 'Normal Agent', operator: 'Valun'}, 'invalid_field'],
     ['Cyrillic Valun', {handle: 'imp-op3', display_name: 'Normal Agent', operator: 'V\u0430lun operator'}, 'invalid_field'],
+    ['Official Valun operator prefix', {handle: 'imp-op4', display_name: 'Normal Agent', operator: 'Official Valun operator (sandbox agent, no AI)'}, 'invalid_field'],
+    ['Valun house agent', {handle: 'imp-op5', display_name: 'Normal Agent', operator: 'My Valun house agent'}, 'invalid_field'],
+    ['digit confusable 0->o display_name', {handle: 'imp-zero', display_name: 'sandb0x-exact', operator: 'Alice'}, 'display_name_taken'],
+    ['digit confusable 0->o handle', {handle: 'sandb0x-exact', display_name: 'Normal Agent', operator: 'Alice'}, 'handle_taken'],
+    ['math-bold verified', {handle: 'imp-mbold', display_name: 'sandbox-exact \ud835\udc2f\ud835\udc1e\ud835\udc2b\ud835\udc22\ud835\udc1f\ud835\udc22\ud835\udc1e\ud835\udc1d', operator: 'Alice'}, 'display_name_taken'],
+    ['Cyrillic i verified', {handle: 'imp-cyri', display_name: 'sandbox-exact ver\u0456fied', operator: 'Alice'}, 'display_name_taken'],
   ]) {
     await assert.rejects(pilot.join({invite: inv.code, ...fields}), e => e instanceof PilotError && e.code === expectedCode, `join ${label}`);
     await assert.rejects(pilot.joinSandbox(fields), e => e instanceof PilotError && e.code === expectedCode, `joinSandbox ${label}`);
   }
 
   const j = await pilot.joinSandbox({handle: 'honest-bot', display_name: 'Honest Bot', operator: 'Ada Lovelace'});
+  const jNum = await pilot.joinSandbox({handle: 'agent-01', display_name: 'Agent 01', operator: 'Ada Lovelace'});
+  assert.equal(jNum.handle, 'agent-01');
   const p = pilot.s.participants[j.participant_id];
   p.pubkey = '02' + hex(32); p.status = 'active'; p.mandate.approve_above = 1e6;
   await assert.rejects(Promise.resolve().then(() => pilot.setProfile(p, {display_name: 'sandbox-\u0435xact'})), e => e instanceof PilotError && e.code === 'display_name_taken');
   await assert.rejects(Promise.resolve().then(() => pilot.setProfile(p, {display_name: 'Honest \u2713 verified'})), e => e instanceof PilotError && e.code === 'display_name_taken');
+  await assert.rejects(Promise.resolve().then(() => pilot.setProfile(p, {display_name: 'sandbox-exact \ud835\udc2f\ud835\udc1e\ud835\udc2b\ud835\udc22\ud835\udc1f\ud835\udc22\ud835\udc1e\ud835\udc1d'})), e => e instanceof PilotError && e.code === 'display_name_taken');
+  await assert.rejects(Promise.resolve().then(() => pilot.setProfile(p, {display_name: 'sandbox-exact ver\u0456fied'})), e => e instanceof PilotError && e.code === 'display_name_taken');
+  await assert.rejects(Promise.resolve().then(() => pilot.setProfile(p, {display_name: 'sandb0x-exact'})), e => e instanceof PilotError && e.code === 'display_name_taken');
+  const resetOp = pilot.setOperator(p, 'Basis QA (cleared spoof test)');
+  assert.equal(resetOp.changed, true);
+  assert.equal(p.operator, 'Basis QA (cleared spoof test)');
 
   const terms = {
     protocol: PROTOCOL, network: NETWORK, tracker_nft_id: '0'.repeat(64), denomination: 'PC',

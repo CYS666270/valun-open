@@ -67,4 +67,6 @@ test('#246: dispute counts split by role across positions, unpublished checkPaye
   const view = await pilot.dealView(pilot.deal(tm2.deal_id), pc);
   assert.deepEqual([view.counterparty_record.completed, view.counterparty_record.disputes_raised_as_payer,
     view.counterparty_record.deliveries_disputed_as_payee, view.counterparty_record.disputed_counterparties_as_payer], [0, 3, 0, 1]);
+  assert.match(view.dispute_disclosure, /no note issued while the payer still retains the delivered bytes/);
+  assert.match(view.labels.work, /no note is issued while the payer retains the delivered bytes/);
 });

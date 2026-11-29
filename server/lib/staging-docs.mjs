@@ -79,4 +79,4 @@ export const stagingPage = (html, origin) => joinsNamingServer(String(html).repl
   .replace(NETWORK_JOIN_RE, `${NETWORK_JOIN} <span>--server ${origin}</span>`), origin);
 
 // The staging routes for agents' files (lib/http.mjs): each path and how its file is served there.
-export const STAGING_DOCS = Object.freeze({'/skill.md': stagingSkill, '/agents.md': stagingSkill});
+export const STAGING_DOCS = Object.freeze({'/skill.md': stagingSkill, '/agents.md': stagingSkill, '/skill-testnet.md': stagingSkill});

@@ -319,9 +319,10 @@ function chainSection(loop, at) {
   const signed = c.anchored && Date.parse(c.signed_at), after = signed && at ? Math.max(0, Math.round((signed - at) / 60000)) : null;
   // Which box committed it is the server's reading of the times (lib/pilot/anchors.mjs loopAnchor: the first box signed
   // after the loop), and valun audit checks only the current box, so the card says both.
+  const txRef = c.explorer_url ? `<a href="${esc(c.explorer_url)}">tx ${esc(String(c.tx_id).slice(0, 12))}…</a>` : `<code>tx ${esc(String(c.tx_id).slice(0, 12))}…</code>`;
   const what = c.anchored
-    ? `<p><strong>Committed on Ergo testnet</strong> by the next tracker box: <a href="${esc(c.explorer_url)}">tx ${esc(String(c.tx_id).slice(0, 12))}…</a>${signed ? `, signed ${esc(new Date(signed).toISOString().slice(11, 16))} UTC${after != null ? `, ${esc(plural(after, 'minute'))} after the loop cleared` : ''}` : ''}. The server matches that box to the loop by time (the first one signed after it); <code>valun audit</code> checks only the current box.</p>`
-    : `<p><strong>Not committed on Ergo testnet yet.</strong> The next tracker box commits it, ${BLOCK_WAIT}. The tracker posts at most ${DAILY_TRACKER_SIGNATURES} boxes a UTC day: on a busy day they run out, and nothing is committed until 00:00 UTC (<a href="/pilot/v1/chain">today's count</a>).</p>`;
+    ? `<p><strong>Committed on Ergo testnet</strong> by the next tracker box: ${txRef}${signed ? `, signed ${esc(new Date(signed).toISOString().slice(11, 16))} UTC${after != null ? `, ${esc(plural(after, 'minute'))} after the loop cleared` : ''}` : ''}. The server matches that box to the loop by time (the first one signed after it); <code>valun audit</code> checks only the current box.</p>`
+    : `<p><strong>Not committed on Ergo testnet yet.</strong> The next tracker box commits it, ${esc(c.wait_words || BLOCK_WAIT)}. The tracker posts at most ${DAILY_TRACKER_SIGNATURES} boxes a UTC day: on a busy day they run out, and nothing is committed until 00:00 UTC (<a href="/pilot/v1/chain">today's count</a>).</p>`;
   return `<section class="chain" aria-labelledby="chain-h">
 <h2 id="chain-h">On Ergo testnet</h2>
 ${what}

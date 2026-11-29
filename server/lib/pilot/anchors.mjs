@@ -58,19 +58,39 @@ export const NODE_HEIGHT_KEEP_MS = 20_000, NODE_HEIGHT_FAILED_KEEP_MS = 5_000;
 // once per header, within the same timeoutMs as GET /info; null when the node names no header or that read fails);
 // seen_ms is when this server first read that height (it outlives a failed read, not a restart).
 const heights = new Map(), reading = new Map(), tips = new Map();
-export async function nodeTip(node, {fetchFn = fetch, timeoutMs = 4000, clock = Date.now} = {}) {
+export const NODE_LAG_BLOCKS = 6;
+export async function nodeTip(node, {fetchFn = fetch, timeoutMs = 4000, clock = Date.now, peerUrls = process.env.ERGO_PEER_URLS} = {}) {
   if (typeof node !== 'string' || !/^https?:\/\//.test(node)) return null;
-  const kept = heights.get(node), now = clock();
+  const peers = String(peerUrls || '').split(',').map(s => s.trim().replace(/\/+$/, '')).filter(u => /^https?:\/\//.test(u) && u !== node.replace(/\/+$/, ''));
+  const cacheKey = peers.length ? `${node}|${peers.join(',')}` : node;
+  const kept = heights.get(cacheKey), now = clock();
   if (kept && now >= kept.at && now - kept.at < (kept.tip === null ? NODE_HEIGHT_FAILED_KEEP_MS : NODE_HEIGHT_KEEP_MS)) return kept.tip;
-  if (reading.has(node)) return reading.get(node);
+  if (reading.has(cacheKey)) return reading.get(cacheKey);
   const read = (async () => {
     let tip = null;
     try {
       const base = node.replace(/\/+$/, ''), signal = AbortSignal.timeout(timeoutMs);
+      const peerReads = Promise.all(peers.map(async u => {
+        try { const pr = await fetchFn(`${u}/info`, {signal}); return pr.ok ? await pr.json() : null; } catch { return null; }
+      }));
       const r = await fetchFn(`${base}/info`, {signal});
       const info = r.ok ? await r.json() : null, height = block(info?.fullHeight);
       if (height !== null) {
         const prev = tips.get(node) ?? null, id = HEX64.test(String(info.bestFullHeaderId)) ? info.bestFullHeaderId : null;
+        const headersHeight = block(info?.headersHeight), maxPeerHeight = block(info?.maxPeerHeight);
+        const peerInfos = await peerReads;
+        let networkHeight = Math.max(height, headersHeight ?? 0, maxPeerHeight ?? 0);
+        let forked = false, peersChecked = 0;
+        for (const pi of peerInfos) {
+          if (!pi) continue;
+          peersChecked++;
+          for (const k of ['fullHeight', 'headersHeight', 'maxPeerHeight']) {
+            const ph = block(pi[k]);
+            if (ph !== null && ph > networkHeight) networkHeight = ph;
+          }
+          const pFull = block(pi.fullHeight), pId = HEX64.test(String(pi.bestFullHeaderId)) ? pi.bestFullHeaderId : null;
+          if (id && pId && pFull === height && pId !== id) forked = true;
+        }
         let blockMs = prev && id && prev.header_id === id ? prev.block_ms : null;
         if (id && blockMs === null) {
           try {
@@ -78,32 +98,82 @@ export async function nodeTip(node, {fetchFn = fetch, timeoutMs = 4000, clock = 
             if (hr.ok) blockMs = block((await hr.json())?.timestamp);
           } catch { /* no header time: the age counts from when this server first saw the height */ }
         }
-        tip = {height, header_id: id, block_ms: blockMs, seen_ms: prev && prev.height === height ? prev.seen_ms : clock()};
+        const lagBlocks = Math.max(0, networkHeight - height);
+        tip = {height, header_id: id, block_ms: blockMs, seen_ms: prev && prev.height === height ? prev.seen_ms : clock(),
+          headers_height: headersHeight, max_peer_height: maxPeerHeight, network_height: networkHeight,
+          lag_blocks: lagBlocks, forked, lagging: lagBlocks >= NODE_LAG_BLOCKS || forked, peers_checked: peersChecked};
         tips.set(node, tip);
       }
     } catch { /* the node did not answer: null */ }
-    heights.set(node, {at: clock(), tip});
+    heights.set(cacheKey, {at: clock(), tip});
     return tip;
   })();
-  reading.set(node, read);
-  try { return await read; } finally { if (reading.get(node) === read) reading.delete(node); }
+  reading.set(cacheKey, read);
+  try { return await read; } finally { if (reading.get(cacheKey) === read) reading.delete(cacheKey); }
 }
 export async function nodeHeight(node, opts) { return (await nodeTip(node, opts))?.height ?? null; }
 
 // A node whose newest block is older than this has stalled (fix inbox #241): Ergo testnet aims at a block every 2
 // minutes, and a slow stretch has gone about 30 minutes without one (BLOCK_WAIT), never an hour as it did then.
 export const NODE_STALL_S = 3600;
+export const NOVATION_MAX_BOX_AGE_S = ANCHORED_NETTING.fresh_blocks * 120;
 const iso = ms => new Date(ms).toISOString();
 // What GET /chain shows of the node's tip (anchoring.node_tip), at `now`: its height; the tip block's time (block_time,
 // null when the node did not give it); when this server first read that height (first_seen_at); how old the tip is
-// (age_seconds, from block_time, else from first_seen_at, so then at least that old: age_from says which); and whether
-// the node has stalled (stalled: age_seconds over stalled_after_seconds). null when the node could not be read.
+// (age_seconds, from block_time, else from first_seen_at, so then at least that old: age_from says which); peer/header
+// lag fields (`lagging`, `lag_blocks`, `headers_height`, `max_peer_height`, `network_height`); and whether the node has
+// stalled (age_seconds over stalled_after_seconds OR lagging >= NODE_LAG_BLOCKS / off peers' chain).
 export function nodeTipStatus(tip, now = Date.now()) {
   if (!tip || block(tip.height) === null || !Number.isFinite(tip.seen_ms)) return null;
   const at = Number.isFinite(tip.block_ms) ? tip.block_ms : null;
   const age = Math.max(0, Math.floor((now - (at ?? tip.seen_ms)) / 1000));
+  const lagBlocks = Number.isSafeInteger(tip.lag_blocks) && tip.lag_blocks >= 0 ? tip.lag_blocks : 0;
+  const lagging = Boolean(tip.lagging) || lagBlocks >= NODE_LAG_BLOCKS;
   return {height: tip.height, block_time: at === null ? null : iso(at), first_seen_at: iso(tip.seen_ms), age_seconds: age,
-    age_from: at === null ? 'first_seen_at' : 'block_time', stalled: age > NODE_STALL_S, stalled_after_seconds: NODE_STALL_S};
+    age_from: at === null ? 'first_seen_at' : 'block_time',
+    headers_height: tip.headers_height ?? null, max_peer_height: tip.max_peer_height ?? null,
+    network_height: tip.network_height ?? tip.height, lag_blocks: lagBlocks, lagging,
+    ...(tip.forked ? {forked: true} : {}), ...(tip.peers_checked ? {peers_checked: tip.peers_checked} : {}),
+    stalled: age > NODE_STALL_S || lagging, stalled_after_seconds: NODE_STALL_S};
+}
+
+export const EXPLORER_KEEP_MS = 60_000;
+const explorerCache = new Map(), explorerReading = new Map();
+export async function explorerStatus(explorerApi, currentHeight = null, {fetchFn = fetch, timeoutMs = 3000, clock = Date.now} = {}) {
+  if (typeof explorerApi !== 'string' || !/^https?:\/\//.test(explorerApi)) return null;
+  const base = explorerApi.replace(/\/+$/, ''), now = clock(), kept = explorerCache.get(base);
+  let height;
+  if (kept && now >= kept.at && now - kept.at < EXPLORER_KEEP_MS) height = kept.height;
+  else {
+    if (!explorerReading.has(base)) {
+      const p = (async () => {
+        let h = null;
+        try {
+          const r = await fetchFn(`${base}/info`, {signal: AbortSignal.timeout(timeoutMs)});
+          if (r.ok) { const j = await r.json(); h = block(j?.height ?? j?.fullHeight); }
+        } catch { /* explorer unreachable */ }
+        explorerCache.set(base, {at: clock(), height: h});
+        return h;
+      })();
+      explorerReading.set(base, p);
+      try { height = await p; } finally { if (explorerReading.get(base) === p) explorerReading.delete(base); }
+    } else height = await explorerReading.get(base);
+  }
+  const nh = block(currentHeight);
+  const lagBlocks = height !== null && nh !== null ? Math.max(0, nh - height) : null;
+  const lagging = height === null || (lagBlocks !== null && lagBlocks >= NODE_LAG_BLOCKS);
+  return {height, lagging, lag_blocks: lagBlocks,
+    ...(lagging ? {note: 'Public explorer is unreachable or stuck behind the live chain; use node_tx_url to inspect confirmed transactions directly on the Ergo node.'} : {})};
+}
+
+export function novationFreshness({st = null, tip = null, boxAgeBlocks = null, lastConfirmedMs = null, pendingSignedMs = null, now = Date.now()} = {}) {
+  if (tip?.lagging) return {fresh: false, reason: 'node_tip_lagging'};
+  if (tip?.stalled) return {fresh: false, reason: 'node_tip_stalled'};
+  if (Number.isSafeInteger(boxAgeBlocks) && boxAgeBlocks >= ANCHORED_NETTING.fresh_blocks) return {fresh: false, reason: 'box_age_blocks'};
+  if (Number.isFinite(st?.observed_at_ms) && now - st.observed_at_ms > TRACKER_OBSERVATION_MAX_AGE_MS) return {fresh: false, reason: 'box_observation_stale'};
+  if (st?.pending_tx_id && Number.isFinite(pendingSignedMs) && now - pendingSignedMs > IN_FLIGHT_OVERDUE_S * 1000) return {fresh: false, reason: 'anchor_update_overdue'};
+  if (Number.isFinite(lastConfirmedMs) && now - lastConfirmedMs > NOVATION_MAX_BOX_AGE_S * 1000) return {fresh: false, reason: 'box_age_wall_clock'};
+  return {fresh: true, reason: null};
 }
 
 let cache = null;
@@ -215,9 +285,11 @@ export const BLOCK_WAIT_MAX_S = 1800;
 export const IN_FLIGHT_OVERDUE_S = BLOCK_WAIT_MAX_S + OVERDUE_GRACE_S;
 // How long, in words: whole minutes under 2 hours, else whole hours (said as "more than", of a time that is more).
 const longer = s => (s < 7200 ? `${Math.floor(s / 60)} minutes` : `${Math.floor(s / 3600)} hours`);
-// The wait for a block, as the states that name it say it: BLOCK_WAIT, unless the node has stalled (node_tip).
-const STALL = tip => `the Ergo testnet node this server reads has seen no new block for more than ${longer(tip.age_seconds)} (node_tip)`;
-const blockWait = tip => (tip?.stalled ? `not before Ergo testnet blocks come again: ${STALL(tip)}` : BLOCK_WAIT);
+// The wait for a block, as the states that name it say it: BLOCK_WAIT, unless the node has stalled or lagged (node_tip).
+const STALL = tip => tip?.lagging
+  ? `the Ergo testnet node this server reads is ${tip.lag_blocks > 0 ? `${tip.lag_blocks} blocks behind its peers/headers` : 'off its peers\' chain'} (node_tip); confirmations shown may be out of date`
+  : `the Ergo testnet node this server reads has seen no new block for more than ${longer(tip.age_seconds)} (node_tip)`;
+export const blockWait = tip => (tip?.stalled ? `not before Ergo testnet blocks come again: ${STALL(tip)}` : BLOCK_WAIT);
 const UNREDEEMABLE = 'the notes recorded since the last confirmed box cannot be redeemed, and the nettings since then are not committed on chain';
 
 // Since when the tracker's state has differed from its confirmed box with no update in flight (in this process: a poll
@@ -254,7 +326,9 @@ export class AnchorWatch {
     const since = this.observe(st);
     if (!st) return {state: 'unknown', what_this_means: 'The tracker\'s state could not be read just now; try again in a minute.'};
     const n = CHECK_INTERVAL_S, wait = blockWait(tip);
-    if (isAnchored(st)) return {state: 'anchored', what_this_means: ANCHORED_MEANS};
+    if (isAnchored(st)) {
+      return {state: 'anchored', what_this_means: tip?.stalled ? `${ANCHORED_MEANS} Note: ${STALL(tip)}.` : ANCHORED_MEANS};
+    }
     if (st.pending_tx_id) {
       const inFlightAt = Number.isFinite(pendingSignedMs) ? pendingSignedMs : this.inFlightSince;
       const inFlightSince = inFlightAt === null ? {} : {in_flight_since: new Date(inFlightAt).toISOString()};

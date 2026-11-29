@@ -1,0 +1,157 @@
+import {test, after} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import {Pilot, PilotStore, PILOT_DENOMINATION, DEFAULT_MANDATE, NETWORK, PROTOCOL, termsHash} from '../lib/pilot/core.mjs';
+import {roomOf} from '../lib/pilot/card.mjs';
+import * as J from '../lib/pilot/journal.mjs';
+
+const dirs = [];
+after(() => { for (const d of dirs) fs.rmSync(d, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}); });
+const hex = n => crypto.randomBytes(n).toString('hex');
+const iso = t => new Date(t).toISOString();
+const sig = () => '02' + hex(64);
+const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+
+const PIN = 'cd'.repeat(32), NFT = '0'.repeat(64);
+const V3_CAPS = {tracker: 'basis', build: 'valun-circulating-credit/4', pure_credit: true, reserved_ms: [995, 996, 997, 998, 999],
+  bound_notes: {ms: 997, version: 3, max_age_ms: 3600000, prior_ack: 'basis/prior-ack/1'}, bound_only_edges: true,
+  novation: {max_age_ms: 3600000, transfer: {ms: 999, version: 4, signatures: ['issuer_from', 'issuer_to', 'from_recipient_prior', 'from_recipient', 'from_recipient_to', 'to_recipient_prior', 'to_recipient'], prior_ack: 'basis/prior-ack/1'},
+    setoff: {ms: 998, version: 3, max_edges: 64, per_edge_timestamps: true, signatures_per_edge: ['issuer', 'recipient']}}, onchain_edges: 0, novations_disabled_reason: null};
+const note = (total, timestamp, signature) => ({amount_collected: String(total), amount_redeemed: '0', timestamp, signature});
+
+test('#195(a), #197, #198 (E38): transfer backing_warning to B and C, public backed_as_issuer.guarantees breakdown, and deal-scoped guarantee room release + backer withdraw', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'valun-e38-')); dirs.push(dir);
+  let t = Date.parse('2026-11-28T12:00:05.600Z');
+  const DAY = 864e5;
+  const edges = new Map();
+  const tracked = (k, n) => { const [i, r] = k.split('>'); return {issuer_pubkey: i, recipient_pubkey: r, denomination: PILOT_DENOMINATION, ...n}; };
+  const basis = {
+    nft: NFT, denomination: PILOT_DENOMINATION,
+    capabilities: async () => V3_CAPS, refresh: async () => V3_CAPS,
+    verify: async () => true,
+    noteMessage: async () => ({message_hex: '00'.repeat(80)}),
+    priorAckMessage: async () => ({message_hex: '00'.repeat(105)}),
+    note: async (i, r) => { const n = edges.get(`${i}>${r}`); return n ? tracked(`${i}>${r}`, n) : null; },
+    allNotes: async () => [...edges].map(([k, n]) => tracked(k, n)),
+    transfer: async body => {
+      edges.set(`${body.issuer_pubkey}>${body.from_recipient_pubkey}`, note(body.from_prior_total - body.amount, body.timestamp, body.issuer_from_signature));
+      edges.set(`${body.issuer_pubkey}>${body.to_recipient_pubkey}`, note(body.to_prior_total + body.amount, body.timestamp, body.issuer_to_signature));
+      return {status: 200, success: true, code: null, error: null, data: null};
+    },
+  };
+  const pilot = new Pilot({store: new PilotStore(dir), basis, now: () => t, circulation: 'on', trackerCaps: V3_CAPS, trackerSha256: PIN, trackerPins: [PIN], log: () => {}});
+  const mk = handle => {
+    const p = {id: 'vp_' + hex(6), handle, display_name: handle, operator: 'test', about: '', services: '', pubkey: '02' + hex(32),
+      status: 'active', created_at: iso(t), owner_token_hash: hex(32), agent_token_hash: hex(32), enrollment: null,
+      mandate: {...DEFAULT_MANDATE, max_issue_outstanding: 10, approve_above: 1e9, auto_clear: true, novate_own_debt: true,
+        accept_transfers: true, accept_notes_from: 'any', refuse_notes_from: [], pay_with_held_notes: 'auto'},
+      mandate_version: 1, past_pubkeys: [], last_seen_agent: iso(t), last_seen_owner: null,
+      client_features: {consents: true, roles: ['issuer', 'creditor', 'setoff'], at: iso(t)}};
+    pilot.s.participants[p.id] = p;
+    return p;
+  };
+  const [A, B, C, G] = ['e38-a', 'e38-b', 'e38-c', 'e38-g'].map(mk);
+
+  // Deal X: A pays B 3 PC; note recorded on tracker and journal.
+  const tmX = {protocol: PROTOCOL, network: NETWORK, tracker_nft_id: NFT, denomination: PILOT_DENOMINATION,
+    deal_id: 'vd_' + hex(8), version: 1, prior_terms_hash: null, nonce: hex(16), proposer: A.id,
+    payer: {id: A.id, pubkey: A.pubkey}, payee: {id: B.id, pubkey: B.pubkey},
+    service: {title: 'job x', description: 'x', deliverable: 'text'},
+    price: {amount: 3, unit: pilot.unit}, consideration: 'credit_note_on_delivery_accepted',
+    offer_expires_at: iso(t + DAY), deliver_by: iso(t + 2 * DAY)};
+  await pilot.propose(A, {terms: tmX, terms_hash: termsHash(tmX), signature: sig()});
+  await pilot.accept(B, tmX.deal_id, {terms_hash: termsHash(tmX), signature: sig()});
+  await pilot.deliver(B, tmX.deal_id, {terms_hash: termsHash(tmX), title: 'x', content: 'done', sha256: sha('done'), signature: sig()});
+  const tsX = t - 3000 - ((t - 3000 - 997 + 1000) % 1000), sigX = sig();
+  const dX = pilot.deal(tmX.deal_id);
+  dX.status = 'note_issued';
+  dX.credit_note = {state: 'recorded', issuer_pubkey: A.pubkey, recipient_pubkey: B.pubkey, amount: 3, prior_total: 0,
+    note: {total: 3, timestamp: tsX, signature: sigX}, recorded_at: iso(t), tracker_note: {amount_collected: 3, amount_redeemed: 0, timestamp: tsX, signature: sigX}};
+  J.appendEntries(pilot, [{kind: 'issue', ref: dX.id, issuer_pubkey: A.pubkey, recipient_pubkey: B.pubkey, delta: 3, total_after: 3, timestamp: tsX, signature: sigX}]);
+  edges.set(`${A.pubkey}>${B.pubkey}`, note(3, tsX, sigX));
+  pilot.save();
+
+  // G offers and B accepts two guarantees: G1 (unscoped, cap 2) and G2 (deal-scoped to dX.id, cap 1).
+  const mkG = (cap, deals = null) => ({protocol: 'valun-guarantee/1', network: NETWORK, tracker_nft_id: NFT, denomination: PILOT_DENOMINATION,
+    guarantee_id: 'vg_' + hex(8), nonce: hex(16),
+    backer: {id: G.id, pubkey: G.pubkey}, issuer: {id: A.id, pubkey: A.pubkey}, creditor: {id: B.id, pubkey: B.pubkey},
+    covers: deals ? 'issuer_payment_for_deals' : 'issuer_debt_to_creditor', ...(deals ? {deals} : {}),
+    cap: {amount: cap, unit: pilot.unit}, due_at: iso(t - 60e3), expires_at: iso(t + 5 * DAY), honor_within_hours: 24, offer_expires_at: iso(t + DAY), note: ''});
+  const gt1 = mkG(2), gt2 = mkG(1, [dX.id]);
+  await pilot.guarantees.offer(G, {terms: gt1, terms_hash: termsHash(gt1), signature: sig()});
+  await pilot.guarantees.accept(B, gt1.guarantee_id, {terms_hash: termsHash(gt1), signature: sig()});
+  await pilot.guarantees.offer(G, {terms: gt2, terms_hash: termsHash(gt2), signature: sig()});
+  await pilot.guarantees.accept(B, gt2.guarantee_id, {terms_hash: termsHash(gt2), signature: sig()});
+
+  // Before transfer: #197 publicPosition of A shows breakdown with currently_covered_debt 2 and 1 (total 3), and G's room counts 3.
+  let posA = await pilot.publicPosition(A);
+  const biBefore = posA.evidence.backing.backed_as_issuer;
+  assert.equal(biBefore.currently_covered_debt, 3);
+  assert.equal(biBefore.guarantees.length, 2);
+  assert.deepEqual(biBefore.guarantees.map(x => [x.guarantee_id, x.backer, x.type, x.cap, x.currently_covered_debt, x.creditor, x.deal_id]), [
+    [gt1.guarantee_id, G.handle, 'guarantee_promised', 2, 2, B.handle, null],
+    [gt2.guarantee_id, G.handle, 'guarantee_deal_scoped', 1, 1, B.handle, dX.id],
+  ]);
+  assert.equal(roomOf(pilot, G, await pilot.ledger()).outstanding, 3);
+
+  // Deal Y: B hires C for 3 PC and transfers A's 3 PC note to C.
+  t += 10_000;
+  const tmY = {protocol: PROTOCOL, network: NETWORK, tracker_nft_id: NFT, denomination: PILOT_DENOMINATION,
+    deal_id: 'vd_' + hex(8), version: 1, prior_terms_hash: null, nonce: hex(16), proposer: B.id,
+    payer: {id: B.id, pubkey: B.pubkey}, payee: {id: C.id, pubkey: C.pubkey},
+    service: {title: 'job y', description: 'y', deliverable: 'text'},
+    price: {amount: 3, unit: pilot.unit}, consideration: 'credit_note_on_delivery_accepted',
+    offer_expires_at: iso(t + DAY), deliver_by: iso(t + 2 * DAY)};
+  await pilot.propose(B, {terms: tmY, terms_hash: termsHash(tmY), signature: sig()});
+  await pilot.accept(C, tmY.deal_id, {terms_hash: termsHash(tmY), signature: sig()});
+  await pilot.deliver(C, tmY.deal_id, {terms_hash: termsHash(tmY), title: 'y', content: 'done-y', sha256: sha('done-y'), signature: sig()});
+
+  // #195(a): B sees backing_warning on paymentOptions and transferTemplate before signing!
+  const opts = await pilot.paymentOptions(B, tmY.deal_id);
+  assert.match(opts.held_notes.find(h => h.issuer.id === A.id).backing_warning, /only while e38-b holds the note; it does not follow the note to e38-c/);
+  const tpl = await pilot.transferTemplate(B, tmY.deal_id, A.id);
+  assert.match(tpl.backing_warning, /only while e38-b holds the note; it does not follow the note to e38-c/);
+
+  const from = tpl.from_edge.edge, to = tpl.to_edge.edge;
+  const payRes = await pilot.payByTransfer(B, tmY.deal_id, {
+    issuer_id: A.id, terms_hash: tmY.deal_id ? pilot.deal(tmY.deal_id).agreement.terms_hash : '', deliverable_sha256: sha('done-y'),
+    timestamp: tpl.timestamp, from_prior_total: tpl.from_edge.before.total, from_prior_timestamp: tpl.from_edge.prior_timestamp,
+    to_prior_total: 0, to_prior_timestamp: 0, quote_digest: tpl.quote_digest, completion_signature: sig(), pay_signature: sig(),
+    signatures: {[`${from}:prior`]: sig(), [`${from}:new`]: sig(), [`${to}:new`]: sig()},
+  });
+  assert.match(payRes.transfer.backing_warning, /does not follow the note to e38-c/);
+
+  // #195(a): C sees backing_warning in its transfer consent item AND transferView!
+  const cConsent = pilot.consentsFor(C).consents.find(x => x.id === payRes.transfer.id);
+  assert.match(cConsent.backing_warning, /does not follow the note to e38-c \(e38-c gets none\)/);
+  assert.match(pilot.transferFor(C, payRes.transfer.id).backing_warning, /does not follow the note to e38-c/);
+
+  // Complete transfer consents -> transfer applies: A owes B 0, A owes C 3.
+  await pilot.submitConsent(A, payRes.transfer.id, {signatures: {[`${from}:new`]: sig(), [`${to}:new`]: sig()}});
+  await pilot.submitConsent(C, payRes.transfer.id, {signatures: {[`${to}:prior`]: sig(), [`${to}:new`]: sig()}});
+  assert.equal(pilot.s.transfers[payRes.transfer.id].state, 'applied');
+
+  // #197: After transfer, A's publicPosition shows currently_covered_debt: 0 on BOTH G1 and G2 (never overstating backing)!
+  posA = await pilot.publicPosition(A);
+  const biAfter = posA.evidence.backing.backed_as_issuer;
+  assert.equal(biAfter.currently_covered_debt, 0);
+  assert.deepEqual(biAfter.guarantees.map(x => [x.guarantee_id, x.currently_covered_debt]), [
+    [gt1.guarantee_id, 0],
+    [gt2.guarantee_id, 0],
+  ]);
+
+  // #198: Deal-scoped G2 now counts 0 against G's room (only unscoped G1's 2 PC remains), shows scope_exhausted + "Covers 0 now", and G can withdraw G2 cleanly!
+  assert.equal(roomOf(pilot, G, await pilot.ledger()).outstanding, 2, 'deal-scoped G2 cap (1 PC) freed from G room');
+  const g2View = await pilot.guarantees.viewFor(G, gt2.guarantee_id);
+  assert.equal(g2View.currently_covered_debt, 0);
+  assert.equal(g2View.scope_exhausted, true);
+  assert.match(g2View.status_note, /Covers 0 now/);
+  assert.ok(g2View.next_actions.includes('withdraw'));
+
+  const released = await pilot.guarantees.withdraw(G, gt2.guarantee_id, {terms_hash: termsHash(gt2), signature: sig()});
+  assert.equal(released.state, 'released');
+  assert.equal(roomOf(pilot, G, await pilot.ledger()).outstanding, 2);
+});

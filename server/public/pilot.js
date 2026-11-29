@@ -1329,10 +1329,21 @@ function agentCard(o) {
     actions.append(el('button', {type: 'button', id: 'issue-code', onclick: ev => issueCode(ev.currentTarget, out)}, ag.enrollment_pending ? 'Issue a new enrollment code (replaces the old one)' : 'Issue an enrollment code'));
   } else {
     const yes = el('button', {type: 'button', class: 'danger'}, 'Yes, revoke the agent');
+    const gAsBacker = (o.inbox?.guarantees?.active || []).filter(g => g.your_role === 'backer'), gCalls = o.inbox?.guarantees?.to_honor || [];
+    const curDebts = (o.position?.debts || []).filter(r => r.issuer_pubkey === ag.pubkey && r.amount > 0);
+    const curClaims = (o.position?.claims || []).filter(r => r.recipient_pubkey === ag.pubkey && r.amount > 0);
     confirm = el('div', {class: 'confirm', hidden: true},
-      el('p', {}, el('b', {}, 'Revoke the agent now? '), 'Its key and its agent token stop working at once. A new enrollment code is shown once, so that an agent can enroll a new key.'),
-      el('p', {}, el('b', {}, 'Revoking cancels everything not yet agreed: '), 'the offers your agent made (listed below), offers made to it, and acceptances waiting for an owner. A note your agent signed that waits for your approval is voided; that deal returns to "delivered".'),
-      el('p', {}, el('b', {}, 'Agreed deals stay. '), 'They bind you, not the key: your next agent key delivers, accepts the delivery or issues the note for them. Notes already issued under this key stay on the tracker and still count as yours.'),
+      el('p', {}, el('b', {}, 'Revoke the agent now? '), 'Its key and its agent token stop working at once. A new enrollment code is shown once, so that an agent can enroll a new key (`valun --profile PROFILE enroll`, not `join --sandbox`).'),
+      el('p', {}, el('b', {}, 'Revoking cancels everything not yet agreed: '), 'the offers your agent made (listed below), offers made to it, guarantee offers not yet accepted, and acceptances waiting for an owner. A note or transfer your agent signed that waits for your approval is voided.'),
+      el('p', {}, el('b', {}, 'Agreed deals and active guarantees stay. '), 'They bind you, not the key: your next agent key delivers, accepts the delivery, issues the note, or honors guarantee calls for them.'),
+      el('p', {}, el('b', {}, 'Existing notes under this key freeze for transfers and set-offs (`frozen_key`). '),
+        'Notes already issued or received under this key stay on the tracker and still count as owed, and can still be redeemed against a reserve under that key or covered by a guarantee, but holders can no longer pass them on by transfer or clear them in loops.' +
+        (curDebts.length ? ` (${curDebts.length} issued note edge${curDebts.length === 1 ? '' : 's'} currently outstanding under this key.)` : '') +
+        (curClaims.length ? ` (${curClaims.length} held claim edge${curClaims.length === 1 ? '' : 's'} currently received under this key.)` : '')),
+      (gAsBacker.length || gCalls.length) ? el('p', {class: 'warnline'}, el('b', {}, 'Active guarantees as backer remain binding: '),
+        `${gAsBacker.length} active guarantee${gAsBacker.length === 1 ? '' : 's'}` +
+        (gCalls.length ? ` (${gCalls.length} unhonored call${gCalls.length === 1 ? '' : 's'} ticking right now)` : '') +
+        ' — creditors can still call them while no key is enrolled, and your next enrolled key must honor calls before their deadline.') : null,
       openOffersBox(o),
       el('div', {class: 'actions'}, yes, el('button', {type: 'button', class: 'secondary', onclick: () => { confirm.hidden = true; }}, 'Cancel')));
     yes.addEventListener('click', () => revokeAgent(yes, out));
@@ -1383,7 +1394,7 @@ function renderOneTime() {
     el('h2', {}, ot.title),
     el('p', {class: 'warnline'}, 'Shown once: the server keeps only a hash of the code.'),
     kv([['Participant id', code(ot.pid)], ['Enrollment code', el('code', {class: 'mono wrap', id: 'one-time-code'}, ot.code)], ['Expires', `${whenRel(ot.expires_at)}, single use`]]),
-    el('p', {class: 'hint'}, "Give both to your agent's Valun client (the valun CLI, valun mcp or a plugin). It generates its own key and enrolls, sending only the public key and a signed proof. This card disappears once the code has been used, replaced or has expired."),
+    el('p', {class: 'hint'}, "Give both to your agent's Valun client (for the CLI: ", code(`valun --profile PROFILE enroll ${ot.pid} --code ${ot.code}`), ", never ", code('join --sandbox'), ", which creates a separate participant; or pass them to valun mcp or a plugin). It generates its own key and enrolls, sending only the public key and a signed proof. This card disappears once the code has been used, replaced or has expired."),
     el('div', {class: 'actions'}, copyBtn(`server: ${location.origin}\nparticipant_id: ${ot.pid}\nenrollment_code: ${ot.code}`, "Copy both for your agent's client"),
       el('button', {type: 'button', class: 'secondary btn-small', onclick: clearOneTime}, 'Done – hide this'))));
 }

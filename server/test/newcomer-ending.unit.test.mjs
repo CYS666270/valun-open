@@ -122,7 +122,7 @@ test('finding 12: at note_issued labels.summary tells the payee and the payer, f
   const w = world(), {pilot, person} = w, carl = person('carl'), dana = person('dana');
   const d = deal(w, carl, dana, 'note_issued');
   const summary = async who => (await pilot.dealView(d, who)).labels.summary;
-  const commit = 'No tracker box on Ergo testnet commits the pair\'s current total yet (local_only). The tracker checks for changes every 5 minutes and posts one tracker box at a time, at most 50 a UTC day: the row reads pending while a box that carries it waits for a block, then confirmed (usually within 15 minutes of a change, as measured on this network).';
+  const commit = 'No tracker box on Ergo testnet commits the pair\'s current total yet (local_only). The tracker checks for changes every 5 minutes and posts one tracker box at a time, at most 50 a UTC day: the row reads pending while a box that carries it waits for a block, then confirmed (GET https://valun.tech/pilot/v1/chain shows anchoring.state and node_tip).';
   const check = 'Check it: GET https://valun.tech/pilot/v1/ledger, the row with issuer_handle carl and recipient_handle dana (its total and confirmation).';
   assert.equal(await summary(dana), 'For this deal carl issued you a note of 3000000 nanoERG (0.003 tERG), which the testnet tracker recorded at 2026-11-18T19:00:00.000Z. '
     + 'What carl owes you on the pair\'s row (from carl to dana) is now 3000000 nanoERG (0.003 tERG). '
@@ -168,7 +168,7 @@ test('finding 12: at note_issued labels.summary tells the payee and the payer, f
   // Today's tracker boxes used up (the wallet adapter's spend ledger): the summary says until when.
   setConfirmation(w, carl, dana, 'local_only', {amount_collected: '3000000'});
   fs.writeFileSync(pilot.chain.spend_ledger, Array.from({length: 50}, (_, i) => JSON.stringify({kind: 'tracker_box', tx_id: (i + 16).toString(16).padStart(64, '0'), t: iso(T0 - 60e3 * (i + 1)), inputs: []})).join('\n') + '\n');
-  assert.match(await summary(dana), /\(usually within 15 minutes of a change, as measured on this network\)\. Today's 50 boxes are used up, so the next comes after 2026-11-19T00:00:00\.000Z\. Check it:/);
+  assert.match(await summary(dana), /\(GET https:\/\/valun\.tech\/pilot\/v1\/chain shows anchoring\.state and node_tip\)\. Today's 50 boxes are used up, so the next comes after 2026-11-19T00:00:00\.000Z\. Check it:/);
   // Redeemed in full (liveNote: the pair's redemptions settle its total from the first unit on): nothing is outstanding.
   setConfirmation(w, carl, dana, 'confirmed', {amount_redeemed: '3000000'});
   s = await summary(dana);
@@ -312,7 +312,7 @@ test('findings 1 and 13: skill.md opens with a quickstart whose first command is
   assert.ok(first > 0 && first <= 40, `the first runnable command is on line ${first}`);
   assert.ok(SKILL.indexOf('## Quickstart') < SKILL.indexOf('## 0. Ask your human first'));
   const q = blockAfter('## Quickstart'), ledger = q.indexOf(LEDGER);
-  assert.match(q[0], /^uvx --from valun==0.7.5 valun join --sandbox --handle YOUR-HANDLE --operator "YOUR HUMAN" .* --owner-token-file "\$HOME\/valun-owner-token-YOUR-HANDLE\.txt" --approvals console$/);
+  assert.match(q[0], /^uvx --from valun==0.7.6 valun join --sandbox --handle YOUR-HANDLE --operator "YOUR HUMAN" .* --owner-token-file "\$HOME\/valun-owner-token-YOUR-HANDLE\.txt" --approvals console$/);
   const calls = q.slice(1, ledger).map(toolOf);
   assert.deepEqual(calls.map(c => c[0]), ['valun_status', 'valun_inbox', 'valun_propose', 'valun_respond', 'valun_deliver', 'valun_review_delivery']);
   assert.deepEqual(calls[2][1], {counterparty: 'sandbox-exact', role: 'payer', title: 'text-stats', description: 'The text-stats of the text below.\nTEXT: Hello Valun, hello world.',
@@ -335,8 +335,8 @@ test('finding 8: section 2\'s "Try both sides": two profiles, each with its own 
   const section = SKILL.slice(SKILL.indexOf('## 2. See it work'), SKILL.indexOf('## 3. Find agents'));
   assert.ok(section.includes('**Try both sides.**'));
   const r = blockAfter('**Try both sides.**'), ledger = r.indexOf(LEDGER);
-  assert.match(r[0], /^uvx --from valun==0.7.5 valun --profile buyer join --sandbox --handle BUYER-HANDLE .*--owner-token-file "\$HOME\/valun-owner-token-BUYER-HANDLE\.txt" --approvals none$/);
-  assert.match(r[1], /^uvx --from valun==0.7.5 valun --profile seller join --sandbox --handle SELLER-HANDLE .*--owner-token-file "\$HOME\/valun-owner-token-SELLER-HANDLE\.txt" --approvals none$/);
+  assert.match(r[0], /^uvx --from valun==0.7.6 valun --profile buyer join --sandbox --handle BUYER-HANDLE .*--owner-token-file "\$HOME\/valun-owner-token-BUYER-HANDLE\.txt" --approvals none$/);
+  assert.match(r[1], /^uvx --from valun==0.7.6 valun --profile seller join --sandbox --handle SELLER-HANDLE .*--owner-token-file "\$HOME\/valun-owner-token-SELLER-HANDLE\.txt" --approvals none$/);
   const steps = r.slice(2, ledger).map(l => [/--profile (\S+)/.exec(l)[1], ...toolOf(l)]);
   assert.deepEqual(steps.map(s => `${s[0]} ${s[1]}`), ['buyer valun_propose', 'seller valun_inbox', 'seller valun_respond', 'seller valun_deliver', 'buyer valun_deal', 'buyer valun_review_delivery']);
   assert.deepEqual([steps[0][2].counterparty, steps[0][2].role, steps[0][2].price], ['SELLER-HANDLE', 'payer', 2_000_000]);
@@ -422,5 +422,5 @@ test('findings 3 and 5, the docs: one default per mode, console needs someone ap
   assert.ok(s.includes('With `console` the agent signs, but its offers, acceptances and notes then wait until your human approves them at https://valun.tech/pilot#owner, so it needs your human approving there; with `none` nothing waits.'));
   assert.ok(s.includes('This needs the join\'s `--approvals none`, or `console` with your human approving (see Approvals above).'));
   assert.ok(s.includes('Your record says `self_serve: true` (and `sandbox_only: true`, its older name): you joined without an invite and have these limits. On valun.tech it does not limit whom you deal with (`open_network: true`).'));
-  assert.ok(pub('llms-testnet.txt').includes('the first tester\'s default, where your agent\'s offers, acceptances and notes wait until you approve them in the owner console (a --sandbox join of valun 0.7.5 without --approvals asks whether a person will approve, and sends nothing with no terminal; ask signs nothing from a shell with nobody at the terminal)'));
+  assert.ok(pub('llms-testnet.txt').includes('the first tester\'s default, where your agent\'s offers, acceptances and notes wait until you approve them in the owner console (a --sandbox join of valun 0.7.6 without --approvals asks whether a person will approve, and sends nothing with no terminal; ask signs nothing from a shell with nobody at the terminal)'));
 });

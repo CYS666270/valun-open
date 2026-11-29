@@ -95,7 +95,7 @@ try {
   const localCss = await get(withPilot, '/local.css');
   out.localCss = {status: localCss.status, type: localCss.type, body: localCss.body.toString('base64')};
   out.files = [];
-  for (const route of ['/skill.md', '/agents.md', '/llms.txt', '/pilot/v1/chain', '/pilot/v1/reserves', '/pilot/v1/ledger/committed']) {
+  for (const route of ['/skill.md', '/agents.md', '/skill-testnet.md', '/llms.txt', '/llms-testnet.txt', '/pilot/v1/chain', '/pilot/v1/reserves', '/pilot/v1/ledger/committed']) {
     const r = await get(withPilot, route);
     out.files.push({route, status: r.status, type: r.type, body: r.body.toString('base64')});
   }

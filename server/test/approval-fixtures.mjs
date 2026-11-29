@@ -137,6 +137,7 @@ export async function approvalsWorld({clock = {t: Date.now()}, heldAgo = 3 * MIN
     }
   }
   if (issuer) {
+    owe(carol, dave, pc(3)); pilot.save();
     // Terms that name a payment issuer (fix inbox #192/#196, #203), each waiting for mira-research's owner: a job
     // dave-docs offered, to be paid by passing on carol-research's note, which mira-research's agent accepted
     // (issuerAccept); and mira-research's own offer to dave-docs, paid by passing on the note carol-research owes it

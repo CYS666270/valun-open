@@ -62,6 +62,14 @@ function world({mode = 'on'} = {}) {
     client_features: {consents: true, roles: ['issuer', 'creditor', 'setoff'], at: iso(clock.t)}});
   const [P, Q, A, X] = ['dc-payer', 'dc-payee', 'dc-issuer', 'dc-other'].map(person);
   for (const x of [P, Q, A, X]) pilot.s.participants[x.id] = x;
+  if (mode !== 'off') {
+    for (const I of [A, X]) {
+      const s = sig(), ts = clock.t - 60e3;
+      J.appendEntries(pilot, [{kind: 'issue', ref: 'vd_' + hex(8), issuer_pubkey: I.pubkey, recipient_pubkey: P.pubkey, delta: HELD, total_after: HELD, timestamp: ts, signature: s}]);
+      edges.set(`${I.pubkey}>${P.pubkey}`, note(HELD, ts, s));
+    }
+    pilot.save();
+  }
   return {pilot, edges, sent, tracker, clock, P, Q, A, X};
 }
 const party = x => ({id: x.id, pubkey: x.pubkey});

@@ -33,7 +33,7 @@ export {NETWORK} from './units.mjs';
 import {NETWORK, UNIT, pc, amt, BACKING, TRACKER_PLACE, ON_TESTNET, PUBLIC_ORIGIN} from './units.mjs';
 import {LOCAL} from '../environment.mjs';
 // How often the tracker posts a tracker box, and at most how many a UTC day (an approval's words; no import of this module).
-import {CHECK_INTERVAL_S, DAILY_TRACKER_SIGNATURES, dailyCap} from './anchors.mjs';
+import {CHECK_INTERVAL_S, DAILY_TRACKER_SIGNATURES, boxWindows, chainUpdates, creatingTx, dailyCap, nodeTip, nodeTipStatus, novationFreshness, trackerBoxUpdates} from './anchors.mjs';
 // The client command an owner's approval card names when valun 0.7.1 needs an attempt resolved (`valun attempts ...`).
 // On a local server (fix inbox #155, FB-7) it runs in the client profile of that server and names it: run on the
 // default profile, `valun attempts resolve` asks for the owner token and sends it to that profile's server, the public
@@ -232,8 +232,8 @@ const UPDATE_EVERY = CHECK_INTERVAL_S % 60 ? `${CHECK_INTERVAL_S} seconds` : `${
 // day's boxes were not used up was in a tracker box signed 0.3 to 5.0 minutes after it (GET /loops, on_chain.signed_at),
 // and the IOUs the operator watched read confirmed 2 and about 5 minutes after the tracker recorded them (Basis's of
 // 00:02Z on Nov 19: confirmed when read at 00:26Z).
-// Measured with the testnet's 5-minute cycle only, so said only with that cycle.
-const COMMIT_TIME = CHECK_INTERVAL_S === 300 ? 'usually within 15 minutes of a change, as measured on this network' : null;
+// No hard-coded minute promise (#241): callers inspect GET /pilot/v1/chain anchoring.state and node_tip.
+const COMMIT_TIME = CHECK_INTERVAL_S === 300 ? `GET ${PUBLIC_ORIGIN}/pilot/v1/chain shows anchoring.state and node_tip` : null;
 // The first letter of a sentence.
 const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
 // How much of a service's description and deliverable an inbox item to answer or deliver shows (Pilot.inbox).
@@ -324,6 +324,7 @@ export const OPEN_NETWORK_MAX_OPEN_OFFERS = 10;
 // sandbox time left (or after the time ended), the time is renewed to SANDBOX_DAYS from then (Pilot.renewSandbox), so
 // it is renewed at most once a day and ends SANDBOX_DAYS after its agent was last seen.
 export const SANDBOX_RENEW_WITHIN_DAYS = 6;
+export const SANDBOX_RENEW_MIN_ELAPSED_MS = 60_000;
 // A Basis signature is a compressed point (02/03 prefix) followed by a 32-byte scalar.
 const SIG_RE = /^0[23][0-9a-f]{128}$/, KEY_RE = /^0[23][0-9a-f]{64}$/, PID_RE = /^vp_[0-9a-f]{12}$/;
 // Characters that hide text or make it display differently from what was signed: C0/C1 controls other than tab,
@@ -373,6 +374,7 @@ const RESERVED_HANDLES = new Set(['valun', 'admin', 'administrator', 'operator',
 // Names are compared in a normalized form (letters and digits only, lower case): "Bea-Briefs", "bea briefs" and
 // "bea_briefs" are the same name to a reader.
 const CONFUSABLE_CHARS = new Map([
+  ['0', 'o'], ['1', 'l'], ['\u0131', 'i'],
   ['\u0430', 'a'], ['\u0432', 'b'], ['\u0435', 'e'], ['\u0451', 'e'], ['\u0456', 'i'], ['\u0457', 'i'],
   ['\u0458', 'j'], ['\u043a', 'k'], ['\u043c', 'm'], ['\u043d', 'h'], ['\u043e', 'o'], ['\u0440', 'p'],
   ['\u0441', 'c'], ['\u0442', 't'], ['\u0443', 'y'], ['\u0445', 'x'], ['\u0455', 's'], ['\u0501', 'd'],
@@ -383,8 +385,14 @@ const CONFUSABLE_CHARS = new Map([
 const foldSkeletonText = s => Array.from(String(s || '').normalize('NFKC').normalize('NFKD').replace(/\p{Mn}/gu, '').toLowerCase(),
   ch => CONFUSABLE_CHARS.get(ch) ?? ch).join('');
 const nameKey = s => foldSkeletonText(s).replace(/[^\p{L}\p{N}]/gu, '');
-const SPOOF_BADGE_RE = /[\u2713\u2714\u2705\u2611]|\b(?:verified|official)\b/i;
-const reservedOperatorName = s => /^valun(?:\s|$)/.test(foldSkeletonText(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim());
+const SPOOF_BADGE_RE = /[\u2713\u2714\u2705\u2611\u{1f5f8}\u{1f5f9}]|\b(?:ver[il]f[il]ed|off[il]c[il]al)\b/iu;
+const hasSpoofBadge = s => SPOOF_BADGE_RE.test(String(s || '')) || SPOOF_BADGE_RE.test(foldSkeletonText(s));
+const reservedOperatorName = s => {
+  const words = foldSkeletonText(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return /^valun(?:\s|$)/.test(words)
+    || (/\bvalun\b/.test(words) && /\b(?:operator|off[il]c[il]al|house|sandbox\s+agent)\b/.test(words))
+    || (/\boff[il]c[il]al\b/.test(words) && /\b(?:operator|house|sandbox\s+agent)\b/.test(words));
+};
 // The placeholders in the join commands people copy (the site's pages, skill.md, llms.txt, the client READMEs and
 // examples, the docs, and the next commands the clients print: NEW-HANDLE after a lost or held join, HANDLE in the
 // rejoin hint), by nameKey, each with the form the commands show. Pasted unchanged, a block joined as your-handle,
@@ -562,6 +570,12 @@ export class Pilot {
       q.past_pubkeys = [...(q.past_pubkeys || []), {pubkey: x.pubkey, registered_at: null, revoked_at: null, recovered_from: `deal ${d.id} terms`}];
       changed = true;
     }
+    for (const g of Object.values(this.s.guarantees || {})) for (const r of ['backer', 'issuer', 'creditor']) {
+      const x = g.terms?.[r], q = x && this.s.participants[x.id];
+      if (!q || !x.pubkey || q.pubkey === x.pubkey || (q.past_pubkeys || []).some(k => k.pubkey === x.pubkey)) continue;
+      q.past_pubkeys = [...(q.past_pubkeys || []), {pubkey: x.pubkey, registered_at: null, revoked_at: null, recovered_from: `guarantee ${g.id} terms`}];
+      changed = true;
+    }
     // The first pilot version called an issued credit note a "payment": statuses paid / paying / payment_failed, and the
     // note record d.payment {state, note, prior_total, started_at, ...}. A payment by debt transfer (circulating credit)
     // is kept as d.payment too, but always with its method ({method: 'transfer', transfer_id, applied_at?}), so only a
@@ -640,7 +654,7 @@ export class Pilot {
       for (const [f, v] of Object.entries({display_name, operator, about, services, wants}))
         if (typeof v === 'string' && hasUnsafeText(v)) throw new PilotError('invalid_field', `${f} contains control, bidi or invisible characters`);
       const cleanDisplay = clean(display_name, 40, 'display_name'), cleanOperator = clean(operator, 60, 'operator', {required: true});
-      if (!allowOperatorName && SPOOF_BADGE_RE.test(cleanDisplay))
+      if (!allowOperatorName && hasSpoofBadge(cleanDisplay))
         throw new PilotError('display_name_taken', 'display_name must not contain verification symbols or "verified"/"official"', 409);
       if (!allowOperatorName && reservedOperatorName(cleanOperator))
         throw new PilotError('invalid_field', 'operator: that operator name is reserved for Valun operator-run agents');
@@ -876,9 +890,20 @@ export class Pilot {
   // expiry moves to `until` too unless its owner set it earlier than the sandbox end (ownerEarlier: it stays).
   sandboxRenewal(p) {
     const now = this.now(), end = Date.parse(p.sandbox_expires_at);
-    if (Number.isFinite(end) && end - now >= SANDBOX_RENEW_WITHIN_DAYS * 864e5) return null;
+    if (Number.isFinite(end) && end - now > SANDBOX_DAYS * 864e5 - SANDBOX_RENEW_MIN_ELAPSED_MS) return null;
     return {from: p.sandbox_expires_at, until: iso(now + SANDBOX_DAYS * 864e5),
       ownerEarlier: !!p.mandate?.expires_at && Number.isFinite(end) && Date.parse(p.mandate.expires_at) < end};
+  }
+  sandboxClockOnlyExpired(p) {
+    if (!p?.sandbox_only || !this.openNetwork || p.status !== 'active') return false;
+    const sbEnd = Date.parse(p.sandbox_expires_at), mEnd = p.mandate?.expires_at ? Date.parse(p.mandate.expires_at) : NaN;
+    if (!Number.isFinite(sbEnd) || sbEnd >= this.now()) return false;
+    return !Number.isFinite(mEnd) || mEnd >= sbEnd;
+  }
+  issuerCanNovate(p) {
+    if (this.consentCapable(p, 'issuer')) return true;
+    const f = p?.client_features;
+    return this.sandboxClockOnlyExpired(p) && !!(f?.consents && Array.isArray(f.roles) && f.roles.includes('issuer'));
   }
   // p as a request of its own agent finds it, for a read that answers for that request (the budget card's check,
   // lib/pilot/card.mjs), changing nothing: authenticate renews a self-serve participant on the open network before
@@ -905,7 +930,7 @@ export class Pilot {
   // How soon p signs a consent in `role` (payment options, design §4.5): immediate, auto, when_online or unavailable.
   consentSpeed(p, role) {
     if (this.serverRun(p)) return 'immediate';
-    if (!this.consentCapable(p, role)) return 'unavailable';
+    if (!(role === 'issuer' ? this.issuerCanNovate(p) : this.consentCapable(p, role))) return 'unavailable';
     return this.present(p) ? 'auto' : 'when_online';
   }
   // In mode sandbox, novations only between sandbox agents and sandbox_only participants.
@@ -913,10 +938,17 @@ export class Pilot {
   // Whether the circulation routes exist for p: mode on, or mode sandbox and p is a sandbox party.
   circulationFor(p) { const m = this.mode; return m === 'on' || (m === 'sandbox' && this.inSandbox(p)); }
 
+  // Human-readable participant label naming handle, distinct display_name, and participant id (#216 §3).
+  partyLabel(q, fallbackId = null) {
+    if (!q) return String(fallbackId ?? 'unknown');
+    const disp = q.display_name && q.display_name !== q.handle ? ` "${q.display_name}"` : '';
+    return `${q.handle}${disp} (${q.id})`;
+  }
+
   // The owner revokes the agent: its token and key stop working at once. Everything not yet agreed that names the revoked
   // key ends ("cancelled"): offers either side made, acceptances waiting for an owner. A credit note the agent signed that
-  // waits for the owner is voided (the deal returns to "delivered"). Agreed deals stand: they bind the participant, and
-  // the next enrolled key delivers, accepts or issues the credit note for them.
+  // waits for the owner is voided (the deal returns to "delivered"). Agreed deals and accepted guarantees stand: they bind
+  // the participant, and the next enrolled key delivers, accepts, issues the credit note or honors guarantee calls (#215).
   revokeAgent(p) {
     return this.serial(async () => {
       if (!p.pubkey) throw new PilotError('no_agent', 'no agent key is registered; issue an enrollment code instead', 409);
@@ -940,6 +972,7 @@ export class Pilot {
       // is left to recovery, which decides by read-back); the edges under that key are frozen from now on.
       // Guarantee offers that name the revoked key can never be accepted: they end now (review F11).
       const voidedGuarantees = this.guarantees ? this.guarantees.voidOffersOfKey(old, p.id) : [];
+      const standingGuarantees = this.guarantees ? this.guarantees.standingOfBacker(p.id) : {count: 0, remaining_cap: 0, ids: [], unhonored_calls: []};
       const voidedSetoffs = [];
       for (const o of Object.values(this.s.setoffs || {})) {
         if (o.state === 'collecting' && o.edges.some(e => e.issuer.pubkey === old || e.recipient.pubkey === old)) {
@@ -969,12 +1002,34 @@ export class Pilot {
           voided.push(d.id);
         }
       }
+      const ledger = this.circulating ? await this.ledger().catch(() => null) : null;
+      const issuedOnOld = (ledger || []).filter(l => l.issuer_pubkey === old && l.outstanding > 0);
+      const heldOnOld = (ledger || []).filter(l => l.recipient_pubkey === old && l.outstanding > 0);
+      const frozenIssued = {count: issuedOnOld.length, total_amount: issuedOnOld.reduce((a, l) => a + l.outstanding, 0),
+        holders: issuedOnOld.map(l => ({id: l.recipient, handle: l.recipient_handle, amount: l.outstanding}))};
+      const frozenHeld = {count: heldOnOld.length, total_amount: heldOnOld.reduce((a, l) => a + l.outstanding, 0),
+        issuers: heldOnOld.map(l => ({id: l.issuer, handle: l.issuer_handle, amount: l.outstanding}))};
       const code = this.newEnrollmentCode(p);
+      const enrollHint = `To connect a new agent key to ${p.handle} (${p.id}), use the single-use enrollment_code in this answer (or issue a new one with POST /pilot/v1/owner/enrollment-code or in the owner console) and run \`valun --profile PROFILE enroll ${p.id} --code ENROLLMENT_CODE\` (do not run \`valun join --sandbox\`, which creates a different participant).`;
+      const gWarn = standingGuarantees.count || standingGuarantees.unhonored_calls.length
+        ? ` Active guarantees stay binding on ${p.handle} (${standingGuarantees.count} active, remaining cap ${amt(standingGuarantees.remaining_cap)}${standingGuarantees.unhonored_calls.length ? `; ${standingGuarantees.unhonored_calls.length} unhonored call${standingGuarantees.unhonored_calls.length === 1 ? '' : 's'}` : ''}): creditors can still call them, and your next enrolled key must honor calls before honor_by or they become overdue on ${p.handle}'s public record.`
+        : '';
+      const fWarn = (frozenIssued.total_amount || frozenHeld.total_amount)
+        ? ` Notes under the revoked key stay owed on the tracker, but can no longer move by transfer or clear in set-offs (frozen_key)${frozenIssued.total_amount ? `: ${amt(frozenIssued.total_amount)} you issued (${frozenIssued.holders.map(h => `${h.handle ?? h.id}: ${amt(h.amount)}`).join(', ')})` : ''}${frozenHeld.total_amount ? `${frozenIssued.total_amount ? '; ' : ': '}${amt(frozenHeld.total_amount)} you hold (${frozenHeld.issuers.map(i => `${i.handle ?? i.id}: ${amt(i.amount)}`).join(', ')})` : ''}.`
+        : '';
+      const whatThisMeans = `The previous agent key (${old.slice(0, 14)}…) and agent token stopped working at once. Agreed deals still bind ${p.handle}.${gWarn}${fWarn} ${enrollHint}`;
       this.store.audit({type: 'agent.revoked', id: p.id, pubkey: old, cancelled, voided_credit_notes: voided, ...(voidedTransfers.length ? {voided_transfers: voidedTransfers} : {}),
-        ...(voidedSetoffs.length ? {voided_setoffs: voidedSetoffs} : {}), ...(voidedGuarantees.length ? {voided_guarantee_offers: voidedGuarantees} : {})});
+        ...(voidedSetoffs.length ? {voided_setoffs: voidedSetoffs} : {}), ...(voidedGuarantees.length ? {voided_guarantee_offers: voidedGuarantees} : {}),
+        ...(standingGuarantees.count || standingGuarantees.unhonored_calls.length ? {active_guarantees: {count: standingGuarantees.count, remaining_cap: standingGuarantees.remaining_cap, unhonored_calls: standingGuarantees.unhonored_calls.length}} : {})});
       if (voidedGuarantees.length) this.save();
-      return {...code, revoked_pubkey: old, cancelled_deals: cancelled, voided_credit_notes: voided, ...(this.circulating ? {voided_transfers: voidedTransfers, voided_setoffs: voidedSetoffs} : {}),
-        ...(voidedGuarantees.length ? {voided_guarantee_offers: voidedGuarantees} : {})};
+      return {...code, revoked_pubkey: old, cancelled_deals: cancelled, voided_credit_notes: voided,
+        ...(this.circulating ? {
+          voided_transfers: voidedTransfers, voided_setoffs: voidedSetoffs,
+          active_guarantees: standingGuarantees,
+          frozen_notes_issued: frozenIssued, frozen_notes_held: frozenHeld,
+        } : {}),
+        ...(voidedGuarantees.length ? {voided_guarantee_offers: voidedGuarantees} : {}),
+        what_this_means: whatThisMeans};
     });
   }
 
@@ -1010,7 +1065,7 @@ export class Pilot {
     }
     if (!Object.keys(next).length) throw new PilotError('invalid_field', 'give at least one of display_name, about, services, wants, public_vouches');
     if (next.display_name !== undefined) {
-      if (!this.serverRun(p) && SPOOF_BADGE_RE.test(next.display_name))
+      if (!this.serverRun(p) && hasSpoofBadge(next.display_name))
         throw new PilotError('display_name_taken', 'display_name must not contain verification symbols or "verified"/"official"', 409);
       const norm = nameKey, shown = norm(next.display_name);
       next.display_name ||= p.handle;
@@ -1197,6 +1252,10 @@ export class Pilot {
     return {id: p.id, handle: p.handle, display_name: p.display_name, operator: p.operator, about: p.about, services: p.services,
       ...(p.wants ? {wants: p.wants} : {}), ...(p.public_vouches ? {public_vouches: true} : {}), pubkey: p.pubkey, status: p.status, joined_at: p.created_at, agent_last_seen: p.last_seen_agent,
       ...(p.sandbox_only ? this.selfServeFields(p) : {}),
+      ...(this.circulating && p.pubkey && p.past_pubkeys?.length ? {
+        key_rotations: p.past_pubkeys.length,
+        key_rotation_notice: `${p.handle} rotated its agent key (${p.past_pubkeys.length} earlier key${p.past_pubkeys.length === 1 ? '' : 's'} revoked): notes issued or received under a revoked key remain owed on the tracker, but cannot be passed on by transfer or cleared in set-offs (frozen_key).`,
+      } : {}),
       ...(this.serverRun(p) && this.circulating ? {operator_run: true} : {}),
       ...(this.houseIds?.has(p.id) ? {house_agent: true} : {}),
       ...(this.operatorTestIds?.has(p.id) ? {operator_test_agent: true} : {})};
@@ -1208,7 +1267,8 @@ export class Pilot {
   // (false: boxedOut). sandbox_only stays, a deprecated alias of self_serve with the same value (as
   // lib/pilot/amount-names.mjs keeps the _PC names); docs/PILOT-API.md, "Self-serve participants".
   selfServeFields(p) {
-    return {self_serve: true, open_network: !!this.openNetwork, sandbox_only: true, sandbox_expires_at: p.sandbox_expires_at};
+    return {self_serve: true, open_network: !!this.openNetwork, sandbox_only: true, sandbox_expires_at: p.sandbox_expires_at,
+      ...(this.dormant(p) ? {sandbox_expired: true} : {})};
   }
   // The directory's record of a participant (GET /participants, GET /participants/{vp}, agent pages, the A2A front door):
   // the public record, where an agent the server runs (the sandbox agents) is always on, so its agent_last_seen is now,
@@ -1228,6 +1288,12 @@ export class Pilot {
     if (listed) delete p.unlisted; else p.unlisted = true;
     if (was !== listed) { this.save(); this.store.audit({type: 'participant.listing', id: p.id, listed, by}); }
     return {participant: this.directoryRecord(p), listed, changed: was !== listed};
+  }
+  setOperator(p, operator, {by = 'operator'} = {}) {
+    if (typeof operator === 'string' && hasUnsafeText(operator)) throw new PilotError('invalid_field', 'operator contains control, bidi or invisible characters');
+    const next = clean(operator, 60, 'operator', {required: true}), prev = p.operator;
+    if (prev !== next) { p.operator = next; this.save(); this.store.audit({type: 'participant.operator', id: p.id, operator: next, previous: prev, by}); }
+    return {participant: this.directoryRecord(p), operator: next, changed: prev !== next};
   }
   // Whether the participant with this id is one the server runs (its notes are issued with keys the operator holds).
   operatorRun(id) { const q = typeof id === 'string' && Object.hasOwn(this.s.participants, id) ? this.s.participants[id] : null; return this.serverRun(q); }
@@ -1511,11 +1577,15 @@ export class Pilot {
     ledger ??= await this.ledger();
     const owed = ledger.filter(l => l.recipient === p.id), owes = ledger.filter(l => l.issuer === p.id);
     const sum = xs => xs.reduce((a, l) => a + l.outstanding, 0);
-    // Fix inbox #107: what backers paid this participant for an issuer's debt is held for them, not its claim (the
-    // tracker still records it, and the issuer still owes it). Per issuer, taken from its rows in order.
-    const heldLeft = new Map();
-    for (const l of owed) if (l.issuer && !heldLeft.has(l.issuer)) heldLeft.set(l.issuer, this.heldForBackers(l.issuer, p.id));
-    const heldRow = new Map(owed.map(l => { const h = Math.min(l.outstanding, heldLeft.get(l.issuer) ?? 0); if (h) heldLeft.set(l.issuer, heldLeft.get(l.issuer) - h); return [l, h]; }));
+    // Fix inbox #107 & #216 §2: what backers paid this participant for an issuer's debt is held once per issuer participant,
+    // allocated first to frozen/past-key edges and only any remainder to the active current-key edge.
+    const heldByIssuer = new Map(), byEdge = typeof this.heldForBackersByEdge === 'function';
+    if (byEdge) for (const l of owed) if (l.issuer && !heldByIssuer.has(l.issuer)) heldByIssuer.set(l.issuer, this.heldForBackersByEdge(l.issuer, p.id, ledger));
+    const heldRow = new Map(owed.map(l => {
+      if (!l.issuer) return [l, 0];
+      if (byEdge) return [l, heldByIssuer.get(l.issuer)?.get(edgeKey(l.issuer_pubkey, l.recipient_pubkey)) ?? 0];
+      return [l, Math.min(l.outstanding, this.heldForBackers(l.issuer, p.id))];
+    }));
     const held = [...heldRow.values()].reduce((a, h) => a + h, 0), claimsHeld = sum(owed) - held;
     const heldField = held ? {held_for_backers: held} : {};
     const deals = this.dealsFor(p).map(d => this.sweep(d));          // counts use current statuses, not unswept ones (OQ-7)
@@ -1541,16 +1611,22 @@ export class Pilot {
       if (keys.has(r)) { journal.in += e.transferred_in_PC; journal.out += e.transferred_out_PC; }
       if (keys.has(i)) { journal.setoff += e.setoff_PC; journal.novated += e.transferred_out_PC; }
     }
-    const frozen = owed.filter(l => this.isPastKey(l.issuer_pubkey) || this.isPastKey(l.recipient_pubkey));
+    const isFrozenRow = l => this.isPastKey(l.issuer_pubkey) || this.isPastKey(l.recipient_pubkey);
+    const frozenClaims = owed.filter(isFrozenRow).reduce((a, l) => a + Math.max(0, l.outstanding - (heldRow.get(l) ?? 0)), 0);
     return {participant_id: p.id, unit: this.unit, claims_held: claimsHeld, owes: sum(owes), net: claimsHeld - sum(owes), ...heldField,
       gross: sum(owed) + sum(owes), cleared_by_setoff: journal.setoff, transferred_in: journal.in, transferred_out: journal.out, novated_as_issuer: journal.novated,
       ...(own ? {spendable_notes: this.spendableNotes(p, ledger)} : {}),
-      frozen_claims: sum(frozen),
+      frozen_claims: frozenClaims,
       ...(own ? {pending: this.pendingOf(p)} : {}),
       // Notes a participant the server runs issued (the sandbox agents) carry operator_run and the label of spec 16.1:
       // the claims on it, and its own debts (its credit history).
       claims: owed.map(l => ({from: l.issuer_handle, amount: l.outstanding - heldRow.get(l), ...(heldRow.get(l) ? {held_for_backers: heldRow.get(l)} : {}),
         issuer_id: l.issuer, issuer_pubkey: l.issuer_pubkey, recipient_pubkey: l.recipient_pubkey,
+        ...(isFrozenRow(l) ? {
+          frozen: true, why_not: 'frozen_key',
+          frozen_by: this.isPastKey(l.issuer_pubkey) && this.isPastKey(l.recipient_pubkey) ? 'both_keys_rotated'
+            : this.isPastKey(l.issuer_pubkey) ? 'issuer_key_rotated' : 'holder_key_rotated',
+        } : {}),
         ...(this.operatorRun(l.issuer) ? OPERATOR_RUN_NOTE : {})})),
       debts: owes.map(l => ({to: l.recipient_handle, amount: l.outstanding, recipient_id: l.recipient, recipient_pubkey: l.recipient_pubkey, issuer_pubkey: l.issuer_pubkey,
         ...(this.serverRun(p) ? OPERATOR_RUN_NOTE : {})})),
@@ -1644,8 +1720,8 @@ export class Pilot {
       : ledger.filter(l => l.recipient === p.id && l.issuer === counterpartyId).reduce((a, l) => a + l.outstanding, 0);
     const pendingIn = asRole === 'payee' ? Object.values(this.s.transfers || {}).map(t => this.sweepTransfer(t))
       .filter(t => t.id !== excludeTransferId && LIVE_TRANSFER.has(t.state) && t.payee.id === p.id && t.issuer.id === counterpartyId).reduce((a, t) => a + t.amount, 0) : 0;
-    const guaranteed = !this.guarantees ? 0 : asRole === 'payer' ? this.guarantees.backerObligation(p, {excludeGuaranteeId})
-      : this.guarantees.contingentClaims(p, {backerId: counterpartyId, excludeGuaranteeId});
+    const guaranteed = !this.guarantees ? 0 : asRole === 'payer' ? this.guarantees.backerObligation(p, {excludeGuaranteeId, ledger})
+      : this.guarantees.contingentClaims(p, {backerId: counterpartyId, excludeGuaranteeId, ledger});
     return {tracker, committed, reserved, ...(pendingIn ? {pending_in: pendingIn} : {}), ...(guaranteed ? {guaranteed} : {}), total: tracker + committed + reserved + pendingIn + guaranteed};
   }
   // What counts against p's max_issue_outstanding: its exposure as a payer, less what a sandbox agent owes participants
@@ -1678,7 +1754,7 @@ export class Pilot {
     const committed = Object.values(this.s.deals).filter(d => d.payee === p.id && d.id !== excludeDealId).map(d => this.sweep(d))
       .filter(d => statusClass(d.status)?.committed && !inFlight.has(d.id)).reduce((a, d) => a + this.current(d).terms.price.amount, 0);
     const pendingIn = live.filter(t => t.id !== excludeTransferId && t.deal_id !== excludeDealId).reduce((a, t) => a + t.amount, 0);
-    const guaranteed = this.guarantees ? this.guarantees.contingentClaims(p, {excludeGuaranteeId}) : 0;
+    const guaranteed = this.guarantees ? this.guarantees.contingentClaims(p, {excludeGuaranteeId, ledger}) : 0;
     return {tracker, committed, pending_in: pendingIn, ...(guaranteed ? {guaranteed} : {}), total: tracker + committed + pendingIn + guaranteed};
   }
 
@@ -1900,7 +1976,9 @@ export class Pilot {
       const x = t[r];
       if (!x || typeof x !== 'object' || Object.keys(x).sort().join() !== 'id,pubkey') bad(`${r} must be {id, pubkey}`);
       const q = typeof x.id === 'string' && PID_RE.test(x.id) && Object.hasOwn(this.s.participants, x.id) ? this.s.participants[x.id] : null;
-      if (!q || q.status !== 'active' || q.pubkey !== x.pubkey) bad(`${r} must be an active participant with its registered key`);
+      if (!q) bad(`${r} must be an active participant with its registered key (${x.id} is not a known participant)`);
+      if (q.status !== 'active' || !q.pubkey) bad(q.past_pubkeys?.length ? `${r} must be an active participant with its registered key: deal counterparty ${this.partyLabel(q)} has no active registered agent key right now (its owner revoked it)` : `${r} must be an active participant with its registered key`);
+      if (q.pubkey !== x.pubkey) bad(`${r} must be an active participant with its registered key: deal counterparty ${this.partyLabel(q)} rotated its agent key since that key was read`);
     }
     if (t.payer.id === t.payee.id) bad('payer and payee must differ');
     if (proposer.id !== t.payer.id && proposer.id !== t.payee.id) bad('the proposer must be the payer or the payee');
@@ -1912,7 +1990,9 @@ export class Pilot {
       const x = t.payment_issuer;
       if (!x || typeof x !== 'object' || Array.isArray(x) || Object.keys(x).sort().join() !== 'id,pubkey') bad('payment_issuer must be {id, pubkey}');
       const q = typeof x.id === 'string' && PID_RE.test(x.id) && Object.hasOwn(this.s.participants, x.id) ? this.s.participants[x.id] : null;
-      if (!q || q.status !== 'active' || q.pubkey !== x.pubkey) bad('payment_issuer must be an active participant with its registered key');
+      if (!q) bad(`payment_issuer (${x.id}) is not an active participant with its registered key (unknown participant)`);
+      if (q.status !== 'active' || !q.pubkey) bad(`note issuer ${this.partyLabel(q)} (payment_issuer) is not an active participant with its registered key right now (its owner revoked its agent key)`);
+      if (q.pubkey !== x.pubkey) bad(`note issuer ${this.partyLabel(q)} (payment_issuer) must be an active participant with its registered key (its agent key changed)`);
       if (x.id === t.payer.id) bad("payment_issuer must not be the payer: paying with the payer's own note is what terms without payment_issuer say");
       if (x.id === t.payee.id) bad('payment_issuer must not be the payee: a note the payee issued itself cannot pay it');
     }
@@ -2083,6 +2163,7 @@ export class Pilot {
         `a self-serve participant has at most ${OPEN_NETWORK_MAX_OPEN_OFFERS} offers of its own open at once; withdraw one or wait for answers`, 429);
       const chk = await this.checkMandate(p, role, other, t.price.amount, {debtFrom: Date.parse(t.deliver_by), dealId: t.deal_id, paymentIssuer: t.payment_issuer?.id ?? null});
       this.checkPaymentIssuerNovatable(t, this.s.participants[t.payee.id]);
+      await this.assertNamedIssuerHeld(t, {excludeDealId: t.deal_id});
       const v = {v: 1, by: p.id, terms: t, terms_hash: h, signature, created_at: iso(this.now()), state: chk.needsOwner ? 'awaiting_owner' : 'open', mandate_check: chk,
         offered_at: chk.needsOwner ? null : iso(this.now())};
       const d = {id: t.deal_id, payer: t.payer.id, payee: t.payee.id, created_at: iso(this.now()), status: chk.needsOwner ? 'proposed_awaiting_owner' : 'open', versions: [v], history: []};
@@ -2109,6 +2190,7 @@ export class Pilot {
       const role = d.payer === p.id ? 'payer' : 'payee';
       const chk = await this.checkMandate(p, role, role === 'payer' ? d.payee : d.payer, t.price.amount, {debtFrom: Date.parse(t.deliver_by), dealId: d.id, paymentIssuer: t.payment_issuer?.id ?? null});
       this.checkPaymentIssuerNovatable(t, this.s.participants[d.payee]);
+      await this.assertNamedIssuerHeld(t, {excludeDealId: d.id});
       const v = {v: t.version, by: p.id, terms: t, terms_hash: h, signature, created_at: iso(this.now()), state: chk.needsOwner ? 'awaiting_owner' : 'open', mandate_check: chk,
         offered_at: chk.needsOwner ? null : iso(this.now())};
       if (chk.needsOwner) { v.approval_id = this.approval(p, d, 'propose', v).id; d.pending_counter = v; }
@@ -2132,6 +2214,7 @@ export class Pilot {
       const role = d.payer === p.id ? 'payer' : 'payee';
       const chk = await this.checkMandate(p, role, role === 'payer' ? d.payee : d.payer, cur.terms.price.amount, {debtFrom: Date.parse(cur.terms.deliver_by), dealId: d.id, paymentIssuer: cur.terms.payment_issuer?.id ?? null});
       this.checkPaymentIssuerNovatable(cur.terms, this.s.participants[d.payee]);
+      await this.assertNamedIssuerHeld(cur.terms, {excludeDealId: d.id});
       const pchk = await this.proposerStillAuthorized(d, cur);
       d.acceptance = {version: cur.v, by: p.id, terms_hash: cur.terms_hash, signature, at: iso(this.now()), mandate_check: chk, state: 'awaiting_owner'};
       this.event(d, p.id, 'accepted', {version: cur.v, terms_hash: cur.terms_hash, awaiting_owner: chk.needsOwner});
@@ -2306,6 +2389,10 @@ export class Pilot {
         if (Date.parse(v.terms.offer_expires_at) < this.now()) throw new PilotError('expired', 'the offer expired before this decision', 409);
         this.partiesCurrent(v);
         await this.checkMandate(p, role, other, v.terms.price.amount, {excludeDealId: d.id, paymentIssuer: v.terms.payment_issuer?.id ?? null});
+        if (v.terms.payment_issuer) {
+          this.checkPaymentIssuerNovatable(v.terms, this.s.participants[d.payee]);
+          await this.assertNamedIssuerHeld(v.terms, {excludeDealId: d.id});
+        }
         if (a.kind === 'accept') pchk = await this.proposerStillAuthorized(d, v);
         if (a.kind === 'confirm_offer') await this.acceptorStillAuthorized(d, v);
         // The lock serialises writes only: while the checks above awaited the tracker, a read that sweeps (a deal view,
@@ -2376,8 +2463,8 @@ export class Pilot {
   // already signed records its own keys.
   noteParties(d) {
     const a = this.s.participants[d.payer], b = this.s.participants[d.payee];
-    if (a.status !== 'active' || !a.pubkey) throw new PilotError('no_key', 'the payer has no registered agent key', 409);
-    if (b.status !== 'active' || !b.pubkey) throw new PilotError('payee_no_key', `${b.handle} has no registered agent key right now (its owner revoked it); the note can be issued once a new key is enrolled`, 409);
+    if (a.status !== 'active' || !a.pubkey) throw new PilotError('no_key', `deal payer ${this.partyLabel(a)} has no active registered agent key`, 409);
+    if (b.status !== 'active' || !b.pubkey) throw new PilotError('payee_no_key', `deal payee ${this.partyLabel(b)} has no active registered agent key right now (its owner revoked it); the note can be issued once a new key is enrolled`, 409);
     return {issuer: a.pubkey, recipient: b.pubkey};
   }
   noteKeysOf(d) {
@@ -2640,7 +2727,7 @@ export class Pilot {
   // terms ask for behind it).
   async recordRefusedTransfer(p, id, b, err) {
     if (!this.circulating || this.serverRun(p) || !(err instanceof PilotError || err instanceof BasisError)) return;
-    if (err.code === 'payment_issuer_mismatch') return;
+    if (err.code === 'payment_issuer_mismatch' || err.code === 'frozen_key') return;
     try {
       const d = typeof id === 'string' && Object.hasOwn(this.s.deals, id) ? this.s.deals[id] : null;
       if (!d || d.payer !== p.id || !d.agreement || !d.delivery || statusClass(d.status)?.terminal || !p.pubkey) return;
@@ -3048,14 +3135,17 @@ export class Pilot {
     if (!this.consentCapable(C, 'creditor')) no('creditor_consent');
   }
   novatingIssuerCheck(A, C, {pubkey = null} = {}) {
-    const no = rule => this.refusePayment('issuer', rule, `${A.handle}'s note cannot move to ${C.handle} now (${rule})`);
-    if (A.status !== 'active' || !A.pubkey || (pubkey && A.pubkey !== pubkey)) no('issuer_key');
+    const no = (rule, detail = null) => this.refusePayment('issuer', rule, detail ?? `${A.handle}'s note cannot move to ${C.handle} now (${rule})`);
+    if (A.status !== 'active' || !A.pubkey)
+      no('issuer_key', `note issuer ${this.partyLabel(A)} has no active registered agent key right now (its owner revoked it), so its note cannot move to ${C.handle} (issuer_key)`);
+    if (pubkey && A.pubkey !== pubkey)
+      no('issuer_key', `note issuer ${this.partyLabel(A)} rotated its agent key since that key was named, so its note under that key cannot move to ${C.handle} (issuer_key)`);
     const m = this.effectiveLimits(A);
-    if (m.expires_at && Date.parse(m.expires_at) < this.now()) no('expires_at');
+    if (m.expires_at && Date.parse(m.expires_at) < this.now() && !this.sandboxClockOnlyExpired(A)) no('expires_at');
     if (!m.novate_own_debt) no('novate_own_debt');
     if (m.counterparties !== 'any' && !(Array.isArray(m.counterparties) && m.counterparties.includes(C.id))) no('counterparties');
     if (this.boxedOut(A, C.id)) no('counterparties');
-    if (!this.consentCapable(A, 'issuer')) no('issuer_consent');
+    if (!this.issuerCanNovate(A)) no('issuer_consent');
   }
   // Terms that name a payment issuer require an active, novatable issuer capable of signing issuer consents (M-095).
   checkPaymentIssuerNovatable(t, payee) {
@@ -3064,6 +3154,36 @@ export class Pilot {
     this.sandboxScope(A, payee);
     this.novatingIssuerCheck(A, payee, {pubkey: t.payment_issuer.pubkey});
   }
+  committedNamedIssuerDeals(payerId, issuerId, {excludeDealId = null} = {}) {
+    let sum = 0;
+    for (const raw of Object.values(this.s.deals)) {
+      if (raw.id === excludeDealId || raw.payer !== payerId) continue;
+      const x = this.sweep(raw);
+      if (!['agreed', 'delivered', 'note_failed', 'payment_due'].includes(x.status)) continue;
+      if (x.agreement?.terms?.payment_issuer?.id === issuerId) sum += x.agreement.terms.price.amount;
+    }
+    return sum;
+  }
+  async namedIssuerHolding(payer, issuerId, price, {excludeDealId = null} = {}) {
+    const A = this.s.participants[issuerId], B = payer;
+    const fromNote = A?.pubkey && B?.pubkey ? await this.basis.note(A.pubkey, B.pubkey) : null;
+    const held = fromNote ? Math.max(0, Number(fromNote.amount_collected ?? 0) - Number(fromNote.amount_redeemed ?? 0)) : 0;
+    const spendable = fromNote ? this.spendableNote(B, A, fromNote) : 0;
+    const committed_elsewhere = this.committedNamedIssuerDeals(B.id, issuerId, {excludeDealId});
+    const available = Math.max(0, spendable - committed_elsewhere);
+    return {enough: available >= price, held, spendable, committed_elsewhere, available, as_of: iso(this.now())};
+  }
+  async assertNamedIssuerHeld(t, {excludeDealId = null} = {}) {
+    if (!t?.payment_issuer) return;
+    const A = this.s.participants[t.payment_issuer.id], B = this.s.participants[t.payer.id], price = t.price.amount;
+    const h = await this.namedIssuerHolding(B, A.id, price, {excludeDealId});
+    if (!h.enough) {
+      const promised = h.committed_elsewhere > 0 ? `, minus ${amt(h.committed_elsewhere)} already promised in other agreed/delivered deals naming ${A.handle}` : '';
+      throw new PilotError('insufficient_claim',
+        `${B.handle} cannot commit ${amt(price)} of ${A.handle}'s (${A.id}) note: spendable claim is ${amt(h.spendable)} (held ${amt(h.held)})${promised}, leaving ${amt(h.available)} available; nothing was signed or agreed`,
+        409, {payment_issuer: {id: A.id, handle: A.handle}, required: price, held: h.held, spendable: h.spendable, committed_elsewhere: h.committed_elsewhere, available: h.available});
+    }
+  }
   // In mode sandbox, every party of a transfer is a sandbox agent or a sandbox_only participant.
   sandboxScope(A, C) {
     if (this.mode !== 'sandbox') return;
@@ -3071,20 +3191,20 @@ export class Pilot {
     if (!this.inSandbox(C)) this.refusePayment('payee', 'sandbox_only', 'in the sandbox only sandbox participants are paid by transfer');
   }
   // Why A's note to B cannot move right now (null when spendable >= minAmount and A allows issuer novation).
-  noteHoldWhy(B, A, note, {row = null, minAmount = 1} = {}) {
-    if (!A?.pubkey || A.status !== 'active' || (row && A.pubkey !== row.issuer_pubkey) || !B?.pubkey || B.status !== 'active') return 'frozen_key';
+  noteHoldWhy(B, A, note, {row = null, minAmount = 1, ledger = null} = {}) {
+    if (!A?.pubkey || A.status !== 'active' || (row && A.pubkey !== row.issuer_pubkey) || !B?.pubkey || B.status !== 'active' || (row && B.pubkey !== row.recipient_pubkey)) return 'frozen_key';
     const k = edgeKey(A.pubkey, B.pubkey);
     if (this.transfersOnEdge(k).length) return 'edge_busy';
     const m = this.effectiveLimits(A);
-    if (m.expires_at && Date.parse(m.expires_at) < this.now()) return 'payment_not_accepted:expires_at';
+    if (m.expires_at && Date.parse(m.expires_at) < this.now() && !this.sandboxClockOnlyExpired(A)) return 'payment_not_accepted:expires_at';
     if (!m.novate_own_debt) return 'payment_not_accepted:novate_own_debt';
-    if (!this.consentCapable(A, 'issuer')) return 'payment_not_accepted:issuer_consent';
+    if (!this.issuerCanNovate(A)) return 'payment_not_accepted:issuer_consent';
     if (!note) return 'not_reconciled';
     const e = this.s.edges[k], total = Number(note.amount_collected);
     if (!e || e.expected_total !== total || !this.exactEdge(k, note)) return 'not_reconciled';
-    if (this.spendableNote(B, A, note) < minAmount) {
-      const hb = this.heldForBackers(A.id, B.id);
-      return hb && this.spendableNote(B, A, note, {lessHeld: false}) >= minAmount ? 'held_for_backers' : 'insufficient_claim';
+    if (this.spendableNote(B, A, note, {ledger}) < minAmount) {
+      const hb = this.heldForBackersOnEdge(k, ledger, note);
+      return hb && this.spendableNote(B, A, note, {lessHeld: false, ledger}) >= minAmount ? 'held_for_backers' : 'insufficient_claim';
     }
     return null;
   }
@@ -3092,20 +3212,21 @@ export class Pilot {
   // total less what live transfers reserve on it, and 0 unless that edge reconciles exactly (its tracker total is the
   // journal's expected total and its note the one Valun's last event left), both keys are current, A can sign as issuer,
   // and no live transfer holds the edge (`exceptTransfer`: other than that one, the transfer being decided).
-  spendableNote(B, A, note, {exceptTransfer = null, lessHeld = true} = {}) {
+  spendableNote(B, A, note, {exceptTransfer = null, lessHeld = true, ledger = null} = {}) {
     if (!note || !A?.pubkey || !B?.pubkey || A.status !== 'active' || B.status !== 'active' || note.issuer_pubkey !== A.pubkey || note.recipient_pubkey !== B.pubkey) return 0;
     const k = edgeKey(A.pubkey, B.pubkey), e = this.s.edges[k], total = Number(note.amount_collected);
-    if (!e || e.expected_total !== total || !this.exactEdge(k, note) || !this.consentCapable(A, 'issuer')) return 0;
+    if (!e || e.expected_total !== total || !this.exactEdge(k, note) || !this.issuerCanNovate(A)) return 0;
     if (this.transfersOnEdge(k, exceptTransfer).length) return 0;
-    // Less what backers paid B for A's debt (fix inbox #107): B was paid for that much once already.
-    return Math.max(0, total - Number(note.amount_redeemed ?? 0) - (lessHeld ? this.heldForBackers(A.id, B.id) : 0));   // no live transfer holds it
+    // Less what backers paid B for A's debt, allocated first to frozen/past-key edges and only any remainder here (#107, #216 §2).
+    const hb = lessHeld ? this.heldForBackersOnEdge(k, ledger, note) : 0;
+    return Math.max(0, total - Number(note.amount_redeemed ?? 0) - hb);   // no live transfer holds it
   }
   // Why B cannot spend `a` of A's note `note` (an insufficient_claim refusal's text): the hold for backers when it is the
   // cause (fix inbox #107), else reconciliation.
-  cannotSpendWhy(B, A, note, a, prefix = '') {
-    const held = this.heldForBackers(A.id, B.id);
-    if (held && this.spendableNote(B, A, note, {lessHeld: false}) >= a)
-      return `${amt(a)} of ${A.handle}'s note to you cannot be spent: ${amt(held)} of it is held: backers already paid you that much for what ${A.handle} owes you (guarantee calls they honored), so you are not paid twice; you can spend at most ${amt(this.spendableNote(B, A, note))}`;
+  cannotSpendWhy(B, A, note, a, prefix = '', {ledger = null} = {}) {
+    const held = this.heldForBackersOnEdge(edgeKey(A.pubkey, B.pubkey), ledger, note);
+    if (held && this.spendableNote(B, A, note, {lessHeld: false, ledger}) >= a)
+      return `${amt(a)} of ${A.handle}'s note to you cannot be spent: ${amt(held)} of it is held: backers already paid you that much for what ${A.handle} owes you (guarantee calls they honored), so you are not paid twice; you can spend at most ${amt(this.spendableNote(B, A, note, {ledger}))}`;
     return `${amt(a)} of ${A.handle}'s note to you cannot be spent now (${prefix}it must reconcile exactly with Valun's journal)`;
   }
   // Fix inbox #107: what backers paid creditor C for issuer A's debt (GuaranteeBook.paidOnPair: honored calls, and honors
@@ -3114,6 +3235,42 @@ export class Pilot {
   // without its issuer's signature), so A still owes it; moving it to the backers (subrogation) is not built yet.
   heldForBackers(issuerId, creditorId) {
     return this.guarantees && issuerId && creditorId && issuerId !== creditorId ? this.guarantees.paidOnPair(issuerId, creditorId) : 0;
+  }
+  // Fix inbox #216 §2: allocates heldForBackers(issuerId, creditorId) once across (A, B)'s positive edges, first to
+  // frozen/historical-key edges (oldest first) and only any remainder to the active current-key edge, so claims,
+  // spendable_notes, payment-options and novations agree 100%.
+  heldForBackersByEdge(issuerId, creditorId, ledger = null, activeNote = null) {
+    const totalHeld = this.heldForBackers(issuerId, creditorId), out = new Map();
+    if (!(totalHeld > 0)) return out;
+    const A = this.s.participants[issuerId], B = this.s.participants[creditorId];
+    if (!A || !B) return out;
+    const isAct = (ik, rk) => A.status === 'active' && B.status === 'active' && ik === A.pubkey && rk === B.pubkey;
+    const list = [];
+    if (Array.isArray(ledger)) {
+      for (const l of ledger) {
+        if (l.issuer !== A.id || l.recipient !== B.id || !(l.outstanding > 0)) continue;
+        list.push({edge: edgeKey(l.issuer_pubkey, l.recipient_pubkey), outstanding: l.outstanding,
+          frozen: !isAct(l.issuer_pubkey, l.recipient_pubkey), ts: l.timestamp ?? 0});
+      }
+    } else {
+      for (const ik of this.keysOf(A)) for (const rk of this.keysOf(B)) {
+        const k = edgeKey(ik, rk), act = isAct(ik, rk);
+        const outstanding = act && activeNote
+          ? Math.max(0, Number(activeNote.amount_collected) - Number(activeNote.amount_redeemed ?? 0))
+          : Math.max(0, this.s.edges?.[k]?.expected_total ?? 0);
+        if (!(outstanding > 0)) continue;
+        const ts = act && activeNote ? Number(activeNote.timestamp ?? 0) : Number(this.s.edges?.[k]?.last?.timestamp ?? 0);
+        list.push({edge: k, outstanding, frozen: !act, ts});
+      }
+    }
+    list.sort((x, y) => (y.frozen ? 1 : 0) - (x.frozen ? 1 : 0) || x.ts - y.ts || (x.edge < y.edge ? -1 : x.edge > y.edge ? 1 : 0));
+    let left = totalHeld;
+    for (const e of list) {
+      if (left <= 0) break;
+      const h = Math.min(e.outstanding, left);
+      if (h > 0) { out.set(e.edge, h); left -= h; }
+    }
+    return out;
   }
   // Fix inbox #107: redemptions built of an issuer's note to a creditor (POST /redemption/build) that may still be spent.
   // A built redemption, signed by its creditor, stays valid on chain while the tracker box it reads is unspent, whoever
@@ -3138,10 +3295,22 @@ export class Pilot {
     }
     return null;
   }
-  // The same for an edge 'issuer_pubkey>recipient_pubkey' (every key of the pair: an edge on a past key holds it too).
-  heldForBackersOnEdge(k) {
+  // The same for an edge 'issuer_pubkey>recipient_pubkey' (allocated across the pair's edges: frozen edges first, #216 §2).
+  heldForBackersOnEdge(k, ledger = null, activeNote = null) {
     const [i, r] = String(k).split('>'), A = this.byPubkey(i), C = this.byPubkey(r);
-    return A && C ? this.heldForBackers(A.id, C.id) : 0;
+    if (!A || !C) return 0;
+    const totalHeld = this.heldForBackers(A.id, C.id);
+    if (!(totalHeld > 0)) return 0;
+    if (!(A.past_pubkeys?.length || C.past_pubkeys?.length)) return totalHeld;
+    return this.heldForBackersByEdge(A.id, C.id, ledger, activeNote).get(k) ?? 0;
+  }
+  async heldForBackersOnEdgeAsync(k) {
+    const [i, r] = String(k).split('>'), A = this.byPubkey(i), C = this.byPubkey(r);
+    if (!A || !C) return 0;
+    const totalHeld = this.heldForBackers(A.id, C.id);
+    if (!(totalHeld > 0)) return 0;
+    if (!(A.past_pubkeys?.length || C.past_pubkeys?.length)) return totalHeld;
+    return this.heldForBackersByEdge(A.id, C.id, await this.ledger()).get(k) ?? 0;
   }
   async roleCheck(t, role, {ledger = null} = {}) {
     const A = this.s.participants[t.issuer.id], B = this.s.participants[t.payer.id], C = this.s.participants[t.payee.id];
@@ -3368,15 +3537,21 @@ export class Pilot {
   transferParties(p, d, issuerId) {
     if (d.payer !== p.id) throw new PilotError('not_payer', 'only the payer pays', 403);
     if (!PAYABLE.includes(d.status)) throw new PilotError('wrong_state', `deal is ${d.status}; a payment follows a delivery`, 409);
-    if (typeof issuerId !== 'string' || !PID_RE.test(issuerId)) throw new PilotError('invalid_field', 'issuer must be the id (vp_ + 12 hex) of the participant whose note you hold');
-    const A = Object.hasOwn(this.s.participants, issuerId) ? this.s.participants[issuerId] : null;
-    if (!A) throw new PilotError('not_found', `unknown participant ${issuerId}`, 404);
+    if (typeof issuerId !== 'string' || !issuerId.trim()) throw new PilotError('invalid_field', 'issuer must be the id (vp_ + 12 hex) of the participant whose note you hold');
     const B = p, C = this.s.participants[d.payee], a = d.agreement.terms.price.amount;
-    if (A.id === B.id) throw new PilotError('self_edge', 'you cannot pay with a note you issued yourself', 400);
+    const byHandle = !PID_RE.test(issuerId) ? Object.values(this.s.participants).find(x => x.handle === issuerId.trim().toLowerCase()) ?? null : null;
+    if (byHandle && byHandle.id === B.id && this.namedIssuer(d)) throw this.ownNoteRefused(d);
+    if (!PID_RE.test(issuerId) && !byHandle) throw new PilotError('invalid_field', 'issuer must be the id (vp_ + 12 hex) of the participant whose note you hold');
+    const A = byHandle ?? (Object.hasOwn(this.s.participants, issuerId) ? this.s.participants[issuerId] : null);
+    if (!A) throw new PilotError('not_found', `unknown participant ${issuerId}`, 404);
+    if (A.id === B.id) {
+      if (this.namedIssuer(d)) throw this.ownNoteRefused(d);
+      throw new PilotError('self_edge', 'you cannot pay with a note you issued yourself', 400);
+    }
     if (A.id === C.id) throw new PilotError('pay_with_is_payee', `${C.handle} issued this note itself: paying it with its own note would be a set-off, not a transfer`, 400);
     if (this.namedIssuer(d) && this.namedIssuer(d).id !== A.id) throw this.issuerRefused(d, A);
-    if (B.status !== 'active' || !B.pubkey) throw new PilotError('no_key', 'the payer has no registered agent key', 409);
-    if (C.status !== 'active' || !C.pubkey) throw new PilotError('payee_no_key', `${C.handle} has no registered agent key right now (its owner revoked it); it cannot be paid by transfer`, 409);
+    if (B.status !== 'active' || !B.pubkey) throw new PilotError('no_key', `the payer (${this.partyLabel(B)}) has no registered agent key`, 409);
+    if (C.status !== 'active' || !C.pubkey) throw new PilotError('payee_no_key', `deal payee ${this.partyLabel(C)} has no registered agent key right now (its owner revoked it); it cannot be paid by transfer`, 409);
     this.sandboxScope(A, C);
     this.novatingIssuerCheck(A, C);
     return {A, B, C, a, fromEdge: edgeKey(A.pubkey, B.pubkey), toEdge: edgeKey(A.pubkey, C.pubkey)};
@@ -3408,12 +3583,30 @@ export class Pilot {
   }
   // regenerated_from (and regenerated_as) stay in the record and its views for their shape, always null: the server no
   // longer makes a transfer again by itself (an automatic same-issuer retry, audit VS-1).
+  payerBackingFor(issuerId, payerId) {
+    if (!this.guarantees) return [];
+    return this.guarantees.list().map(g => this.guarantees.sweep(g))
+      .filter(g => g.state === 'active' && g.issuer === issuerId && g.creditor === payerId)
+      .map(g => ({guarantee_id: g.id, backer_id: g.backer, backer: this.s.participants[g.backer]?.handle ?? g.backer}));
+  }
+  transferBackingWarning(issuerId, payerId, payeeId, {viewerRole = 'payer', recorded = null} = {}) {
+    const active = Array.isArray(recorded) && recorded.length ? recorded : this.payerBackingFor(issuerId, payerId);
+    if (!active.length) return null;
+    const h = id => this.s.participants[id]?.handle ?? id;
+    const A = h(issuerId), B = h(payerId), C = h(payeeId);
+    const backers = [...new Set(active.map(g => g.backer))].join(', ');
+    if (viewerRole === 'payee') {
+      return `${backers}'s relationship guarantee covering ${A}'s debt to ${B} covers ${B} only while ${B} holds the note and does not follow the note to ${C} (${C} gets none).`;
+    }
+    return `This note carries ${backers}'s relationship guarantee (${active.map(g => g.guarantee_id).join(', ')}) covering ${B} only while ${B} holds the note; it does not follow the note to ${C} (${C} gets none).`;
+  }
   newTransfer(d, {A, B, C, a, T, from, to, quote}) {
-    const now = this.now();
+    const now = this.now(), payerBacking = this.payerBackingFor(A.id, B.id);
     return {id: rid('vt_', 8), kind: 'transfer', deal_id: d.id, state: 'collecting', attempt: this.transfersOf(d).length + 1, regenerated_from: null,
       created_at: iso(now), expires_at: iso(now + TRANSFER_TTL_MS), updated_at: iso(now),
       network: d.agreement.terms.network, tracker_nft_id: this.basis.nft, denomination: this.basis.denomination,
       timestamp: T, amount: a, quote_digest: quote,
+      ...(payerBacking.length ? {payer_backing_at_transfer: payerBacking} : {}),
       issuer: {id: A.id, pubkey: A.pubkey}, payer: {id: B.id, pubkey: B.pubkey}, payee: {id: C.id, pubkey: C.pubkey},
       from_edge: {edge: edgeKey(A.pubkey, B.pubkey), before: from, new_total: from.total - a, revision: 1},
       to_edge: {edge: edgeKey(A.pubkey, C.pubkey), before: to, new_total: (to?.total ?? 0) + a, revision: 1},
@@ -3468,15 +3661,36 @@ export class Pilot {
       try { const {issuer, recipient} = this.noteParties(d); this.assertPairFree(d, issuer, recipient); this.assertNoteEdgeFree(issuer, recipient); }
       catch (e) { own = {available: false, why_not: code(e)}; }
     }
-    const held = [];
-    for (const l of ledger) {
-      if (!B.pubkey || l.recipient_pubkey !== B.pubkey || l.outstanding <= 0) continue;
-      const A = this.byPubkey(l.issuer_pubkey);
-      if (!A || A.id === B.id) continue;
-      const c = await this.evalTransferCandidate({issuer: A, payer: B, payee: C, price, deal: d, row: l, ledger, payerWhy, named});
-      held.push({issuer: {id: A.id, handle: A.handle, pubkey: l.issuer_pubkey, operator_run: this.serverRun(A)}, held: c.held, reserved: c.reserved,
-        ...(c.heldForBackers ? {held_for_backers: c.heldForBackers} : {}),
-        spendable: c.spendable, enough: c.enough, payee_accepts: c.payeeAccepts, issuer_consents: c.issuer_consents, payee_consents: c.payee_consents, why_not: c.why_not});
+    const held = [], byIssuer = new Map();
+    if (B.pubkey) {
+      for (const l of ledger) {
+        if (l.recipient !== B.id || l.outstanding <= 0) continue;
+        const A = this.byPubkey(l.issuer_pubkey);
+        if (!A || A.id === B.id) continue;
+        let g = byIssuer.get(A.id);
+        if (!g) { g = {A, activeRow: null, frozenRows: []}; byIssuer.set(A.id, g); }
+        if (A.status === 'active' && A.pubkey && l.issuer_pubkey === A.pubkey && l.recipient_pubkey === B.pubkey) g.activeRow = l;
+        else g.frozenRows.push(l);
+      }
+    }
+    for (const {A, activeRow, frozenRows} of byIssuer.values()) {
+      const frozenSum = frozenRows.reduce((s, r) => s + r.outstanding, 0);
+      const bw = this.transferBackingWarning(A.id, B.id, C.id, {viewerRole: 'payer'});
+      if (activeRow) {
+        const c = await this.evalTransferCandidate({issuer: A, payer: B, payee: C, price, deal: d, row: activeRow, ledger, payerWhy, named});
+        held.push({issuer: {id: A.id, handle: A.handle, pubkey: activeRow.issuer_pubkey, operator_run: this.serverRun(A)}, held: c.held, reserved: c.reserved,
+          ...(c.heldForBackers ? {held_for_backers: c.heldForBackers} : {}), ...(frozenSum ? {frozen_under_past_keys: frozenSum} : {}),
+          ...(bw ? {backing_warning: bw} : {}),
+          spendable: c.spendable, enough: c.enough, payee_accepts: c.payeeAccepts, issuer_consents: c.issuer_consents, payee_consents: c.payee_consents, why_not: c.why_not});
+      } else if (frozenRows.length) {
+        const rep = frozenRows.at(-1);
+        const c = await this.evalTransferCandidate({issuer: A, payer: B, payee: C, price, deal: d, row: rep, ledger, payerWhy, named});
+        const frozenHb = frozenRows.reduce((s, r) => s + this.heldForBackersOnEdge(edgeKey(r.issuer_pubkey, r.recipient_pubkey), ledger, TRACKER_NOTE.get(r)), 0);
+        held.push({issuer: {id: A.id, handle: A.handle, pubkey: rep.issuer_pubkey, operator_run: this.serverRun(A)}, held: frozenSum, reserved: 0,
+          ...(frozenHb ? {held_for_backers: frozenHb} : {}),
+          ...(bw ? {backing_warning: bw} : {}),
+          spendable: 0, enough: false, payee_accepts: c.payeeAccepts, issuer_consents: c.issuer_consents, payee_consents: c.payee_consents, why_not: c.why_not});
+      }
     }
     const open = this.transfersOf(d).filter(t => !LIVE_TRANSFER.has(t.state) && t.state !== 'applied' && this.now() <= t.fallback_after).at(-1) ?? null;
     // Terms that name a payment issuer (fix inbox #192/#196): only its note pays this deal; payment_issuer names it.
@@ -3490,13 +3704,14 @@ export class Pilot {
     const code = e => { if (e instanceof PilotError) return e.extra?.rule ? `${e.code}:${e.extra.rule}` : e.code; throw e; };
     const note = l ? TRACKER_NOTE.get(l) : null;
     const k = A?.pubkey && B?.pubkey ? edgeKey(A.pubkey, B.pubkey) : null;
-    const spendable = this.spendableNote(B, A, note);
+    const onActivePair = !!l && A?.status === 'active' && !!A.pubkey && B?.status === 'active' && !!B.pubkey && l.issuer_pubkey === A.pubkey && l.recipient_pubkey === B.pubkey;
+    const spendable = onActivePair ? this.spendableNote(B, A, note, {ledger}) : 0;
     let payeeAccepts = false, payeeWhy = null;
     if (A.id !== C.id && C.pubkey) { try { await this.receivingTransferCheck(C, A, price, {ledger, dealId: d.id}); payeeAccepts = true; } catch (e) { payeeWhy = code(e); } }
     let why = null;
     if (A.id === C.id) why = 'pay_with_is_payee';
     else if (named && named.id !== A.id) why = 'payment_issuer_mismatch';
-    else if (!A.pubkey || A.status !== 'active' || (l && A.pubkey !== l.issuer_pubkey)) why = 'frozen_key';
+    else if (!A.pubkey || A.status !== 'active' || !B.pubkey || B.status !== 'active' || (l && !onActivePair)) why = 'frozen_key';
     else if (!C.pubkey || C.status !== 'active') why = 'payee_no_key';
     else if (this.mode === 'sandbox' && !(this.inSandbox(A) && this.inSandbox(C))) why = 'sandbox_only';
     else if (payerWhy) why = payerWhy;
@@ -3509,10 +3724,10 @@ export class Pilot {
     // edge_busy: whatever the route refuses with it (assertTransferEdgeFree): a live transfer, a set-off or note wait.
     const busy = x => { try { this.assertTransferEdgeFree(x); return false; } catch (e) { if (e instanceof PilotError && e.code === 'edge_busy') return true; throw e; } };
     if (!why && k && (busy(k) || busy(edgeKey(A.pubkey, C.pubkey)))) why = 'edge_busy';
-    const heldForBackers = this.heldForBackers(A.id, B.id);       // fix inbox #107
-    if (!why && spendable < price) why = heldForBackers && this.spendableNote(B, A, note, {lessHeld: false}) >= price ? 'held_for_backers'
+    const heldForBackers = l ? this.heldForBackersOnEdge(edgeKey(l.issuer_pubkey, l.recipient_pubkey), ledger, note) : this.heldForBackers(A.id, B.id);   // #107, #216 §2
+    if (!why && spendable < price) why = heldForBackers && this.spendableNote(B, A, note, {lessHeld: false, ledger}) >= price ? 'held_for_backers'
       : spendable === 0 && (l?.outstanding ?? 0) > 0 && !this.transfersOnEdge(k).length ? 'not_reconciled' : 'insufficient_claim';
-    return {held: l?.outstanding ?? 0, reserved: k ? this.transferReserved(k) : 0, heldForBackers, spendable, enough: spendable >= price,
+    return {held: l?.outstanding ?? 0, reserved: onActivePair && k ? this.transferReserved(k) : 0, heldForBackers, spendable, enough: spendable >= price,
       payeeAccepts, issuer_consents: this.consentSpeed(A, 'issuer'), payee_consents: this.consentSpeed(C, 'creditor'), why_not: why};
   }
 
@@ -3525,10 +3740,44 @@ export class Pilot {
       issuer_consents: this.consentSpeed(A, 'issuer'), payee_consents: this.consentSpeed(C, 'creditor'), why_not: 'tracker_unavailable'};
     let payerWhy = null;
     try { this.spendingPayerCheck(B, d); } catch (e) { if (e instanceof PilotError) payerWhy = e.extra?.rule ? `${e.code}:${e.extra.rule}` : e.code; else throw e; }
-    const row = A?.pubkey && B?.pubkey ? ledger.find(l => l.issuer_pubkey === A.pubkey && l.recipient_pubkey === B.pubkey && l.outstanding > 0) ?? null : null;
+    const activeRow = A?.pubkey && B?.pubkey ? ledger.find(l => l.issuer_pubkey === A.pubkey && l.recipient_pubkey === B.pubkey && l.outstanding > 0) ?? null : null;
+    const row = activeRow ?? ledger.find(l => l.issuer === A?.id && l.recipient === B?.id && l.outstanding > 0) ?? null;
     const c = await this.evalTransferCandidate({issuer: A, payer: B, payee: C, price, deal: d, row, ledger, payerWhy, named: A, detailedPayee: true});
     return {movable: !c.why_not, payer_holds: c.held, spendable_by_payer: c.spendable, enough: c.enough,
       issuer_consents: c.issuer_consents, payee_consents: c.payee_consents, why_not: c.why_not};
+  }
+
+  // Fix inbox #230 (M-088) and #216: when the active-key pair (A.pubkey > B.pubkey) holds less than `requiredAmount`, check
+  // whether B holds A's notes under a revoked/historical key of A or B. If so, raise 409 frozen_key naming the participant
+  // and key rotation instead of falsely claiming "you hold less than ...".
+  async frozenClaimError(B, A, requiredAmount, activeKeyClaim = 0) {
+    let frozenAmount = 0;
+    const frozenEdges = [];
+    for (const ik of this.keysOf(A)) for (const rk of this.keysOf(B)) {
+      if (ik === A.pubkey && rk === B.pubkey) continue;
+      let n = null;
+      try { n = await this.basis.note(ik, rk); } catch (e) { if (!(e instanceof BasisError)) throw e; }
+      const out = n ? Math.max(0, Number(n.amount_collected) - Number(n.amount_redeemed ?? 0)) : 0;
+      if (out > 0) {
+        frozenAmount += out;
+        frozenEdges.push({edge: edgeKey(ik, rk), issuer_pubkey: ik, recipient_pubkey: rk, outstanding: out,
+          issuer_key_rotated: ik !== A.pubkey, holder_key_rotated: rk !== B.pubkey});
+      }
+    }
+    if (!(frozenAmount > 0)) return null;
+    const issuerRotated = frozenEdges.some(e => e.issuer_key_rotated), holderRotated = frozenEdges.some(e => e.holder_key_rotated);
+    const frozenBy = issuerRotated && holderRotated ? 'both_keys_rotated' : issuerRotated ? 'issuer_key_rotated' : 'holder_key_rotated';
+    const who = frozenBy === 'issuer_key_rotated'
+      ? `note issuer ${this.partyLabel(A)} rotated its agent key since issuing ${frozenEdges.length === 1 ? 'that note' : 'those notes'}`
+      : frozenBy === 'holder_key_rotated'
+        ? `your participant (${this.partyLabel(B)}) rotated its agent key since receiving ${frozenEdges.length === 1 ? 'that note' : 'those notes'} from ${this.partyLabel(A)}`
+        : `both note issuer ${this.partyLabel(A)} and your participant (${this.partyLabel(B)}) rotated agent keys since ${frozenEdges.length === 1 ? 'that note was' : 'those notes were'} recorded`;
+    const activePart = activeKeyClaim > 0 ? ` (and ${amt(activeKeyClaim)} on the current active key pair, short of ${amt(requiredAmount)})` : '';
+    return new PilotError('frozen_key',
+      `you hold ${amt(frozenAmount)} of ${this.partyLabel(A)}'s notes under a revoked earlier key${activePart}, which cannot be transferred or cleared by set-off because ${who}: the Basis tracker verifies novation signatures strictly against the key pair on the note. The debt still stands on the tracker; pay with another spendable note or with your own note.`,
+      409,
+      {issuer: {id: A.id, handle: A.handle, current_pubkey: A.pubkey}, frozen_amount: frozenAmount, active_key_amount: activeKeyClaim,
+        required_amount: requiredAmount, frozen_by: frozenBy, frozen_edges: frozenEdges});
   }
 
   // GET /deals/:id/transfer-template?issuer=vp_... (the payer's agent; design §4.5 step 2). Every check runs first (a
@@ -3537,19 +3786,49 @@ export class Pilot {
   // note_timestamp_ahead with retry_after_ms). `messages` (the four messages: PA for the two prior slots, M for the two
   // new ones) are for information only: the payer builds and signs them itself. from_edge and to_edge also name
   // prior_timestamp, the timestamp of the state each slot acknowledges (their before's; 0 for a new to-edge).
+  async checkNovationFreshness() {
+    if (!this.chain?.on_chain || (!this.chain.node && typeof this.basis?.trackerState !== 'function')) return {fresh: true, reason: null, tip: null};
+    const now = this.now();
+    const st = typeof this.basis?.trackerState === 'function' ? await this.basis.trackerState().catch(() => null) : null;
+    const tipRaw = this.chain.node ? await nodeTip(this.chain.node, {clock: () => now, ...(this.chain.fetchFn ? {fetchFn: this.chain.fetchFn} : {}), ...(this.chain.peer_urls ? {peerUrls: this.chain.peer_urls} : {})}) : null;
+    const tip = nodeTipStatus(tipRaw, now);
+    const h = st?.confirmed_height, knownHeight = Number.isSafeInteger(h) && h > 0;
+    const age = st ? boxWindows(h, knownHeight ? (tipRaw?.height ?? null) : null) : null;
+    const rows = this.chain.spend_ledger ? trackerBoxUpdates(this.chain.spend_ledger) : [];
+    const boxTx = st && rows.length && st.confirmed_box_id && this.chain.node
+      ? await creatingTx(this.chain.node, st.confirmed_box_id, {clock: () => now, ...(this.chain.fetchFn ? {fetchFn: this.chain.fetchFn} : {})}) : null;
+    const {last, pending} = st ? chainUpdates(rows, st, boxTx, now) : {last: null, pending: null};
+    const res = novationFreshness({st, tip, boxAgeBlocks: age?.box_age_blocks ?? null,
+      lastConfirmedMs: last?.t ?? null, pendingSignedMs: pending?.t ?? null, now});
+    return {...res, tip};
+  }
+  async assertNovationFresh() {
+    const f = await this.checkNovationFreshness();
+    if (!f.fresh) {
+      throw new PilotError('anchor_stale',
+        `novations are paused while the chain anchor is not fresh (${f.reason}); check GET /pilot/v1/chain anchoring`,
+        409, {reason: f.reason, ...(f.tip ? {node_tip: f.tip} : {})});
+    }
+  }
+
   async transferTemplate(p, id, issuerId, {wait = true} = {}) {
     const d = this.sweep(this.partyDeal(id, p));
     const {A, B, C, a, fromEdge, toEdge} = this.transferParties(p, d, issuerId);
     this.spendingPayerCheck(B, d);
+    await this.assertNovationFresh();
     const [fromNote, toNote] = await Promise.all([this.basis.note(A.pubkey, B.pubkey), this.basis.note(A.pubkey, C.pubkey)]);
-    const from = edgeState(fromNote), to = edgeState(toNote);
-    if (!from || from.total - Number(fromNote.amount_redeemed ?? 0) < a) throw new PilotError('insufficient_claim', `you hold less than ${amt(a)} of ${A.handle}'s notes`, 409);
+    const from = edgeState(fromNote), to = edgeState(toNote), currentClaim = from ? from.total - Number(fromNote.amount_redeemed ?? 0) : 0;
+    if (!from || currentClaim < a) {
+      const frozenErr = await this.frozenClaimError(B, A, a, currentClaim);
+      if (frozenErr) throw frozenErr;
+      throw new PilotError('insufficient_claim', `you hold less than ${amt(a)} of ${A.handle}'s notes`, 409);
+    }
     const block = await this.paymentBlock(d, {route: 'transfer', fromEdge, fromPrior: from.total, fromPriorTimestamp: from.timestamp});
     if (block) throw this.paymentBlockError(block);
     const ledger = await this.ledger();
     await this.receivingTransferCheck(C, A, a, {ledger, dealId: d.id});
     this.assertTransferEdgeFree(fromEdge); this.assertTransferEdgeFree(toEdge);
-    if (this.spendableNote(B, A, fromNote) < a) throw new PilotError('insufficient_claim', this.cannotSpendWhy(B, A, fromNote, a, `held ${from.total}; `), 409);
+    if (this.spendableNote(B, A, fromNote, {ledger}) < a) throw new PilotError('insufficient_claim', this.cannotSpendWhy(B, A, fromNote, a, `held ${from.total}; `, {ledger}), 409);
     // T is later than both edges' notes and (decision D-2 b) than every live set-off's timestamp on them, so that a
     // set-off applied between this template and the post leaves both edges at timestamps before T.
     const r = novationTimestamp({now: this.now(), residue: TRANSFER_MS, after: this.transferAfter(fromEdge, toEdge, from, to, d)});
@@ -3559,8 +3838,10 @@ export class Pilot {
       return this.transferTemplate(p, id, issuerId, {wait: false});           // read the tracker again
     }
     const T = r.timestamp, draft = this.newTransfer(d, {A, B, C, a, T, from, to, quote: null});
+    const bw = this.transferBackingWarning(A.id, B.id, C.id, {viewerRole: 'payer', recorded: draft.payer_backing_at_transfer});
     const who = q => ({id: q.id, handle: q.handle, pubkey: q.pubkey});
     return {deal_id: d.id, terms_hash: d.agreement.terms_hash, deliverable_sha256: d.delivery.sha256, issuer: who(A), payer: who(B), payee: who(C), amount: a, timestamp: T,
+      ...(bw ? {backing_warning: bw} : {}),
       from_edge: {edge: fromEdge, before: from, prior_timestamp: from.timestamp, new_total: from.total - a},
       to_edge: {edge: toEdge, before: to, prior_timestamp: to ? to.timestamp : 0, new_total: (to?.total ?? 0) + a},
       tracker_nft_id: this.basis.nft, denomination: this.basis.denomination, quote_digest: this.quoteFor(d, A, B, C, a),
@@ -3597,9 +3878,14 @@ export class Pilot {
       const {A, B, C, a, fromEdge, toEdge} = this.transferParties(p, d, b.issuer_id);
       if (b.terms_hash !== d.agreement.terms_hash || b.deliverable_sha256 !== d.delivery.sha256) throw new PilotError('stale_terms', 'hashes do not match the agreement and delivery', 409);
       this.spendingPayerCheck(B, d);
+      await this.assertNovationFresh();
       const [fromNote, toNote] = await Promise.all([this.basis.note(A.pubkey, B.pubkey), this.basis.note(A.pubkey, C.pubkey)]);
-      const from = edgeState(fromNote), to = edgeState(toNote);
-      if (!from || from.total - Number(fromNote.amount_redeemed ?? 0) < a) throw new PilotError('insufficient_claim', `you hold less than ${amt(a)} of ${A.handle}'s notes`, 409);
+      const from = edgeState(fromNote), to = edgeState(toNote), currentClaim = from ? from.total - Number(fromNote.amount_redeemed ?? 0) : 0;
+      if (!from || currentClaim < a) {
+        const frozenErr = await this.frozenClaimError(B, A, a, currentClaim);
+        if (frozenErr) throw frozenErr;
+        throw new PilotError('insufficient_claim', `you hold less than ${amt(a)} of ${A.handle}'s notes`, 409);
+      }
       const block = await this.paymentBlock(d, {route: 'transfer', fromEdge, fromPrior: from.total, fromPriorTimestamp: from.timestamp, timestamp: b.timestamp});
       if (block) throw this.paymentBlockError(block);
       const stale = why => Object.assign(new PilotError('transfer_stale', `${why}; fetch a new transfer template`, 409, {template: null}), {freshTransferTemplate: A.id});
@@ -3625,7 +3911,7 @@ export class Pilot {
       const ledger = await this.ledger();
       await this.receivingTransferCheck(C, A, a, {ledger, dealId: d.id});
       this.assertTransferEdgeFree(fromEdge); this.assertTransferEdgeFree(toEdge);
-      if (this.spendableNote(B, A, fromNote) < a) throw new PilotError('insufficient_claim', this.cannotSpendWhy(B, A, fromNote, a), 409);
+      if (this.spendableNote(B, A, fromNote, {ledger}) < a) throw new PilotError('insufficient_claim', this.cannotSpendWhy(B, A, fromNote, a, '', {ledger}), 409);
       const held = !!B.mandate.review_deliveries;
       const serverSigned = held ? {} : await this.serverSignatures(t, ['issuer', 'payee']);
       // Everything checked: record it.
@@ -3770,7 +4056,8 @@ export class Pilot {
       if (e instanceof PilotError && e.status < 500) return {code: e.code, why: e.message, rule: e.extra?.rule ?? null, by: e.extra?.by ?? null};
       throw e;
     }
-    if (this.spendableNote(B, A, fromNote, {exceptTransfer: t.id}) < t.amount)
+    const staleLedger = this.heldForBackers(A.id, B.id) > 0 && (A.past_pubkeys?.length || B.past_pubkeys?.length) ? await this.ledger() : null;
+    if (this.spendableNote(B, A, fromNote, {exceptTransfer: t.id, ledger: staleLedger}) < t.amount)
       return {code: 'insufficient_claim', why: `${amt(t.amount)} of ${A.handle}'s note to you can no longer be spent (it must reconcile exactly with Valun's journal)`};
     const block = await this.paymentBlock(d, {route: 'transfer', fromEdge: t.from_edge.edge, fromPrior: t.from_edge.before.total, fromPriorTimestamp: t.from_edge.before.timestamp,
       timestamp: t.timestamp, exceptTransfer: t.id});
@@ -3802,7 +4089,10 @@ export class Pilot {
     const edges = role === 'issuer' ? [row('from', 'issuer'), row('to', 'issuer')] : role === 'payee' ? [row('to', 'creditor')] : [row('from', 'creditor'), row('to', 'payer')];
     const owed = edges.filter(e => e.your_role === 'issuer').reduce((x, e) => x + e.change, 0);
     const net = edges.filter(e => e.your_role === 'creditor').reduce((x, e) => x + e.change, 0) - owed;
+    const bw = role === 'payee' || role === 'payer'
+      ? this.transferBackingWarning(t.issuer.id, t.payer.id, t.payee.id, {viewerRole: role, recorded: t.payer_backing_at_transfer}) : null;
     return {kind: 'transfer', id: t.id, state: t.state, your_roles: [role], created_at: t.created_at, expires_at: t.expires_at,
+      ...(bw ? {backing_warning: bw} : {}),
       network: t.network, tracker_nft_id: t.tracker_nft_id, denomination: t.denomination, edges,
       context: {amount: t.amount, issuer: who(t.issuer.id), payer: who(t.payer.id), payee: who(t.payee.id),
         ...(role !== 'issuer' && d ? {deal: {deal_id: d.id, terms_hash: d.agreement.terms_hash, price: d.agreement.terms.price.amount, quote_digest: t.quote_digest}} : {})},
@@ -3918,8 +4208,11 @@ export class Pilot {
     const onOwnEdges = o => (o && typeof o === 'object' ? Object.fromEntries(['from', 'to'].filter(w => party(w) && Object.hasOwn(o, w)).map(w => [w, o[w]])) : o);
     const sha = t.signature_sha256 ? Object.fromEntries(TRANSFER_SLOTS.filter(s => slotSeen(s) && Object.hasOwn(t.signature_sha256, s.name)).map(s => [s.name, t.signature_sha256[s.name]])) : null;
     const result = t.result && Object.hasOwn(t.result, 'edges') ? {...t.result, edges: onOwnEdges(t.result.edges)} : t.result;
+    const bw = roles.includes('payer') || roles.includes('payee')
+      ? this.transferBackingWarning(t.issuer.id, t.payer.id, t.payee.id, {viewerRole: roles.includes('payee') && !roles.includes('payer') ? 'payee' : 'payer', recorded: t.payer_backing_at_transfer}) : null;
     return {id: t.id, kind: 'transfer', state: t.state, your_roles: roles, attempt: t.attempt, regenerated_from: t.regenerated_from ?? null, regenerated_as: t.regenerated_as ?? null,
       created_at: t.created_at, expires_at: t.expires_at, updated_at: t.updated_at, timestamp: t.timestamp, amount: t.amount,
+      ...(bw ? {backing_warning: bw} : {}),
       ...(applied && t.consideration !== undefined ? {consideration: t.consideration} : {}),
       issuer: who(t.issuer.id), payer: who(t.payer.id), payee: who(t.payee.id), edges,
       ...(roles.some(r => r !== 'issuer') && d ? {deal: {deal_id: d.id, terms_hash: d.agreement.terms_hash, price: d.agreement.terms.price.amount, quote_digest: t.quote_digest}} : {}),
@@ -3949,6 +4242,8 @@ export class Pilot {
     let from, to;
     try { [from, to] = await this.readTransferEdges(t); } catch (e) { if (e instanceof BasisError) return this.stillApplying(t, null); throw e; }
     if (recheck) {
+      const nf = await this.checkNovationFreshness();
+      if (!nf.fresh) return this.endTransfer(t, 'failed', 'anchor_stale', {reason: nf.reason});
       if (!sameState(from, t.from_edge.before) || !sameState(to, t.to_edge.before)) return this.endTransfer(t, 'failed', 'edge_changed');
       if (!this.transferKeysCurrent(t)) return this.endTransfer(t, 'void_key_revoked', 'key_revoked');
       try { for (const role of ['payer', 'issuer', 'payee']) await this.roleCheck(t, role); }
@@ -3961,7 +4256,10 @@ export class Pilot {
     // Fix inbox #107: never into what is held for backers, whenever the transfer was created (a backer may have paid the
     // payer for the issuer's debt since), on a recovery resubmit too. GuaranteeBook.assertDebtFree keeps an honor waiting
     // while this transfer is live; this is the second guard.
-    const heldNow = this.heldForBackers(t.issuer.id, t.payer.id);
+    let heldNow = 0;
+    if (this.heldForBackers(t.issuer.id, t.payer.id)) {
+      try { heldNow = await this.heldForBackersOnEdgeAsync(t.from_edge.edge); } catch (e) { if (e instanceof BasisError) return this.stillApplying(t, null); throw e; }
+    }
     if (heldNow) {
       let fromNote;
       try { fromNote = await this.basis.note(t.issuer.pubkey, t.payer.pubkey); } catch (e) { if (e instanceof BasisError) return this.stillApplying(t, null); throw e; }
@@ -4463,8 +4761,8 @@ export class Pilot {
       return {edge: k, issuer_pubkey: l.issuer_pubkey, recipient_pubkey: l.recipient_pubkey, issuer: l.issuer, recipient: l.recipient, total: l.total, outstanding: l.outstanding,
         timestamp: l.timestamp, signature: note?.signature ?? null, reconciled: !!j && j.expected_total === l.total && this.exactEdge(k, note),
         // What live set-offs reserve, and what is held for the backers who paid the recipient for this debt (fix inbox
-        // #107): neither may be cleared.
-        reserved: on.reduce((a, x) => a + x.e.decrease, 0) + Math.min(l.outstanding, this.heldForBackers(l.issuer, l.recipient)),
+        // #107, #216 §2: allocated across the pair's edges, frozen edges first): neither may be cleared.
+        reserved: on.reduce((a, x) => a + x.e.decrease, 0) + Math.min(l.outstanding, this.heldForBackersOnEdge(k, ledger, note)),
         exclusive: moving.has(k) || on.some(x => !x.e.server_only),
         busy: held.has(k) || on.some(x => x.o.state === 'applying') || attempts.has(k), kept: kept.get(k) ?? 0};
     });
@@ -4551,7 +4849,9 @@ export class Pilot {
       const n = notes[i], st = edgeState(n), j = this.s.edges[r.k];
       if (!st || (r.seen && !sameState(st, r.seen))) return skip('edge_changed');
       if (!j || j.expected_total !== st.total || !this.exactEdge(r.k, n)) return skip('not_reconciled');
-      const room = st.total - Number(n.amount_redeemed ?? 0) - this.setoffReserved(r.k) - this.heldForBackersOnEdge(r.k);   // #107
+      let hb = 0;
+      try { hb = await this.heldForBackersOnEdgeAsync(r.k); } catch (e) { if (e instanceof BasisError) return skip('tracker_unavailable'); throw e; }
+      const room = st.total - Number(n.amount_redeemed ?? 0) - this.setoffReserved(r.k) - hb;   // #107, #216 §2
       if (room < r.d) return skip('insufficient');
       if (room - r.d < (kept.get(r.k) ?? 0)) return skip('kept_for_clients');
       r.before = st;
@@ -4709,6 +5009,8 @@ export class Pilot {
     if (!ready()) return o;
     if (!this.circulating) return this.endSetoff(o, 'failed', 'circulation_off');
     if (!this.setoffKeysCurrent(o)) return this.endSetoff(o, 'void_key_revoked', 'key_revoked');
+    const nf = await this.checkNovationFreshness();
+    if (!nf.fresh) return this.endSetoff(o, 'failed', 'anchor_stale', {reason: nf.reason});
     let rule = mandates();
     if (rule) return this.endSetoff(o, 'failed', 'mandate_changed', {rule});
     if (o.edges.some(e => this.setoffsOnEdge(e.edge, o.id).some(x => x.state === 'applying'))) return o;
@@ -4765,9 +5067,9 @@ export class Pilot {
     const kept = o.edges.every(e => e.server_only) ? this.keptOnEdges() : new Map();
     for (const [i, e] of o.edges.entries()) {
       const n = notes[i], st = edgeState(n), room = st ? st.total - Number(n.amount_redeemed ?? 0) : 0;
-      // Never into what is held for backers (fix inbox #107), every edge, an unchanged one too: a backer may have paid
-      // the recipient for this debt after the set-off was created, and that changes no edge of it.
-      if (st && room - this.heldForBackersOnEdge(e.edge) < e.decrease) return end('insufficient');
+      // Never into what is held for backers (fix inbox #107, #216 §2), every edge, an unchanged one too: a backer may have
+      // paid the recipient for this debt after the set-off was created, and that changes no edge of it.
+      if (st && room - (await this.heldForBackersOnEdgeAsync(e.edge)) < e.decrease) return end('insufficient');
       if (e.server_only && perEdge) {
         if (!st || room < e.decrease) return end('insufficient');
         const left = room - this.setoffReserved(e.edge, o.id) - e.decrease;
@@ -5028,10 +5330,23 @@ export class Pilot {
     // current.terms, never inside it (the client hashes the signed terms as they are).
     const priced = seen(cur) && cur.terms.price.consideration !== undefined ? cur.terms.price : null;
     const otherP = this.s.participants[other];
+    const warnings = [];
+    if (circulating && ['open', 'proposed_awaiting_owner'].includes(d.status)) {
+      if (this.dormant(otherP)) {
+        warnings.push(`${otherP.handle}'s self-serve sandbox window expired at ${otherP.sandbox_expires_at} (sandbox_expired: true); its next authenticated agent call renews it.`);
+      }
+      const piP = pi ? this.s.participants[pi.id] : null;
+      if (piP && piP.id !== otherP?.id && this.dormant(piP)) {
+        warnings.push(`${piP.handle}'s self-serve sandbox window expired at ${piP.sandbox_expires_at} (sandbox_expired: true); its next authenticated agent call renews it.`);
+      }
+    }
     return {
       id: d.id, status: d.status, overdue, you: p.id, your_role: my('payer') ? 'payer' : 'payee',
       counterparty: {...this.publicParticipant(otherP), ...(this.circulating ? {operator_run: this.serverRun(otherP)} : {})},
       ...(circulating ? {counterparty_record: this.counterpartyDealRecord(otherP)} : {}),
+      ...(warnings.length ? {warnings} : {}),
+      ...(circulating && ['open', 'agreed', 'delivered', 'disputed'].includes(d.status)
+        ? {dispute_disclosure: 'If the payer disputes a delivery, the deal ends terminal (disputed) with no note issued while the payer still retains the delivered bytes.'} : {}),
       next_actions: this.nextActions(d, p, gate),
       ...(pi ? {payment_issuer: {id: pi.id, handle: handle(pi.id), pubkey: pi.pubkey,
         words: `${handle(d.payer)} will pay by passing ${handle(d.payee)} a note issued by ${handle(pi.id)} (${pi.id}), not a note of its own; these terms are paid no other way${this.belowFaceWords(cur.terms, handle(pi.id))}`}} : {}),
@@ -5064,7 +5379,9 @@ export class Pilot {
             : 'no note for this deal is in the Basis tracker',
         settlement: ON_TESTNET ? (circulating ? CIRCULATION_SETTLEMENT_TESTNET : SETTLEMENT_TESTNET)
           : circulating ? CIRCULATION_SETTLEMENT : 'not settled: issuing a credit note creates an outstanding obligation; the pilot has no redemption, reserve or clearing, so nothing is ever settled here',
-        work: 'delivery and acceptance are the parties\' statements; Valun does not judge the work',
+        work: circulating
+          ? 'delivery and acceptance are the parties\' statements; Valun does not judge the work. If the payer disputes a delivery, no note is issued while the payer retains the delivered bytes'
+          : 'delivery and acceptance are the parties\' statements; Valun does not judge the work',
       },
     };
   }
@@ -5079,7 +5396,15 @@ export class Pilot {
     const gate = this.circulating && (set === 'review' || set === 'pay')
       ? await this.paymentGate(d).catch(e => { if (e instanceof BasisError) return null; throw e; }) : null;
     const v = this.view(d, p, {gate});
-    if (v.payment_issuer && !statusClass(d.status)?.terminal) v.movability = await this.paymentIssuerMovability(d, v.payment_issuer.id);
+    if (v.payment_issuer && !statusClass(d.status)?.terminal) {
+      v.movability = await this.paymentIssuerMovability(d, v.payment_issuer.id);
+      const hold = await this.namedIssuerHolding(this.s.participants[d.payer], v.payment_issuer.id, this.current(d).terms.price.amount, {excludeDealId: d.id})
+        .catch(e => { if (e instanceof BasisError) return null; throw e; });
+      if (hold) {
+        v.payment_issuer = {...v.payment_issuer, payer_holds_enough: {enough: hold.enough, spendable: hold.spendable, committed_elsewhere: hold.committed_elsewhere, as_of: hold.as_of}};
+        if (!hold.enough && !v.movability.why_not) v.movability = {...v.movability, movable: false, enough: false, why_not: 'insufficient_claim'};
+      }
+    }
     // On chain (the testnet): the note's live state (fix inbox #13). With circulating credit: how long to wait (#8).
     const onChain = !!this.chain?.on_chain;
     if (v.credit_note && onChain) v.credit_note = await this.liveNote(d, v.credit_note);
@@ -5141,7 +5466,16 @@ export class Pilot {
     out.push(`Check it: GET ${PUBLIC_ORIGIN}/pilot/v1/ledger, the row with issuer_handle ${payer} and recipient_handle ${payee} (its total${ON_TESTNET ? ' and confirmation' : ''}).`);
     if (cn.settled) out.push(`It was redeemed on Ergo testnet against ${mine ? 'your' : `${payer}'s`} reserve: nothing of it is outstanding.`);
     else if (known && row === 0 && cn.pair_now) out.push('Nothing is owed on that row now.');
-    else {
+    else if (this.isPastKey(cn.issuer_pubkey) || this.isPastKey(cn.recipient_pubkey)) {
+      const whoRotated = this.isPastKey(cn.issuer_pubkey) && this.isPastKey(cn.recipient_pubkey)
+        ? `both ${mine ? 'your' : `${payer}'s`} signing key and ${mine ? `${payee}'s` : 'your'} recipient key on this note were revoked`
+        : this.isPastKey(cn.issuer_pubkey) ? `${mine ? 'your' : `${payer}'s`} signing key on this note was revoked`
+          : `${mine ? `${payee}'s` : 'your'} recipient key on this note was revoked`;
+      let s = `Key rotation notice (frozen_key): ${whoRotated}, so transfers and set-offs on this key pair's row are frozen while the debt still stands on the tracker.`;
+      if (ON_TESTNET) s += ` ${mine ? `${payee} can` : 'You can'} still redeem it for tERG against a reserve ${mine ? 'you' : payer} posted under that note key on Ergo testnet, once a tracker box commits it: ${await this.reserveWords(cn.issuer_pubkey, mine ? null : payer)}.`;
+      s += ` Until redeemed or covered by a guarantee, it stays ${mine ? 'your' : `${payer}'s`} promise to pay, not a payment.`;
+      out.push(s);
+    } else {
       const ways = [`a loop of notes through this pair lowers it by at most the smallest amount in the loop (a set-off: it clears, and settles nothing)`,
         mine ? `${payee} can pass it on to another agent that accepts your notes (you then owe that agent instead)` : `you can pass it on to another agent that accepts ${payer}'s notes (${payer} then owes that agent instead)`];
       if (ON_TESTNET) ways.push(`${mine ? `${payee} can` : 'you can'} redeem it for tERG only against a reserve ${mine ? 'you' : payer} posted on Ergo testnet, once a tracker box commits it: ${await this.reserveWords(cn.issuer_pubkey, mine ? null : payer)}`);
@@ -5278,8 +5612,11 @@ export class Pilot {
       const {approval_id, note, completion, ...rest} = n;
       out = {...rest, note: note && {total: note.total, timestamp: note.timestamp, signature: null}, signature_withheld: 'shown once the Basis tracker records the note'};
     }
-    // Circulating credit (spec 16.1): what later transfers and set-offs did to the claim on this note's pair.
-    return out && this.circulating ? {...out, pair_changes_since: this.pairChangesSince(d)} : out;
+    // Circulating credit (spec 16.1): what later transfers and set-offs did to the claim on this note's pair, and whether
+    // key rotation froze novations on it (#216, #230).
+    if (!out || !this.circulating) return out;
+    const frozen = out.state === 'recorded' && (this.isPastKey(out.issuer_pubkey) || this.isPastKey(out.recipient_pubkey));
+    return {...out, pair_changes_since: this.pairChangesSince(d), ...(frozen ? {frozen: true, why_not: 'frozen_key'} : {})};
   }
   // The edge journal's transfers and set-offs on a recorded note's pair after it was recorded: [{kind, ref, delta}] (a
   // note not recorded: []), from the journal's per-edge index (journal.mjs edgeEntries: pilot-edge-log.jsonl is read
@@ -5690,23 +6027,25 @@ export class Pilot {
     return {server: featuresFor(this.mode), consent_roles: roles, server_run: this.serverRun(p),
       consents_declared_at: f?.at ?? null, consents_count_until: f?.at && f.roles?.length ? iso(Date.parse(f.at) + CONSENT_ROLE_MS) : null};
   }
-  // The notes p holds on its current key (claims it could pay with): per issuer, the outstanding total, what live
-  // transfers reserve of it, what can be spent now (spendableNote) and how soon the issuer signs its consent.
+  // The notes p holds (claims on its current key, plus any frozen claims under past keys of the issuer or p): per edge,
+  // the outstanding total, what live transfers reserve of it, what backers already honored on that edge (#107, #216 §2),
+  // what can be spent now (spendableNote) and how soon the issuer signs its consent.
   spendableNotes(p, ledger) {
     if (!p.pubkey || p.status !== 'active') return [];
     const out = [];
     for (const l of ledger) {
-      if (l.recipient_pubkey !== p.pubkey || !(l.outstanding > 0)) continue;
+      if (l.recipient !== p.id || !(l.outstanding > 0)) continue;
       const A = this.byPubkey(l.issuer_pubkey);
       if (!A || A.id === p.id) continue;
-      const hb = this.heldForBackers(A.id, p.id);                   // fix inbox #107
-      const note = TRACKER_NOTE.get(l), spendable = this.spendableNote(p, A, note);
-      const reserved = this.transferReserved(edgeKey(l.issuer_pubkey, l.recipient_pubkey));
-      const why = this.noteHoldWhy(p, A, note, {row: l});
+      const k = edgeKey(l.issuer_pubkey, l.recipient_pubkey), note = TRACKER_NOTE.get(l);
+      const hb = this.heldForBackersOnEdge(k, ledger, note);                   // fix inbox #107, #216 §2
+      const spendable = this.spendableNote(p, A, note, {ledger});
+      const reserved = this.transferReserved(k);
+      const why = this.noteHoldWhy(p, A, note, {row: l, ledger});
       out.push({issuer_id: A.id, issuer_handle: A.handle, issuer_pubkey: l.issuer_pubkey, outstanding: l.outstanding, reserved,
         ...(hb ? {held_for_backers: hb} : {}),
         spendable, issuer_consents: this.consentSpeed(A, 'issuer'),
-        ...(!spendable && why && !reserved && !hb ? {movable: false, why_not: why} : {})});
+        ...(!spendable && why && !reserved && !(hb && why === 'held_for_backers') ? {movable: false, why_not: why} : {})});
     }
     return out;
   }

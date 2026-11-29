@@ -53,6 +53,14 @@ function world({clock = {t: Date.parse('2026-11-20T12:00:05.600Z')}, mode = 'on'
     client_features: {consents: true, roles: ['issuer', 'creditor', 'setoff'], at: iso(clock.t)}});
   const [P, Q, A, X] = ['pi-payer', 'pi-payee', 'pi-issuer', 'pi-other'].map(person);
   for (const x of [P, Q, A, X]) pilot.s.participants[x.id] = x;
+  if (mode !== 'off') {
+    for (const I of [A, X]) {
+      const s = sig(), ts = clock.t - 60e3;
+      J.appendEntries(pilot, [{kind: 'issue', ref: 'vd_' + hex(8), issuer_pubkey: I.pubkey, recipient_pubkey: P.pubkey, delta: 5, total_after: 5, timestamp: ts, signature: s}]);
+      edges.set(`${I.pubkey}>${P.pubkey}`, note(5, ts, s));
+    }
+    pilot.save();
+  }
   return {pilot, edges, sent, clock, P, Q, A, X};
 }
 const party = x => ({id: x.id, pubkey: x.pubkey});
@@ -258,14 +266,14 @@ test('M-094 and M-096: spendableNotes and dealView.movability expose consent, no
   let seen = await pilot.dealView(pilot.deal(t.deal_id), Q);
   assert.deepEqual([seen.movability.movable, seen.movability.payee_consents, seen.movability.why_not], [false, 'unavailable', 'payment_not_accepted:creditor_consent']);
   Q.client_features = {consents: true, roles: ['creditor'], at: iso(w.clock.t)};
+  // Simulate claim consumed after propose -> movability and payer_holds_enough both show insufficient_claim, and accept refuses.
+  const savedEdge = w.edges.get(`${A.pubkey}>${P.pubkey}`);
+  w.edges.delete(`${A.pubkey}>${P.pubkey}`);
   seen = await pilot.dealView(pilot.deal(t.deal_id), Q);
   assert.deepEqual([seen.movability.movable, seen.movability.enough, seen.movability.why_not], [false, false, 'insufficient_claim']);
-  // Fund P with reconciled notes from A (movable) and X (issuer consent missing -> spendable 0 with why_not).
-  for (const I of [A, X]) {
-    const s = sig(), ts = w.clock.t - 60e3;
-    J.appendEntries(pilot, [{kind: 'issue', ref: 'vd_' + hex(8), issuer_pubkey: I.pubkey, recipient_pubkey: P.pubkey, delta: 5, total_after: 5, timestamp: ts, signature: s}]);
-    w.edges.set(`${I.pubkey}>${P.pubkey}`, note(5, ts, s));
-  }
+  assert.equal(seen.payment_issuer.payer_holds_enough.enough, false);
+  await assert.rejects(accept(w, t.deal_id), code('insufficient_claim'));
+  w.edges.set(`${A.pubkey}>${P.pubkey}`, savedEdge);
   X.client_features = {consents: false, roles: [], at: iso(w.clock.t)};
   const sn = pilot.spendableNotes(P, await pilot.ledger());
   assert.deepEqual(sn.find(n => n.issuer_id === X.id), {issuer_id: X.id, issuer_handle: X.handle, issuer_pubkey: X.pubkey, outstanding: 5, reserved: 0,
@@ -273,6 +281,35 @@ test('M-094 and M-096: spendableNotes and dealView.movability expose consent, no
   assert.equal(Object.hasOwn(sn.find(n => n.issuer_id === A.id), 'why_not'), false);
   seen = await pilot.dealView(pilot.deal(t.deal_id), Q);
   assert.deepEqual([seen.movability.movable, seen.movability.spendable_by_payer, seen.movability.enough, seen.movability.why_not], [true, 5, true, null]);
+  assert.deepEqual([seen.payment_issuer.payer_holds_enough.enough, seen.payment_issuer.payer_holds_enough.spendable, seen.payment_issuer.payer_holds_enough.committed_elsewhere], [true, 5, 0]);
+});
+
+test('#204 (E53-3): propose, counter and accept refuse insufficient_claim (zero held or already committed in other agreed/delivered deals), expose payer_holds_enough, and map payer handle to terms_name_payment_issuer', async () => {
+  const w = world(), {pilot, P, Q, A} = w;
+  // 1. P holds 5 of A: proposing 6 fails immediately with insufficient_claim before anything is recorded.
+  await assert.rejects(propose(w, terms(w, {price: 6, extra: {payment_issuer: party(A)}})),
+    e => code('insufficient_claim')(e) && /spendable claim is 5 PC/.test(e.message));
+  // 2. Two 3-PC offers naming A: both can be proposed while neither is agreed, first agrees (committing 3 of 5), second accept refuses!
+  const t1 = terms(w, {price: 3, extra: {payment_issuer: party(A)}});
+  const t2 = terms(w, {price: 3, extra: {payment_issuer: party(A)}});
+  await propose(w, t1);
+  await propose(w, t2);
+  await accept(w, t1.deal_id);
+  const v2 = await pilot.dealView(pilot.deal(t2.deal_id), Q);
+  assert.deepEqual([v2.payment_issuer.payer_holds_enough.enough, v2.payment_issuer.payer_holds_enough.spendable, v2.payment_issuer.payer_holds_enough.committed_elsewhere], [false, 5, 3]);
+  await assert.rejects(accept(w, t2.deal_id),
+    e => code('insufficient_claim')(e) && /already promised in other agreed\/delivered deals/.test(e.message) && e.extra.committed_elsewhere === 3);
+  // 3. New propose or counter for 3 PC naming A also refuses immediately while 3 of 5 is committed in t1:
+  await assert.rejects(propose(w, terms(w, {price: 3, extra: {payment_issuer: party(A)}})), code('insufficient_claim'));
+  const plain = terms(w, {price: 3}); await propose(w, plain);
+  const cur = pilot.current(pilot.deal(plain.deal_id));
+  const cnt = {...terms(w, {by: Q, price: 3, extra: {payment_issuer: party(A)}}), deal_id: plain.deal_id, version: 2, prior_terms_hash: cur.terms_hash};
+  await assert.rejects(pilot.counter(Q, plain.deal_id, {terms: cnt, terms_hash: termsHash(cnt), signature: sig()}), code('insufficient_claim'));
+  // 4. Delivering t1 and passing payer's own handle (or id) to transferTemplate / payByTransfer maps to terms_name_payment_issuer:
+  const d1 = pilot.deal(t1.deal_id);
+  d1.status = 'delivered'; d1.delivery = {by: Q.id, sha256: hex(32), content: 'ok', at: iso(w.clock.t)};
+  await assert.rejects(pilot.transferTemplate(P, d1.id, P.handle), code('terms_name_payment_issuer'));
+  await assert.rejects(pilot.transferTemplate(P, d1.id, P.id), code('terms_name_payment_issuer'));
 });
 
 test('M-094 (#244): issuer with null client_features stays spendable=0 until X-Valun-Features declares issuer role via authenticate', async () => {

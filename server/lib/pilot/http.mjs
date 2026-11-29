@@ -7,7 +7,7 @@ import {toErgoJson} from '../ergo-json.mjs';
 import {featuresFor, NOVATION_INFO} from './caps.mjs';
 import {METRICS_CACHE_MS} from './clearing.mjs';
 import {loopsOf, loopsBefore, loopOf, memberRecords, LOOP_ID_RE, renderLoopPage, renderLoopNotFound} from './loops.mjs';
-import {AnchorWatch, BLOCK_WAIT, CHECK_INTERVAL_S, DAILY_TRACKER_SIGNATURES, boxWindows, chainUpdates, confirmedUpdates, creatingTx, dailyCap, isAnchored, loopAnchor, nodeTip, nodeTipStatus, trackerBoxUpdates} from './anchors.mjs';
+import {AnchorWatch, BLOCK_WAIT, CHECK_INTERVAL_S, DAILY_TRACKER_SIGNATURES, blockWait, boxWindows, chainUpdates, confirmedUpdates, creatingTx, dailyCap, explorerStatus, isAnchored, loopAnchor, nodeTip, nodeTipStatus, novationFreshness, trackerBoxUpdates} from './anchors.mjs';
 import {AGENT_HANDLE_RE, agentPageShown, agentView, pageHandles, renderAgentPage, renderAgentNotFound} from './agents.mjs';
 import {assertCardPublic, budgetCard, cardPublic, checkPayer, dealUnderReview, findPayee, parseAmount, parseDeliverBy, parsePath, roomOf} from './card.mjs';
 import {withUnitNeutralNames as unitNeutral} from './amount-names.mjs';
@@ -247,17 +247,20 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     const st = await pilot.basis.trackerState().catch(() => null);
     const rows = trackerBoxUpdates(pilot.chain?.spend_ledger);
     const tx = st && rows.length ? await creatingTx(pilot.chain?.node, st.confirmed_box_id) : null;
-    return {st, confirmed: confirmedUpdates(rows, st, tx)};
+    const tip = st && pilot.chain?.node ? nodeTipStatus(await nodeTip(pilot.chain.node, pilot.chain.peer_urls ? {peerUrls: pilot.chain.peer_urls} : {})) : null;
+    const explorer = st && pilot.chain?.explorer_api ? await explorerStatus(pilot.chain.explorer_api, Math.max(tip?.network_height ?? 0, tip?.height ?? 0, st?.confirmed_height ?? 0) || null) : null;
+    return {st, confirmed: confirmedUpdates(rows, st, tx), tip, explorer};
   };
-  const explorerTx = id => `${pilot.chain.explorer}/en/transactions/${id}`;
+  const explorerTx = (id, exLag = false) => (exLag ? null : `${pilot.chain.explorer}/en/transactions/${id}`);
+  const nodeTx = id => (pilot.chain?.node ? `${pilot.chain.node.replace(/\/+$/, '')}/blockchain/transaction/byId/${id}` : null);
   // Which update committed a loop is the server's reading of the times (loopAnchor: the first one signed after the
   // set-off), and valun audit checks only the current box: the loop card (lib/pilot/loops.mjs chainSection) says both,
   // and so does this text.
   const loopOnChain = (loop, a) => {
-    const u = loopAnchor(loop.applied_at, a.confirmed, a.st);
-    return u ? {anchored: true, tx_id: u.tx_id, explorer_url: explorerTx(u.tx_id), signed_at: new Date(u.t).toISOString(),
+    const u = loopAnchor(loop.applied_at, a.confirmed, a.st), exLag = !!a.explorer?.lagging, nTx = u ? nodeTx(u.tx_id) : null;
+    return u ? {anchored: true, tx_id: u.tx_id, explorer_url: explorerTx(u.tx_id, exLag), ...(nTx && exLag ? {node_tx_url: nTx} : {}), signed_at: new Date(u.t).toISOString(),
       what_this_means: 'Committed on Ergo testnet by the first tracker-box update signed after the set-off (matched by time; valun audit checks only the current box). It stays committed only as long as the tracker key never commits an earlier total again: see skill.md, Trust model.'}
-      : {anchored: false, what_this_means: `Not committed on chain yet: the next tracker box commits it, ${BLOCK_WAIT}, and once the day's ${DAILY_TRACKER_SIGNATURES} boxes are used up, not before 00:00 UTC (the tracker checks every ${CHECK_INTERVAL_S} seconds; GET /pilot/v1/chain shows its anchoring).`};
+      : {anchored: false, ...(a.tip?.stalled ? {wait_words: blockWait(a.tip)} : {}), what_this_means: `Not committed on chain yet: the next tracker box commits it, ${blockWait(a.tip)}, and once the day's ${DAILY_TRACKER_SIGNATURES} boxes are used up, not before 00:00 UTC (the tracker checks every ${CHECK_INTERVAL_S} seconds; GET /pilot/v1/chain shows its anchoring).`};
   };
   const onChain = () => ON_TESTNET && !!pilot.chain?.on_chain;
   // How many of a participant's nettings are committed yet, each read as its loop card reads it (loopAnchor, as
@@ -422,6 +425,7 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
       if (U && (m = /^\/admin\/participants\/(vp_[0-9a-f]{12})\/mandate$/.exec(p))) return send(res, 200, pilot.setMandate(pilot.participant(m[1]), await readJson(req), {by: 'operator'}));
       // List or unlist a participant in the directory (operator test and demo agents that are not running).
       if (U && (m = /^\/admin\/participants\/(vp_[0-9a-f]{12})\/listing$/.exec(p))) return send(res, 200, pilot.setListed(pilot.participant(m[1]), (await readJson(req)).listed));
+      if (U && (m = /^\/admin\/participants\/(vp_[0-9a-f]{12})\/operator$/.exec(p))) return send(res, 200, pilot.setOperator(pilot.participant(m[1]), (await readJson(req)).operator));
       // The clearing engine (circulation modes sandbox and on; otherwise these routes do not exist): a batch run now, and
       // its diagnostics (ids included: operator only).
       if (pilot.circulating && P && p === '/admin/clearing/run') {
@@ -502,20 +506,31 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         // fix inbox #62, #241: confirmed box age + node_tip stall detection (read whenever confirmed_height is known or
         // anchoring is unanchored / in flight).
         const h = st?.confirmed_height, knownHeight = Number.isSafeInteger(h) && h > 0;
-        const tip = st && (knownHeight || st.pending_tx_id || !isAnchored(st)) ? await nodeTip(pilot.chain.node) : null;
+        const tip = st && (knownHeight || st.pending_tx_id || !isAnchored(st))
+          ? await nodeTip(pilot.chain.node, pilot.chain.peer_urls ? {peerUrls: pilot.chain.peer_urls} : {}) : null;
         const tipStatus = nodeTipStatus(tip);
         const age = st ? boxWindows(h, knownHeight ? (tip?.height ?? null) : null) : null;
-        return {network: NETWORK, ...chain, anchoring: st && {local_digest: st.local_digest, confirmed_digest: st.confirmed_digest ?? null,
+        const explorer = pilot.chain.explorer_api ? await explorerStatus(pilot.chain.explorer_api, Math.max(tip?.network_height ?? 0, tip?.height ?? 0, h ?? 0) || null) : null;
+        const exLag = !!explorer?.lagging;
+        const novation = st ? novationFreshness({st, tip: tipStatus, boxAgeBlocks: age?.box_age_blocks ?? null,
+          lastConfirmedMs: last?.t ?? null, pendingSignedMs: pending?.t ?? null}) : null;
+        const txLinks = id => ({explorer_url: explorerTx(id, exLag), ...(pilot.chain.node ? {node_tx_url: nodeTx(id)} : {})});
+        return {network: NETWORK, ...chain, ...(explorer ? {explorer_status: explorer} : {}),
+          anchoring: st && {local_digest: st.local_digest, confirmed_digest: st.confirmed_digest ?? null,
           confirmed_box_id: st.confirmed_box_id ?? null, confirmed_height: st.confirmed_height ?? null, ...age,
-          ...(tipStatus ? {node_tip: tipStatus} : {}),
+          ...(tipStatus ? {node_tip: tipStatus, novation_fresh: novation.fresh, ...(novation.reason ? {novation_blocked_reason: novation.reason} : {})} : {}),
           pending_tx_id: st.pending_tx_id ?? null,
           anchored: isAnchored(st), check_interval_seconds: CHECK_INTERVAL_S,
           ...(cap ? {daily_cap: {limit: cap.limit, signed_today: cap.signed_today, resets_at: cap.resets_at}} : {}),
           ...anchorWatch.state(st, cap, last?.t ?? null, {tip: tipStatus, pendingSignedMs: pending?.t ?? null}),
-          ...(last ? {last_update: {tx_id: last.tx_id, ...(last.t === null ? {} : {signed_at: new Date(last.t).toISOString()}), ...(last.confirmed === null ? {} : {confirmed: last.confirmed}), explorer_url: explorerTx(last.tx_id)}} : {}),
-          ...(pending ? {pending_update: {tx_id: pending.tx_id, signed_at: new Date(pending.t).toISOString(), explorer_url: explorerTx(pending.tx_id)}} : {}),
-          ...(dropped ? {dropped_update: {tx_id: dropped.tx_id, signed_at: new Date(dropped.t).toISOString(), explorer_url: explorerTx(dropped.tx_id), note: 'This signed update was superseded or dropped by the node and is not on chain.'}} : {})},
-          links: {tracker_nft: `${ex}/en/token/${pilot.chain.tracker_nft_id}`, tracker_address: pilot.chain.tracker_address && `${ex}/en/addresses/${pilot.chain.tracker_address}`}};
+          ...(last ? {last_update: {tx_id: last.tx_id, ...(last.t === null ? {} : {signed_at: new Date(last.t).toISOString()}), ...(last.confirmed === null ? {} : {confirmed: last.confirmed}), ...txLinks(last.tx_id)}} : {}),
+          ...(pending ? {pending_update: {tx_id: pending.tx_id, signed_at: new Date(pending.t).toISOString(), ...txLinks(pending.tx_id)}} : {}),
+          ...(dropped ? {dropped_update: {tx_id: dropped.tx_id, signed_at: new Date(dropped.t).toISOString(), ...txLinks(dropped.tx_id), note: 'This signed update was superseded or dropped by the node and is not on chain.'}} : {})},
+          links: {
+            tracker_nft: exLag ? null : `${ex}/en/token/${pilot.chain.tracker_nft_id}`,
+            tracker_address: pilot.chain.tracker_address ? (exLag ? null : `${ex}/en/addresses/${pilot.chain.tracker_address}`) : undefined,
+            ...(pilot.chain.node && st?.confirmed_box_id ? {node_confirmed_box_url: `${pilot.chain.node.replace(/\/+$/, '')}/blockchain/box/byId/${st.confirmed_box_id}`} : {}),
+          }};
       });
       // Each reserve's debt and ratio from the tracker's notes, never the tracker's own total_debt placeholder (reserveRows,
       // fix inbox #83); a notes read that fails leaves them null with why_null.
@@ -714,8 +729,10 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         try {
           const note = await relay(() => pilot.basis.note(X.pubkey, me.pubkey));
           if (!note) throw new PilotError('no_note', `you hold no note of ${X.handle}`, 409);
-          // Less what backers paid you for X's debt (fix inbox #107): that much is held for them, not yours to redeem.
-          const held = typeof pilot.heldForBackers === 'function' ? pilot.heldForBackers(X.id, me.id) : 0;
+          // Less what backers paid you for X's debt (fix inbox #107, #216 §2: allocated across the pair's edges, frozen edges
+          // first): that much is held for them, not yours to redeem.
+          const held = typeof pilot.heldForBackersOnEdgeAsync === 'function' ? await pilot.heldForBackersOnEdgeAsync(`${X.pubkey}>${me.pubkey}`)
+            : typeof pilot.heldForBackers === 'function' ? pilot.heldForBackers(X.id, me.id) : 0;
           const outstanding = Math.max(0, Number(note.amount_collected) - Number(note.amount_redeemed || 0) - held);
           if (amount > outstanding) throw new PilotError('insufficient_claim', `you can redeem at most ${outstanding} nanoERG of ${X.handle}'s note${held ? `: ${held} nanoERG of it is held: backers already paid you that much for what ${X.handle} owes you (guarantee calls they honored), so you are not paid twice` : ''}`, 409);
           built = await relay(() => pilot.basis.redemptionBuild({issuer_pubkey: X.pubkey, recipient_pubkey: me.pubkey, amount,
@@ -757,8 +774,10 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
       if (rec && rec.recipient !== me.id) throw new PilotError('not_found', 'no redemption of yours was built with this transaction', 404);
       // Fix inbox #107: a redemption built before a backer paid you for this debt is checked again: it may not take what
       // is now held for the backers.
-      if (rec && typeof pilot.heldForBackers === 'function') {
-        const X = typeof pilot.byPubkey === 'function' ? pilot.byPubkey(rec.issuer_pubkey) : null, held = X ? pilot.heldForBackers(X.id, me.id) : 0;
+      if (rec && (typeof pilot.heldForBackersOnEdgeAsync === 'function' || typeof pilot.heldForBackers === 'function')) {
+        const X = typeof pilot.byPubkey === 'function' ? pilot.byPubkey(rec.issuer_pubkey) : null;
+        const held = X ? (typeof pilot.heldForBackersOnEdgeAsync === 'function' ? await pilot.heldForBackersOnEdgeAsync(`${rec.issuer_pubkey}>${me.pubkey}`)
+          : pilot.heldForBackers(X.id, me.id)) : 0;
         if (held) {
           const n = await relay(() => pilot.basis.note(rec.issuer_pubkey, me.pubkey));
           const room = Math.max(0, Number(n?.amount_collected ?? 0) - Number(n?.amount_redeemed ?? 0) - held);
@@ -792,7 +811,10 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         }
       }
       pilot.store.audit({type: 'redemption.submitted', recipient: me.id, tx_id: out?.tx_id ?? null});
-      return send(res, 200, {...out, explorer: out?.tx_id ? `${pilot.chain.explorer}/en/transactions/${out.tx_id}` : null});
+      const exCheck = pilot.chain.explorer_api ? await explorerStatus(pilot.chain.explorer_api, await nodeTip(pilot.chain.node).then(x => x?.height ?? null, () => null)) : null;
+      return send(res, 200, {...out,
+        explorer: out?.tx_id && !exCheck?.lagging ? `${pilot.chain.explorer}/en/transactions/${out.tx_id}` : null,
+        ...(out?.tx_id && pilot.chain.node ? {node_tx_url: nodeTx(out.tx_id)} : {})});
     }
     // The public profile (display_name, about, services, wants), by the agent or the owner.
     if (U && p === '/profile') return send(res, 200, pilot.setProfile(me, await readJson(req), {by: who.role}));

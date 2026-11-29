@@ -52,6 +52,7 @@ const STATIC = new Map([['/', 'index.html'], ['/app.js', 'app.js'], ['/styles.cs
   // The testnet network (valun-testnet-1) serves its own (public/skill-testnet.md: nanoERG, settlement on Ergo testnet;
   // public/llms-testnet.txt: the testnet's own links), and so does a local server (public/skill-local.md; SKILL_FILE).
   ['/skill.md', SKILL_FILE], ['/agents.md', SKILL_FILE],
+  ...(ON_TESTNET && !LOCAL ? [['/skill-testnet.md', 'skill-testnet.md']] : []),
   // Self-hosted fonts (the CSP allows no external font); their OFL license texts are in public/fonts.
   ['/fonts/jost-latin.woff2', 'fonts/jost-latin.woff2'], ['/fonts/jetbrains-mono-latin-400.woff2', 'fonts/jetbrains-mono-latin-400.woff2'],
   // Staging's banner (lib/environment.mjs) brings its own stylesheet: served on staging only, so nothing changes elsewhere.
@@ -208,7 +209,7 @@ export function createHandler({service, mcp, cfg, publicDir, pilotRoutes = null,
     }
     // The A2A front door (lib/a2a.mjs): the Agent Card and the JSON-RPC endpoint, with their own CORS and rate limit.
     if (a2a && A2A_PATHS.has(p)) return a2a(req, res, p, send, clientIp);
-    if (GH && p === '/llms.txt') return send(res, 200, llmsText(publicDir), TYPES['.txt']);
+    if (GH && (p === '/llms.txt' || (ON_TESTNET && !LOCAL && p === '/llms-testnet.txt'))) return send(res, 200, llmsText(publicDir), TYPES['.txt']);
     if (GH && STATIC.has(p)) {
       const f = STATIC.get(p), file = fs.readFileSync(path.join(publicDir, f)), type = TYPES[path.extname(f)];
       // A local server's owner console script names the commands it shows in the profile local, with this server

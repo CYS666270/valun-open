@@ -17,6 +17,31 @@ export const TRACKER_BOX_VALUE = 10_000_000;                          // 0.01 tE
 export const MINER_FEE_TREE = '1005040004000e36100204a00b08cd0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ea02d192a39a8cc7a701730073011001020402d19683030193a38cc7b2a57300000193c2b2a57301007473027303830108cdeeac93b1a57304';
 export const DEFAULT_CAP_NANO = 20n * NANO;                           // the owner's total cap (2026-11-12)
 export const DEFAULT_DAILY_TRACKER_SIGNATURES = 50;                   // the owner's anchoring cap
+export const NODE_LAG_BLOCKS = 6;                                     // peer/header lag threshold (#241)
+
+export function evaluateNodeLag(info, peerInfos = []) {
+  const pos = h => (Number.isSafeInteger(h) && h > 0 ? h : null);
+  const height = pos(info?.fullHeight);
+  if (height === null) return null;
+  const headersHeight = pos(info?.headersHeight);
+  const maxPeerHeight = pos(info?.maxPeerHeight);
+  const id = isHex(String(info?.bestFullHeaderId || ''), 32) ? info.bestFullHeaderId : null;
+  let maxExternal = Math.max(height, headersHeight ?? 0, maxPeerHeight ?? 0);
+  let forked = false;
+  for (const pi of peerInfos) {
+    if (!pi) continue;
+    for (const k of ['fullHeight', 'headersHeight', 'maxPeerHeight']) {
+      const ph = pos(pi[k]);
+      if (ph !== null && ph > maxExternal) maxExternal = ph;
+    }
+    const pFull = pos(pi.fullHeight), pId = isHex(String(pi.bestFullHeaderId || ''), 32) ? pi.bestFullHeaderId : null;
+    if (id && pId && pFull === height && pId !== id) forked = true;
+  }
+  const lagBlocks = Math.max(0, maxExternal - height);
+  const lagging = lagBlocks >= NODE_LAG_BLOCKS || forked;
+  return {height, headers_height: headersHeight, max_peer_height: maxPeerHeight, network_height: maxExternal,
+    lag_blocks: lagBlocks, forked, lagging, stalled: lagging};
+}
 
 export class ChainError extends Error {
   constructor(code, message, status = 400) { super(message); this.code = code; this.status = status; }
@@ -93,6 +118,17 @@ export function nodeClient(base = process.env.ERGO_NODE_URL || PUBLIC_TESTNET_NO
   return {base, call, assertTestnet,
     info: () => call('/info'),
     height: async () => (await call('/info')).fullHeight,
+    tipHealth: async (peerUrls = process.env.ERGO_PEER_URLS) => {
+      const info = await call('/info');
+      const peers = String(peerUrls || '').split(',').map(s => s.trim().replace(/\/+$/, '')).filter(u => /^https?:\/\//.test(u) && u !== base);
+      const peerInfos = await Promise.all(peers.map(async u => {
+        try {
+          const r = await fetchImpl(`${u}/info`, {signal: AbortSignal.timeout(Math.min(timeoutMs, 4000))});
+          return r.ok ? await r.json() : null;
+        } catch { return null; }
+      }));
+      return evaluateNodeLag(info, peerInfos);
+    },
     lastHeaders: (n = 10) => call(`/blocks/lastHeaders/${n}`),
     unspentByAddress: async (address, {limit = 100} = {}) => {
       const out = [];
