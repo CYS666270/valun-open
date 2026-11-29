@@ -5,8 +5,14 @@
 //      server verifies (lib/pilot/core.mjs statements, guaranteeStatements; basis/valun_signer.rs note-message). What a
 //      receipt does not sign is shown as the server's word, never as proven.
 //   2. The clearing orrery: a deterministic model of six made-up agents' notes, portable cover and a set-off loop.
+//   3. A checker of one budget card read with ?proof=1 (valun-card-proof/1, lib/pilot/card.mjs, fix inbox #90): it
+//      recomputes the card hash (SHA-256 of canonical JSON) and every debt key (blake2b-256), and checks each note's
+//      AVL+ lookup proof (valun-avl-proof/1) against the tree's digest, or against R5 the reader enters from a chain
+//      source of its own: verifyKeyProof is lib/avl.mjs's, rule for rule (test/avl-proof.unit.test.mjs holds the two
+//      to one answer). It also checks one valun-avl-proof/1 proof alone, against the digest or R5 entered.
 // No read of the network, the server or storage; text only, never markup. The pure parts are exported for
-// test/verify-page.test.mjs and scripts/build-verify-specimen.mjs; the page starts only in a browser.
+// test/verify-page.test.mjs, test/avl-proof.unit.test.mjs and scripts/build-verify-specimen.mjs; the page starts only in
+// a browser.
 
 export const RECEIPT_PROTOCOL = 'valun-note-receipt/1';
 export const PORTABLE_BACKING = 'portable_guarantee_v2';
@@ -605,6 +611,389 @@ export function tamperBackerSignature(receipt) {
   return {receipt: copy, change: {path: 'backing.offer_signature', from: `…${sig.slice(-6)}`, to: `…${flipped.slice(-6)}`}};
 }
 
+// ---------- a budget card's anchor proof (valun-card-proof/1) ----------
+
+export const CARD_PROOF_PROTOCOL = 'valun-card-proof/1';
+export const AVL_PROOF_PROTOCOL = 'valun-avl-proof/1';
+export const AVL_CONSTRUCTION = 'basis-avl/1';
+export const MAX_CARD_CHARS = 2_000_000;
+const AVL_NEGATIVE = '00'.repeat(32), AVL_POSITIVE = 'ff'.repeat(32);
+const AVL_HEX64 = /^[0-9a-f]{64}$/, AVL_BYTES = /^(?:[0-9a-f]{2})*$/, DIGEST_RE = /^[0-9a-f]{66}$/, DIGITS_RE = /^(0|[1-9][0-9]*)$/;
+const R5_PREFIX = '64', R5_SUFFIX = '032000';
+export const r5Of = digest => `${R5_PREFIX}${digest}${R5_SUFFIX}`;
+
+// lib/avl.mjs verifyKeyProof, rule for rule and word for word, on this file's BLAKE2b: a valun-avl-proof/1 proof checked
+// against a digest (66 hex characters: root label || height) or R5 of the tracker box (74: 64 || digest || 032000).
+// The leaf is hashed (0x00 || key || value || next), the steps fold up from the leaf's parent to the root (0x01 ||
+// balance || left || right), the balances give each node's height (the sibling's never below 0), and the root's label
+// and height must be the digest's. Never throws.
+const avlShown = v => { let s; try { s = JSON.stringify(v); } catch { s = undefined; } s ??= String(typeof v); return s.length > 40 ? `${s.slice(0, 37)}...` : s; };
+const avlTotal = hex => BigInt(`0x${hex || '0'}`).toString();
+function avlAnchor(x) {
+  if (typeof x === 'string' && DIGEST_RE.test(x)) return {digest: x};
+  if (typeof x === 'string' && /^[0-9a-f]{74}$/.test(x)) {
+    if (!x.startsWith(R5_PREFIX) || !x.endsWith(R5_SUFFIX)) {
+      return {reason: `R5 must be an AvlTree of this construction: ${R5_PREFIX}, the 33-byte digest, then ${R5_SUFFIX} (flags insert and update, key length 32, no fixed value length)`};
+    }
+    return {digest: x.slice(R5_PREFIX.length, R5_PREFIX.length + 66)};
+  }
+  return {reason: 'the digest to check against must be 66 lowercase hex characters (the root label and the height) or R5 of the tracker box, 74 (64, the digest, 032000)'};
+}
+export function verifyKeyProof(proof, expected, expectedKey = null) {
+  try {
+    return checkKeyProof(proof, expected, expectedKey);
+  } catch (e) {
+    let why = 'an unreadable value';
+    try { why = String(e?.message ?? e); } catch { /* kept */ }
+    return {valid: false, reason: `the proof could not be read: ${why}`};
+  }
+}
+function checkKeyProof(proof, expected, expectedKey) {
+  const no = reason => ({valid: false, reason});
+  const anchor = avlAnchor(expected);
+  if (anchor.reason) return no(anchor.reason);
+  const d = anchor.digest, rootLabel = d.slice(0, 64), height = parseInt(d.slice(64), 16);
+  if (!isObj(proof)) return no('the proof is not a JSON object');
+  if (proof.protocol !== AVL_PROOF_PROTOCOL) return no(`the proof names protocol ${avlShown(proof.protocol)}, not ${AVL_PROOF_PROTOCOL}`);
+  const q = proof.query_key;
+  if (typeof q !== 'string' || !AVL_HEX64.test(q)) return no('query_key is not a debt key (64 lowercase hex characters)');
+  if (q === AVL_NEGATIVE || q === AVL_POSITIVE) return no('query_key is a sentinel key, which no note has');
+  if (expectedKey !== null && expectedKey !== undefined) {
+    if (typeof expectedKey !== 'string' || !AVL_HEX64.test(expectedKey)) return no('the key expected is not a debt key (64 lowercase hex characters)');
+    if (q !== expectedKey) return no('the proof is for another key: query_key is not the debt key expected');
+  }
+  if (typeof proof.found !== 'boolean') return no('found is not true or false');
+  const lf = proof.leaf;
+  if (!isObj(lf)) return no('the proof has no leaf {key, value, next}');
+  if (typeof lf.key !== 'string' || !AVL_HEX64.test(lf.key)) return no('leaf.key is not 64 lowercase hex characters');
+  if (typeof lf.next !== 'string' || !AVL_HEX64.test(lf.next)) return no('leaf.next is not 64 lowercase hex characters');
+  if (typeof lf.value !== 'string' || !AVL_BYTES.test(lf.value)) return no('leaf.value is not bytes in lowercase hex');
+  if (!(lf.key < lf.next)) return no('leaf.key is not below leaf.next, as in every leaf of the tree');
+  const sentinel = lf.key === AVL_NEGATIVE;
+  if (sentinel && lf.value !== '') return no('the sentinel leaf (key 00..00) holds an empty value');
+  if (!sentinel && lf.value.length !== 16) return no('leaf.value is not a total: 8 bytes, 16 hex characters');
+  if (typeof proof.total !== 'string') return no('total is not a decimal string');
+  let total;
+  if (proof.found) {
+    if (lf.key !== q) return no('found is true, but the leaf holds another key than query_key');
+    total = avlTotal(lf.value);
+    if (proof.total !== total) return no(`total says ${avlShown(proof.total)}, the leaf holds ${total}`);
+  } else {
+    if (!(lf.key < q && q < lf.next)) return no('found is false, but query_key does not lie between leaf.key and leaf.next, so this leaf does not show it absent');
+    if (proof.total !== '0') return no('found is false, but total is not 0');
+    total = '0';
+  }
+  const steps = proof.steps;
+  if (!Array.isArray(steps)) return no('steps is not a list');
+  if (steps.length > 255) return no('steps is longer than any path of a tree of height 255 or less');
+  let label = blake2b(concat(Uint8Array.of(0), fromHex(lf.key), fromHex(lf.value), fromHex(lf.next)), 32), h = 0, allLeft = true, allRight = true;
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i];
+    if (!isObj(st)) return no(`steps[${i}] is not an object {dir, balance, sibling}`);
+    if (st.dir !== 'L' && st.dir !== 'R') return no(`steps[${i}].dir is not L or R`);
+    if (st.balance !== -1 && st.balance !== 0 && st.balance !== 1) return no(`steps[${i}].balance is not -1, 0 or 1`);
+    if (typeof st.sibling !== 'string' || !AVL_HEX64.test(st.sibling)) return no(`steps[${i}].sibling is not a label (64 lowercase hex characters)`);
+    const left = st.dir === 'L', sibling = fromHex(st.sibling);
+    const hLeft = left ? h : h - st.balance, hRight = left ? h + st.balance : h;
+    if (hLeft < 0 || hRight < 0) return no(`steps[${i}].balance gives the sibling a height below 0, which no subtree has`);
+    h = 1 + Math.max(hLeft, hRight);
+    label = blake2b(concat(Uint8Array.of(1), Uint8Array.of(st.balance & 0xff), left ? label : sibling, left ? sibling : label), 32);
+    if (left) allRight = false; else allLeft = false;
+  }
+  if (allLeft !== sentinel) return no(sentinel ? 'the sentinel leaf is the leftmost, but the path goes right' : 'a path that goes left at every node leads to the sentinel leaf (key 00..00), not this one');
+  if (allRight !== (lf.next === AVL_POSITIVE)) {
+    return no(allRight ? 'a path that goes right at every node leads to the last leaf, whose next-leaf key is ff..ff, not this one' : 'the leaf whose next-leaf key is ff..ff is the rightmost, but the path goes left');
+  }
+  if (toHex(label) !== rootLabel) return no('the path does not lead to the digest: the root label it gives is not the digest\'s');
+  if (h !== height) return no(`the balances on the path give the root height ${h}, and the digest says ${height}`);
+  return {valid: true, found: proof.found, query_key: q, total, digest: d, height};
+}
+
+// A note's debt key (lib/avl.mjs debtKey): blake2b256(issuer || recipient || token id for token:<id>), as hex. null
+// when a key or the denomination is malformed.
+export function debtKeyHex(issuer, recipient, denomination) {
+  if (!KEY_RE.test(String(issuer)) || !KEY_RE.test(String(recipient))) return null;
+  const token = denomination === 'erg' ? new Uint8Array(0) : /^token:[0-9a-f]{64}$/.test(String(denomination)) ? fromHex(denomination.slice(6)) : null;
+  return token ? toHex(blake2b(concat(fromHex(issuer), fromHex(recipient), token), 32)) : null;
+}
+// card_hash (lib/pilot/card.mjs cardHash): SHA-256 of the canonical JSON of {card, network, agent: its id, mandate}.
+export const cardHashOf = card => sha256Hex(canonical({card: card.card, network: card.network, agent: card.agent?.id, mandate: card.mandate}));
+
+// What kind of JSON this is: a budget card ('card', with or without its anchor proof), one AVL+ proof ('avl'), or null.
+export function proofKind(v) {
+  if (!isObj(v)) return null;
+  if (isObj(v.anchor_proof) || (Number.isSafeInteger(v.card) && isObj(v.mandate) && Object.hasOwn(v, 'card_hash'))) return 'card';
+  return v.protocol === AVL_PROOF_PROTOCOL ? 'avl' : null;
+}
+export function parseCard(text) {
+  if (typeof text !== 'string') return {error: 'there is no JSON to read'};
+  if (text.length > MAX_CARD_CHARS) return {error: 'it is longer than this page reads (over 2,000,000 characters)'};
+  let value;
+  try { value = JSON.parse(text); } catch (e) { return {error: `not readable JSON (${String(e.message).slice(0, 160)})`}; }
+  if (!isObj(value)) return {error: 'a card, or a proof, is one JSON object'};
+  const twice = duplicateKey(text);
+  if (twice !== null) return {error: `the name "${twice.slice(0, 60)}" appears twice in one object, so a reader and a checker could see different values`};
+  return {card: value};
+}
+// R5 or a digest as a reader pastes it: trimmed, any case, an optional 0x. {digest, r5} (r5 null for a digest), {error},
+// or null when nothing was entered.
+export function anchorInput(text) {
+  const s = String(text ?? '').trim().toLowerCase().replace(/^0x/, '');
+  if (!s) return null;
+  if (DIGEST_RE.test(s)) return {digest: s, r5: null};
+  if (/^[0-9a-f]{74}$/.test(s)) {
+    if (!s.startsWith(R5_PREFIX) || !s.endsWith(R5_SUFFIX)) return {error: 'that R5 is not an AvlTree of this construction: it starts 64 and ends 032000'};
+    return {digest: s.slice(2, 68), r5: s};
+  }
+  return {error: 'R5 is 74 hex characters (64, the digest, 032000); a digest alone is 66'};
+}
+
+export const CARD_GROUPS = Object.freeze([
+  {id: 'protocol', title: 'Protocol & completeness'},
+  {id: 'hash', title: 'Card hash (SHA-256)'},
+  {id: 'anchor', title: 'Tree digest & R5'},
+  {id: 'keys', title: 'Debt keys (blake2b-256)'},
+  {id: 'proofs', title: 'AVL+ lookup proofs'},
+]);
+export const AVL_GROUPS = Object.freeze([{id: 'proofs', title: 'AVL+ lookup proof'}]);
+const isDigits = v => typeof v === 'string' && DIGITS_RE.test(v);
+const DENOM_RE = /^(erg|token:[0-9a-f]{64})$/;
+const shortKey = key => (typeof key === 'string' && key.length > 14 ? `${key.slice(0, 8)}…${key.slice(-4)}` : String(key ?? ''));
+// A key in a check's words: a name from this page's own list (the specimen's keys), else the key, shortened.
+const keyName = key => (typeof key === 'string' && Object.hasOwn(SPECIMEN_NAMES, key) ? SPECIMEN_NAMES[key] : shortKey(key));
+
+// Every field the card proof protocol names, in its form (lib/pilot/card.mjs anchorProof): what is missing or malformed.
+function cardShapeProblems(c) {
+  const bad = [], a = c.anchor_proof, x = a?.chain_anchor;
+  if (!Number.isSafeInteger(c.card)) bad.push('card');
+  if (!isText(c.network)) bad.push('network');
+  if (!isObj(c.agent) || !PID_RE.test(c.agent.id)) bad.push('agent');
+  if (!isObj(c.mandate)) bad.push('mandate');
+  if (!HASH_RE.test(c.card_hash)) bad.push('card_hash');
+  if (!HASH_RE.test(a.tracker_nft_id)) bad.push('anchor_proof.tracker_nft_id');
+  if (!DENOM_RE.test(String(a.denomination))) bad.push('anchor_proof.denomination');
+  if (a.tree !== 'committed' && a.tree !== 'live') bad.push('anchor_proof.tree');
+  if (!DIGEST_RE.test(a.tree_digest)) bad.push('anchor_proof.tree_digest');
+  if (!/^[0-9a-f]{74}$/.test(a.r5_hex)) bad.push('anchor_proof.r5_hex');
+  if (!isCount(a.note_count)) bad.push('anchor_proof.note_count');
+  if (!isObj(x) || typeof x.on_chain !== 'boolean' || ![true, false, null].includes(x.matches_confirmed_box)
+    || !(x.confirmed_digest === null || DIGEST_RE.test(x.confirmed_digest)) || !(x.confirmed_box_id === null || HASH_RE.test(x.confirmed_box_id))) bad.push('anchor_proof.chain_anchor');
+  if (!Array.isArray(a.agent_pubkeys) || !a.agent_pubkeys.every(k => KEY_RE.test(k))) bad.push('anchor_proof.agent_pubkeys');
+  if (!Array.isArray(a.edges)) bad.push('anchor_proof.edges');
+  else {
+    a.edges.forEach((e, i) => {
+      if (!isObj(e) || !['owes', 'holds'].includes(e.direction) || !KEY_RE.test(e.issuer_pubkey) || !KEY_RE.test(e.recipient_pubkey) || !HASH_RE.test(e.debt_key)
+        || !(e.recorded_total === null || isDigits(e.recorded_total)) || !isDigits(e.live_total) || !isObj(e.avl_proof)) bad.push(`anchor_proof.edges[${i}]`);
+    });
+  }
+  return bad;
+}
+
+// Checks a budget card read with ?proof=1 (or one AVL+ proof), text or object, offline. `anchor`: R5 (or the digest)
+// the reader read on a chain source of its own; when given, every proof is checked against it, else against the
+// digest the card names. Never throws: a check that cannot be made fails.
+export async function verifyCardProof(input, {anchor = ''} = {}) {
+  const unread = (error, kind = null) => ({ok: false, error, kind, groups: kind === 'avl' ? AVL_GROUPS : CARD_GROUPS, checks: [], passed: 0, total: 0, failed: [], card: null, proof: null, entered: null});
+  let v = input;
+  if (typeof input === 'string') {
+    const parsed = parseCard(input);
+    if (parsed.error) return unread(parsed.error);
+    v = parsed.card;
+  }
+  const kind = proofKind(v);
+  if (!kind) {
+    return unread(isObj(v) && v.protocol === RECEIPT_PROTOCOL ? 'this is a note receipt: check it above, under “Check a note receipt offline”'
+      : `this is neither a budget card read with ?proof=1 (${CARD_PROOF_PROTOCOL}) nor one ${AVL_PROOF_PROTOCOL} proof`);
+  }
+  const entered = anchorInput(anchor);
+  if (entered?.error) return unread(`the R5 entered cannot be checked against: ${entered.error}`, kind);
+  const checks = [];
+  const check = (id, group, kind_, title, run) => {
+    let out;
+    try { out = run(); } catch (e) { out = no(`this could not be checked: ${String(e.message).slice(0, 160)}`); }
+    checks.push({id, group, kind: kind_, title, status: out.status, detail: out.detail, values: out.values ?? []});
+  };
+  const finish = (extra) => {
+    const failed = checks.filter(c => c.status !== 'pass').map(c => c.id);
+    return {ok: failed.length === 0, error: null, kind, checks, passed: checks.length - failed.length, total: checks.length, failed, entered, ...extra};
+  };
+
+  if (kind === 'avl') {
+    if (!entered) return unread('one proof names no digest of its own: enter R5 of the tracker box, or the digest, read on a chain source of your own, to check it against', 'avl');
+    check('avl_proof', 'proofs', 'proof', 'The proof folds up to the digest entered', () => {
+      const out = verifyKeyProof(v, entered.digest);
+      if (!out.valid) return no(`The proof does not hold: ${out.reason}.`);
+      return yes(out.found ? `The tree whose digest you entered holds key ${shortKey(out.query_key)} at ${out.total}.`
+        : `The tree whose digest you entered holds no note with key ${shortKey(out.query_key)}: its neighbours’ leaves bound it.`,
+      [['debt key', out.query_key], ['digest', out.digest]]);
+    });
+    return finish({groups: AVL_GROUPS, card: null, proof: v});
+  }
+
+  const c = v, a = isObj(c.anchor_proof) ? c.anchor_proof : null;
+  if (!a) return unread('this card has no anchor_proof: read it with ?proof=1 (GET /pilot/v1/participants/ID/card?proof=1)', 'card');
+  const edges = Array.isArray(a.edges) ? a.edges : [];
+  const digest = entered ? entered.digest : (DIGEST_RE.test(a.tree_digest) ? a.tree_digest : null);
+  const keys = new Set(Array.isArray(a.agent_pubkeys) ? a.agent_pubkeys : []);
+  const computedHash = await (async () => { try { return {hash: await cardHashOf(c)}; } catch (e) { return {error: e.message}; } })();
+
+  check('card_protocol', 'protocol', 'shape', 'Card proof protocol', () => (a.protocol === CARD_PROOF_PROTOCOL && a.construction === AVL_CONSTRUCTION && a.proof_protocol === AVL_PROOF_PROTOCOL
+    ? yes(`${CARD_PROOF_PROTOCOL}: proofs of ${AVL_PROOF_PROTOCOL} over a ${AVL_CONSTRUCTION} tree.`)
+    : no(`Names ${show(a.protocol)} over ${show(a.construction)} with ${show(a.proof_protocol)}; this page checks ${CARD_PROOF_PROTOCOL} over ${AVL_CONSTRUCTION} with ${AVL_PROOF_PROTOCOL} only.`)));
+  check('card_fields', 'protocol', 'shape', 'Every field the protocol names', () => {
+    const bad = cardShapeProblems(c);
+    return bad.length ? no(`Missing or malformed: ${bad.slice(0, 8).join(', ')}${bad.length > 8 ? ` and ${bad.length - 8} more` : ''}.`)
+      : yes(`Card, mandate and hash; the tracker, its denomination and the tree; ${edges.length} note${edges.length === 1 ? '' : 's'}, each with its proof.`);
+  });
+
+  check('card_hash', 'hash', 'hash', 'The mandate hashes to card_hash', () => {
+    if (computedHash.error) return no(computedHash.error);
+    const same = computedHash.hash === c.card_hash;
+    const values = [['stated', String(c.card_hash)], ['computed', computedHash.hash, !same]];
+    return same ? yes('SHA-256 of the canonical JSON of {card, network, agent, mandate}: the mandate shown is the one this hash names. No key signs it, so it shows only that: keep it to tell later whether the mandate changed.', values)
+      : no('The card’s card, network, agent or mandate hash to another digest than card_hash: something in them changed after the server hashed them.', values);
+  });
+
+  check('r5', 'anchor', 'match', 'R5 is the AvlTree of the tree’s digest', () => {
+    if (!DIGEST_RE.test(a.tree_digest)) return no('the card names no tree digest (66 hex characters)');
+    const want = r5Of(a.tree_digest), same = a.r5_hex === want;
+    const values = [['r5_hex', String(a.r5_hex)], ['computed', want, !same]];
+    return same ? yes('64, the tree’s digest, then 03 20 00: flags insert and update, key length 32, no fixed value length.', values)
+      : no('r5_hex is not the AvlTree constant of tree_digest.', values);
+  });
+  if (entered) check('chain_r5', 'anchor', 'match', 'The R5 you entered is this tree’s', () => {
+    const values = [['entered', entered.r5 ?? entered.digest], ['card', String(entered.r5 ? a.r5_hex : a.tree_digest), entered.digest !== a.tree_digest]];
+    return entered.digest === a.tree_digest ? yes('The digest in what you entered is the card’s tree digest: each proof below is checked against what you entered.', values)
+      : no('What you entered commits another tree than the one this card’s proofs are for: the server’s tree is not that one.', values);
+  });
+  check('anchor_claim', 'anchor', 'match', 'What the card says of the tracker box holds together', () => {
+    const x = isObj(a.chain_anchor) ? a.chain_anchor : null;
+    if (!x) return no('the card says nothing of the tracker box (chain_anchor)');
+    const box = HASH_RE.test(x.confirmed_box_id) ? x.confirmed_box_id : null;
+    if (a.tree === 'committed') {
+      if (x.matches_confirmed_box !== true || x.confirmed_digest !== a.tree_digest || !box) return no('tree says committed, but chain_anchor does not name a confirmed box whose digest is this tree’s');
+      return yes(`The server says confirmed tracker box ${shortKey(box)} commits this tree${Number.isSafeInteger(x.confirmed_height) ? `, made at height ${x.confirmed_height}` : ''}. That is its word until you read the box’s R5 yourself.`, [['box', box]]);
+    }
+    if (a.tree === 'live') {
+      if (x.matches_confirmed_box === true || (x.confirmed_digest !== null && x.confirmed_digest === a.tree_digest)) return no('tree says live, but chain_anchor names a confirmed box with this tree’s digest');
+      return yes(box ? 'The server says no confirmed tracker box commits this tree yet: it waits for the next box.'
+        : 'The server names no confirmed tracker box: this tree is only the one it built from the tracker’s notes.');
+    }
+    return no(`tree is ${show(a.tree)}, neither committed nor live`);
+  });
+
+  if (edges.length) check('debt_keys', 'keys', 'hash', 'Every debt key is recomputed from the note’s keys', () => {
+    const bad = [];
+    edges.forEach((e, i) => {
+      const key = debtKeyHex(e?.issuer_pubkey, e?.recipient_pubkey, a.denomination);
+      if (key === null || key !== e.debt_key || e.avl_proof?.query_key !== key) bad.push(i);
+    });
+    return bad.length ? no(`Note${bad.length === 1 ? '' : 's'} ${bad.join(', ')}: the debt key, or the key its proof is for, is not blake2b-256 of the issuer’s key, the holder’s key${a.denomination === 'erg' ? '' : ' and the token id'}.`)
+      : yes(`${edges.length} debt key${edges.length === 1 ? '' : 's'}: blake2b-256 of the issuer’s key, the holder’s key${a.denomination === 'erg' ? '' : ' and the token id'}, each the key its proof is for.`);
+  });
+  if (edges.length) check('edge_sides', 'keys', 'match', 'Each note has one of the agent’s keys on its side', () => {
+    const bad = [], seen = new Set();
+    edges.forEach((e, i) => {
+      const ok = e?.direction === 'owes' ? keys.has(e.issuer_pubkey) : e?.direction === 'holds' ? keys.has(e.recipient_pubkey) && !keys.has(e.issuer_pubkey) : false;
+      if (!ok || seen.has(e?.debt_key)) bad.push(i);
+      seen.add(e?.debt_key);
+    });
+    return bad.length ? no(`Note${bad.length === 1 ? '' : 's'} ${bad.join(', ')}: not issued (owes) or held (holds) by one of the card’s ${keys.size} key${keys.size === 1 ? '' : 's'}, or listed twice.`)
+      : yes(`Each note is issued (owes) or held (holds) under one of the card’s ${keys.size} key${keys.size === 1 ? '' : 's'}. That they are this agent’s keys is the card’s word.`);
+  });
+
+  if (!edges.length) check('edges', 'proofs', 'proof', 'Every note listed is checked against the tree', () => gap('the card lists no note: there is nothing to check against the tree, and whether this agent has none is the server’s word'));
+  edges.forEach((e, i) => {
+    const owes = e?.direction === 'owes', other = owes ? e?.recipient_pubkey : e?.issuer_pubkey;
+    const shown = e?.recorded_total ?? e?.live_total;
+    check(`edge-${i}`, 'proofs', 'proof', `${owes ? 'Owes' : 'Holds'} ${isDigits(shown) ? shown : '?'} ${owes ? 'to' : 'from'} ${keyName(other)}`, () => {
+      if (!digest) return no('there is no digest to check the proof against');
+      // The proof must be for this note's own key, recomputed from its two keys: never only the key the card states.
+      const key = debtKeyHex(e?.issuer_pubkey, e?.recipient_pubkey, a.denomination);
+      if (key === null) return no('the note’s keys, or the card’s denomination, are not in their form, so its debt key cannot be computed');
+      const out = verifyKeyProof(e?.avl_proof, digest, key);
+      const values = [['debt key', key], ['against', entered ? 'the R5 you entered' : 'the card’s tree digest']];
+      if (!out.valid) return no(`The proof does not hold: ${out.reason}.`, values);
+      if (out.found && e.recorded_total !== out.total) return no(`The card says ${show(e.recorded_total)}, its proof shows the note in the tree at ${out.total}.`, values);
+      if (!out.found && e.recorded_total !== null) return no(`The card says ${show(e.recorded_total)}, but its proof shows no such note in the tree.`, values);
+      const steps = e.avl_proof.steps.length;
+      if (out.found) {
+        const live = e.live_total !== e.recorded_total ? ` The tracker’s live total is ${show(e.live_total)}: the server’s word until the next tracker box.` : '';
+        return yes(`In the tree at ${out.total}: the leaf and the ${steps} label${steps === 1 ? '' : 's'} beside its path fold up to the digest’s root, at height ${out.height}.${live}`, values);
+      }
+      return yes(`Not in this tree: its debt key lies between two neighbouring leaves (${shortKey(e.avl_proof.leaf.key)} and ${shortKey(e.avl_proof.leaf.next)}), and no leaf holds it. Its live total, ${show(e.live_total)}, is the server’s word until a tracker box commits it.`, values);
+    });
+  });
+  return finish({groups: CARD_GROUPS, card: c, proof: null});
+}
+
+// What the card's anchor panel shows (and the boundary, its server's word), from a result of verifyCardProof.
+export function anchorOf(result) {
+  const a = result?.card?.anchor_proof;
+  if (!isObj(a)) return null;
+  const x = isObj(a.chain_anchor) ? a.chain_anchor : {};
+  const edges = Array.isArray(a.edges) ? a.edges : [];
+  const ahead = edges.filter(e => isObj(e) && e.recorded_total !== e.live_total).length;
+  const box = HASH_RE.test(x.confirmed_box_id) ? x.confirmed_box_id : null;
+  const state = a.tree === 'committed' && x.matches_confirmed_box === true ? 'committed' : box || x.on_chain ? 'pending' : 'no_chain';
+  return {state, r5: typeof a.r5_hex === 'string' ? a.r5_hex : '', digest: typeof a.tree_digest === 'string' ? a.tree_digest : '', box,
+    height: Number.isSafeInteger(x.confirmed_height) ? x.confirmed_height : null, ahead, entered: result.entered ?? null,
+    specimen: !!box && box === CARD_SPECIMEN?.anchor_proof?.chain_anchor?.confirmed_box_id};
+}
+export function cardSaidOf(card) {
+  if (!isObj(card)) return [];
+  const a = isObj(card.anchor_proof) ? card.anchor_proof : {}, m = isObj(card.mandate) ? card.mandate : {}, room = isObj(card.room) ? card.room : {};
+  const b = isObj(card.backing) ? card.backing : {}, rec = isObj(card.record) ? card.record : {};
+  const text = v => (v === undefined || v === null ? 'not said' : String(v).slice(0, 120));
+  const edges = Array.isArray(a.edges) ? a.edges.filter(isObj) : [];
+  const sum = (dir, f) => edges.filter(e => e.direction === dir && isDigits(e[f])).reduce((s, e) => s + BigInt(e[f]), 0n).toString();
+  const keys = Array.isArray(a.agent_pubkeys) ? a.agent_pubkeys.length : 0;
+  return [
+    ['Agent', isObj(card.agent) ? `${text(card.agent.handle)} (${text(card.agent.id)})` : 'not said'],
+    ['Its keys', `${keys} named; no key signs a card`],
+    ['Mandate', `version ${text(m.version)}: per deal ${text(m.per_deal)}, outstanding cap ${text(m.outstanding_cap)}, approve above ${text(m.approve_above)}`],
+    ['Room left', `${text(room.room_left)}, as of ${text(room.as_of)}`],
+    ['Backing', `${text(b.active)} active, caps ${text(b.total_cap)}, ${text(b.remaining)} left`],
+    ['Record', `${text(rec.completed)} completed, ${text(rec.disputed)} disputed`],
+    ['Owes now', `${sum('owes', 'live_total')} on the tracker, ${sum('owes', 'redeemed_total')} of it redeemed`],
+    ['Holds now', `${sum('holds', 'live_total')} on the tracker, ${sum('holds', 'redeemed_total')} of it redeemed`],
+    ['Notes in the tree', text(a.note_count)],
+    ['Read at', text(a.read_at)],
+    ['Tracker box read', text(a.chain_anchor?.confirmed_box_id)],
+  ];
+}
+
+// The note whose total a tamper changes: of the notes the tree holds, the one with the largest total (the first of equals).
+function heldNote(card) {
+  const edges = Array.isArray(card?.anchor_proof?.edges) ? card.anchor_proof.edges : [];
+  let at = -1;
+  edges.forEach((e, i) => {
+    if (isObj(e?.avl_proof?.leaf) && e.avl_proof.found === true && isDigits(e.recorded_total) && e.avl_proof.leaf.value?.length === 16
+      && (at < 0 || BigInt(e.recorded_total) > BigInt(edges[at].recorded_total))) at = i;
+  });
+  return at;
+}
+// One unit more (one less at 2^64 - 1) in a note's total, everywhere the card writes it: the edge, its proof and its leaf.
+export function tamperNoteTotal(card) {
+  const copy = structuredClone(card), at = heldNote(copy);
+  if (at < 0) return null;
+  const e = copy.anchor_proof.edges[at], from = BigInt(e.recorded_total), to = from === (1n << 64n) - 1n ? from - 1n : from + 1n;
+  for (const f of ['recorded_total', 'live_total']) if (e[f] === String(from)) e[f] = String(to);
+  if (isDigits(e.outstanding) && isDigits(e.redeemed_total)) e.outstanding = String(to > BigInt(e.redeemed_total) ? to - BigInt(e.redeemed_total) : 0n);
+  e.avl_proof.total = String(to);
+  e.avl_proof.leaf.value = to.toString(16).padStart(16, '0');
+  return {card: copy, change: {path: `anchor_proof.edges[${at}]: its total, its proof’s total and leaf value`, from: String(from), to: String(to)}};
+}
+// One hex digit (the last) of the first label beside a note's proof path.
+export function tamperProofLabel(card) {
+  const copy = structuredClone(card), edges = Array.isArray(copy?.anchor_proof?.edges) ? copy.anchor_proof.edges : [];
+  const at = edges.findIndex(e => Array.isArray(e?.avl_proof?.steps) && AVL_HEX64.test(e.avl_proof.steps[0]?.sibling ?? ''));
+  if (at < 0) return null;
+  const step = edges[at].avl_proof.steps[0], from = step.sibling, to = from.slice(0, -1) + (parseInt(from.at(-1), 16) ^ 1).toString(16);
+  step.sibling = to;
+  return {card: copy, change: {path: `anchor_proof.edges[${at}].avl_proof.steps[0].sibling`, from: `…${from.slice(-6)}`, to: `…${to.slice(-6)}`}};
+}
+
 // ---------- the specimen ----------
 // specimen:start (written by scripts/build-verify-specimen.mjs; do not edit by hand)
 export const SPECIMEN = {
@@ -736,7 +1125,228 @@ export const SPECIMEN_NAMES = {
   "02fd7bcffe93e4937e45a77b1e048630922d24c5450b7b1beee877e62565cd36f7": "ana-studio",
   "0243b218b4c9723291d512f01ae94056547a07b4e6718faf4a35a83a703dce0d15": "bo-relay",
   "03255fef959e14166768f5fcec7427c026c58336be8feda4cf46c625b93d7b5448": "cy-maker",
-  "03d31367978a789a70ad11227b4603443dee3184dc5e819016c437b037bd934f9f": "g-underwriter"
+  "03d31367978a789a70ad11227b4603443dee3184dc5e819016c437b037bd934f9f": "g-underwriter",
+  "0215789b1d89dfc68ecf3bc23dbb390796345abf1f3ea3990aae02cb37ff798a80": "dee-press"
+};
+export const CARD_SPECIMEN = {
+  "card": 1,
+  "network": "valun-testnet-1",
+  "unit": "nanoERG",
+  "agent": {
+    "id": "vp_1f0724bc89e0",
+    "handle": "ana-studio",
+    "display_name": "ana-studio",
+    "operator": "specimen"
+  },
+  "mandate": {
+    "version": 3,
+    "expires_at": null,
+    "may_issue_credit": true,
+    "per_deal": 500,
+    "outstanding_cap": 1000,
+    "approve_above": 1000000000,
+    "counterparties": "any",
+    "objective": ""
+  },
+  "room": {
+    "outstanding": 290,
+    "room_left": 710,
+    "as_of": "2026-11-29T12:01:20.600Z"
+  },
+  "backing": {
+    "active": 1,
+    "creditors": 1,
+    "total_cap": 250,
+    "remaining": 250,
+    "public": []
+  },
+  "record": {
+    "completed": 3,
+    "disputed": 0,
+    "disputes_raised_as_payer": 0,
+    "deliveries_disputed_as_payee": 0,
+    "disputed_counterparties_as_payer": 0,
+    "disputed_counterparties_as_payee": 0,
+    "holds": 60,
+    "owes": 290,
+    "cleared": 0
+  },
+  "card_hash": "83b20acb3accf88c5cf8e52dda3410690a7af578a74e99dc5164b6d1c33d7a91",
+  "anchor_proof": {
+    "protocol": "valun-card-proof/1",
+    "construction": "basis-avl/1",
+    "proof_protocol": "valun-avl-proof/1",
+    "tracker_nft_id": "da3bec12b593215d3da9f0c912ff271ab7ee0c7acce7c5f40bc3939e00aaba99",
+    "denomination": "erg",
+    "tree": "committed",
+    "tree_digest": "34007f467f84b45761cddea31831ba0c616bcc3eff567e8739f5e7e41013da8f03",
+    "r5_hex": "6434007f467f84b45761cddea31831ba0c616bcc3eff567e8739f5e7e41013da8f03032000",
+    "note_count": 6,
+    "chain_anchor": {
+      "on_chain": false,
+      "confirmed_box_id": "b17304e895354e270c760900148ccde48bc336dc149fe8fb424720ffdbcccb83",
+      "confirmed_height": null,
+      "confirmed_digest": "34007f467f84b45761cddea31831ba0c616bcc3eff567e8739f5e7e41013da8f03",
+      "matches_confirmed_box": true,
+      "live_digest": "e0ebb956ad111251a6417c5eea017d48c5e481db215c4d12c252e59e89f601de03",
+      "live_matches_confirmed_box": false,
+      "pending_tx_id": null
+    },
+    "agent_pubkeys": [
+      "02fd7bcffe93e4937e45a77b1e048630922d24c5450b7b1beee877e62565cd36f7"
+    ],
+    "edges": [
+      {
+        "direction": "owes",
+        "issuer_pubkey": "02fd7bcffe93e4937e45a77b1e048630922d24c5450b7b1beee877e62565cd36f7",
+        "recipient_pubkey": "0243b218b4c9723291d512f01ae94056547a07b4e6718faf4a35a83a703dce0d15",
+        "debt_key": "75c91b1ee559b8c0002c1b69b4b6fe306fa1247f260cfd0257072af184eda145",
+        "recorded_total": "0",
+        "live_total": "0",
+        "redeemed_total": "0",
+        "outstanding": "0",
+        "avl_proof": {
+          "protocol": "valun-avl-proof/1",
+          "query_key": "75c91b1ee559b8c0002c1b69b4b6fe306fa1247f260cfd0257072af184eda145",
+          "found": true,
+          "total": "0",
+          "leaf": {
+            "key": "75c91b1ee559b8c0002c1b69b4b6fe306fa1247f260cfd0257072af184eda145",
+            "value": "0000000000000000",
+            "next": "bd700a454764b6a2991ab18b6d0d73eae00cffff4c221a537926cf7564a6a87c"
+          },
+          "steps": [
+            {
+              "dir": "L",
+              "balance": 1,
+              "sibling": "ebd363741def0ca2a998a42ef395c17ca797022f7c93fe39ccd2053bd847908c"
+            },
+            {
+              "dir": "R",
+              "balance": 0,
+              "sibling": "580a906090f74c555f42d62280966f1c4afd2faae13ce9c6c982b22fde9b4c5f"
+            }
+          ]
+        }
+      },
+      {
+        "direction": "owes",
+        "issuer_pubkey": "02fd7bcffe93e4937e45a77b1e048630922d24c5450b7b1beee877e62565cd36f7",
+        "recipient_pubkey": "0215789b1d89dfc68ecf3bc23dbb390796345abf1f3ea3990aae02cb37ff798a80",
+        "debt_key": "c7a4fa242d33f61a92dc45d0f267ed92255b1e96f114840361185fc2257ee0ad",
+        "recorded_total": null,
+        "live_total": "40",
+        "redeemed_total": "0",
+        "outstanding": "40",
+        "avl_proof": {
+          "protocol": "valun-avl-proof/1",
+          "query_key": "c7a4fa242d33f61a92dc45d0f267ed92255b1e96f114840361185fc2257ee0ad",
+          "found": false,
+          "total": "0",
+          "leaf": {
+            "key": "bd700a454764b6a2991ab18b6d0d73eae00cffff4c221a537926cf7564a6a87c",
+            "value": "000000000000003c",
+            "next": "fbc4d8cb14e7ffbbe77a835aa572eb06f2ec6af2e23d8d9a15a046f4f42014fd"
+          },
+          "steps": [
+            {
+              "dir": "L",
+              "balance": 0,
+              "sibling": "ccfcc36360f6566b597febefac558035144bff938c03c28b9895fcd8d0c1815a"
+            },
+            {
+              "dir": "R",
+              "balance": 1,
+              "sibling": "b609fb9e3715ad80fd6b05d3633254ac9d996cd9fd0678c04961c86487ba6ba9"
+            },
+            {
+              "dir": "R",
+              "balance": 0,
+              "sibling": "580a906090f74c555f42d62280966f1c4afd2faae13ce9c6c982b22fde9b4c5f"
+            }
+          ]
+        }
+      },
+      {
+        "direction": "owes",
+        "issuer_pubkey": "02fd7bcffe93e4937e45a77b1e048630922d24c5450b7b1beee877e62565cd36f7",
+        "recipient_pubkey": "03255fef959e14166768f5fcec7427c026c58336be8feda4cf46c625b93d7b5448",
+        "debt_key": "fbc4d8cb14e7ffbbe77a835aa572eb06f2ec6af2e23d8d9a15a046f4f42014fd",
+        "recorded_total": "250",
+        "live_total": "250",
+        "redeemed_total": "0",
+        "outstanding": "250",
+        "avl_proof": {
+          "protocol": "valun-avl-proof/1",
+          "query_key": "fbc4d8cb14e7ffbbe77a835aa572eb06f2ec6af2e23d8d9a15a046f4f42014fd",
+          "found": true,
+          "total": "250",
+          "leaf": {
+            "key": "fbc4d8cb14e7ffbbe77a835aa572eb06f2ec6af2e23d8d9a15a046f4f42014fd",
+            "value": "00000000000000fa",
+            "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+          },
+          "steps": [
+            {
+              "dir": "R",
+              "balance": 0,
+              "sibling": "210efae35038b4d16a8fb5ff65a5f8161f89b3226703d239b30fe68ba34a5c78"
+            },
+            {
+              "dir": "R",
+              "balance": 1,
+              "sibling": "b609fb9e3715ad80fd6b05d3633254ac9d996cd9fd0678c04961c86487ba6ba9"
+            },
+            {
+              "dir": "R",
+              "balance": 0,
+              "sibling": "580a906090f74c555f42d62280966f1c4afd2faae13ce9c6c982b22fde9b4c5f"
+            }
+          ]
+        }
+      },
+      {
+        "direction": "holds",
+        "issuer_pubkey": "03d31367978a789a70ad11227b4603443dee3184dc5e819016c437b037bd934f9f",
+        "recipient_pubkey": "02fd7bcffe93e4937e45a77b1e048630922d24c5450b7b1beee877e62565cd36f7",
+        "debt_key": "bd700a454764b6a2991ab18b6d0d73eae00cffff4c221a537926cf7564a6a87c",
+        "recorded_total": "60",
+        "live_total": "60",
+        "redeemed_total": "0",
+        "outstanding": "60",
+        "avl_proof": {
+          "protocol": "valun-avl-proof/1",
+          "query_key": "bd700a454764b6a2991ab18b6d0d73eae00cffff4c221a537926cf7564a6a87c",
+          "found": true,
+          "total": "60",
+          "leaf": {
+            "key": "bd700a454764b6a2991ab18b6d0d73eae00cffff4c221a537926cf7564a6a87c",
+            "value": "000000000000003c",
+            "next": "fbc4d8cb14e7ffbbe77a835aa572eb06f2ec6af2e23d8d9a15a046f4f42014fd"
+          },
+          "steps": [
+            {
+              "dir": "L",
+              "balance": 0,
+              "sibling": "ccfcc36360f6566b597febefac558035144bff938c03c28b9895fcd8d0c1815a"
+            },
+            {
+              "dir": "R",
+              "balance": 1,
+              "sibling": "b609fb9e3715ad80fd6b05d3633254ac9d996cd9fd0678c04961c86487ba6ba9"
+            },
+            {
+              "dir": "R",
+              "balance": 0,
+              "sibling": "580a906090f74c555f42d62280966f1c4afd2faae13ce9c6c982b22fde9b4c5f"
+            }
+          ]
+        }
+      }
+    ],
+    "read_at": "2026-11-29T12:01:20.600Z",
+    "what_this_means": "Each edge's avl_proof shows its note at recorded_total in the AVL+ tree whose digest is tree_digest: the digest the tracker says its confirmed box (chain_anchor) commits, so R5 of that box should be r5_hex. Check that on a chain source of your own, not this server: read the box (an explorer, or your own node's GET /utxo/byId/<confirmed_box_id> while it is unspent), check that its first token is tracker_nft_id and that its R5 is r5_hex, then check each proof against it (/verify does it in your browser). A proof shows that note in that tree at that total, nothing more: not that edges lists every note of this agent (one between keys you do not know is not asked for), not redeemed_total or outstanding (redemptions are recorded in each reserve's own box), not that the keys are this agent's (the server says so), not that any issuer can pay. The tracker's notes have changed since that box (live_matches_confirmed_box false): an edge whose live_total differs from recorded_total, or that has no recorded_total, waits for the next tracker box, and until then its live_total is the server's word."
+  }
 };
 // specimen:end
 
@@ -988,7 +1598,7 @@ function svg(doc, tag, attrs = {}, ...kids) {
   return node;
 }
 const GLYPHS = {pass: '✓', fail: '✕', missing: '–'};
-const KINDS = {shape: 'form', match: 'match', hash: 'hash', sig: 'signature'};
+const KINDS = {shape: 'form', match: 'match', hash: 'hash', sig: 'signature', proof: 'AVL+ proof'};
 const short = key => (typeof key === 'string' && key.length > 14 ? `${key.slice(0, 8)}…${key.slice(-4)}` : key ?? '');
 const resourceCount = () => globalThis.performance?.getEntriesByType?.('resource')?.length ?? null;
 
@@ -1073,7 +1683,8 @@ function renderBoundary(doc, result) {
   $('box-cmd').textContent = boxCommand($('box-id').value);
 }
 
-function startDissector(doc) {
+// `cards`: the card checker (startCardCheck), which takes a budget card or an AVL+ proof pasted here.
+function startDissector(doc, cards = null) {
   const $ = id => doc.getElementById(id);
   const editor = $('receipt-json');
   let base = SPECIMEN, written = '', latest = 0;
@@ -1127,6 +1738,11 @@ function startDissector(doc) {
   $('tamper-sig').addEventListener('click', () => tamper(tamperBackerSignature, 'This receipt has no backer signature to change.'));
   $('verify-pasted').addEventListener('click', () => {
     const parsed = parseReceipt(editor.value);
+    if (parsed.receipt && cards && proofKind(parsed.receipt)) {
+      cards.check(editor.value);
+      changed('That JSON is a budget card or an AVL+ proof, not a note receipt: it is checked below, under “Check a budget card against its tracker box”.');
+      return;
+    }
     if (parsed.receipt) { base = parsed.receipt; written = editor.value; }
     changed(null);
     verify();
@@ -1143,6 +1759,145 @@ function startDissector(doc) {
   });
   write(SPECIMEN);
   verify();
+}
+
+// ---------- the card checker on the page ----------
+
+function renderCardVerdict(doc, result) {
+  const $ = id => doc.getElementById(id);
+  const box = $('card-instrument');
+  box.classList.toggle('is-ok', result.ok);
+  box.classList.toggle('is-broken', !result.ok);
+  const glyph = el(doc, 'span', {class: 'vf-glyph', 'aria-hidden': 'true'}, result.ok ? GLYPHS.pass : GLYPHS.fail);
+  const what = result.kind === 'avl' ? 'proof' : 'card';
+  const words = result.error ? `This is not a ${what} the page can check`
+    : result.ok ? `${result.passed} of ${result.total} checks pass` : `${result.total - result.passed} of ${result.total} checks fail`;
+  $('card-verdict').replaceChildren(glyph, ' ', words);
+  const lines = $('card-verdict-failed');
+  if (result.error) { lines.replaceChildren(`Refused: ${result.error}.`); return; }
+  if (result.ok) {
+    lines.replaceChildren(result.kind === 'avl' ? 'The proof holds against the digest you entered.'
+      : result.entered ? 'Every hash and proof holds against the R5 you entered. Read from a chain source of your own, that ties each note to the tracker box.'
+        : 'Every hash and proof holds against the tree digest this card names. Whether a tracker box on the chain holds it is what R5 below says: read that box yourself.');
+    return;
+  }
+  const titles = new Map(result.checks.map(c => [c.id, c.title]));
+  const links = result.failed.flatMap((id, i) => [i ? ', ' : '', el(doc, 'a', {href: `#card-check-${id}`}, titles.get(id))]);
+  lines.replaceChildren('Refused. Broken: ', ...links, '.');
+}
+
+function renderAnchorPanel(doc, result) {
+  const $ = id => doc.getElementById(id);
+  const a = anchorOf(result);
+  $('card-anchor').hidden = !a;
+  if (!a) return;
+  const box = a.box ? shortKey(a.box) : '(unnamed)';
+  const state = a.state === 'committed'
+    ? [el(doc, 'strong', {class: 'vf-anchor-ok'}, '✓ Anchored'), ` The server says confirmed tracker box ${box}${a.height === null ? '' : `, made at height ${a.height},`} commits this tree.`,
+      ...(a.ahead ? [' ', el(doc, 'strong', {class: 'vf-anchor-wait'}, `${a.ahead} note${a.ahead === 1 ? '' : 's'} pending the next anchor:`),
+        ` ${a.ahead === 1 ? 'its total changed' : 'their totals changed'} after that box, or ${a.ahead === 1 ? 'it is' : 'they are'} new.`] : [])]
+    : a.state === 'pending'
+      ? [el(doc, 'strong', {class: 'vf-anchor-wait'}, '! Pending the next anchor'), ' The server says no confirmed tracker box commits this tree yet. Compare R5 with the next tracker box, or check again after it.']
+      : [el(doc, 'strong', {class: 'vf-anchor-wait'}, '! No tracker box'), ' The server names no box on a chain: these proofs are against the tree it built, and there is no R5 on a chain to compare.'];
+  $('card-anchor-state').replaceChildren(...state);
+  $('card-r5-hex').textContent = a.r5;
+  $('card-digest').textContent = a.digest;
+  $('card-box').textContent = a.box ?? 'none named';
+  $('card-box-cmd').textContent = boxCommand(a.box);
+  $('card-box-say').textContent = a.specimen ? 'This is the sample’s made-up box id: no chain has it, so a node answers 404.'
+    : a.box ? 'Your node answers the box only while it is unspent. Its first token should be the tracker NFT (tracker_nft_id), and additionalRegisters.R5 should be the R5 above.'
+      : 'The card names no box to read.';
+}
+
+function renderCardChecks(doc, result) {
+  const groups = (result.groups ?? CARD_GROUPS).map(group => {
+    const rows = result.checks.filter(c => c.group === group.id);
+    if (!rows.length) return null;
+    const head = el(doc, 'h4', {}, el(doc, 'span', {}, group.title), el(doc, 'span', {class: 'vf-count'}, `${rows.filter(c => c.status === 'pass').length} of ${rows.length}`));
+    const items = rows.map(c => {
+      const values = c.values.length ? el(doc, 'dl', {class: 'vf-values'}, c.values.flatMap(([label, value, differs]) => [
+        el(doc, 'dt', {}, label), el(doc, 'dd', differs ? {class: 'differs'} : {}, value)])) : null;
+      return el(doc, 'li', {class: `vf-check ${c.status}`, id: `card-check-${c.id}`},
+        el(doc, 'span', {class: 'vf-glyph', 'aria-hidden': 'true'}, GLYPHS[c.status]),
+        el(doc, 'div', {class: 'vf-check-body'},
+          el(doc, 'p', {class: 'vf-check-title'}, el(doc, 'span', {}, c.title), el(doc, 'span', {class: 'vf-kind'}, KINDS[c.kind]),
+            el(doc, 'span', {class: 'vf-status'}, c.status)),
+          el(doc, 'p', {class: 'vf-detail'}, c.detail),
+          values));
+    });
+    return el(doc, 'section', {class: 'vf-group'}, head, el(doc, 'ol', {class: 'vf-checks'}, items));
+  });
+  doc.getElementById('card-checks').replaceChildren(...groups.filter(Boolean));
+}
+
+function renderCardSaid(doc, result) {
+  doc.getElementById('card-said').replaceChildren(...cardSaidOf(result.card).flatMap(([k, v]) => [el(doc, 'dt', {}, k), el(doc, 'dd', {}, v)]));
+}
+
+// The card checker: returns {check(text)}, which the receipt checker hands a card or a proof pasted there.
+function startCardCheck(doc) {
+  const $ = id => doc.getElementById(id);
+  const editor = $('card-json');
+  if (!editor) return null;
+  let base = null, written = '', latest = 0;
+  const write = card => { written = JSON.stringify(card, null, 2); editor.value = written; };
+  const changed = (change, line = -1) => {
+    if (!change) { $('card-change').replaceChildren(); return; }
+    if (typeof change === 'string') { $('card-change').replaceChildren(change); return; }
+    $('card-change').replaceChildren(line < 0 ? 'One value changed: ' : `One value changed, on line ${line + 1}: `, el(doc, 'code', {}, change.path),
+      ' from ', el(doc, 'code', {}, change.from), ' to ', el(doc, 'strong', {}, change.to));
+  };
+  async function run() {
+    const mine = ++latest;
+    const before = resourceCount();
+    const result = await verifyCardProof(editor.value, {anchor: $('card-r5').value});
+    const after = resourceCount();
+    if (mine !== latest) return;
+    renderCardVerdict(doc, result);
+    renderAnchorPanel(doc, result);
+    renderCardChecks(doc, result);
+    renderCardSaid(doc, result);
+    $('net-count').textContent = before === null ? '' : `The last check made ${after - before} network requests, as your browser counts them.`;
+  }
+  const check = () => run().catch(e => { $('card-verdict').textContent = 'The check could not run'; $('card-verdict-failed').textContent = String(e.message); });
+  function tamper(change, none) {
+    let card = base;
+    if (editor.value !== written || !card) {
+      const parsed = parseCard(editor.value);
+      if (parsed.error) { changed(`The editor holds no readable card: ${parsed.error}. Load the sample, then tamper.`); return; }
+      card = parsed.card;
+    }
+    const out = change(card);
+    if (!out) { changed(none); return; }
+    base = card;
+    const before = JSON.stringify(card, null, 2);
+    write(out.card);
+    changed(out.change, firstDifference(before, written));
+    check();
+  }
+  $('card-load').addEventListener('click', () => { base = CARD_SPECIMEN; write(base); editor.scrollTop = 0; changed(null); check(); });
+  $('card-tamper-total').addEventListener('click', () => tamper(tamperNoteTotal, 'This card has no note in its tree whose total could change.'));
+  $('card-tamper-proof').addEventListener('click', () => tamper(tamperProofLabel, 'This card has no proof label to change.'));
+  $('card-verify').addEventListener('click', () => {
+    const parsed = parseCard(editor.value);
+    if (parsed.card) { base = parsed.card; written = editor.value; }
+    changed(null);
+    check();
+  });
+  // R5 entered: checked again once it is whole (66 or 74 hex characters) or cleared, and only once a card is in.
+  $('card-r5').addEventListener('input', () => {
+    const entered = anchorInput($('card-r5').value);
+    $('card-r5-say').textContent = entered?.error ? `${entered.error}.` : entered ? 'Each proof is checked against what you entered.'
+      : 'Leave it empty to check the proofs against the digest the card names.';
+    if (!entered?.error && editor.value.trim()) check();
+  });
+  $('card-box-copy').addEventListener('click', async () => {
+    const button = $('card-box-copy');
+    try { await navigator.clipboard.writeText($('card-box-cmd').textContent); button.textContent = 'Copied'; }
+    catch { button.textContent = 'Select and copy'; }
+    setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+  });
+  return {check: text => { editor.value = text; written = text; base = parseCard(text).card ?? null; changed(null); check(); }};
 }
 
 // Where each note's arc bends: those of the loop follow the orbit; the rest cross it.
@@ -1307,6 +2062,7 @@ function startOrrery(doc) {
 }
 
 if (typeof document !== 'undefined' && typeof window !== 'undefined') {
-  startDissector(document);
+  const cards = startCardCheck(document);
+  startDissector(document, cards);
   startOrrery(document);
 }

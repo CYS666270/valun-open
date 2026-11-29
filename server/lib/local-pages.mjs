@@ -180,9 +180,11 @@ export const LOCAL_EDITS = Object.freeze({
   },
   // The record's evidence (/memory).
   'memory.html': origin => [...selfLinks(origin, '/memory'), FOOTER],
-  // The receipt checker (/verify): its checks need no server and no chain, so only the box read is marked.
+  // The receipt and card checkers (/verify): their checks need no server and no chain, so only what a chain would show
+  // is marked: the box read, and the card's R5.
   'verify.html': origin => [...selfLinks(origin, '/verify'),
     {from: '<h3>Read an Ergo box on your own node</h3>', to: `<h3>Read an Ergo box on your own node</h3>\n      ${note('This local server has no chain, so its receipts name no box and nothing here can be read on one. A receipt from the public network is checked here all the same: its signatures need no server.')}`},
+    {from: '<h2 id="card-h">Check a budget card against its tracker box</h2>', to: `<h2 id="card-h">Check a budget card against its tracker box</h2>\n    ${note('This local server has no chain: its tracker posts no box, so a card read here with ?proof=1 proves its notes against the tree of the tracker\'s notes only, and there is no R5 on a chain to compare. A card from the public network is checked here all the same.')}`},
     FOOTER],
   // /start: this server's own page, which names the origin as {origin} (scripts/build-local-docs.mjs).
   'start-local.html': origin => [{all: '{origin}', to: esc(origin)}],

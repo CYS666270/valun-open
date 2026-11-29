@@ -3,6 +3,7 @@
 // routes answer 404 card_not_public, but for the payee's own check (fix inbox #87: its own side of the step only).
 // Public, no token, under the per-address read budget like every GET:
 //   GET /pilot/v1/participants/{vp}/card                               budgetCard
+//   GET /pilot/v1/participants/{vp}/card?proof=1                       budgetCardProof: the card and its anchor proof
 //   GET /pilot/v1/participants/{vp}/check?amount=N&payee=<id|handle>   checkPayer: Pilot.checkMandate as the payer, a dry run
 //                                                                      (and as the payee, for the payee's own check)
 // The card shows what the server enforces: the mandate as Pilot.effectiveLimits gives it (the owner's mandate, tightened
@@ -29,13 +30,16 @@
 // for the step, from both sides (`verdict`; each side's own in payer_side and payee_side). Every other answer has the
 // payer's side only, and says the payee's own limits were not checked.
 import {PilotError, PRICE_CAP, MAX_DELIVERY_MS, OPEN_NETWORK_MAX_OPEN_OFFERS, canonical, sha256} from './core.mjs';
+import {AvlError, PROOF_PROTOCOL, buildTree, debtKey, proveKey, r5Hex} from '../avl.mjs';
+import {CONSTRUCTION, committedRows} from './committed.mjs';
 import {NETWORK, PUBLIC_ORIGIN, amt} from './units.mjs';
 import {AGENT_HANDLE_RE, agentPageShown, recordOf} from './agents.mjs';
-import {PUBLIC_VOUCHES_SHOWN} from './guarantees.mjs';
+import {PUBLIC_VOUCHES_SHOWN, COVERS_DEALS} from './guarantees.mjs';
 import {statusClass} from './status.mjs';
 import {isRollover, isDischarge, addedDebt} from './rollover.mjs';
 import {keyReserveNow} from './reserves-view.mjs';
 import {payeeLoopFit} from './loop-fit.mjs';
+import {isSurety, feeAmount, feePaymentStatus} from './surety.mjs';
 
 export const CARD_VERSION = 1;
 export const OBJECTIVE_MAX = 300;
@@ -97,9 +101,72 @@ function activeBacking(pilot, p, creditorId = null) {
 }
 const remainingOf = (pilot, g) => Math.max(0, g.terms.cap.amount - pilot.guarantees.claimed(g));
 // Fix inbox #31: a guarantee is public when both its issuer and its backer chose public vouches (setProfile).
-const vouchPublic = (pilot, g) => !!pilot.s.participants[g.issuer]?.public_vouches && !!pilot.s.participants[g.backer]?.public_vouches;
+export const vouchPublic = (pilot, g) => !!pilot.s.participants[g.issuer]?.public_vouches && !!pilot.s.participants[g.backer]?.public_vouches;
 const who = (pilot, id) => ({id, handle: pilot.s.participants[id]?.handle ?? null});
 const sum = (xs, f) => xs.reduce((a, x) => a + f(x), 0);
+
+// ---------- a backer's record (fix inbox #93) ----------
+// The calls a backer has not honored yet, as guarantees.mjs counts them (UNHONORED); one being honored is `issuing`.
+const UNHONORED_CALL = new Set(['open', 'failed']);
+// A backer's record over the guarantees it gave that were accepted, swept as every read sweeps them (the caller settles
+// first, so calls a repayment made unpayable have lapsed). lib/pilot/backer.mjs shows it whole (GET /participants/{vp}/
+// backer, /backer/{handle}); the check's cover gives its summary beside a backer it names (backerSummaryOf).
+//   exposure_now          what calls could still claim on its active guarantees: each one's remaining_cap (its cap less
+//                         what calls claimed, as GET /guarantees/{vg} shows it), summed;
+//   unhonored_calls       the calls it has not honored yet (open, failed, or being honored), whatever the guarantee's state;
+//   overdue_calls         of those, the open and failed ones past honor_by that still stand on the tracker's notes
+//                         (`ledger`; without it, every one past honor_by), as the public record counts overdue calls;
+//   underwritten_total    the caps of all of them; honored_paid: what it honored with its own notes;
+//   subrogated_to_backer  what of that moved onto the issuers' notes to it (fix inbox #139);
+//   fees_earned           the valun-guarantee/3 surety fees a completed deal paid it, verified as surety.mjs verifies them;
+//   record                accepted; open (active); kept (it ended, expired or released, with nothing claimed); called (a
+//                         call claimed part of its cap); honored_on_time and honored_late (calls); overdue (calls).
+// `guarantees`: the accepted guarantees themselves, for the caller (never shown as they are).
+export function backerTally(pilot, backerId, {ledger = null} = {}) {
+  const book = pilot.guarantees, now = pilot.now();
+  const gs = typeof book?.list === 'function' ? book.list().filter(g => g.backer === backerId && g.acceptance).map(g => book.sweep(g)) : [];
+  const calls = gs.flatMap(g => g.calls.map(c => ({g, c}))), amount = xs => xs.reduce((a, x) => a + x.c.amount, 0);
+  const honored = calls.filter(x => x.c.state === 'honored');
+  const unhonored = calls.filter(x => UNHONORED_CALL.has(x.c.state) || x.c.state === 'issuing');
+  const overdue = calls.filter(({g, c}) => UNHONORED_CALL.has(c.state) && now > Date.parse(c.honor_by) && (!ledger || book.callStanding(g, c, ledger) === 'standing'));
+  const fee = g => (isSurety(g.terms) && g.terms.surety_fee?.bps_or_flat && feePaymentStatus(pilot, g) === 'verified' ? feeAmount(g.terms) : 0);
+  const active = gs.filter(g => g.state === 'active');
+  return {guarantees: gs,
+    exposure_now: sum(active, g => remainingOf(pilot, g)), underwritten_total: sum(gs, g => g.terms.cap.amount), fees_earned: sum(gs, fee),
+    honored_paid: sum(gs, g => book.honoredAmount(g)), subrogated_to_backer: sum(gs, g => book.subrogatedAmount(g)),
+    unhonored_calls: {count: unhonored.length, amount: amount(unhonored)}, overdue_calls: {count: overdue.length, amount: amount(overdue)},
+    record: {accepted: gs.length, open: active.length, kept: gs.filter(g => (g.state === 'released' || g.state === 'expired') && book.claimed(g) === 0).length,
+      called: gs.filter(g => book.claimed(g) > 0).length, honored_on_time: honored.filter(x => !x.c.late).length, honored_late: honored.filter(x => !!x.c.late).length,
+      overdue: overdue.length}};
+}
+// Whether a participant has a backer view (lib/pilot/backer.mjs): an agent page (agentPageShown: not unlisted, an agent
+// now or before), and a published budget card or a guarantee it gave that was accepted.
+export const backerShown = (pilot, p) => agentPageShown(p) && (cardPublic(p)
+  || (typeof pilot.guarantees?.list === 'function' && pilot.guarantees.list().some(g => g.backer === p.id && g.acceptance)));
+export const backerPageUrl = p => `${PUBLIC_ORIGIN}/backer/${p.handle}`;
+// The check's summary of a backer it names (the cover's backer_record): the record's counts, its overdue calls and its
+// exposure now, and its backer page (null when it has none).
+export function backerSummaryOf(pilot, backerId, {ledger = null} = {}) {
+  const t = backerTally(pilot, backerId, {ledger}), b = pilot.s.participants[backerId];
+  return {accepted: t.record.accepted, open: t.record.open, kept: t.record.kept, called: t.record.called, overdue_calls: t.overdue_calls,
+    exposure_now: t.exposure_now, page: b && backerShown(pilot, b) ? backerPageUrl(b) : null};
+}
+
+// Fix inbox #95: what the payer already owes the payee, or has agreed to pay it, that a floating guarantee of its notes
+// to the payee backs as well: its notes to the payee on the tracker (less what it owes the payee as a backer, as a
+// guarantee leaves that out: GuaranteeBook.owedBetween) less what calls already claimed of them (those claims came off
+// the caps already: `remaining`), and the price of its agreed deals with the payee not paid yet, as its limits count
+// them (STATUS_CLASS committed, an acceptance waiting for an owner included; a rollover adds nothing), the deal under
+// review (`dealId`) left out. The payee's coverage rule counts the floating caps against the same debt with the deal
+// added (GuaranteeBook.backingFor's debtAfter: the payee's claims on the payer and the payer's committed deals to it).
+function pairDebtOf(pilot, p, payee, {ledger = null, dealId = null} = {}) {
+  const book = pilot.guarantees;
+  const onTracker = ledger && typeof book?.owedBetween === 'function'
+    ? Math.max(0, book.owedBetween(p.id, payee.id, ledger) - book.debtClaimedBetween(p.id, payee.id)) : 0;
+  const agreed = Object.values(pilot.s.deals).filter(d => d.payer === p.id && d.payee === payee.id && d.id !== dealId).map(d => pilot.sweep(d))
+    .filter(d => !!statusClass(d.status)?.committed).reduce((a, d) => a + addedDebt(pilot.current(d).terms), 0);
+  return {on_tracker: onTracker, agreed_unpaid: agreed, total: onTracker + agreed};
+}
 
 // The card's backing: counts and sums over every active guarantee of p's IOUs; `public` lists only those public under
 // fix inbox #31 (the newest PUBLIC_VOUCHES_SHOWN), the rest count in the totals only. The creditor is not named: #31
@@ -128,6 +195,94 @@ export async function budgetCard(pilot, p, {ledger = null} = {}) {
     mandate, room: {...room, as_of: iso(pilot.now())}, backing: backingOf(pilot, p), ...(reserve ? {ergo_reserve: reserve} : {}),
     record: recordOf(await pilot.position(p, ledger)),
     card_hash: cardHash(p, mandate), check: checkTemplate(p), page: agentPageShown(p) ? `${PUBLIC_ORIGIN}/agent/${p.handle}` : null};
+}
+
+// ---------- the card's anchor proof (fix inbox #90, phase 1) ----------
+// GET /participants/{vp}/card?proof=1 is the card (budgetCard, unchanged) with `anchor_proof`: every note of the tracker
+// in the network's denomination that one of the agent's keys (its current key and its earlier ones) issued or holds,
+// each with a valun-avl-proof/1 lookup proof (lib/avl.mjs) against the digest of one AVL+ tree of the tracker's notes
+// (construction basis-avl/1, docs/PILOT-API.md "Committed ledger"), so that a reader checks one agent's notes against
+// R5 of the tracker box on Ergo without the whole ledger, and without taking the server's word for the tree.
+// One read of the tracker's notes, with exact amounts and in every denomination (Basis.allNotes({exact: true}): the
+// tree holds them all), then of its state (GET /tracker/state). Two trees can be built from that read:
+//   - the live tree: every note at its live total (amount_collected), the tree whose digest the tracker's next box
+//     commits if nothing changes before it (the tracker's own local_digest);
+//   - the committed tree: the notes the confirmed box commits, each at the total it commits (confirmed_total_debt, the
+//     rows of GET /ledger/committed, lib/pilot/committed.mjs), when the tracker gives them.
+// The proofs are against the confirmed box (tree 'committed') when one of the two rebuilds exactly the digest the
+// tracker says that box commits: the live tree when it does (nothing changed since the box), else the committed tree.
+// Otherwise (writes since the box while the tracker's records of it rebuild nothing, as in tracker v4.4's races, or no
+// box at all) they are against the live tree (tree 'live'), and chain_anchor says that no confirmed box commits it. A match is a digest
+// equality, so no answer says a box commits what it does not; whether R5 of the box on the chain is that digest is
+// what the reader checks on a chain source of its own (r5_hex), which no answer of this server can show.
+// An edge's recorded_total is its total in the tree the proofs are against (null: the tree holds no such note, and its
+// proof shows the key absent); live_total, redeemed_total and outstanding are the tracker's live figures, the server's
+// word (no tracker box holds redemptions: each reserve's own box does). Totals are decimal strings, the digits the
+// tracker wrote. Keys only, no participant ids or handles: what the tracker's GET /notes and GET /ledger/committed
+// publish of each note.
+export const CARD_PROOF_PROTOCOL = 'valun-card-proof/1';
+const DIGITS_RE = /^(0|[1-9][0-9]*)$/;
+
+// `proof` of a card read (proof=): true for proof=1 or proof=true, false when the query has none; any other value, or
+// proof= given twice, is 400 invalid_field.
+export function parseCardProof(params) {
+  const all = params.getAll('proof');
+  if (!all.length) return false;
+  if (all.length === 1 && (all[0] === '1' || all[0] === 'true')) return true;
+  throw new PilotError('invalid_field', 'proof must be 1 or true, given once: the card with its anchor proof (anchor_proof); without proof the card comes without it');
+}
+
+// The agent's keys, as the tracker knows them: its current key, then its earlier ones (Pilot.pubkeyMap's order).
+export const agentPubkeys = p => [...new Set([p.pubkey, ...(p.past_pubkeys || []).map(k => k?.pubkey)].filter(k => typeof k === 'string' && k))];
+
+const rowOf = (n, total) => ({issuer_pubkey: n.issuer_pubkey, recipient_pubkey: n.recipient_pubkey, denomination: n.denomination ?? 'erg', total});
+const hexOf = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+const MEANS_COMMITTED = 'Each edge\'s avl_proof shows its note at recorded_total in the AVL+ tree whose digest is tree_digest: the digest the tracker says its confirmed box (chain_anchor) commits, so R5 of that box should be r5_hex. Check that on a chain source of your own, not this server: read the box (an explorer, or your own node\'s GET /utxo/byId/<confirmed_box_id> while it is unspent), check that its first token is tracker_nft_id and that its R5 is r5_hex, then check each proof against it (/verify does it in your browser). A proof shows that note in that tree at that total, nothing more: not that edges lists every note of this agent (one between keys you do not know is not asked for), not redeemed_total or outstanding (redemptions are recorded in each reserve\'s own box), not that the keys are this agent\'s (the server says so), not that any issuer can pay.';
+const MEANS_AHEAD = ' The tracker\'s notes have changed since that box (live_matches_confirmed_box false): an edge whose live_total differs from recorded_total, or that has no recorded_total, waits for the next tracker box, and until then its live_total is the server\'s word.';
+const MEANS_LIVE = 'No confirmed tracker box commits this tree: tree_digest is the digest of the tracker\'s notes as this server read them (read_at), at their live totals, which the tracker\'s next box commits if nothing changes before it. Until a box commits it, a proof shows only that the note is in the tree this server built: compare tree_digest with R5 of the next tracker box on a chain source of your own, or ask again after it (GET /pilot/v1/chain, anchoring). It never shows that edges lists every note of this agent, redeemed_total or outstanding, or that the keys are this agent\'s.';
+const MEANS_NO_CHAIN = 'This network\'s tracker anchors nothing on a chain: tree_digest is the digest of the tracker\'s notes as this server read them (read_at), and a proof shows only that a note is in the tree this server built. It never shows that edges lists every note of this agent, redeemed_total or outstanding, or that the keys are this agent\'s.';
+
+// The anchor proof of participant p's card: {protocol, construction, proof_protocol, tracker_nft_id, denomination, tree,
+// tree_digest, r5_hex, note_count, chain_anchor, agent_pubkeys, edges, read_at, what_this_means}. A tracker read that
+// fails is the route's BasisError; notes the tracker holds that cannot be digested (AvlError) are a server fault (502).
+export async function anchorProof(pilot, p) {
+  const basis = pilot.basis, denomination = basis.denomination;
+  const notes = await basis.allNotes({exact: true});
+  const st = typeof basis.trackerState === 'function' ? await basis.trackerState().catch(() => null) : null;
+  const live = buildTree(notes.map(n => rowOf(n, n.amount_collected)));
+  const confirmed = typeof st?.confirmed_digest === 'string' && st.confirmed_digest ? st.confirmed_digest : null;
+  let tree = live, committedTree = null;
+  if (confirmed && live.digest !== confirmed) {
+    // The tracker's records of what its confirmed box commits, when every note carries them (tracker v4.4 and later):
+    // committedRows refuses a read that does not say (BasisError), buildTree rows it cannot digest (AvlError).
+    try { committedTree = buildTree(committedRows(notes).map(r => rowOf(r, r.committed_total))); } catch (e) {
+      if (!(e instanceof AvlError) && e?.name !== 'BasisError') throw e;
+    }
+    if (committedTree?.digest === confirmed) tree = committedTree;
+  }
+  const matches = confirmed ? tree.digest === confirmed : null, liveMatches = confirmed ? live.digest === confirmed : null;
+  const keys = agentPubkeys(p), mine = new Set(keys);
+  const edges = notes.filter(n => (n.denomination ?? 'erg') === denomination && (mine.has(n.issuer_pubkey) || mine.has(n.recipient_pubkey))).map(n => {
+    const key = hexOf(debtKey(n.issuer_pubkey, n.recipient_pubkey, denomination)), avl = proveKey(tree, key);
+    const liveTotal = String(n.amount_collected), redeemed = DIGITS_RE.test(String(n.amount_redeemed ?? '0')) ? String(n.amount_redeemed ?? '0') : null;
+    const left = redeemed === null ? null : BigInt(liveTotal) - BigInt(redeemed);
+    return {direction: mine.has(n.issuer_pubkey) ? 'owes' : 'holds', issuer_pubkey: n.issuer_pubkey, recipient_pubkey: n.recipient_pubkey, debt_key: key,
+      recorded_total: avl.found ? avl.total : null, live_total: liveTotal, redeemed_total: redeemed, outstanding: left === null ? null : String(left > 0n ? left : 0n), avl_proof: avl};
+  }).sort((a, b) => (a.direction === b.direction ? (a.debt_key < b.debt_key ? -1 : a.debt_key > b.debt_key ? 1 : 0) : a.direction === 'owes' ? -1 : 1));
+  const onChain = !!pilot.chain?.on_chain;
+  const means = matches ? MEANS_COMMITTED + (liveMatches ? '' : MEANS_AHEAD) : onChain || confirmed ? MEANS_LIVE : MEANS_NO_CHAIN;
+  return {protocol: CARD_PROOF_PROTOCOL, construction: CONSTRUCTION, proof_protocol: PROOF_PROTOCOL, tracker_nft_id: basis.nft, denomination,
+    tree: matches ? 'committed' : 'live', tree_digest: tree.digest, r5_hex: r5Hex(tree.digest), note_count: tree.size,
+    chain_anchor: {on_chain: onChain, confirmed_box_id: st?.confirmed_box_id ?? null, confirmed_height: st?.confirmed_height ?? null, confirmed_digest: confirmed,
+      matches_confirmed_box: matches, live_digest: live.digest, live_matches_confirmed_box: liveMatches, pending_tx_id: st?.pending_tx_id ?? null},
+    agent_pubkeys: keys, edges, read_at: iso(pilot.now()), what_this_means: means};
+}
+
+// GET /participants/{vp}/card?proof=1: the card, exactly as budgetCard gives it, and its anchor_proof.
+export async function budgetCardProof(pilot, p) {
+  assertCardPublic(p);
+  const card = await budgetCard(pilot, p);
+  return {...card, anchor_proof: await anchorProof(pilot, p)};
 }
 
 // The check's query: `amount` a positive safe integer (written as digits only), `payee` a participant id or handle.
@@ -173,8 +328,17 @@ export function parseDeliverBy(pilot, raw) {
 // one, for a new deal). The coverage rule counts each guarantee's for_this_deal too (backingFor runs stepCover, fix
 // inbox #79), at its backer's grounded worth and no more than the debt with the deal (payee_side); covered is face
 // value. A backer is named only when the guarantee is public under fix inbox #31;
-// otherwise backer is null. Its reasons are the payee's: checkPayer gives them in payee_side (fix inbox #87), and the
-// cover itself, only with the payer's card.
+// otherwise backer is null. A named backer comes with its record (backer_record: backerSummaryOf, fix inbox #93), so a
+// creditor can weigh the backer before it accepts the backed note.
+// Fix inbox #95: a floating guarantee backs every one of the payer's debts to the payee up to one cap, so the cap it
+// counts for the step (for_this_deal) also backs what the payer already owes the payee or has agreed to pay it
+// (pairDebtOf). covered stays what the guarantees could pay in all (the coverage rule counts them against the payer's whole
+// debt with the deal, so this is what it enforces); when that debt is there, each floating entry says shared_cap: true,
+// and once a floating guarantee counts something, the cover says how much (shared_with_existing_debt) and what is left
+// of covered beyond it (net_after_existing_debt: the floating part less that debt, never below 0, and the part of the
+// guarantees that name the deal under review, which back only that deal), and its reason names the shared cap.
+// Its reasons are the payee's: checkPayer gives them in payee_side (fix inbox #87), and the cover itself, only with the
+// payer's card.
 export function coverFor(pilot, p, payee, {deal = null, deliverBy = null, ledger = null} = {}) {
   const book = pilot.guarantees, id = deal?.id ?? null, price = deal ? pilot.current(deal).terms.price.amount : 0;
   const at = deal ? Date.parse(pilot.current(deal).terms.deliver_by) : deliverBy, debtFrom = Number.isFinite(at) ? at : null;
@@ -187,22 +351,30 @@ export function coverFor(pilot, p, payee, {deal = null, deliverBy = null, ledger
   const otherCapOf = g => (book.isPortable(g)
     ? (g.creditor === payee.id && !g.portable?.seeded ? remainingOf(pilot, g) : book.holderUnclaimedCovered(g, payee.id))
     : remainingOf(pilot, g));
+  const floating = g => !book.isPortable(g) && g.terms.covers !== COVERS_DEALS;
+  const pair = gs.some(floating) ? pairDebtOf(pilot, p, payee, {ledger, dealId: id}) : null;
+  const sharedCap = pair?.total > 0 ? {shared_cap: true} : {};
+  const summaries = new Map(), backerRecord = backerId => {
+    if (!summaries.has(backerId)) summaries.set(backerId, backerSummaryOf(pilot, backerId, {ledger}));
+    return summaries.get(backerId);
+  };
+  const named = g => (vouchPublic(pilot, g) ? {backer: who(pilot, g.backer), backer_record: backerRecord(g.backer)} : {backer: null});
   const guarantees = gs.map(g => {
     if (book.isPortable(g)) {
       const yourUnits = book.holderUnclaimedCovered(g, payee.id);
       const heldCov = ledger ? book.holderCurrentlyCoveredDebt(g, payee.id, ledger) : yourUnits;
       return {
-        guarantee_id: g.id, backer: vouchPublic(pilot, g) ? who(pilot, g.backer) : null,
+        guarantee_id: g.id, ...named(g),
         scope: 'current_holder_of_deal', origin_deal_id: g.terms.origin_deal_id, follows_note_transfers: true,
         remaining: remainingOf(pilot, g), your_covered_units: yourUnits, currently_covered_for_you: heldCov,
         for_this_deal: shares.get(g.id) ?? 0, ...(soon.has(g.id) ? {ends_too_soon: true} : {}),
       };
     }
-    return {guarantee_id: g.id, backer: vouchPublic(pilot, g) ? who(pilot, g.backer) : null, remaining: remainingOf(pilot, g), for_this_deal: shares.get(g.id) ?? 0,
-      ...(soon.has(g.id) ? {ends_too_soon: true} : {})};
+    return {guarantee_id: g.id, ...named(g), remaining: remainingOf(pilot, g), for_this_deal: shares.get(g.id) ?? 0,
+      ...(soon.has(g.id) ? {ends_too_soon: true} : {}), ...(floating(g) ? sharedCap : {})};
   });
   const hidden = new Set(gs.filter((g, i) => !vouchPublic(pilot, g) && guarantees[i].for_this_deal > 0).map(g => g.backer)).size;
-  const named = [...new Set(guarantees.filter(g => g.backer?.handle && g.for_this_deal > 0).map(g => `@${g.backer.handle}`))];
+  const byName = [...new Set(guarantees.filter(g => g.backer?.handle && g.for_this_deal > 0).map(g => `@${g.backer.handle}`))];
   const youHold = typeof book?.owedBetween === 'function' && ledger ? book.owedBetween(p.id, payee.id, ledger) : 0;
   const heldByOrigin = new Map();
   for (const g of guarantees) if ((g.currently_covered_for_you ?? 0) > 0) {
@@ -254,10 +426,14 @@ export function coverFor(pilot, p, payee, {deal = null, deliverBy = null, ledger
       note: `No guarantee covers you on ${p.handle}: you hold ${amt(youHold)} of ${p.handle}'s notes with 0 active guarantee cover.`,
     };
   }
+  const covered = sum(guarantees, g => g.for_this_deal), floatingCovered = sum(gs, g => (floating(g) ? shares.get(g.id) ?? 0 : 0));
+  const shared = pair?.total > 0 && floatingCovered > 0
+    ? {shared_with_existing_debt: pair.total, net_after_existing_debt: covered - Math.min(pair.total, floatingCovered)} : null;
   const cover = {
-    covered: sum(guarantees, g => g.for_this_deal),
+    covered,
     for_other_deals: sum(others, otherCapOf),
     ...(heldCovered > 0 ? {for_held_notes: heldCovered} : {}),
+    ...(shared ?? {}),
     guarantees,
     ...(otherCreditorInfo ? {other_creditor_guarantees: otherCreditorInfo} : {}),
     ...(heldUnbackedInfo ? {your_held_notes: heldUnbackedInfo} : {}),
@@ -265,7 +441,8 @@ export function coverFor(pilot, p, payee, {deal = null, deliverBy = null, ledger
   const left = g => otherCapOf(g) > 0;                       // the reasons speak of guarantees with something left
   return {cover, reasons: coverWords(cover, {deal, payerHandle: p.handle, heldCovered,
     extraNote: otherCreditorInfo?.note ?? heldUnbackedInfo?.note ?? null,
-    by: [...named, ...(hidden ? [hidden === 1 ? 'a backer not named here' : `${hidden} backers not named here`] : [])],
+    by: [...byName, ...(hidden ? [hidden === 1 ? 'a backer not named here' : `${hidden} backers not named here`] : [])],
+    shared: shared ? {floating: floatingCovered, ...pair} : null,
     others: others.filter(left).length, soon: {count: tooSoon.filter(left).length, amount: sum(tooSoon, g => remainingOf(pilot, g)), until: debtFrom}})};
 }
 // The cover in plain words, for the payee (fix inbox #75): what backs the step for it and by whom (covered), what backs
@@ -273,9 +450,15 @@ export function coverFor(pilot, p, payee, {deal = null, deliverBy = null, ledger
 // Fix inbox #87: they are among the reasons of the payee's own side (payee_side), not the step's. valun 0.7.0 and 0.7.1
 // add "backed for you up to <covered>" to an accept or ask_owner themselves, after the step's reasons; with this text
 // there too, their summary said it twice.
-function coverWords({covered, for_other_deals: other}, {deal, payerHandle, heldCovered = 0, extraNote = null, by, others, soon}) {
+// Fix inbox #95: when a floating cap that counts here also backs debt the pair has already (`shared`: the floating part
+// of covered and pairDebtOf's figures), the first sentence names that shared cap, the debt it also backs, and what of
+// covered is left beyond that debt (net_after_existing_debt).
+function coverWords({covered, for_other_deals: other, net_after_existing_debt: net}, {deal, payerHandle, heldCovered = 0, extraNote = null, by, shared = null, others, soon}) {
   const what = deal ? 'this deal' : 'a new deal', one = (n, a, b) => (n === 1 ? a : b);
-  const head = covered > 0 ? `Guaranteed for you up to ${amt(covered)} by ${listed(by)}${other ? `; another ${amt(other)} covers only ${deal ? 'other deals' : 'particular deals, not a new one'}` : ''}.`
+  const parts = shared ? [...(shared.on_tracker > 0 ? [`${amt(shared.on_tracker)} in its notes to you that no call has claimed`] : []),
+    ...(shared.agreed_unpaid > 0 ? [`${amt(shared.agreed_unpaid)} in agreed deals not paid yet`] : [])].join(', ') : '';
+  const sharedWords = shared ? `; ${shared.floating === covered ? 'that cap is shared' : `${amt(shared.floating)} of it is a shared floating cap`}: it also backs the ${amt(shared.total)} ${payerHandle} already owes you or has agreed to pay you (${parts}), so ${amt(net)} of ${shared.floating === covered ? 'it' : `the ${amt(covered)}`} is left beyond that debt` : '';
+  const head = covered > 0 ? `Guaranteed for you up to ${amt(covered)} by ${listed(by)}${sharedWords}${other ? `; another ${amt(other)} covers only ${deal ? 'other deals' : 'particular deals, not a new one'}` : ''}.`
     : heldCovered > 0 ? `No guarantee covers ${what} for you: portable deal cover guarantees ${amt(heldCovered)} of ${payerHandle}'s notes you already hold, not ${deal ? 'other deals' : 'a new one'}.`
       : other > 0 ? `No guarantee covers ${what} for you: ${one(others, 'a guarantee', 'guarantees')} with ${amt(other)} left ${one(others, 'covers', 'cover')} only ${deal ? 'other' : 'particular'} deals.`
         : extraNote ? extraNote

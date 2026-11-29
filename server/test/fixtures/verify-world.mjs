@@ -1,6 +1,10 @@
 // A Pilot of the testnet's network (valun-testnet-1) in memory, with a stand-in tracker, whose every signature is a real
 // Basis Schnorr signature by made-up keys, so that the server's own lib/pilot/receipts.mjs makes real receipts offline:
-// for test/verify-page.test.mjs and for the specimen /verify loads (scripts/build-verify-specimen.mjs). Points are made by
+// for test/verify-page.test.mjs and for the specimens /verify loads (scripts/build-verify-specimen.mjs): a note receipt,
+// and a budget card read with ?proof=1 (lib/pilot/card.mjs budgetCardProof, fix inbox #90). The stand-in tracker names a
+// made-up confirmed box; until anchorNow() it names no digest of its notes (00..00) and no committed totals, as before;
+// anchorNow() makes that box commit the notes as they are then (their digest by lib/avl.mjs, each note's
+// confirmed_total_debt), as a tracker records a confirmed box. Points are made by
 // OpenSSL (node:crypto ECDH), not by public/verify.js's own curve code, so the page's checker is tested against points it
 // did not compute. Deterministic: the same receipts every run. The keys come from the strings below, so anyone can sign
 // with them: never use them for anything real. The caller sets PILOT_NETWORK=valun-testnet-1 before importing this
@@ -12,6 +16,8 @@ import path from 'node:path';
 import {Pilot, PilotStore, DEFAULT_MANDATE, NETWORK, PROTOCOL, termsHash, statements, circulationStatements, guaranteeStatements} from '../../lib/pilot/core.mjs';
 import {GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOL_V2, COVERS_DEALS, COVERS_PORTABLE_DEAL} from '../../lib/pilot/guarantees.mjs';
 import {noteReceipt} from '../../lib/pilot/receipts.mjs';
+import {budgetCardProof} from '../../lib/pilot/card.mjs';
+import {digest as avlDigest} from '../../lib/avl.mjs';
 import {SECP256K1, blake2b, schnorrVerify} from '../../public/verify.js';
 
 const DAY = 864e5, PIN = 'cd'.repeat(32), DENOMINATION = 'erg';
@@ -75,7 +81,14 @@ export function verifyWorld({start = '2026-11-29T12:00:05.600Z'} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'valun-verify-world-'));
   let t = Date.parse(start), seq = 0;
   const edges = new Map(), keys = new Map();
-  const tracked = (k, n) => { const [issuer_pubkey, recipient_pubkey] = k.split('>'); return {issuer_pubkey, recipient_pubkey, denomination: DENOMINATION, ...n}; };
+  // The box anchorNow() confirmed: {digest, totals: edge -> the total it commits}, or null (none yet).
+  let anchor = null;
+  const tracked = (k, n) => {
+    const [issuer_pubkey, recipient_pubkey] = k.split('>'), note = {issuer_pubkey, recipient_pubkey, denomination: DENOMINATION, ...n};
+    if (!anchor) return note;
+    const committed = anchor.totals.get(k) ?? null;
+    return {...note, confirmation: {status: committed === n.amount_collected ? 'confirmed' : 'local_only', confirmed_total_debt: committed}};
+  };
   const row = (total, timestamp, signature) => ({amount_collected: String(total), amount_redeemed: '0', timestamp, signature, confirmation: {status: 'confirmed'}});
   const basis = {
     nft: TRACKER_NFT, denomination: DENOMINATION,
@@ -84,7 +97,7 @@ export function verifyWorld({start = '2026-11-29T12:00:05.600Z'} = {}) {
     noteMessage: async ({issuer, recipient, total, timestamp}) => ({message_hex: noteHex(issuer, recipient, total, timestamp)}),
     priorAckMessage: async ({issuer, recipient, priorTotal, priorTimestamp, timestamp}) => ({message_hex: priorAckHex(issuer, recipient, priorTotal, priorTimestamp, timestamp)}),
     proof: async () => null,
-    trackerState: async () => ({confirmed_box_id: TRACKER_BOX, confirmed_digest: '00'.repeat(33), local_digest: '00'.repeat(33)}),
+    trackerState: async () => ({confirmed_box_id: TRACKER_BOX, confirmed_digest: anchor?.digest ?? '00'.repeat(33), local_digest: '00'.repeat(33)}),
     note: async (i, r) => { const n = edges.get(`${i}>${r}`); return n ? tracked(`${i}>${r}`, n) : null; },
     allNotes: async () => [...edges].map(([k, n]) => tracked(k, n)),
     api: async (method, route, body) => {
@@ -189,13 +202,26 @@ export function verifyWorld({start = '2026-11-29T12:00:05.600Z'} = {}) {
     optIn: (level, ...who) => { for (const p of who) pilot.setMandate(p, {receipt_disclosure: level}); },
     // The server's own receipt (lib/pilot/receipts.mjs noteReceipt), as `viewer` (a participant, or null) gets it.
     receipt: (dealId, holder, viewer = holder) => noteReceipt(pilot, {dealId, holderId: holder.id, viewer}),
+    // The made-up box confirms the notes as they are now: its digest, and each note's total as the one it commits.
+    anchorNow: () => {
+      const totals = new Map([...edges].map(([k, n]) => [k, n.amount_collected]));
+      anchor = {totals, digest: avlDigest([...edges].map(([k, n]) => ({...tracked(k, n), total: n.amount_collected})))};
+      return anchor.digest;
+    },
+    // The server's own card read with ?proof=1 (lib/pilot/card.mjs budgetCardProof), once p's owner published it.
+    card: p => { pilot.setMandate(p, {public_card: true}); return budgetCardProof(pilot, p); },
     close: () => fs.rmSync(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 100}),
   };
 }
 
-// The specimen /verify loads: ana-studio pays bo-relay with a 250 note; g-underwriter covers the current holders of that
-// note up to 250 (bo-relay, its first creditor, accepts); bo-relay pays cy-maker with it, and cy-maker asks the server
-// for its receipt. `names` maps each made-up key to its handle (the receipt names only two of them).
+// The specimens /verify loads. The receipt: ana-studio pays bo-relay with a 250 note; g-underwriter covers the current
+// holders of that note up to 250 (bo-relay, its first creditor, accepts); bo-relay pays cy-maker with it, and cy-maker
+// asks the server for its receipt. Then the card: bo-relay pays cy-maker 120, g-underwriter pays ana-studio 60, cy-maker
+// pays dee-press 75 and g-underwriter pays dee-press 30, each with its own note; the made-up tracker box confirms those
+// notes (anchorNow); after it, ana-studio pays dee-press 40, a note no box commits yet; and ana-studio's owner publishes
+// its budget card, read with ?proof=1. The card is as the server gives it but for its two links (check and page): this
+// page's script holds no URL but the local node's. `names` maps each made-up key to its handle (the receipt names only
+// two of them).
 export async function buildSpecimen() {
   const w = verifyWorld();
   try {
@@ -205,7 +231,16 @@ export async function buildSpecimen() {
     w.optIn('offerees', ana, bo, g);
     await w.passOn(ana, bo, cy, 250, {service: {title: 'Caption translation', description: 'Translate the poster captions (a made-up job).', deliverable: 'text'}});
     const receipt = await w.receipt(origin, cy);
-    return {receipt, names: Object.fromEntries([ana, bo, cy, g].map(p => [p.pubkey, p.handle]))};
+    const dee = w.person('dee-press');
+    const job = (title, description) => ({service: {title, description, deliverable: 'text'}});
+    await w.issue(bo, cy, 120, job('Venue map', 'Draw the venue map (a made-up job).'));
+    await w.issue(g, ana, 60, job('Cover review', 'Review the cover terms (a made-up job).'));
+    await w.issue(cy, dee, 75, job('Print run', 'Print the posters (a made-up job).'));
+    await w.issue(g, dee, 30, job('Proof sheets', 'Print proof sheets (a made-up job).'));
+    w.anchorNow();
+    await w.issue(ana, dee, 40, job('Flyers', 'Print the flyers (a made-up job).'));
+    const {check, page, ...card} = await w.card(ana);
+    return {receipt, card, names: Object.fromEntries([ana, bo, cy, g, dee].map(p => [p.pubkey, p.handle]))};
   } finally {
     w.close();
   }

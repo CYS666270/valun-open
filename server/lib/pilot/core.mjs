@@ -46,6 +46,7 @@ import {
   paidSliceHolds, allocateHold, activeCoveredHolders,
 } from './lots.mjs';
 import {grounded} from './grounding.mjs';
+import {tabStatement, tabReceipts, recordTabReceipt} from './tabs.mjs';
 // The committed snapshot (fix inbox #62): pure helpers, no import of this module.
 import {CONSTRUCTION, SNAPSHOT_RETRIES, SNAPSHOT_PAUSE_MS, SNAPSHOT_RETRY_AFTER_MS, NO_BOX_RETRY_AFTER_MS, settleRead, committedRows, selfCheck,
   committedMeaning} from './committed.mjs';
@@ -657,6 +658,7 @@ export class Pilot {
   // marker (now: when the counterparty could first see the version; null = never offered).
   migrate() {
     let changed = false;
+    if (this.s.tab_receipts == null) { this.s.tab_receipts ??= []; changed = true; }
     // Mandate fields added after a participant joined start at their neutral defaults (every new one is 0/false = off).
     for (const p of Object.values(this.s.participants)) if (p.mandate) for (const [k, v] of Object.entries(DEFAULT_MANDATE)) {
       if (k !== 'expires_at' && p.mandate[k] === undefined) { p.mandate[k] = v; changed = true; }
@@ -1904,6 +1906,11 @@ export class Pilot {
   // Every key a participant has registered (current and past), and whether a key is a participant's past key.
   keysOf(p) { return new Set([p.pubkey, ...(p.past_pubkeys || []).map(k => k.pubkey)].filter(Boolean)); }
   isPastKey(pk) { const q = this.byPubkey(pk); return !!q && q.pubkey !== pk; }
+
+  // Bilateral tracker statements and payee-signed off-tracker acknowledgments (#94).
+  tabStatement(p, withId) { return tabStatement(this, p, withId); }
+  tabReceipts(p, withId) { return tabReceipts(this, p, withId); }
+  recordTabReceipt(p, body) { return recordTabReceipt(this, p, body); }
 
   // GET /edges (mode bound and above): the participant's edges as the tracker holds them (EdgeStates, which the client
   // verifies), with what Valun knows about each, and its journal entries after `since` (design §4.10, spec 18.14).

@@ -67,7 +67,7 @@
 .vf-col-h { margin: 0 0 0.6rem; font-size: 1rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1.35; }
 .vf-col-say { margin: 0 0 0.6rem; color: var(--dust); font-size: 0.92rem; }
 .vf-proven { min-width: 0; }
-.vf-group h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: 1.4rem 0 0; padding: 0 0 0.45rem; border-bottom: 1px solid var(--rule-strong); font-size: 1.05rem; }
+.vf-group h3, .vf-group h4 { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: 1.4rem 0 0; padding: 0 0 0.45rem; border-bottom: 1px solid var(--rule-strong); font-size: 1.05rem; }
 .vf-count { color: var(--dust); font: 400 0.78rem/1.4 var(--mono); white-space: nowrap; }
 .vf-checks { list-style: none; margin: 0; padding: 0; }
 .vf-check { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); gap: 0.4rem; padding: 0.65rem 0.4rem 0.65rem 0; border-bottom: 1px solid var(--rule); scroll-margin-top: 1rem; }
@@ -93,7 +93,8 @@
 
 /* the boundary: dashed, as everything not proven here is */
 .vf-unproven { align-self: start; min-width: 0; border: 1px dashed var(--rule-strong); border-radius: 2px; padding: 1.1rem 1.1rem 0.6rem; scroll-margin-top: 1rem; }
-.vf-unproven h3 { margin: 1.5rem 0 0.6rem; font-size: 1.05rem; }
+.vf-unproven h3, .vf-unproven h4 { margin: 1.5rem 0 0.6rem; font-size: 1.05rem; }
+.vf-unproven h3.vf-col-h { margin-top: 0; font-size: 1rem; }
 .vf-limits { margin: 0; padding: 0 0 0 1.25rem; }
 .vf-limits li { margin: 0 0 0.75rem; color: var(--dust); font-size: 0.95rem; }
 .vf-limits strong { display: block; color: var(--line); font-weight: 400; }
@@ -105,6 +106,20 @@
 .vf-box-id { display: block; width: 100%; min-height: 44px; margin: 0 0 0.5rem; padding: 0 0.7rem; background: var(--space); color: var(--line); border: 1px solid var(--rule-strong); border-radius: 2px; font: 400 0.78rem/1.4 var(--mono); }
 .vf-unproven .cmd pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.78rem; }
 .vf-unproven .cmd code { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* the budget card checker: the same instrument, and a panel for the digest and R5 a reader compares on a chain source */
+.vf-card { margin-top: 2.6rem; }
+.vf-card h2 { margin: 0 0 0.9rem; }
+.vf-anchor { margin: 0.4rem 0 0; padding: 0.7rem 0.75rem 0.2rem; border: 1px solid var(--rule-strong); border-radius: 2px; background: var(--space); }
+.vf-anchor[hidden] { display: none; }
+.vf-anchor-state { margin: 0 0 0.5rem; font-size: 0.95rem; }
+.vf-anchor-ok { color: var(--live); font-weight: 400; }
+.vf-anchor-wait { color: var(--work); font-weight: 400; }
+.vf-anchor .vf-values { margin: 0 0 0.7rem; }
+.vf-anchor .vf-values code { font-size: inherit; overflow-wrap: anywhere; word-break: break-all; }
+.vf-anchor .cmd pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.78rem; }
+.vf-anchor .cmd code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.vf-r5-label { margin-top: 0.9rem; }
 
 /* the orrery */
 .vf-orrery { margin-top: 2.6rem; }

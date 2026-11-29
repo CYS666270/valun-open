@@ -2,6 +2,7 @@
 import {PilotError, NETWORK, PROTOCOL, statements, circulationStatements, guaranteeStatements, sha256, SETTLED_HOW_TESTNET, settledHowTestnet} from './core.mjs';
 import {GUARANTEE_INFO} from './guarantees.mjs';
 import {suretyInfo} from './surety.mjs';
+import {TAB_INFO} from './tabs.mjs';
 import {ON_TESTNET, PUBLIC_ORIGIN, REDEMPTION_MIN_NANOERG} from './units.mjs';
 import {ipKey} from '../ipkey.mjs';
 import {toErgoJson} from '../ergo-json.mjs';
@@ -12,7 +13,8 @@ import {wholeOf, outstandingOf, ratioOf, isTokenReserve, RESERVE_READ_MS} from '
 import {loopsOf, loopsBefore, loopOf, memberRecords, LOOP_ID_RE, renderLoopPage, renderLoopNotFound} from './loops.mjs';
 import {AnchorWatch, CHECK_INTERVAL_S, DAILY_TRACKER_SIGNATURES, blockWait, boxWindows, chainUpdates, confirmedUpdates, creatingTx, dailyCap, explorerStatus, isAnchored, loopAnchor, nodeTip, nodeTipStatus, novationFreshness, trackerBoxUpdates} from './anchors.mjs';
 import {AGENT_HANDLE_RE, agentPageShown, agentView, pageHandles, renderAgentPage, renderAgentNotFound} from './agents.mjs';
-import {assertCardPublic, budgetCard, cardPublic, checkPayer, dealUnderReview, findPayee, parseAmount, parseDeliverBy, parsePath, roomOf} from './card.mjs';
+import {assertCardPublic, backerShown, budgetCard, budgetCardProof, cardPublic, checkPayer, dealUnderReview, findPayee, parseAmount, parseCardProof, parseDeliverBy, parsePath, roomOf} from './card.mjs';
+import {assertBackerPublic, backerView, renderBackerPage, renderBackerNotFound} from './backer.mjs';
 import {withUnitNeutralNames as unitNeutral} from './amount-names.mjs';
 import {ENVIRONMENT, LOCAL, LOCAL_NOTE} from '../environment.mjs';
 import {trackerPin, trackerProbe} from '../basis.mjs';
@@ -473,6 +475,7 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         ...(BUILD_SHA ? {build: BUILD_SHA} : {}),
         description: infoDescription(mode),
         statements: sources(statements),
+        tab_statements: TAB_INFO,
         participants: Object.values(pilot.s.participants).filter(x => x.status === 'active').length,
         ...(mode !== 'off' ? {features: featuresFor(mode), novation: NOVATION_INFO, circulation_statements: sources(circulationStatements)} : {}),
         // Guarantees (fix inbox #18; modes sandbox and on): the protocol, its bounds and the statements each party signs;
@@ -598,9 +601,12 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     // which are checked first (400 invalid_field, 404 not_found). Fix inbox #87: the payee's own check (its token) is
     // answered for a payer whose card is not published too, for the payee's own side of the step (its payer side is
     // unknown); any other check of such a payer is 404 card_not_public, a request with no token before anything else.
+    // The card with proof=1 (or proof=true; any other proof= is 400 invalid_field) adds its anchor proof (fix inbox #90:
+    // card.mjs budgetCardProof), cached apart; without proof= it is as it was.
     if (R && (m = /^\/participants\/(vp_[0-9a-f]{12})\/(card|check)$/.exec(p))) {
       const x = pilot.participant(m[1]);
       if (m[2] === 'card' || !bearer(req)) assertCardPublic(x);
+      if (m[2] === 'card' && parseCardProof(url.searchParams)) return sendCached(res, send, `card-proof:${x.id}`, () => budgetCardProof(pilot, x));
       if (m[2] === 'card') return sendCached(res, send, `card:${x.id}`, () => budgetCard(pilot, x));
       const amount = parseAmount(url.searchParams.get('amount'), pilot.unit), payee = findPayee(pilot, url.searchParams.get('payee'), x);
       // path=payer_proposes|payee_proposes: who would propose the new deal (the payer when not given); the payer's open-offer
@@ -627,6 +633,14 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
       if (deliverRaw !== null && !ownCheck) throw new PilotError('not_payee', 'deliver_by= is answered only to the payee: send the check with the payee\'s agent or owner token', 403);
       if (ownCheck) return send(res, 200, await checkPayer(pilot, x, {amount, payee, showCover: true, path, deliverBy: parseDeliverBy(pilot, deliverRaw)}));
       return sendCached(res, send, `check:${x.id}:${payee.id}:${amount}:${path ?? ''}`, () => checkPayer(pilot, x, {amount, payee, path}));
+    }
+    // The backer view (fix inbox #93, lib/pilot/backer.mjs): a backer's underwriting record, for a participant with an
+    // agent page that published its budget card or gave a guarantee that was accepted; otherwise 404 backer_not_public.
+    // Public and cached as the card is; the page of the same is /backer/<handle> (backerPage below).
+    if (R && (m = /^\/participants\/(vp_[0-9a-f]{12})\/backer$/.exec(p))) {
+      const x = pilot.participant(m[1]);
+      assertBackerPublic(pilot, x);
+      return sendCached(res, send, `backer:${x.id}`, () => backerView(pilot, x));
     }
     // The reconciliation rows are v15's in every mode (SV-PRIV-1, owner decision 9): no per-edge journal columns here.
     if (R && p === '/ledger') return sendCached(res, send, 'ledger', async () => { const l = await pilot.ledger(); return {unit: pilot.unit, notes: l, reconciliation: await pilot.reconcile(l, {public: true})}; });
@@ -714,6 +728,11 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     if ((wait = limited(`tok:${who.p.id}:${who.role}:${G ? 'r' : 'w'}`, G ? readsPerMinute : perMinute)))
       throw rateLimited(wait, {kind: G ? 'reads' : 'writes', per: 'token', max: G ? readsPerMinute : perMinute});
     const me = who.p;
+
+    // The bearer identifies a party; every write also needs the creditor's signature.
+    if (G && p === '/tabs') return send(res, 200, await pilot.tabStatement(me, url.searchParams.get('with')));
+    if (G && p === '/tabs/receipts') return send(res, 200, pilot.tabReceipts(me, url.searchParams.get('with')));
+    if (P && p === '/tabs/receipts') return send(res, 201, await pilot.recordTabReceipt(me, await readJson(req)));
 
     // Limits recorded from the owner's instructions (agent or owner); always within the owner's mandate.
     if (U && p === '/limits') return send(res, 200, pilot.setAgentLimits(me, await readJson(req), {by: who.role}));
@@ -1050,6 +1069,20 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
       return {status: 200, body: renderAgentPage(agentView(pilot.directoryRecord(x), pos, loops, {now: Date.now(), dormant: !!pilot.dormant?.(x), card,
         pages: pageHandles(pilot.s.participants), netting: await nettingOf(x)}))};
     });
+    return send(res, r.status, r.body, HTML);
+  };
+  // The backer page (GET /backer/<handle>, lib/http.mjs; lib/pilot/backer.mjs, fix inbox #93): the backer view as a page,
+  // cached as the public reads are and counted against the same per-address read budget. A handle with no backer view
+  // (no agent page, or neither a published card nor an accepted guarantee as backer) is a 404 page (not cached). An
+  // issuer is linked only to a page this server shows (pageHandles; fix inbox #141).
+  handle.backerPage = async (req, res, name, send, clientIp) => {
+    const wait = limited(`ipr:${clientIp(req)}`, ipReadsPerMinute);
+    if (wait) throw rateLimited(wait, {kind: 'reads', per: 'address', max: ipReadsPerMinute});
+    const h = String(name || '').toLowerCase();
+    const x = AGENT_HANDLE_RE.test(h) ? Object.values(pilot.s.participants).find(q => q.handle === h && agentPageShown(q)) : null;
+    if (!x || !backerShown(pilot, x)) return send(res, 404, renderBackerNotFound(), HTML);
+    const r = await cachedRead(`backer-page:${x.id}`, async () => ({status: 200,
+      body: renderBackerPage(await backerView(pilot, x), {pages: pageHandles(pilot.s.participants), now: Date.now()})}));
     return send(res, r.status, r.body, HTML);
   };
   // For the tests: how many public reads were computed (not served from the cache).

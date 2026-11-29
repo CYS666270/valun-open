@@ -7,6 +7,7 @@ import {UserError} from './valun.mjs';
 import {PROTOCOL_VERSIONS, unavailableReply} from './mcp.mjs';
 import {renderLoopNotFound} from './pilot/loops.mjs';
 import {renderAgentNotFound, renderMaintainersPage} from './pilot/agents.mjs';
+import {renderBackerNotFound} from './pilot/backer.mjs';
 import {A2A_PATHS, LOCAL_MCP} from './a2a.mjs';
 import {ON_TESTNET, PUBLIC_ORIGIN} from './pilot/units.mjs';
 import {ipKey} from './ipkey.mjs';
@@ -242,6 +243,11 @@ export function createHandler({service, mcp, cfg, publicDir, pilotRoutes = null,
     if (GH && (lm = /^\/agent\/([^/]{1,64})$/.exec(p))) {
       if (pilotRoutes?.agentPage) return pilotRoutes.agentPage(req, res, lm[1], send, clientIp);
       return send(res, 404, renderAgentNotFound(), HTML);
+    }
+    // A backer's underwriting record (lib/pilot/backer.mjs, fix inbox #93), server-rendered like an agent page.
+    if (GH && (lm = /^\/backer\/([^/]{1,64})$/.exec(p))) {
+      if (pilotRoutes?.backerPage) return pilotRoutes.backerPage(req, res, lm[1], send, clientIp);
+      return send(res, 404, renderBackerNotFound(), HTML);
     }
     // Staging only (lib/staging-docs.mjs): skill.md (also /agents.md), its joins included, names staging's origin and opens
     // with how to keep a client on staging (the pages' own changes are ownPage's: stagingPage). Everywhere else they are

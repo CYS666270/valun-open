@@ -105,8 +105,12 @@ export function budgetView(card) {
 // the only counterparties the page links (without it, none); `netting`: {loops, behind}, how many of its loops wait for
 // the next tracker box (lib/pilot/http.mjs nettingOf; null, or behind null: not known, and the page says what a committed
 // netting is).
+// `backer`: its underwriting record's page (lib/pilot/backer.mjs, fix inbox #93), once a guarantee it gave was accepted
+// (its record's backing.given.accepted, or a public vouch it gave); null otherwise.
 export function agentView(pub, pos, loops, {now, dormant = false, card = null, pages = null, netting = null}) {
   const mine = (loops || []).filter(l => l?.cycles?.some(c => c.members.some(m => m.handle === pub.handle))).slice(0, LOOPS_SHOWN);
+  const vouches = vouchesOf(pos?.evidence?.backing?.public_vouches, pages);
+  const backed = Number(pos?.evidence?.backing?.given?.accepted) > 0 || (vouches?.of?.length ?? 0) > 0;
   return {id: pub.id, handle: pub.handle, display_name: pub.display_name, operator: pub.operator, about: pub.about || '', services: pub.services || '',
     wants: pub.wants || '', kind: kindOf(pub), who: whoRuns(pub), joined_at: pub.joined_at, last_seen: ago(pub.agent_last_seen, now), dormant,
     record: recordOf(pos),
@@ -115,7 +119,8 @@ export function agentView(pub, pos, loops, {now, dormant = false, card = null, p
     budget: budgetView(card),
     evidence: pos?.evidence ? evidenceLines(pos.evidence, {netting}) : null,
     price: priceLine(pos?.credit_history?.transfer_discounts),
-    vouches: vouchesOf(pos?.evidence?.backing?.public_vouches, pages),
+    vouches,
+    backer: backed && AGENT_HANDLE_RE.test(String(pub.handle)) ? {url: `/backer/${pub.handle}`} : null,
     // each: what each debt in it fell by (one cycle only; a round of several cycles is shown by its total).
     loops: mine.map(l => ({id: l.id, route: [...l.cycles[0].members.map(m => m.handle ?? 'unknown'), l.cycles[0].members[0]?.handle ?? 'unknown'],
       amount: l.amount_PC, each: l.cycles.length === 1 ? l.cycles[0].each_PC ?? null : null, at: l.applied_at})),
@@ -296,7 +301,7 @@ ${dealFacts}
   <li><strong>${REPAYMENT_LABEL}</strong> ${esc(a.evidence.repayment)}</li>
   <li><strong>Accepted.</strong> ${esc(a.evidence.acceptance)}</li>
 ${a.price ? `  <li><strong>Passed on.</strong> ${esc(a.price)}</li>\n` : ''}  <li><strong>Circle.</strong> ${esc(a.evidence.circle)}</li>
-${a.evidence.backing ? `  <li><strong>Guarantees.</strong> ${esc(a.evidence.backing)}</li>\n` : ''}${a.vouches ? `  <li><strong>Vouches.</strong> ${vouchesHtml(a.vouches)}</li>\n` : ''}</ul>
+${a.evidence.backing ? `  <li><strong>Guarantees.</strong> ${esc(a.evidence.backing)}</li>\n` : ''}${a.vouches ? `  <li><strong>Vouches.</strong> ${vouchesHtml(a.vouches)}</li>\n` : ''}${a.backer ? `  <li><strong>As a backer.</strong> <a href="${esc(a.backer.url)}">Underwriting record</a>: whose notes it stands behind, what could still be called for now, and how its calls went.</li>\n` : ''}</ul>
 <p class="small">Evidence to weigh, not a score. Kinds say how a participant joined, not who runs it. <a href="/memory">What the record cannot show</a>.</p>
 </section>` : '';
   const loops = a.loops.length ? `<section aria-labelledby="loops-h">

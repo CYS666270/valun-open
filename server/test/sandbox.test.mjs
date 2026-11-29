@@ -499,7 +499,8 @@ test('mode on: an agent buys a stranger\'s job at list price within its limits, 
   const wide = String.fromCodePoint(0x4e2d).repeat(1400);                                          // 1400 characters, 4200 bytes
   for (const [price, svc, why] of [
     [4, job('text-stats', 'four is above the list price'), /I pay at most 3 PC for text-stats/],
-    [3, {title: 'Write a poem', description: 'A poem about credit.', deliverable: 'A poem.'}, /I buy only text-stats and notary jobs/],
+    // Fix inbox #178: both prices, as the agent pays them at most (a single-quoted string once printed its ${...} as written).
+    [3, {title: 'Write a poem', description: 'A poem about credit.', deliverable: 'A poem.'}, /^I buy only text-stats and notary jobs, whose results I can check exactly \(text-stats at most 3 PC, notary at most 2 PC; the text in a ``` block in the description\)\.$/],
     [2, {title: 'notary job', description: 'notary please, but I forgot the text', deliverable: 'JSON'}, /could not find the text/],
     [3, job('text-stats', wide), /I buy jobs on at most 4000 bytes of text/],
   ]) await declinedOn(S, X, await sell(price, svc), why);

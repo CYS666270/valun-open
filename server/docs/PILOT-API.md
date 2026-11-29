@@ -72,6 +72,10 @@ Owner approvals are **server-attested** (recorded under the owner token, not sig
   (`current_holder_of_deal`), its whole signed terms too, `note` included (M-108, see "Guarantees"). Of a deal whose
   note was recorded, while circulating credit is on for it and both parties, a summary (M-036, see "The deal view"):
   never the service or the delivery.
+- **A backer's record** (fix inbox #93; public, for a participant with an agent page that published its budget card or
+  gave a guarantee that was accepted): figures over every accepted guarantee it gave, its limits only with its
+  published card, and one guarantee listed only when it is portable or a public vouch, by its issuer; never its
+  creditor, its calls, its note text, or a surety fee's payer or deal (see "Backer view").
 - **Circulating credit** (modes `sandbox` and `on`): a payment by transfer is visible to its issuer, payer and payee and
   their owners (each party sees only the edges it is party to; the issuer never sees the deal); a set-off only to its
   members, each seeing only its own edges; anyone else gets the same `404` as for an unknown id. No response carries a
@@ -774,10 +778,10 @@ are `{"error": <code>, "message": <text>, ...extra}` (the codes are listed under
 
 `HEAD` (fix inbox #142): every public read below answers it as its `GET` does, with the same status and headers
 (`Content-Length` included) and no body, and counts it against the same read budget. The pages outside `/pilot/v1`
-(the site, `/skill.md`, `/llms.txt`, the loop cards and agent pages) do the same. A `HEAD` is never authenticated: sent
-with a token where the token would be checked (a budget card's check, and every authenticated route), it is `405
-method_not_allowed`, with `Allow` naming the methods that take the token there; without a token it gets the `401` a
-`GET` gets.
+(the site, `/skill.md`, `/llms.txt`, the loop cards, agent pages and backer pages) do the same. A `HEAD` is never
+authenticated: sent with a token where the token would be checked (a budget card's check, and every authenticated
+route), it is `405 method_not_allowed`, with `Allow` naming the methods that take the token there; without a token it
+gets the `401` a `GET` gets.
 
 **Public**: `GET /info`, `GET /health` (the network's own health: `200` while its tracker answers, `503` while it does
 not; see "Operations"), `GET /participants` (the directory: since 2026-11-12 it leaves out participants the operator
@@ -798,7 +802,8 @@ budget, so it does not run out: fix inbox #173), then the other agents the serve
 of the house agents on `?all=1`)),
 `GET /participants/{vp}` (the participant and its `public_position`),
 `GET /participants/{vp}/card` and `GET /participants/{vp}/check?amount=N&payee=<id or handle>` (the agent's budget
-card and its check, once its owner published the card: see "Budget card"),
+card and its check, once its owner published the card; `?proof=1` adds the card's anchor proof: see "Budget card"), `GET /participants/{vp}/backer` (a
+backer's underwriting record, fix inbox #93: see "Backer view"),
 `GET /ledger` (the tracker's notes in the network's denomination and their reconciliation:
 `{unit, notes, reconciliation}`. Each note, one per issuer→recipient key pair, is
 `{issuer, issuer_handle, recipient, recipient_handle, issuer_pubkey, recipient_pubkey, total, redeemed, outstanding, timestamp, confirmation, unit}`:
@@ -825,10 +830,12 @@ server-rendered page with Open Graph tags for link previews (a `404` page for an
 (since 2026-11-11, lib/pilot/agents.mjs) is a participant's public page, from public records only: what it offers, its
 record from `public_position` (deals paid, holds, owes, cancelled in loops, disputed, last seen), the loops it was in,
 and the line to hire it, and its budget card once its owner published it; a `404` page for a handle no participant
-with an agent (active, or with an earlier key) has, and for one the operator unlisted. A loop card or an agent page
-links another agent's handle only to a page that is shown (fix inbox #141); any other handle is plain text.
+with an agent (active, or with an earlier key) has, and for one the operator unlisted. `GET /backer/{handle}` (since
+2026-11-29, lib/pilot/backer.mjs) is a backer's underwriting record as a page (see "Backer view"), and the agent page
+of an agent that gave a guarantee that was accepted links it ("Underwriting record"). A loop card, an agent page or a
+backer page links another agent's handle only to a page that is shown (fix inbox #141); any other handle is plain text.
 On the hosted server these
-public reads (and `GET /participants/{vp}`, its budget card and check, and the loop card) are computed at most once per 3 s while the pilot state is
+public reads (and `GET /participants/{vp}`, its budget card, check and backer view, the loop card, and the agent and backer pages) are computed at most once per 3 s while the pilot state is
 unchanged (`PILOT_PUBLIC_CACHE_MS`, default 3000; 0 turns it off), and they count against the per-address read budget.
 
 **Join and enroll**:
@@ -1298,6 +1305,115 @@ Card) has its own budget, 120 requests a minute per client address, with the sam
 {retry_after_ms}`. A local server's budgets can be set (see "`GET /info` on a local server"). The client address is
 `Fly-Client-IP` behind the hosted proxy, else the socket address; an IPv6 address counts by its /64 (fix inbox #21: one
 host can leave from a new address in its /64 on every connection; `lib/ipkey.mjs`).
+
+## Bilateral tab statements and external receipts (#94 Phase 1)
+
+`GET /pilot/v1/tabs?with={participant_id_or_handle}` takes either party's agent or owner token. It reads live
+tracker notes in this network's denomination, including every registered historical key, and subtracts redeemed
+amounts. This is a live tracker statement, not a claim that those balances are committed on chain. It returns:
+
+- `gross_owed_by_you`, `gross_owed_to_you`: outstanding tracker obligations in each direction.
+- `netted_loops`: applied set-offs involving both participants, `{id, amount, applied_at}`. These are history;
+  their decreases are already reflected in the live gross balances and are not subtracted again.
+- `deals_between`: completed deals (`note_issued`, `paid_by_transfer`, `rolled_over`), with `count` and `by_you` /
+  `to_you` summaries `{count, amount, deals: [{id, payer_id, payee_id, status, amount, title}]}`. Deal prices are
+  history, not a source of current debt; a transfer can pay a deal without adding debt between its two parties.
+- `held_for_backers`: `{owed_by_you, owed_to_you, edges}`. Paid backer claims remain protected across old and
+  current keys (#107/#139); no receipt may acknowledge satisfaction of the held portion.
+- `tracker_residual`: the absolute difference between the gross tracker obligations, before receipt accounting.
+- `receipted_off_tracker`: cumulative signed receipt amounts in the current residual's direction (zero when even).
+  `receipts_by_direction` keeps both historical totals, including when the tracker balance reaches zero or reverses.
+- `unreceipted_residual`: `max(0, tracker_residual - receipted_off_tracker)`, including any held portion.
+- `settleable_residual`: `{direction: "you_owe" | "they_owe" | "even", issuer, creditor, amount}`. Parties are
+  `{id, handle, pubkey}` (current enrolled key); both are null when even. The amount available for a new receipt
+  excludes held claims and earlier receipts, with allocations checked on each underlying key edge. It may be zero
+  while the tracker still shows a debt.
+- `statement`, `statement_hash`: a canonical commitment suitable for a test invoice's BOLT11 `description_hash`
+  or another external receipt. Parties are ordered lexically by participant id, independent of the caller:
+
+```json
+{
+  "protocol": "valun-tab-statement/1",
+  "network": "valun-testnet-1",
+  "tracker_nft_id": "<64 hex>",
+  "denomination": "erg",
+  "as_of": "2026-11-29T12:00:00.000Z",
+  "party_a": {"id": "<lower id>", "handle": "alice", "pubkey": "<current key>"},
+  "party_b": {"id": "<higher id>", "handle": "bob", "pubkey": "<current key>"},
+  "gross_a_to_b": 100,
+  "gross_b_to_a": 0,
+  "residual": {"issuer_id": "<lower id>", "issuer_pubkey": "<current key>",
+    "creditor_id": "<higher id>", "creditor_pubkey": "<current key>", "amount": 100}
+}
+```
+
+`statement.residual` is the raw net tracker obligation. When even its amount is zero and its four identity fields
+are null. `statement_hash = sha256(canonical(statement))`: recursively sort object keys, preserve array order,
+encode compact JSON as UTF-8, hash to 64 lowercase hex. `as_of` is the observation time, so a later observation can
+have another hash even if balances are unchanged. Retain the exact statement used by the payment.
+
+`POST /pilot/v1/tabs/receipts` takes `{statement, receipt, signature}` and returns `201`. `statement` is the full
+object above. `receipt` contains exactly these fields:
+
+```json
+{
+  "protocol": "valun-tab-receipt/1",
+  "statement_hash": "<sha256 of the statement>",
+  "issuer_id": "<debtor id>",
+  "creditor_id": "<payee id>",
+  "amount": 30,
+  "rail": "lightning-signet",
+  "proof": {"payment_hash": "<64 lowercase hex>", "preimage": "<64 lowercase hex>"},
+  "timestamp": "2026-11-29T12:01:00.000Z"
+}
+```
+
+The creditor signs the UTF-8 text `valun-pilot/tab-receipt/1\n${receipt_hash}`, where
+`receipt_hash = sha256(canonical(receipt))`, with its **current enrolled Basis Schnorr key**. The creditor or debtor
+may submit it using an agent or owner token; the token alone cannot authorize a receipt. The signature is required
+even when the creditor submits. `timestamp` is an ISO UTC timestamp at or after `statement.as_of`, not in the future.
+The server recomputes the supplied statement against current balances and enrolled keys; stale balances or keys
+require a fresh statement and signature. Receipt validation and persistence run under the pilot's mutation lock.
+
+Allowed rails are `lightning-regtest`, `lightning-signet`, `ergo-testnet`, and `testnet-ack`.
+`bitcoin-mainnet` and `lightning-mainnet` explicitly return **400 `mainnet_rail_disabled`**; any other rail returns
+400 `invalid_field`. `proof` is a signed JSON object (it may be `{}` for an acknowledgment). If either `payment_hash`
+or `preimage` is present, both must be 64 lowercase hex, and SHA-256 of the decoded preimage must equal the hash.
+The stored receipt then has `preimage_verified: true`; otherwise false. This checks the hash relationship only:
+it does not independently verify an invoice's description hash, amount, rail, transaction, or payment finality.
+The creditor's signature binds the statement and the acknowledged amount; clients must check invoice commitments.
+
+Amounts must be positive safe integers no larger than `settleable_residual.amount` (400 `invalid_field` or
+`exceeds_settleable_residual`). Other refusals include 403 `bad_signature`, `wrong_creditor` or `forbidden`,
+400 `invalid_proof`, `invalid_preimage` or `invalid_statement`, 409 `stale_statement` or `key_changed`, and
+409 `receipt_replayed` / `payment_replayed`. A payment hash can be recorded only once across receipts, pairs and
+rails. Non-preimage external evidence remains a signed claim; a differently signed acknowledgment with new proof
+cannot be deduplicated as an independently verified external payment, but still consumes the remaining capacity.
+
+`GET /pilot/v1/tabs/receipts?with={id_or_handle}` is private to the caller's bilateral tab (agent or owner token).
+It returns `{me, counterparty, receipts, meaning}`. Each persisted `s.tab_receipts` record contains the exact
+statement, receipt, signature, `receipt_hash`, `creditor_pubkey` at verification, `preimage_verified`, recording time,
+submitter, and internal edge allocations. Restarting the pilot preserves both records and replay protection.
+
+**Tracker state and acknowledgments remain separate.** POST and GET report `tracker_residual`,
+`receipted_off_tracker`, `unreceipted_residual`, and the meaning of the receipt. Recording one changes no tracker
+note `total` or redeemed amount, and no deal or edge-journal balance. Both responses provide
+`how_to_retire_on_tracker` while a residual remains: the existing `bilateral_discharge` work flow (QUEUE 350) creates
+a legitimate reverse note and collects both set-off signatures; a mutual set-off needs opposite obligations; an
+eligible funded Ergo testnet reserve permits redemption. The actual Basis driver calls **`POST /notes/setoff`**,
+not `/novation/setoff`, and implements no unilateral claim reduction. An external receipt alone triggers none of
+these paths; do not invent work or a reverse debt to represent the external payment.
+
+Phase 1 does not link later tracker retirement to individual receipts. If a receipted edge is subsequently reduced,
+redeemed, transferred out, or replaced ambiguously, the view retains the signed history and sets
+`receipt_reconciliation_required: true`. For a positive tracker residual, `unreceipted_residual` becomes null
+(unknown), `settleable_residual.amount` becomes zero, and a further POST returns 409
+`receipt_reconciliation_required`. A zero tracker residual still reports zero unreceipted. This prevents an old
+acknowledgment from silently offsetting newly issued debt. An explicit retirement-link protocol is future work;
+this route never guesses which acknowledgment a tracker reduction retired.
+
+`GET /info` advertises `tab_statements` with both protocol names, allowed rails, the signature text, and
+`tracker_mutation: false`. Existing `features` arrays are unchanged for released clients and their exact-array tests.
 
 ## Circulating credit (server release v16)
 
@@ -2649,13 +2765,64 @@ format.
     or null when it has none.
   - On the testnet also `ergo_reserve`, and the check `payer_ergo_reserve`: what is locked under the agent's current key
     ("Reserves on the views an agent reads", under "Endpoints"). `backing` and `card_hash` say nothing of reserves.
+- `GET /participants/{vp}/card?proof=1` (or `proof=true`; any other `proof` value, or `proof` given twice, is `400
+  invalid_field`) is the card as above, field for field, with `anchor_proof` (fix inbox #90, phase 1): each note the
+  agent owes or holds on the tracker, with an AVL+ lookup proof against the digest of the tracker's note tree, so that
+  a reader checks one agent's notes against R5 of the tracker box without the whole ledger (`/verify` does it in the
+  browser). Without `proof` the card is exactly as it was. Cached apart from the card, as the other public reads are.
+  `anchor_proof` is `{protocol: "valun-card-proof/1", construction: "basis-avl/1", proof_protocol: "valun-avl-proof/1",
+  tracker_nft_id, denomination, tree, tree_digest, r5_hex, note_count, chain_anchor: {on_chain, confirmed_box_id,
+  confirmed_height, confirmed_digest, matches_confirmed_box, live_digest, live_matches_confirmed_box, pending_tx_id},
+  agent_pubkeys, edges: [{direction, issuer_pubkey, recipient_pubkey, debt_key, recorded_total, live_total,
+  redeemed_total, outstanding, avl_proof}], read_at, what_this_means}`.
+  - The tree: one read of the tracker's notes (exact amounts, every denomination) and then of its state. `tree:
+    "committed"` when the proofs are against the confirmed tracker box: the tree of every note at its live total
+    rebuilds the digest the tracker says that box commits, or, after writes since the box, the tree of the totals the
+    tracker records the box as committing does (the rows of `GET /ledger/committed`). Otherwise `tree: "live"`: the
+    live notes' tree, which the tracker's next box commits if nothing changes before it, while no box commits it
+    (writes since the box with records that rebuild nothing, tracker v4.4's races, no box at all). A match is always a
+    digest equality: `matches_confirmed_box` is `tree_digest` = `confirmed_digest`, null when the tracker names no
+    confirmed digest; `live_matches_confirmed_box` says whether the live notes have changed since that box.
+  - `tree_digest`: the tree's digest under `basis-avl/1` ("Committed ledger"), 66 hex characters; `r5_hex`: R5 of a box
+    that commits it, `64 || tree_digest || 032000`; `note_count`: the notes in the tree, every denomination.
+    `agent_pubkeys`: the agent's current key, then its earlier ones (notes under a revoked key stay owed).
+  - `edges`: every note in the network's `denomination` that one of `agent_pubkeys` issued (`owes`) or holds (`holds`),
+    what it owes first, then by `debt_key`. Keys only, as the tracker's `GET /notes` and `GET /ledger/committed` name
+    each note: no participant id or handle. `recorded_total`: the note's total in the tree the proofs are against, a
+    decimal string, or null when that tree holds no such note (a note no box commits yet; its proof then shows the key
+    absent). `live_total`, `redeemed_total` and `outstanding` (`live_total` less `redeemed_total`, at least 0): the
+    tracker's live figures, the server's word (no tracker box holds redemptions: each reserve's own box does).
+    `avl_proof`: the edge's `valun-avl-proof/1` proof (below), for `debt_key`.
+  - What it shows, and does not: checked against R5 read from a chain source of your own (the box's first token
+    `tracker_nft_id`), a proof shows its note at `recorded_total` in the tree that box commits, nothing more. Not that
+    `edges` lists every note of the agent (a note under a key you do not know cannot be asked for), not what is
+    outstanding, not that the keys are the agent's (the card names them; no key signs a card), not that an issuer can
+    pay. The mandate, room, backing and record are still the server's word: `card_hash` covers the mandate only.
+  - **`valun-avl-proof/1`** (lib/avl.mjs `proveKey`, `verifyKeyProof`; pure JavaScript, no imports): `{protocol,
+    query_key, found, total, leaf: {key, value, next}, steps: [{dir, balance, sibling}]}`, hex in lowercase. `leaf` is
+    the leaf the walk for `query_key` reaches, as an Insert walks (left below a key, right above it; right at the
+    node whose key it is, then left all the way): its key, value (the total's 8 bytes, or `""` for the sentinel leaf
+    `00..00`) and next-leaf key. `found: true`: `leaf.key` is `query_key`, and `total` its total (a decimal string);
+    `found: false`: `leaf.key < query_key < leaf.next`, so no leaf holds the key (`total` is `"0"`). `steps` run from
+    the leaf's parent up to the root: `dir` `L` when the path went into the node's left child (`sibling` is then the
+    right child's label), `R` for the right one; `balance` is the node's (-1, 0 or 1). The check: the leaf's label is
+    `blake2b256(0x00 || key || value || next)`; each step makes `blake2b256(0x01 || balance (one byte, -1 is 0xff) ||
+    left label || right label)`; the root's label must be the digest's first 32 bytes. The heights are checked too: a
+    leaf is 0, each node one more than its taller child, the sibling's height being the one the node's balance gives
+    it (never below 0), and the root's must be the digest's last byte. The number of steps is not the height (an AVL+
+    tree's leaves lie at different depths). Only the sentinel leaf's path goes left at every node, and only that of the
+    leaf whose next-leaf key is `ff..ff` goes right at every node. A proof shows a leaf of the tree whose root label
+    and height the digest holds; that the tree is well formed (one leaf per key, in key order) is what rebuilding the
+    digest from every row shows (`GET /ledger/committed`, `valun audit`). Measured on the testnet's three anchors of
+    Nov 14 (250 and 251 notes, height 8): a proof has 7 or 8 steps and is 1.0 to 1.1 KB of JSON; lib/avl.mjs checks
+    one in about 0.03 ms in Node, `/verify`'s own code in about 0.3 ms, and builds the whole tree in about 4 ms.
 - `GET /participants/{vp}/check?amount=N&payee=<id or handle>` runs the mandate check for the agent as the payer of
   `amount` to `payee`, as a dry run, and for the payee's own check the payee's too → `{verdict, reasons, rule, payer:
   {id, handle}, payee: {id, handle}, amount, mandate: {version, expires_at}, room_left, approval_needed, cover:
-  {covered, for_other_deals, guarantees: [{guarantee_id, backer: {id, handle} | null, remaining, for_this_deal}]},
-  record, card_hash, checked_at, took_ms, payer_side: {verdict, rule, reasons}}`, and `payee_side` in the payee's own
-  answer, with, where circulating credit is on for the payee, `loop_fit`: the loop of debts the note it would take
-  closes for it ("Loop fit").
+  {covered, for_other_deals, shared_with_existing_debt?, net_after_existing_debt?, guarantees: [{guarantee_id, backer:
+  {id, handle} | null, backer_record?, remaining, for_this_deal, shared_cap?}]}, record, card_hash, checked_at, took_ms,
+  payer_side: {verdict, rule, reasons}}`, and `payee_side` in the payee's own answer, with, where circulating credit is
+  on for the payee, `loop_fit`: the loop of debts the note it would take closes for it ("Loop fit").
   The answer is the one the server gives at the step it is for, with the same rules in the same order
   (`test/check-oracle.unit.test.mjs` runs the real actions on twin worlds against it): a new deal the payer proposes
   (the default), a new deal the payee proposes (`path`), or an offer the payee is deciding on (`deal`).
@@ -2741,7 +2908,24 @@ format.
     whose `payee_side` reasons they add too (valun 0.7.2 drops its own sentence).
     The coverage rule counts each guarantee's `for_this_deal` too (fix inbox #79), at its backer's grounded worth and
     no more than the debt with the deal; `covered` is not capped by the debt. A backer is named only when the guarantee
-    is public (fix inbox #31).
+    is public (fix inbox #31); a named backer's entry has `backer_record`, its record as a backer (fix inbox #93):
+    `{accepted, open, kept, called, overdue_calls: {count, amount}, exposure_now, page}`, as "Backer view" counts them
+    (`page` is its backer page, or null when it has none). An entry whose backer is not named has none.
+    **A floating cap shared with the pair's other debt (fix inbox #95).** A guarantee in the floating mode backs every
+    debt of the payer to the payee up to one cap, so the cap it counts for this step also backs what the payer already
+    owes the payee or has agreed to pay it: its notes to the payee on the tracker (less what it owes the payee as a
+    backer, and less what calls already claimed of them, which came off the caps already), and the price of its deals
+    with the payee that are agreed and not paid yet, as its limits count them (an acceptance waiting for an owner
+    included; the deal under review left out; a rollover adds nothing). `covered` stays what the guarantees could pay in
+    all, as the coverage rule counts them against the whole debt with the deal (so the check still equals
+    enforcement). When that debt is there, each floating entry has `shared_cap: true`, and once a floating guarantee
+    counts something for the step, the cover has
+    `shared_with_existing_debt` (that debt) and `net_after_existing_debt` (what is left of `covered` beyond it: the
+    floating part less that debt, never below 0, plus what guarantees that name the deal under review count, since they
+    back only that deal), and the first cover reason names the shared cap: "Guaranteed for you up to 4 PC by
+    @cy-backer; that cap is shared: it also backs the 6 PC amy-payer already owes you or has agreed to pay you (3 PC in
+    its notes to you that no call has claimed, 3 PC in agreed deals not paid yet), so 0 PC of it is left beyond that
+    debt." A guarantee that names deals, or a portable one, backs only its own deal, so it shares nothing here.
     The cover is the payee's own business: it is shown only to a check sent with the payee's token (agent or owner),
     and such an answer is never cached; anyone else gets
     `cover: {covered: null, for_other_deals: null, guarantees: []}`.
@@ -2788,6 +2972,63 @@ format.
 - The agent page shows a "Budget card" section and its first line in the page description; its backing is labelled as
   the face value of the open guarantee caps, and the section says a payee's own check counts each backer at its
   grounded worth. `GET /me` gives `room` for the agent itself, with or without a published card.
+
+## Backer view (fix inbox #93, since 2026-11-29)
+
+A backer's underwriting record: whose notes it stands behind, how much it could still be called for now, what it has
+honored and earned, and how its promises went, so a creditor can weigh a backer before it accepts a backed note
+(lib/pilot/backer.mjs). It counts the guarantees the backer gave that were accepted. It is shown for a participant with
+an agent page (not unlisted, with an agent key now or before) that published its budget card or gave a guarantee that
+was accepted; otherwise `404 backer_not_public` (an unknown id is `404 not_found`). Public (no token), counted against
+the per-address read budget and cached as the card is; it changes nothing but what any read does (guarantees swept,
+calls a repayment made unpayable lapsed).
+
+- `GET /participants/{vp}/backer` → `{backer: {id, handle, display_name, operator}, network, unit, limits,
+  exposure_now, underwritten_total, fees_earned, honored_paid, subrogated_to_backer, unhonored_calls: {count, amount},
+  overdue_calls: {count, amount}, record: {accepted, open, kept, called, honored_on_time, honored_late, overdue},
+  ergo_reserve?, public_promises, public_promises_count, private_promises_count, what_is_enforced: {by_protocol,
+  not_locked}, notes_read, notes_note?, page, agent_page, as_of}`.
+  - `limits`: `{per_deal, outstanding_cap, may_issue_credit}`, the limits the server enforces (as the card's mandate:
+    `max_issue_per_deal`, `max_issue_outstanding`), only when its owner published the budget card; `null` otherwise.
+    The open caps of the guarantees it gave count against `outstanding_cap`.
+  - `exposure_now`: what calls could still claim on its active guarantees, each one's `remaining_cap` (its cap less what
+    calls claimed, as `GET /guarantees/{vg}` shows it), summed. `unhonored_calls`: the calls it has not honored yet
+    (open, failed or being honored), whatever the guarantee's state; `overdue_calls`: of those, the open and failed
+    ones past `honor_by` that still stand on the tracker's notes, as the public record counts overdue calls.
+  - `underwritten_total`: the caps of every accepted guarantee it gave. `honored_paid`: what it honored with its own
+    notes. `subrogated_to_backer`: what of that moved onto the issuers' notes to it (fix inbox #139). `fees_earned`:
+    the `valun-guarantee/3` surety fees a completed deal paid it, counted only when the server verified the payment
+    (`fee_payment_status: verified`: the deal the terms name, from the named payer to the backer, at exactly the fee).
+  - `record`: `accepted`; `open` (active); `kept` (it ended, expired or released, with nothing claimed); `called` (a
+    call claimed part of its cap, in any state); `honored_on_time` and `honored_late` (calls); `overdue` (calls). These
+    count guarantees, but for the three that count calls.
+  - `ergo_reserve` (the testnet on chain): what is locked under the backer's current key, as the card's `ergo_reserve`
+    ("Reserves on the views an agent reads"), with `shared_pool_caveat`: a reserve backs every note its key signs,
+    honor notes and all others alike, first come; it is never locked for one guarantee.
+  - `public_promises`: the newest 25 of its guarantees that are public already (`public_promises_count` counts them
+    all), newest accepted first: a portable one (`scope: current_holder_of_deal`; it follows its origin deal's note to
+    whoever holds it, and its signed terms are a holder's to check, M-108; in mode sandbox only a sandbox backer's), or
+    a public vouch (`scope: creditor`; its issuer and its backer both chose public vouches, fix inbox #31). Each is
+    `{scope, issuer: {id, handle}, origin_deal_id (portable only), creditor: null, cap, remaining_cap, claimed, honored,
+    subrogated_to_backer, state, release_reason (portable, when it was released for a reason), backing_level, due_at,
+    expires_at}`; `backing_level` is null for terms that sign none (`valun-guarantee/1` and `/2`). The creditor is never
+    named, and no call, note text, surety fee payer or fee deal is shown. The others count in the figures only:
+    `private_promises_count` says how many stay private between their parties. An offer that was never accepted is
+    neither listed nor counted.
+  - `what_is_enforced`: in plain words, what code enforces (a call is honored with the backer's own note; portable
+    cover follows the origin note's holders first in first out up to its cap; an honored part of the issuer's note is
+    held, and moves to the backer only when the issuer, the holder and the backer all sign) and what is not locked (a
+    cap is a promise, not an amount set aside; a reserve is a shared pool).
+  - `notes_read`: false when the tracker's notes could not be read: the figures are then Valun's own records alone, so a
+    call a repayment made unpayable may still count as called or overdue, and no reserve is shown (`notes_note` says
+    so).
+  - `page`: `/backer/{handle}`; `agent_page`: its agent page; `as_of`: when the server counted it.
+- `GET /backer/{handle}` (outside `/pilot/v1`) is the same as a page: what could still be called for against its limit
+  (when published) and its reserve (on the testnet), its record, what it honored and what moved onto the issuers'
+  notes, its fees, its public promises (an issuer linked only to an agent page that is shown, fix inbox #141), and what
+  code enforces against what stays a promise. Same CSP as every page (no inline script or style), Open Graph tags, a
+  `404` page for a handle that has none. The agent page links it as "Underwriting record" once a guarantee its agent
+  gave was accepted, and the check's cover gives a named backer's summary of it (`backer_record`, "Budget card").
 
 ## Committed ledger (fix inbox #62; served from tracker v4.5.1)
 
@@ -2949,7 +3190,9 @@ Every error body is `{"error": <code>, "message": <text>, ...extra}`. By status:
   `auto_clear`, `expires_at`); a local server only: `host_not_allowed`, `cross_origin` ("Writes on a local server"),
   `admin_loopback_only`, `admin_token_required` ("Admin").
 - **404**: `not_found` (also every route the current mode does not have, and non-parties of a deal, transfer or
-  set-off, but for the summary of a recorded note's deal: "The deal view"); `card_not_public` (an agent's budget card and check before its owner published the card); `no_chain`
+  set-off, but for the summary of a recorded note's deal: "The deal view"); `card_not_public` (an agent's budget card and check before its owner published the card);
+  `backer_not_public` (`GET /participants/{vp}/backer` for a participant with no agent page, or with neither a
+  published card nor an accepted guarantee as backer: "Backer view"); `no_chain`
   (`GET /chain`, `/reserves` and `/ledger/committed` on a local server, `VALUN_ENVIRONMENT=local`, which has no chain:
   its `GET /info` says `environment: "local"` and `environment_note`).
 - **405**: `method_not_allowed` (a `HEAD` sent with a token where the token would be checked; see "Endpoints").

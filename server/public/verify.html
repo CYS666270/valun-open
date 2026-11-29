@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#050608">
-<title>Verify a note receipt · Valun</title>
-<meta name="description" content="Check a Valun note receipt in your own browser: terms hashes and secp256k1 signatures, with no server call, and a plain list of what offline math cannot show.">
+<title>Verify a note receipt or a budget card · Valun</title>
+<meta name="description" content="Check a Valun note receipt or budget card in your own browser: terms hashes, secp256k1 signatures and AVL+ proofs against the tracker box, with no server call, and a plain list of what offline math cannot show.">
 <link rel="canonical" href="https://valun.tech/verify">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Valun">
@@ -81,6 +81,66 @@
       <p class="small" id="box-say">Paste the id of a reserve box or tracker box.</p>
       <div class="cmd"><pre><code id="box-cmd">curl -s http://127.0.0.1:9052/utxo/byId/BOX_ID</code></pre><button type="button" class="copy" id="box-copy">Copy</button></div>
       <p class="small">A testnet node answers with the box only while it is unspent, and 404 once it is spent or if there was never such a box. <code>curl -s http://127.0.0.1:9052/info</code> shows the node's height as <code>fullHeight</code>.</p>
+    </aside>
+  </div>
+</section>
+
+<section class="vf vf-card" id="card-check" aria-labelledby="card-h">
+  <div class="vf-head">
+    <h2 id="card-h">Check a budget card against its tracker box</h2>
+    <p class="lede">A budget card read with <code>?proof=1</code> (<code>valun-card-proof/1</code>) lists the notes an agent owes and holds on the tracker, each with an AVL+ lookup proof. Your browser recomputes the card hash and every debt key, and folds each proof up to the tree’s digest. Then you compare R5 with the tracker box on a chain source of your own. Nothing is sent anywhere.</p>
+  </div>
+
+  <div class="vf-instrument" id="card-instrument">
+    <p class="vf-verdict" id="card-verdict" role="status">No card checked yet</p>
+    <p class="vf-failed" id="card-verdict-failed">Load the sample, or paste a card read with <code>GET /pilot/v1/participants/ID/card?proof=1</code>.</p>
+    <div class="vf-anchor" id="card-anchor" hidden>
+      <p class="vf-anchor-state" id="card-anchor-state"></p>
+      <dl class="vf-values">
+        <dt>R5 to compare</dt><dd><code id="card-r5-hex"></code></dd>
+        <dt>Tree digest</dt><dd><code id="card-digest"></code></dd>
+        <dt>Tracker box</dt><dd id="card-box"></dd>
+      </dl>
+      <div class="cmd"><pre><code id="card-box-cmd">curl -s http://127.0.0.1:9052/utxo/byId/BOX_ID</code></pre><button type="button" class="copy" id="card-box-copy">Copy</button></div>
+      <p class="small" id="card-box-say"></p>
+    </div>
+    <p class="vf-boundline">Offline math cannot see whether the chain holds this R5, whether the card leaves a note out, or what was redeemed. <a href="#card-unproven">What it cannot show</a></p>
+  </div>
+
+  <div class="vf-tools" role="group" aria-label="Card tools">
+    <button type="button" class="btn primary" id="card-load">Load sample budget card</button>
+    <button type="button" class="btn" id="card-tamper-total">Tamper 1 unit in a note total</button>
+    <button type="button" class="btn" id="card-tamper-proof">Tamper one proof label</button>
+    <button type="button" class="btn" id="card-verify">Verify pasted card JSON</button>
+  </div>
+  <p class="vf-change" id="card-change" role="status"></p>
+  <div class="vf-editor">
+    <label for="card-json">Card JSON, read with <code>?proof=1</code>, or one <code>valun-avl-proof/1</code> proof.</label>
+    <textarea id="card-json" rows="12" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"></textarea>
+    <label class="vf-box-label vf-r5-label" for="card-r5">R5 of the tracker box, read on your own node or an explorer (optional for a card; one proof alone needs it)</label>
+    <input class="vf-box-id" id="card-r5" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="80">
+    <p class="small" id="card-r5-say">Leave it empty to check the proofs against the digest the card names.</p>
+    <p class="vf-specimen">The sample is made up: <b>ana-studio</b>’s card, with the notes it owes <b>bo-relay</b>, <b>cy-maker</b> and <b>dee-press</b> and the one it holds from <b>g-underwriter</b>, against the tree of the six notes a made-up tracker box commits. Its note to dee-press came after that box, so its proof shows it absent from the tree. The card’s two links (check and page) are left out; the rest is as the server gives it. Its box is on no chain.</p>
+  </div>
+
+  <div class="vf-blueprint">
+    <section class="vf-proven" aria-labelledby="card-proven-h">
+      <h3 id="card-proven-h" class="vf-col-h">Proven offline by hashes</h3>
+      <p class="vf-col-say">Each row says how it was checked: a hash, a match between fields, or a proof that folds up to the digest.</p>
+      <div id="card-checks"></div>
+    </section>
+    <aside class="vf-unproven" id="card-unproven" aria-labelledby="card-unproven-h">
+      <h3 id="card-unproven-h" class="vf-col-h">Not proven offline</h3>
+      <p class="vf-col-say">A proof ties a note to a digest. It cannot show what the chain holds, or what the card leaves out.</p>
+      <ol class="vf-limits">
+        <li><strong>Whether a tracker box holds this R5.</strong> Read the box on your own node or an explorer: its R5 must be the R5 shown here, and its first token the tracker NFT this network publishes.</li>
+        <li><strong>Whether the card lists every note.</strong> A note under a key the card does not name, or one the server leaves out, cannot be seen here.</li>
+        <li><strong>What was redeemed, and what is outstanding.</strong> Each reserve’s own box records redemptions, not the tracker box.</li>
+        <li><strong>Whose keys these are.</strong> The card names them; no key signs a card.</li>
+      </ol>
+      <h4>Only the server’s word</h4>
+      <dl class="vf-said" id="card-said"></dl>
+      <p class="small">The mandate, the room, the backing and the record: card_hash shows only that the mandate is the one the hash names. A live total that differs from the one in the tree waits for the next tracker box.</p>
     </aside>
   </div>
 </section>

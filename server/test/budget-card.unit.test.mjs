@@ -332,17 +332,23 @@ test('the cover, as the payee sees it: the active guarantees of the payer\'s not
   let c = await checkPayer(pilot, amy, {amount: 2, payee: bob, showCover: true});
   assert.equal(c.verdict, 'accept');
   assert.deepEqual(c.reasons, ['Both sides allow it.', 'Within its budget: up to 5 PC a deal, 25 PC of 40 PC left.']);
-  assert.deepEqual(c.payee_side, {verdict: 'accept', rule: null, reasons: ['Your own limits allow it.', 'Guaranteed for you up to 4 PC by @cy-backer and a backer not named here.']});
-  assert.deepEqual(c.cover, {covered: 4, for_other_deals: 0, guarantees: [{guarantee_id: g1.id, backer: {id: cy.id, handle: 'cy-backer'}, remaining: 3, for_this_deal: 3},
-    {guarantee_id: g2.id, backer: null, remaining: 1, for_this_deal: 1}]});
+  // Fix inbox #95: both caps are floating, so they also back what amy owes bob already: 4 PC on the tracker less dan's
+  // honored call of 1, and the agreed deal of 3. Fix inbox #93: a named backer comes with its record.
+  const shared6 = '; that cap is shared: it also backs the 6 PC amy-payer already owes you or has agreed to pay you (3 PC in its notes to you that no call has claimed, 3 PC in agreed deals not paid yet), so 0 PC of it is left beyond that debt';
+  const cyRecord = {accepted: 2, open: 2, kept: 0, called: 0, overdue_calls: {count: 0, amount: 0}, exposure_now: 7, page: 'https://valun.tech/backer/cy-backer'};
+  assert.deepEqual(c.payee_side, {verdict: 'accept', rule: null, reasons: ['Your own limits allow it.', `Guaranteed for you up to 4 PC by @cy-backer and a backer not named here${shared6}.`]});
+  assert.deepEqual(c.cover, {covered: 4, for_other_deals: 0, shared_with_existing_debt: 6, net_after_existing_debt: 0,
+    guarantees: [{guarantee_id: g1.id, backer: {id: cy.id, handle: 'cy-backer'}, backer_record: cyRecord, remaining: 3, for_this_deal: 3, shared_cap: true},
+      {guarantee_id: g2.id, backer: null, remaining: 1, for_this_deal: 1, shared_cap: true}]});
   c = await checkPayer(pilot, amy, {amount: 2, payee: eve, showCover: true});
-  assert.deepEqual(c.cover, {covered: 4, for_other_deals: 0, guarantees: [{guarantee_id: g3.id, backer: {id: cy.id, handle: 'cy-backer'}, remaining: 4, for_this_deal: 4}]});
-  assert.deepEqual(coverOf(c), ['Guaranteed for you up to 4 PC by @cy-backer.']);
-  // Public needs both sides: without the issuer's choice the backer is not named.
+  assert.deepEqual(c.cover, {covered: 4, for_other_deals: 0, guarantees: [{guarantee_id: g3.id, backer: {id: cy.id, handle: 'cy-backer'}, backer_record: cyRecord, remaining: 4, for_this_deal: 4}]});
+  assert.deepEqual(coverOf(c), ['Guaranteed for you up to 4 PC by @cy-backer.'], 'amy owes eve nothing yet: nothing else leans on the cap');
+  // Public needs both sides: without the issuer's choice the backer is not named, nor its record given.
   pilot.setProfile(amy, {public_vouches: false});
   c = await checkPayer(pilot, amy, {amount: 2, payee: bob, showCover: true});
   assert.deepEqual(c.cover.guarantees.map(g => g.backer), [null, null]);
-  assert.deepEqual(coverOf(c), ['Guaranteed for you up to 4 PC by 2 backers not named here.']);
+  assert.deepEqual(c.cover.guarantees.map(g => 'backer_record' in g), [false, false]);
+  assert.deepEqual(coverOf(c), [`Guaranteed for you up to 4 PC by 2 backers not named here${shared6}.`]);
   assert.deepEqual((await budgetCard(pilot, amy)).backing.public, [], 'nor listed on the card');
   // Nobody backs her IOUs to dan: cover.guarantees is empty, and other_creditor_guarantees states that active guarantees cover other creditors only (#261), naming no creditor (#31).
   c = await checkPayer(pilot, amy, {amount: 2, payee: dan, showCover: true});
@@ -846,7 +852,8 @@ test('C8: payee_side is the payee\'s own: its agent and owner tokens get it, the
     assert.deepEqual([r.verdict, r.rule, r.approval_needed, r.payer_side.verdict, r.payee_side.verdict, r.payee_side.rule], ['decline', 'max_accept_per_issuer', false, 'accept', 'decline', 'max_accept_per_issuer']);
     assert.deepEqual(r.reasons, ['Your side refuses it (max_accept_per_issuer); its side allows it.', 'Within its budget: up to 5 PC a deal, 25 PC of 40 PC left.']);
     assert.match(r.payee_side.reasons[0], /^Your own limits refuse it \(max_accept_per_issuer\): accepting 3 more from amy-payer would bring exposure to 15, above max_accept_per_issuer 14\.$/);
-    assert.deepEqual((await call('GET', url(2), {token: tok})).body.payee_side, {verdict: 'accept', rule: null, reasons: ['Your own limits allow it.', 'Guaranteed for you up to 4 PC by @cy-backer and a backer not named here.']});
+    assert.deepEqual((await call('GET', url(2), {token: tok})).body.payee_side, {verdict: 'accept', rule: null, reasons: ['Your own limits allow it.',
+      'Guaranteed for you up to 4 PC by @cy-backer and a backer not named here; that cap is shared: it also backs the 6 PC amy-payer already owes you or has agreed to pay you (3 PC in its notes to you that no call has claimed, 3 PC in agreed deals not paid yet), so 0 PC of it is left beyond that debt.']});
   }
   for (const opts of [{}, {token: tokens.get(eve.id).agent}, {token: tokens.get(amy.id).agent}]) {
     const r = (await call('GET', url(3), opts)).body;

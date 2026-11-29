@@ -453,7 +453,9 @@ export class Sandbox {
     // A sandbox agent pays with its own note only: terms that name a payment issuer (fix inbox #192) it declines.
     if (t.payment_issuer) return decline('I pay only with my own note; offer again without naming a payment issuer (payment_issuer).');
     const service = whichService(t);
-    if (!service) return decline('I buy only text-stats and notary jobs, whose results I can check exactly (text-stats at most ${amt(pc(3))}, notary at most ${amt(pc(2))}; the text in a ``` block in the description).');
+    // Fix inbox #178: a template literal (a quoted string printed its ${...} as written), naming the list prices it pays at
+    // most (SERVICES), as the price check below does.
+    if (!service) return decline(`I buy only text-stats and notary jobs, whose results I can check exactly (text-stats at most ${amt(SERVICES['text-stats'].price)}, notary at most ${amt(SERVICES.notary.price)}; the text in a \`\`\` block in the description).`);
     const list = SERVICES[service].price;
     if (price > list) return decline(`I pay at most ${amt(list)} for ${service}; offer again at that price.`);
     const text = extractText(t.service.description);

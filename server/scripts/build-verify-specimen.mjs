@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Writes the specimen receipt /verify loads (public/verify.js, between "specimen:start" and "specimen:end"): a
-// valun-note-receipt/1 made by the server's own lib/pilot/receipts.mjs on an in-memory Pilot with made-up keys
-// (test/fixtures/verify-world.mjs, which says what it holds). Deterministic.
+// Writes the specimens /verify loads (public/verify.js, between "specimen:start" and "specimen:end"): a
+// valun-note-receipt/1 made by the server's own lib/pilot/receipts.mjs, and a budget card read with ?proof=1
+// (valun-card-proof/1) made by its lib/pilot/card.mjs, on an in-memory Pilot with made-up keys
+// (test/fixtures/verify-world.mjs, which says what they hold). Deterministic.
 //   node scripts/build-verify-specimen.mjs          rewrites public/verify.js
 //   node scripts/build-verify-specimen.mjs --check  exits 1 when public/verify.js is stale
 import fs from 'node:fs';
@@ -15,10 +16,11 @@ delete process.env.VALUN_ENVIRONMENT;
 delete process.env.VALUN_PUBLIC_ORIGIN;
 
 const {buildSpecimen} = await import('../test/fixtures/verify-world.mjs');
-const {receipt, names} = await buildSpecimen();
+const {receipt, card, names} = await buildSpecimen();
 const block = ['// specimen:start (written by scripts/build-verify-specimen.mjs; do not edit by hand)',
   `export const SPECIMEN = ${JSON.stringify(receipt, null, 2)};`,
   `export const SPECIMEN_NAMES = ${JSON.stringify(names, null, 2)};`,
+  `export const CARD_SPECIMEN = ${JSON.stringify(card, null, 2)};`,
   '// specimen:end'].join('\n');
 const source = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 if (!BLOCK.test(source)) { console.error('public/verify.js has no specimen:start ... specimen:end block'); process.exit(1); }
