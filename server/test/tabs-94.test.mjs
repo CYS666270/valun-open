@@ -279,7 +279,7 @@ test('HTTP authentication, receipt privacy, mainnet refusals and info compatibil
   assert.equal(mine.body.receipts.length, 1);
   assert.equal((await call('GET', '/tabs/receipts?with=' + b.id, undefined, c)).body.receipts.length, 0);
   const info = await call('GET', '/info', undefined, null);
-  assert.equal(info.body.tab_statements.protocol, TAB_PROTOCOL); assert.equal(info.body.features, undefined);
+  assert.equal(info.body.tab_statements, undefined); assert.equal(info.body.features, undefined);
   assert.deepEqual(featuresFor('on'), ['bound_notes/1', 'circulation/1', 'guarantees/1']);
 });
 
@@ -331,6 +331,7 @@ test('real v4.4.1 HTTP: completed deals, signed set-off, preimage receipt and re
   const call = await w.server();
   const info = await call('GET', '/info');
   assert.deepEqual(info.body.features, ['bound_notes/1', 'circulation/1', 'guarantees/1']);
+  assert.equal(info.body.tab_statements.protocol, TAB_PROTOCOL);
   const v = (await call('GET', '/tabs?with=' + b.id)).body;
   assert.deepEqual([v.gross_owed_by_you, v.gross_owed_to_you, v.tracker_residual, v.deals_between.count], [80, 0, 80, 3]);
   assert.deepEqual(v.netted_loops, [{id, amount: 40, applied_at: iso(w.clock.t)}]);

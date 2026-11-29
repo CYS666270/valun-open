@@ -475,9 +475,8 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         ...(BUILD_SHA ? {build: BUILD_SHA} : {}),
         description: infoDescription(mode),
         statements: sources(statements),
-        tab_statements: TAB_INFO,
         participants: Object.values(pilot.s.participants).filter(x => x.status === 'active').length,
-        ...(mode !== 'off' ? {features: featuresFor(mode), novation: NOVATION_INFO, circulation_statements: sources(circulationStatements)} : {}),
+        ...(mode !== 'off' ? {features: featuresFor(mode), novation: NOVATION_INFO, circulation_statements: sources(circulationStatements), tab_statements: TAB_INFO} : {}),
         // Guarantees (fix inbox #18; modes sandbox and on): the protocol, its bounds and the statements each party signs;
         // with a chain, what a /3 shared_reserve's collateral_ref must name (surety.mjs).
         ...(mode === 'sandbox' || mode === 'on' ? {guarantees: {...GUARANTEE_INFO, ...suretyInfo(pilot)}, guarantee_statements: sources(guaranteeStatements)} : {}),

@@ -1412,7 +1412,7 @@ redeemed, transferred out, or replaced ambiguously, the view retains the signed 
 acknowledgment from silently offsetting newly issued debt. An explicit retirement-link protocol is future work;
 this route never guesses which acknowledgment a tracker reduction retired.
 
-`GET /info` advertises `tab_statements` with both protocol names, allowed rails, the signature text, and
+`GET /info` (in modes `bound`, `sandbox`, and `on`) advertises `tab_statements` with both protocol names, allowed rails, the signature text, and
 `tracker_mutation: false`. Existing `features` arrays are unchanged for released clients and their exact-array tests.
 
 ## Circulating credit (server release v16)
