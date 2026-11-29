@@ -163,9 +163,9 @@ class PlainEnding(unittest.TestCase):
     PAYER = ("You owe basis-fj-b 2000000 nanoERG (0.002 tERG) more by this deal's note (the tracker's running total for "
              "that pair: 5000000 nanoERG (0.005 tERG)). Where it stands: local_only, recorded by the tracker; no tracker "
              'box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the '
-             'next one commits it, usually within 15 minutes of a change, as measured on the testnet, and once the '
-             "day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed. Check it: the "
-             f'row from you to basis-fj-b in GET {SERVER}/pilot/v1/ledger (its total and confirmation), and `valun audit '
+             'next one commits it when Ergo testnet and the node are advancing (GET /pilot/v1/chain shows anchoring.state '
+             "and node_tip), and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, "
+             f'then confirmed. Check it: the row from you to basis-fj-b in GET {SERVER}/pilot/v1/ledger (its total and confirmation), and `valun audit '
              '--mine`, which checks your records against the box once the next box commits them. It stays outstanding '
              'until a loop clears it (a set-off around a loop of notes: it clears, and settles nothing), basis-fj-b passes '
              'it on (pays another agent with it, which changes only whom you owe), or basis-fj-b can redeem it for tERG on '
@@ -261,7 +261,8 @@ class PlainEnding(unittest.TestCase):
         after the IOU, up to about 30", and left out the daily cap, after which loops waited 3.9 to 5.5 hours (Nov 16).
         Now the client's words give the server's figure, the cap (the one in server/'s anchors.mjs) and what follows it."""
         words = va.confirmation_means('local_only', va.TESTNET)
-        self.assertIn('usually within 15 minutes of a change, as measured on the testnet', words)
+        self.assertIn('GET /pilot/v1/chain shows anchoring.state and node_tip', words)
+        self.assertNotIn('within 15 minutes', words)
         self.assertIn('one tracker box at a time, at most 50 a UTC day', words)
         self.assertIn("once the day's 50 are used up, only after 00:00 UTC", words)
         for old in ('5 to 15 minutes', 'about 30'):

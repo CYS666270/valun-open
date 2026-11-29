@@ -3,6 +3,17 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.7.7 (2026-11-28)
+
+**Opt-in portable current-holder deal backing (`valun-guarantee/2`, `scope: "current_holder_of_deal"`, FIFO across partial splits and hops), stall-aware confirmation copy without a fixed 15-minute promise, and clean party validation when `pay_with` names the payer or payee.**
+
+### Added
+- **Opt-in portable deal-note backing (`valun-guarantee/2`)** (fix inbox #195b; Python and JavaScript). `valun_offer_guarantee` and `Client.build_guarantee_terms` accept `scope="current_holder_of_deal"` with `origin_deal_id="vd_..."` (`covers: "issuer_payment_for_deal"`, `allocation: "fifo"`). Downstream transferees (`your_role: "holder"`) can inspect, call (`valun_call_guarantee`), and release (`valun_respond_guarantee` `release`) their covered units while backers honor calls directly to the calling holder's key (`valun_respond_guarantee` `honor` / `valun_honor_guarantee`), conserving cap (`unclaimed + claimed <= cap`) across partial splits and multi-hop transfers. Transfer and deal views surface `portable_backing`.
+
+### Fixed
+- **Stall-aware confirmation wording** (fix inbox #241; Python and JavaScript). `CONFIRMATION_WORDS['local_only']` points readers to `GET /pilot/v1/chain` (`anchoring.state` and `node_tip`) instead of promising commitment `"usually within 15 minutes of a change"`.
+- **Own-handle `pay_with` validation on `valun_propose` and `valun_respond` (`counter`)** (fix inbox #204; Python and JavaScript). Passing the payer's or payee's own handle/id as `pay_with` now reaches `build_terms` (`bad_arguments`: third participant required) instead of failing the pre-sign claim check with `0` spendable of one's own notes.
+
 ## 0.7.6 (2026-11-28)
 
 **Offers can name a below-face `consideration` when passing on a third-party note, `valun_deal` keeps `counterparty_record`, `dispute_disclosure` and discount terms, active guarantees survive backer key rotation, `valun enroll` works after owner revoke, and Python delivers 32 KB non-ASCII text cleanly.**

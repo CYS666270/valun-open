@@ -1648,9 +1648,9 @@ def exact_facts(terms, content, counterparty):
 # to 5.5 hours).
 CONFIRMATION_WORDS = {
     'local_only': ('recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker '
-                   'box at a time, at most 50 a UTC day: the next one commits it, usually within 15 minutes of a change, '
-                   "as measured on the testnet, and once the day's 50 are used up, only after 00:00 UTC. The "
-                   'confirmation then reads pending, then confirmed'),
+                   'box at a time, at most 50 a UTC day: the next one commits it when Ergo testnet and the node are '
+                   "advancing (GET /pilot/v1/chain shows anchoring.state and node_tip), and once the day's 50 are used up, "
+                   'only after 00:00 UTC. The confirmation then reads pending, then confirmed'),
     'pending': 'a tracker box carries it and waits for an Ergo testnet block; the confirmation then reads confirmed',
     'confirmed': 'a confirmed tracker box on Ergo testnet commits it',
 }
@@ -2493,7 +2493,7 @@ class ValunAgent:
             if a.get('consideration') is not None:
                 p_num, _due_num, _ttl_num = self._offer_numbers(a, unit)
                 self._check_consideration(a, p_num, issuer is not None, unit)
-            if a.get('role') == 'payer' and issuer is not None:
+            if a.get('role') == 'payer' and issuer is not None and issuer.get('id') not in (c.participant_id, other.get('id')):
                 p_num, _due_num, _ttl_num = self._offer_numbers(a, unit)
                 self._check_spendable_claim(c, issuer['id'], issuer.get('handle'), p_num, unit)
             return snap
@@ -2569,7 +2569,8 @@ class ValunAgent:
             eff_price = snap['checked']['price'] if new_p is None else new_p
             if a.get('consideration') is not None:
                 self._check_consideration(a, eff_price, eff_issuer is not None, unit)
-            if snap['checked']['role'] == 'payer' and eff_issuer is not None:
+            if snap['checked']['role'] == 'payer' and eff_issuer is not None \
+                    and eff_issuer.get('id') not in (c.participant_id, snap['checked']['terms']['payee']['id']):
                 eff_handle = eff_issuer.get('handle') or _issuer_handle(snap, eff_issuer)
                 self._check_spendable_claim(c, eff_issuer['id'], eff_handle, eff_price, unit)
         if name == 'valun_review_delivery' and a.get('decision') == 'accept':

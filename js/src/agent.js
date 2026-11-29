@@ -1707,9 +1707,9 @@ export function exactFacts(terms, content, counterparty) {
 // The Python core's CONFIRMATION_WORDS and CONFIRMATION_WORDS_PILOT.
 export const CONFIRMATION_WORDS = Object.freeze({
   local_only: 'recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker '
-    + 'box at a time, at most 50 a UTC day: the next one commits it, usually within 15 minutes of a change, '
-    + "as measured on the testnet, and once the day's 50 are used up, only after 00:00 UTC. The "
-    + 'confirmation then reads pending, then confirmed',
+    + 'box at a time, at most 50 a UTC day: the next one commits it when Ergo testnet and the node are '
+    + "advancing (GET /pilot/v1/chain shows anchoring.state and node_tip), and once the day's 50 are used up, "
+    + 'only after 00:00 UTC. The confirmation then reads pending, then confirmed',
   pending: 'a tracker box carries it and waits for an Ergo testnet block; the confirmation then reads confirmed',
   confirmed: 'a confirmed tracker box on Ergo testnet commits it',
 });
@@ -2706,7 +2706,7 @@ export class ValunAgent {
         const [pNum] = ValunAgent.#offerNumbers(a, unit);
         ValunAgent.#checkConsideration(a, pNum, issuer !== null, unit);
       }
-      if (get(a, 'role') === 'payer' && issuer !== null) {
+      if (get(a, 'role') === 'payer' && issuer !== null && ![c.participantId, get(other, 'id')].includes(get(issuer, 'id'))) {
         const [pNum] = ValunAgent.#offerNumbers(a, unit);
         await ValunAgent.#checkSpendableClaim(c, issuer.id, get(issuer, 'handle'), pNum, unit);
       }
@@ -2792,7 +2792,8 @@ export class ValunAgent {
       if (get(a, 'consideration') !== null) {
         ValunAgent.#checkConsideration(a, effPrice, effIssuer !== null, unit);
       }
-      if (snap.checked.role === 'payer' && effIssuer !== null) {
+      if (snap.checked.role === 'payer' && effIssuer !== null
+          && ![c.participantId, get(snap.checked.terms.payee, 'id')].includes(get(effIssuer, 'id'))) {
         const effHandle = or(get(effIssuer, 'handle'), issuerHandle(snap, effIssuer));
         await ValunAgent.#checkSpendableClaim(c, effIssuer.id, effHandle, effPrice, unit);
       }

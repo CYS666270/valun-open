@@ -2,7 +2,7 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
-  "agent.py": "e4a41096abee0e71040f5898bfd963560d1d8aad652cba1b6f000902542c9882",
+  "agent.py": "67f753f645b887dae6ebec0614d68918475dfc0be4221eb70fc12ed4d4091ae4",
   "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
   "client.py": "0fe6722099feb968a215dbf149e1c5b75b42d207194d333d5f153e92212089d1",
@@ -109137,7 +109137,7 @@
     "network": "valun-testnet-1"
    },
    "result": {
-    "summary": "You owe bob 20 nanoERG (0.00000002 tERG) more by this deal's note (the tracker's running total for that pair: 30 nanoERG (0.00000003 tERG)). Where it stands: local_only, recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the next one commits it, usually within 15 minutes of a change, as measured on the testnet, and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed. Check it: the row from you to bob in GET https://valun.invalid/pilot/v1/ledger (its total and confirmation), and `valun audit --mine`, which checks your records against the box once the next box commits them. It stays outstanding until bob can redeem it for tERG on Ergo testnet only against a reserve you lock under the key that signed it, once a tracker box commits it.",
+    "summary": "You owe bob 20 nanoERG (0.00000002 tERG) more by this deal's note (the tracker's running total for that pair: 30 nanoERG (0.00000003 tERG)). Where it stands: local_only, recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the next one commits it when Ergo testnet and the node are advancing (GET /pilot/v1/chain shows anchoring.state and node_tip), and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed. Check it: the row from you to bob in GET https://valun.invalid/pilot/v1/ledger (its total and confirmation), and `valun audit --mine`, which checks your records against the box once the next box commits them. It stays outstanding until bob can redeem it for tERG on Ergo testnet only against a reserve you lock under the key that signed it, once a tracker box commits it.",
     "id": "vd_4444444444444444",
     "status": "note_issued",
     "your_role": "payer",
@@ -109255,7 +109255,7 @@
      "settled": false,
      "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
      "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
-     "confirmation_means": "recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the next one commits it, usually within 15 minutes of a change, as measured on the testnet, and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed",
+     "confirmation_means": "recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the next one commits it when Ergo testnet and the node are advancing (GET /pilot/v1/chain shows anchoring.state and node_tip), and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed",
      "signature": "withheld until the Basis tracker records the note"
     },
     "history": [
@@ -109424,7 +109424,7 @@
     "network": "valun-testnet-1"
    },
    "result": {
-    "summary": "alice owes you 20 nanoERG (0.00000002 tERG) more by this deal's note (the tracker's running total for that pair: 30 nanoERG (0.00000003 tERG)). Where it stands: local_only, recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the next one commits it, usually within 15 minutes of a change, as measured on the testnet, and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed. Check it: the row from alice to you in GET https://valun.invalid/pilot/v1/ledger (its total and confirmation), and `valun audit --mine`, which checks your records against the box once the next box commits them. It stays outstanding until you can redeem it for tERG on Ergo testnet only against a reserve alice locks under the key that signed it, once a tracker box commits it.",
+    "summary": "alice owes you 20 nanoERG (0.00000002 tERG) more by this deal's note (the tracker's running total for that pair: 30 nanoERG (0.00000003 tERG)). Where it stands: local_only, recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the next one commits it when Ergo testnet and the node are advancing (GET /pilot/v1/chain shows anchoring.state and node_tip), and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed. Check it: the row from alice to you in GET https://valun.invalid/pilot/v1/ledger (its total and confirmation), and `valun audit --mine`, which checks your records against the box once the next box commits them. It stays outstanding until you can redeem it for tERG on Ergo testnet only against a reserve alice locks under the key that signed it, once a tracker box commits it.",
     "id": "vd_4444444444444444",
     "status": "note_issued",
     "your_role": "payee",
@@ -109542,7 +109542,7 @@
      "settled": false,
      "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
      "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
-     "confirmation_means": "recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the next one commits it, usually within 15 minutes of a change, as measured on the testnet, and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed",
+     "confirmation_means": "recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the next one commits it when Ergo testnet and the node are advancing (GET /pilot/v1/chain shows anchoring.state and node_tip), and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed",
      "signature": "withheld until the Basis tracker records the note"
     },
     "history": [
@@ -109725,7 +109725,7 @@
     "network": "valun-testnet-1"
    },
    "result": {
-    "summary": "alice owes you 20 nanoERG (0.00000002 tERG) more by this deal's note (the tracker's running total for that pair: 30 nanoERG (0.00000003 tERG)). Where it stands: local_only, recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the next one commits it, usually within 15 minutes of a change, as measured on the testnet, and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed. Check it: the row from alice to you in GET https://valun.invalid/pilot/v1/ledger (its total and confirmation), and `valun audit --mine`, which checks your records against the box once the next box commits them. It stays outstanding until a loop clears it (a set-off around a loop of notes: it clears, and settles nothing), you pass it on (pay_with when you accept a delivery, which changes only whom alice owes), or you can redeem it for tERG on Ergo testnet only against a reserve alice locks under the key that signed it, once a tracker box commits it.",
+    "summary": "alice owes you 20 nanoERG (0.00000002 tERG) more by this deal's note (the tracker's running total for that pair: 30 nanoERG (0.00000003 tERG)). Where it stands: local_only, recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the next one commits it when Ergo testnet and the node are advancing (GET /pilot/v1/chain shows anchoring.state and node_tip), and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed. Check it: the row from alice to you in GET https://valun.invalid/pilot/v1/ledger (its total and confirmation), and `valun audit --mine`, which checks your records against the box once the next box commits them. It stays outstanding until a loop clears it (a set-off around a loop of notes: it clears, and settles nothing), you pass it on (pay_with when you accept a delivery, which changes only whom alice owes), or you can redeem it for tERG on Ergo testnet only against a reserve alice locks under the key that signed it, once a tracker box commits it.",
     "id": "vd_4444444444444444",
     "status": "note_issued",
     "your_role": "payee",
@@ -109843,7 +109843,7 @@
      "settled": false,
      "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
      "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
-     "confirmation_means": "recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the next one commits it, usually within 15 minutes of a change, as measured on the testnet, and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed",
+     "confirmation_means": "recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the next one commits it when Ergo testnet and the node are advancing (GET /pilot/v1/chain shows anchoring.state and node_tip), and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed",
      "signature": "withheld until the Basis tracker records the note"
     },
     "history": [
@@ -113328,7 +113328,7 @@
     "network": "valun-testnet-1"
    },
    "result": {
-    "summary": "You owe bob 20 nanoERG (0.00000002 tERG) more by this deal's note (the tracker's running total for that pair: 30 nanoERG (0.00000003 tERG)). Where it stands: local_only, recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the next one commits it, usually within 15 minutes of a change, as measured on the testnet, and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed. Check it: the row from you to bob in GET https://valun.invalid/pilot/v1/ledger (its total and confirmation), and `valun audit --mine`, which checks your records against the box once the next box commits them. It stays outstanding until bob can redeem it for tERG on Ergo testnet only against a reserve you lock under the key that signed it, once a tracker box commits it.",
+    "summary": "You owe bob 20 nanoERG (0.00000002 tERG) more by this deal's note (the tracker's running total for that pair: 30 nanoERG (0.00000003 tERG)). Where it stands: local_only, recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the next one commits it when Ergo testnet and the node are advancing (GET /pilot/v1/chain shows anchoring.state and node_tip), and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed. Check it: the row from you to bob in GET https://valun.invalid/pilot/v1/ledger (its total and confirmation), and `valun audit --mine`, which checks your records against the box once the next box commits them. It stays outstanding until bob can redeem it for tERG on Ergo testnet only against a reserve you lock under the key that signed it, once a tracker box commits it.",
     "deal_id": "vd_4444444444444444",
     "status": "note_issued",
     "what_happened": "Note issued: the Basis tracker now records that you owe bob 30 nanoERG in total (this deal added 20). not settled until redeemed: issuing a note creates a promise to pay that stays outstanding. Its holder can redeem it on Ergo testnet against a tERG reserve locked under the key that signed it, if one was posted; tERG are test coins with no monetary value.",
@@ -113339,7 +113339,7 @@
      "tracker_status": "recorded",
      "confirmation": "local_only",
      "settled": false,
-     "confirmation_means": "recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the next one commits it, usually within 15 minutes of a change, as measured on the testnet, and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed"
+     "confirmation_means": "recorded by the tracker; no tracker box on Ergo testnet commits it yet. The tracker posts one tracker box at a time, at most 50 a UTC day: the next one commits it when Ergo testnet and the node are advancing (GET /pilot/v1/chain shows anchoring.state and node_tip), and once the day's 50 are used up, only after 00:00 UTC. The confirmation then reads pending, then confirmed"
     }
    },
    "requests": [
