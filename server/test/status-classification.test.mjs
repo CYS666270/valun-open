@@ -1,5 +1,5 @@
 // Closed-world classification of deal statuses (lib/pilot/status.mjs; design §5.2, invariant I-MANDATE): exactly the
-// 19 statuses are classified, every classification is complete and consistent, every status the server code names is
+// 20 statuses are classified, every classification is complete and consistent, every status the server code names is
 // classified, and exposure(), position(), inbox() and revokeAgent() treat synthetic deals in every status as expected.
 // The expectations for the 16 statuses of v15 are written out by hand (what v15 does), not derived from the table.
 // No tracker: the Pilot gets a stub basis and an explicit ledger; nothing here calls the tracker or the signer.
@@ -13,14 +13,16 @@ import crypto from 'node:crypto';
 import {Pilot, PilotStore, PILOT_DENOMINATION, DEFAULT_MANDATE} from '../lib/pilot/core.mjs';
 import {STATUS_CLASS, statusClass, bucketCounts, inboxSection, INBOX_SECTIONS, POSITION_BUCKETS, BUCKETS, REVOKE_ACTIONS, EXPIRY_KINDS, ACTION_SETS} from '../lib/pilot/status.mjs';
 
-// The closed list: the 16 statuses of v15 and the three of circulating credit (design §4.8).
+// The closed list: the 16 statuses of v15, the three of circulating credit (design §4.8) and rolled_over (#265).
 const ALL_STATUSES = ['open', 'proposed_awaiting_owner', 'accepted_awaiting_owner', 'agreed', 'delivered', 'completion_awaiting_owner',
   'issuing_note', 'note_failed', 'note_issued', 'disputed', 'declined', 'withdrawn', 'expired', 'rejected_by_owner', 'cancelled',
-  'expired_undelivered', 'paying_by_transfer', 'paid_by_transfer', 'payment_due'];
+  'expired_undelivered', 'paying_by_transfer', 'paid_by_transfer', 'payment_due', 'rolled_over'];
+// Not in v15: circulating credit's (and rolled_over, which needs it too).
+const NOT_V15 = ['paying_by_transfer', 'paid_by_transfer', 'payment_due', 'rolled_over'];
 const FIELDS = ['committed', 'reserved', 'terminal', 'offer_phase', 'bucket', 'payer_inbox', 'payee_inbox', 'revoke', 'expiry', 'actions'];
 const COMMITTED = ['accepted_awaiting_owner', 'agreed', 'delivered', 'completion_awaiting_owner', 'issuing_note', 'note_failed', 'paying_by_transfer', 'payment_due'];
 const RESERVED_IF_OWN = ['open', 'proposed_awaiting_owner'];
-const TERMINAL = ['note_issued', 'paid_by_transfer', 'disputed', 'declined', 'withdrawn', 'expired', 'rejected_by_owner', 'cancelled', 'expired_undelivered'];
+const TERMINAL = ['note_issued', 'paid_by_transfer', 'disputed', 'declined', 'withdrawn', 'expired', 'rejected_by_owner', 'cancelled', 'expired_undelivered', 'rolled_over'];
 
 const dirs = [];
 after(() => { for (const d of dirs) fs.rmSync(d, {recursive: true, force: true}); });
@@ -55,9 +57,9 @@ function addDeal(pilot, status, {P, Q, by, price}) {
 }
 const sum = (deals, statuses) => deals.filter(d => statuses.includes(d.status)).reduce((a, d) => a + d.versions[0].terms.price.amount, 0);
 
-test('closed world: exactly the 19 statuses are classified', () => {
-  assert.equal(ALL_STATUSES.length, 19);
-  assert.equal(new Set(ALL_STATUSES).size, 19);
+test('closed world: exactly the 20 statuses are classified', () => {
+  assert.equal(ALL_STATUSES.length, 20);
+  assert.equal(new Set(ALL_STATUSES).size, 20);
   assert.deepEqual(Object.keys(STATUS_CLASS).sort(), [...ALL_STATUSES].sort());
   assert.ok(Object.isFrozen(STATUS_CLASS) && Object.values(STATUS_CLASS).every(Object.isFrozen), 'the table cannot be changed at run time');
   for (const s of ['paid', 'toString', 'constructor', '__proto__', '', null, undefined, 42]) assert.equal(statusClass(s), null, `not a status: ${String(s)}`);
@@ -103,7 +105,7 @@ test('every classification has every field, with a valid and consistent value', 
     open: 'cancel', proposed_awaiting_owner: 'cancel', accepted_awaiting_owner: 'cancel', agreed: 'keep', delivered: 'keep',
     completion_awaiting_owner: 'void_held_note', issuing_note: 'keep', note_failed: 'keep', note_issued: 'keep', disputed: 'keep',
     declined: 'keep', withdrawn: 'keep', expired: 'keep', rejected_by_owner: 'keep', cancelled: 'keep', expired_undelivered: 'keep',
-    paying_by_transfer: 'void_transfer', paid_by_transfer: 'keep', payment_due: 'keep'});
+    paying_by_transfer: 'void_transfer', paid_by_transfer: 'keep', payment_due: 'keep', rolled_over: 'keep'});
 });
 
 test('every deal status the server code names is classified', () => {
@@ -132,7 +134,7 @@ test('exposure: committed and reserved amounts per status, for the payer and for
   const ex = deals.find(d => d.status === 'agreed');
   assert.equal(pilot.exposure(P, ledger, {asRole: 'payer', excludeDealId: ex.id}).committed, sum(deals, COMMITTED) - ex.versions[0].terms.price.amount);
   // the v15 lists exactly, for the 16 statuses of v15
-  const v15 = deals.filter(d => !['paying_by_transfer', 'paid_by_transfer', 'payment_due'].includes(d.status));
+  const v15 = deals.filter(d => !NOT_V15.includes(d.status));
   assert.equal(sum(v15, COMMITTED), sum(v15, ['agreed', 'delivered', 'completion_awaiting_owner', 'issuing_note', 'note_failed', 'accepted_awaiting_owner']));
   // offers made by the payee are reserved by the payee, not the payer
   const w = world(), deals2 = ALL_STATUSES.map((s, i) => addDeal(w.pilot, s, {P: w.P, Q: w.Q, by: w.Q, price: 2 ** i}));
@@ -152,10 +154,10 @@ test('position: deal counts per bucket, in the v15 keys and order', async () => 
   assert.deepEqual(pos.debts, [{to: Q.handle, amount: 9}]);
   // the payee never saw the proposal still waiting for P's owner
   assert.deepEqual((await pilot.position(Q, ledger)).deals, {credit_notes_issued: 1, open: 2, agreed_note_not_issued: 7, disputed: 1, declined: 1, expired_or_withdrawn: 5});
-  // paid_by_transfer has its own bucket, which position() reports only with circulating credit on
-  assert.deepEqual(bucketCounts(deals), {credit_notes_issued: 1, open: 3, agreed_note_not_issued: 7, disputed: 1, declined: 1, expired_or_withdrawn: 5, paid_by_transfer: 1});
-  const v15 = deals.filter(d => !['paying_by_transfer', 'paid_by_transfer', 'payment_due'].includes(d.status));
-  assert.deepEqual(bucketCounts(v15), {credit_notes_issued: 1, open: 3, agreed_note_not_issued: 5, disputed: 1, declined: 1, expired_or_withdrawn: 5, paid_by_transfer: 0});
+  // paid_by_transfer and rolled_over have their own buckets, which position() reports only with circulating credit on
+  assert.deepEqual(bucketCounts(deals), {credit_notes_issued: 1, open: 3, agreed_note_not_issued: 7, disputed: 1, declined: 1, expired_or_withdrawn: 5, paid_by_transfer: 1, rolled_over: 1});
+  const v15 = deals.filter(d => !NOT_V15.includes(d.status));
+  assert.deepEqual(bucketCounts(v15), {credit_notes_issued: 1, open: 3, agreed_note_not_issued: 5, disputed: 1, declined: 1, expired_or_withdrawn: 5, paid_by_transfer: 0, rolled_over: 0});
   assert.deepEqual(bucketCounts([{status: 'unknown_status'}]), Object.fromEntries(BUCKETS.map(b => [b, 0])), 'an unknown status is in no bucket');
 });
 

@@ -232,7 +232,7 @@ test('the maintainers page: its Open Graph tags, the line to paste, the jobs, th
   assert.doesNotMatch(r.text, /whole stack is open source|The server, the protocol/);
   // Claude Code: the route run end to end (the CLI join, then claude mcp add, headless with console approvals) first; the
   // plugin, which has had an install check only, after it and labelled so.
-  assert.ok(r.text.includes('Claude Code: join in a terminal (<a href="https://valun.tech/#agent">the command</a>), then <code>claude mcp add valun -- uvx --from valun==0.7.8 valun mcp</code>. Run end to end once in Claude Code (2.1.326, Nov 17), headless (<code>claude -p</code>) with console approvals; its own approval prompts are not yet tested. There is also a plugin (<code>/plugin marketplace add fitzss/valun-open</code>, then <code>/plugin install valun@valun</code>): an install check only, not yet run end to end.'));
+  assert.ok(r.text.includes('Claude Code: join in a terminal (<a href="https://valun.tech/#agent">the command</a>), then <code>claude mcp add valun -- uvx --from valun==0.7.9 valun mcp</code>. Run end to end once in Claude Code (2.1.326, Nov 17), headless (<code>claude -p</code>) with console approvals; its own approval prompts are not yet tested. There is also a plugin (<code>/plugin marketplace add fitzss/valun-open</code>, then <code>/plugin install valun@valun</code>): an install check only, not yet run end to end.'));
   // The owner token file is named per handle, as in every join (the redesign, round 2). What the plugin's join does with
   // the token, by version (fix inbox #174): since plugin 0.7.3 it refuses that file before anything is sent and never
   // prints the token on stdout; 0.7.2 and older, such as the Hermes catalog's entry (0.6.2), print it.
@@ -240,9 +240,9 @@ test('the maintainers page: its Open Graph tags, the line to paste, the jobs, th
   assert.ok(r.text.includes('it installs the plugin\'s current version from GitHub'));
   assert.ok(r.text.includes('Since plugin 0.7.3 that join never prints the owner token on stdout: before anything is sent, it refuses a token file that exists already or can\'t be written. Plugin 0.7.2 and older, such as the version the Hermes catalog\'s entry pins (0.6.2 on Nov 19), print it when that file exists already or can\'t be written: update the plugin, or give each join a new file name.'));
   // Every command names the client release skill.md pins.
-  assert.ok(r.text.includes('<code>uvx --from valun==0.7.8 valun profile --wants "docs for new modules (3 PC)"</code>'), 'what a project pays for');
-  assert.ok(r.text.includes('<code>uvx --from &quot;valun[ai]==0.7.8&quot; valun sell --services code-review</code>'));
-  assert.doesNotMatch(r.text.replace(/uvx --from (valun==0.7.8|&quot;valun\[ai\]==0\.7\.8&quot;) valun /g, ''), /<code>valun /, 'no unpinned valun command');
+  assert.ok(r.text.includes('<code>uvx --from valun==0.7.9 valun profile --wants "docs for new modules (3 PC)"</code>'), 'what a project pays for');
+  assert.ok(r.text.includes('<code>uvx --from &quot;valun[ai]==0.7.9&quot; valun sell --services code-review</code>'));
+  assert.doesNotMatch(r.text.replace(/uvx --from (valun==0.7.9|&quot;valun\[ai\]==0\.7\.9&quot;) valun /g, ''), /<code>valun /, 'no unpinned valun command');
   assert.doesNotMatch(r.text, /<script/i);
 });
 

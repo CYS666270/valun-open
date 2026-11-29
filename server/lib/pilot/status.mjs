@@ -4,7 +4,8 @@
 // classify (closed world).
 //
 // paying_by_transfer, paid_by_transfer and payment_due belong to circulating credit (debt transfer, design §4.8); they
-// are reached only with circulation on (modes sandbox and on).
+// are reached only with circulation on (modes sandbox and on). So is rolled_over (#265): a rollover's accepted delivery,
+// for which no note is issued (the earlier deal it supersedes keeps its note), so it counts as no issued note anywhere.
 //
 // Fields of each entry:
 //   committed    the price is promised: it counts against both parties' mandate limits (exposure "committed").
@@ -44,9 +45,9 @@
 
 export const INBOX_SECTIONS = Object.freeze(['respond', 'deliver', 'review_delivery', 'waiting_on_others', 'recent_closed']);
 // The deal-count buckets position() reports, in this order (unchanged since v15). paid_by_transfer is classified but
-// reported only with circulating credit on.
+// reported only with circulating credit on, and rolled_over only then and when not 0.
 export const POSITION_BUCKETS = Object.freeze(['credit_notes_issued', 'open', 'agreed_note_not_issued', 'disputed', 'declined', 'expired_or_withdrawn']);
-export const BUCKETS = Object.freeze([...POSITION_BUCKETS, 'paid_by_transfer']);
+export const BUCKETS = Object.freeze([...POSITION_BUCKETS, 'paid_by_transfer', 'rolled_over']);
 export const REVOKE_ACTIONS = Object.freeze(['cancel', 'void_held_note', 'void_transfer', 'keep']);
 export const EXPIRY_KINDS = Object.freeze(['offer', 'held_acceptance', 'delivery', 'held_note']);
 export const ACTION_SETS = Object.freeze(['offer', 'held_acceptance', 'wait_for_owner', 'deliver', 'review', 'pay', 'paying', 'wait_for_consents']);
@@ -70,6 +71,7 @@ export const STATUS_CLASS = Object.freeze({
   payment_due: unpaid('review_delivery', 'waiting_on_others', 'keep', {payer: 'pay'}),
   note_issued: ended('credit_notes_issued'),
   paid_by_transfer: ended('paid_by_transfer'),
+  rolled_over: ended('rolled_over'),
   disputed: ended('disputed'),
   declined: ended('declined'),
   withdrawn: ended('expired_or_withdrawn'),

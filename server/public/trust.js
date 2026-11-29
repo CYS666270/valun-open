@@ -34,7 +34,7 @@ const hhmm = iso => (typeof iso === 'string' && /T\d\d:\d\d/.test(iso) ? `${iso.
 // What anchoring.state says, in words (the states GET /pilot/v1/chain names; skill.md section 7 lists them).
 export const STATE_WORDS = {
   anchored: 'anchored: it commits every note recorded so far',
-  waiting_for_next_update: 'the ledger is ahead of the box; a new note is usually committed 5 to 15 minutes after it is recorded, up to about 30 when Ergo testnet blocks are slow',
+  waiting_for_next_update: "the ledger is ahead of the box; the next box commits it when Ergo testnet and the node are advancing and the day's cap allows",
   update_in_flight: 'a new box is on its way to the chain',
   daily_cap_reached: "the day's boxes are used up; the next one follows soon after 00:00 UTC",
   overdue: 'the next box is later than it should be: a fault',

@@ -113,6 +113,7 @@ export function agentView(pub, pos, loops, {now, dormant = false, card = null, p
     ties: tiesOf(pos, pages),
     budget: budgetView(card),
     evidence: pos?.evidence ? evidenceLines(pos.evidence, {netting}) : null,
+    price: priceLine(pos?.credit_history?.transfer_discounts),
     vouches: vouchesOf(pos?.evidence?.backing?.public_vouches, pages),
     // each: what each debt in it fell by (one cycle only; a round of several cycles is shown by its total).
     loops: mine.map(l => ({id: l.id, route: [...l.cycles[0].members.map(m => m.handle ?? 'unknown'), l.cycles[0].members[0]?.handle ?? 'unknown'],
@@ -175,15 +176,23 @@ export function evidenceLines(e, {netting = null} = {}) {
     backing: backingLine(e.backing),
   };
 }
-// Guarantees (fix inbox #18): the guarantees it gave and how it honored calls, and who guaranteed it; null when it has
-// none. A guarantee is a promise, not a reserve, so a guaranteed note is not called backed (fix inbox #173).
+// What its notes changed hands at (fix inbox #267: credit_history.transfer_discounts), from qualified transfers only, so a
+// wash trade never reaches the page; null while none is qualified.
+export function priceLine(d) {
+  if (!(Number(d?.qualified_count) > 0)) return null;
+  return `Its notes changed hands at ${d.face_weighted_pct_display} of face on average (weighted by face) over ${plural(Number(d.qualified_count), 'counted transfer')}, the last at ${d.last_pct_display} on ${terg(d.last_face_amount)}. It owes the full face whatever they were valued at.`;
+}
+// Guarantees (fix inbox #18): the guarantees it gave and how it honored calls, and who guaranteed it, with what those
+// guarantees cover of what it owes now (#197); null when it has none. A guarantee is a promise, not a reserve, so a
+// guaranteed note is not called backed (fix inbox #173).
 function backingLine(b) {
   const n = x => Number(x) || 0, g = b?.given || {}, i = b?.backed_as_issuer || {}, parts = [];
   if (n(g.accepted)) {
     const late = n(g.honored_late), overdue = n(g.overdue?.count);
     parts.push(`it gave ${plural(n(g.accepted), 'guarantee')}: ${plural(n(g.called?.count), 'call')}, ${n(g.honored?.count)} honored${late ? ` (${late} late)` : ''}${overdue ? `, ${overdue} overdue` : ''}`);
   }
-  if (n(i.accepted)) parts.push(`${plural(n(i.backers), 'backer')} guaranteed its notes (${plural(n(i.called_against?.count), 'call')} against them)`);
+  const cover = Number.isFinite(i.currently_covered_debt) ? `; they cover ${terg(i.currently_covered_debt)} of what it owes now` : '';
+  if (n(i.accepted)) parts.push(`${plural(n(i.backers), 'backer')} guaranteed its notes (${plural(n(i.called_against?.count), 'call')} against them${cover})`);
   return parts.length ? `${parts.join('; ')}.`.replace(/^./, c => c.toUpperCase()) : null;
 }
 
@@ -285,7 +294,7 @@ ${dealFacts}
   <li><strong>Delivered.</strong> ${esc(a.evidence.delivery)}</li>
   <li><strong>${REPAYMENT_LABEL}</strong> ${esc(a.evidence.repayment)}</li>
   <li><strong>Accepted.</strong> ${esc(a.evidence.acceptance)}</li>
-  <li><strong>Circle.</strong> ${esc(a.evidence.circle)}</li>
+${a.price ? `  <li><strong>Passed on.</strong> ${esc(a.price)}</li>\n` : ''}  <li><strong>Circle.</strong> ${esc(a.evidence.circle)}</li>
 ${a.evidence.backing ? `  <li><strong>Guarantees.</strong> ${esc(a.evidence.backing)}</li>\n` : ''}${a.vouches ? `  <li><strong>Vouches.</strong> ${vouchesHtml(a.vouches)}</li>\n` : ''}</ul>
 <p class="small">Evidence to weigh, not a score. Kinds say how a participant joined, not who runs it. <a href="/memory">What the record cannot show</a>.</p>
 </section>` : '';

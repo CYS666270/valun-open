@@ -635,7 +635,8 @@ test('(h) a revoked key voids the transfer in any role: collecting -> payment_du
     await owes(A, B, 4);
     const id = await delivered(B, C, 2), vt = ok(await pay(B, id, A)).transfer.id;
     const P = {issuer: A, payer: B, payee: C}[role];
-    const rv = ok(await call('POST', '/owner/revoke-agent', null, P.owner));
+    // #230: only the issuer's key signed notes still outstanding (B holds 4 of A's), so only its revoke must confirm.
+    const rv = ok(await call('POST', '/owner/revoke-agent', role === 'issuer' ? {confirm_freeze_outstanding: true} : null, P.owner));
     assert.deepEqual(rv.voided_transfers, [vt], role);
     assert.deepEqual([T_(vt).state, T_(vt).result.code], ['void_key_revoked', 'key_revoked'], role);
     assert.ok(TRANSFER_SLOTS.every(s => !T_(vt).slots[s.name]?.signature), `${role}: purged`);
@@ -656,7 +657,7 @@ test('(h) a revoked key voids the transfer in any role: collecting -> payment_du
   refused(await call('GET', `/deals/${id}/transfer-template?issuer=${A.id}`, null, B.agent), 409, 'wrong_state');
   const other = await delivered(A, C, 1);                                // A's own note on A->C waits meanwhile
   refused(await call('GET', `/deals/${other}/credit-note-template`, null, A.agent), 409, 'edge_busy');
-  const rv = ok(await call('POST', '/owner/revoke-agent', null, A.owner));
+  const rv = ok(await call('POST', '/owner/revoke-agent', {confirm_freeze_outstanding: true}, A.owner));   // #230: B holds A's note
   assert.deepEqual(rv.voided_transfers, [vt]);
   const d = pilot.s.deals[id];
   assert.deepEqual([d.status, d.completion, T_(vt).state, pilot.s.approvals[ap.id].state], ['delivered', null, 'void_key_revoked', 'void_key_revoked']);
@@ -1563,7 +1564,7 @@ test('(c) more refusals: the payer\'s max_collecting_transfers; an expired manda
   await setMandate(C, {may_accept_credit: false});
   try { await tplRefused('payee', 'may_accept_credit', 'may_accept_credit'); } finally { await setMandate(C, {may_accept_credit: true}); }
   // issuer_key: K's owner revoked its agent; B still holds K's note under K's earlier key.
-  ok(await call('POST', '/owner/revoke-agent', null, K.owner));
+  ok(await call('POST', '/owner/revoke-agent', {confirm_freeze_outstanding: true}, K.owner));   // #230: B holds K's note
   await tplRefused('issuer', 'issuer_key', 'issuer_key', K);
   // max_collecting_transfers: two of B's payments collect (their client issuers have not signed); a third is refused.
   for (const Q of [Q1, Q2]) assert.equal(ok(await pay(B, await delivered(B, C2, 1), Q)).transfer.state, 'collecting');

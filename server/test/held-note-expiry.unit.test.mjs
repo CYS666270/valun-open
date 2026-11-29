@@ -453,3 +453,12 @@ test('mode off (I-DARK): the approval view keeps v15\'s keys, no decide_by and n
   assert.match(v.effect.if_rejected, /^Valun doesn't send the note, and the deal goes back to delivered/);
   assert.doesNotMatch(v.effect.if_rejected, /by transfer/, 'no payment by transfer with circulation off');
 });
+
+// The 1 ms flake of test/transfer.test.mjs ("approval from payment_due"): the wait of a voided payment added a
+// retry_after_ms counted at one clock reading to a later one. Here every reading is 1 ms after the last.
+test('the wait a voided payment names is the exact time the attempt is refused until, however the clock moves while it is judged', async () => {
+  const w = world(), {pilot, P, clock} = w, {d, a, T} = heldNote(w);
+  await pilot.decideApproval(P, a.id, {decision: 'reject'});
+  pilot.now = () => ++clock.t;
+  assert.equal((await pilot.payAgainWaits(d)).waits, `a payment by transfer may have to wait until ${iso(fallbackAfter(T))}`);
+});

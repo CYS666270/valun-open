@@ -434,7 +434,11 @@ test('#262(b): the local skill\'s words on a revoked key are what the server doe
   const pending = await w.propose(A, C, 2);
   const agreed = await w.propose(A, C, 3);
   await w.accept(C, agreed);
-  const revoked = ok(await w.req('POST', '/owner/revoke-agent', {token: A.tokens.owner}));
+  // Fix inbox #230: A's note D is outstanding under this key, so the revoke needs a confirmation; it lists D.
+  const asked = await w.req('POST', '/owner/revoke-agent', {token: A.tokens.owner});
+  assert.deepEqual([asked.status, asked.body.error, asked.body.total_outstanding_that_would_freeze, asked.body.notes_that_would_freeze.map(n => n.recipient_handle)],
+    [409, 'outstanding_notes_would_freeze', 10, ['k-holder']]);
+  const revoked = ok(await w.req('POST', '/owner/revoke-agent', {token: A.tokens.owner, body: {confirm_freeze_outstanding: true}}));
   assert.equal((await w.get('/me', {who: A})).status, 401, 'the agent token stops at once');
   assert.deepEqual([w.pilot.deal(pending.dealId).status, w.pilot.deal(agreed.dealId).status], ['cancelled', 'agreed']);
 

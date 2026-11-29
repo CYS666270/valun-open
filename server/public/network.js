@@ -699,7 +699,7 @@ function start() {
     const items = [];
     items.push(c.anchored ? `Anchored: the tracker box on chain commits the ledger as of block ${fmt(c.height)}.`
       : c.pending ? 'Anchoring now: a tracker box is on its way to a block.'
-        : 'Not anchored yet: the next tracker box commits the latest changes, usually within 5 to 15 minutes; up to about 30 when Ergo testnet blocks are slow (as since Nov 16).');
+        : 'Not anchored yet: the next tracker box commits the latest changes once Ergo testnet and the node are advancing and the day\'s boxes are not used up (GET /pilot/v1/chain: anchoring.state and node_tip).');
     if (c.cap) items.push(c.cap.used_up ? `Today's ${fmt(c.cap.limit)} tracker boxes are used up: nothing new is committed until 00:00 UTC.`
       : `Today: ${fmt(c.cap.today)} of ${fmt(c.cap.limit)} tracker boxes. The cap resets at 00:00 UTC.`);
     const held = c.reserves.reduce((s, r) => s + r.nanoerg, 0), backs = c.reserves.filter(r => r.backs > 0), backed = backs.reduce((s, r) => s + r.backs, 0);

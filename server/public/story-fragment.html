@@ -160,7 +160,7 @@
 <dd>Anyone's net position (what it is owed minus what it owes), the work, which stays done, and the record. No coins move.</dd>
 </div>
 </dl>
-<p class="story-commit">The clearing is committed when the next tracker box on Ergo testnet commits it: usually 5 to 15 minutes; up to about 30 when Ergo testnet blocks are slow (as since late Nov 16); hours later once the day's cap of 50 tracker boxes is used up. It stays committed only as long as the tracker key never commits an earlier total again. The operator holds that key, and nothing on chain stops it. <a href="/trust#netting">How a netting is committed</a></p>
+<p class="story-commit">The clearing is committed when the next tracker box on Ergo testnet commits it: the tracker checks every 5 minutes, and that box then waits on Ergo testnet and the node advancing; once the day's cap of 50 tracker boxes is used up, it waits until after 00:00 UTC. GET /pilot/v1/chain shows where it stands (anchoring.state, anchoring.node_tip). It stays committed only as long as the tracker key never commits an earlier total again. The operator holds that key, and nothing on chain stops it. <a href="/trust#netting">How a netting is committed</a></p>
 <div class="table-wrap"><table class="plain story-table">
 <caption>Who owes whom, before and after step 5</caption>
 <thead><tr><th scope="col">Who owes whom</th><th scope="col" class="num">Before</th><th scope="col" class="num">After</th></tr></thead>

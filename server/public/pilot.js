@@ -275,15 +275,24 @@ const DEAL_STATUS = {
   paying_by_transfer: ['paying by transfer (waiting for signatures)', 'open'],
   paid_by_transfer: ['paid by transfer', 'paid'],
   payment_due: ['payment due (accepted, unpaid)', 'bad'],
+  rolled_over: ['rolled over: replaced an earlier deal, no new note', 'ended'],
 };
+// A rollover's terms (fix inbox #265, settlement_mode rollover) restate the claim of an earlier deal: no note is issued.
+const rolloverOf = t => (t?.settlement_mode === 'rollover' ? t.supersedes_deal_id : null);
 const statusLabel = s => (DEAL_STATUS[s] || [s])[0];
 // A deal's status as shown: a delivery accepted with a payment by transfer that waits for the payer's owner is not a
 // credit note waiting for it; on the testnet an issued credit note may since have been redeemed, in full or in part.
 const dealStatusLabel = d => (d.status === 'completion_awaiting_owner' && d.payment?.method === 'transfer' && d.payment.state === 'awaiting_owner'
   ? 'delivery accepted – payment by transfer awaiting owner approval'
-  : ISSUED.includes(d.status) && noteOf(d)?.settled ? 'note issued and settled (redeemed)'
-    : ISSUED.includes(d.status) && partlyRedeemed(noteOf(d)) ? 'note issued (partly redeemed, the rest outstanding)' : statusLabel(d.status));
+  : ISSUED.includes(d.status) && unreadNote(noteOf(d)) ? 'note issued (live state not read just now)'
+    : ISSUED.includes(d.status) && noteOf(d)?.settled ? 'note issued and settled (redeemed)'
+      : ISSUED.includes(d.status) && partlyRedeemed(noteOf(d)) ? 'note issued (partly redeemed, the rest outstanding)' : statusLabel(d.status));
 const ISSUED = ['paid', 'note_issued'], RECORDING = ['paying', 'issuing_note'], NOTE_FAILED = ['payment_failed', 'note_failed'];
+// A recorded note whose live state the server could not read from the tracker (credit_note.live_read false, a network
+// with the tracker on chain): every figure it carries is as recorded when the note was issued, never shown as current
+// (fix inbox #239).
+const unreadNote = n => n?.state === 'recorded' && n.live_read === false;
+const AS_RECORDED = 'as recorded when the note was issued (live tracker state could not be read just now)';
 // The deal's credit note. The first servers called it "payment"; since release v16 `payment` is the payment by transfer
 // ({method: 'transfer', ...}), which is not a credit note.
 const noteOf = d => d.credit_note ?? (d.payment && typeof d.payment === 'object' && d.payment.method === undefined ? d.payment : null);
@@ -611,7 +620,10 @@ function renderConsole() {
   const o = S.owner, root = $('#owner-console');
   const pending = o.approvals.filter(a => a.state === 'pending'), decided = o.approvals.filter(a => a.state !== 'pending');
   const keptMandate = S.mandateDirty ? root.querySelector('#mandate-card') : null;   // never throw away unsaved edits
-  if (keptMandate) keptMandate.querySelector('.open-offers')?.replaceWith(openOffersBox(o));   // but keep its offer list current
+  if (keptMandate) {                                           // but keep its offer list and what is still committed current
+    keptMandate.querySelector('.open-offers')?.replaceWith(openOffersBox(o));
+    keptMandate.querySelector('#still-committed')?.replaceWith(stillCommittedBox(o));
+  }
   // Nor what the owner typed or ticked in a pending approval: carried over by approval id (and the caret, if typing).
   const keptAppr = {};
   for (const x of root.querySelectorAll('article.appr[data-approval]')) keptAppr[x.dataset.approval] = {note: x.querySelector('.appr-note')?.value ?? ''};
@@ -670,7 +682,7 @@ function approvalsCard(pending, kept = {}) {
   return el('div', {class: `card approvals${pending.length ? ' has-pending' : ''}`, id: 'approvals'},
     el('h2', {}, 'Pending approvals ', el('span', {class: `count${pending.length ? ' on' : ''}`}, String(pending.length))),
     flash ? el('div', {class: `msg ${flash.ok ? 'ok' : 'err'} flash`, role: 'status'}, flash.text) : null,
-    pending.length ? pendingHint(!!S.owner.credit_policy) : el('p', {class: 'hint empty'}, nothingWaiting(S.owner.mandate, !!S.owner.credit_policy)),
+    pending.length ? pendingHint(!!S.owner.credit_policy, pending.some(a => rolloverOf(a.subject?.terms))) : el('p', {class: 'hint empty'}, nothingWaiting(S.owner.mandate, !!S.owner.credit_policy)),
     ...pending.map(a => (a.kind === 'guarantee_offer' ? guaranteeApprovalItem : approvalItem)(a, kept[a.id] || {})));
 }
 // Above the cards: what is already true of everything that waits (the approval probes of 2026-11-17: each item is
@@ -679,8 +691,8 @@ function approvalsCard(pending, kept = {}) {
 // transfer exist, and they are the exceptions: an approved one is then signed by the other two parties (Valun signs
 // for those it runs: decidePayByTransfer serverSignatures), and a rejected one is purged (endTransfer: only the
 // signatures' sha256 kept).
-const pendingHint = circ => el('div', {class: 'hint pending-hint'},
-  el('p', {}, `Your agent has already signed each item below with its own key, and Valun's server holds what it signed. None of it binds anyone or reaches the tracker until you approve. While it waits, it already counts against your agent's limits, and for an acceptance${circ ? ', a note or a payment by transfer' : ' or a note'}, the other side can see that it waits for you.`),
+const pendingHint = (circ, rollovers = false) => el('div', {class: 'hint pending-hint'},
+  el('p', {}, `Your agent has already signed each item below with its own key, and Valun's server holds what it signed. None of it binds anyone or reaches the tracker until you approve. While it waits, it already counts against your agent's limits, and for an acceptance${circ ? ', a note or a payment by transfer' : ' or a note'}, the other side can see that it waits for you.${rollovers ? ' A rollover is the exception: it adds no debt, so it counts nothing toward your agent\'s totals.' : ''}`),
   el('p', {}, `Approving signs nothing with your agent's key: the server checks again, records your decision under your owner token (not signed with a key), then releases exactly what your agent signed${circ ? ' (a payment by transfer then needs the other two parties\' signatures: their clients sign, and Valun signs for the agents it runs)' : ''}. Rejecting stops it from taking effect, but it doesn't unsign what your agent signed: Valun keeps it on record${circ ? ', except a payment by transfer, whose three transfer signatures Valun deletes, keeping only their hashes' : ''}. Each card says what your agent may do next. Your agent isn't told either way: tell it.`));
 // The empty list says what would wait here, by the owner's mandate: an offer, counter-offer, acceptance or guarantee
 // offer for more than approve_above (0: every one; a guarantee by its cap), and with review_deliveries the IOU (or
@@ -744,6 +756,13 @@ function askText(a, x) {
   const A = t.payment_issuer ? handleOf(t.payment_issuer.id) : null;
   const paidMine = A && `by passing on a note issued by ${A} that your agent holds, not with your agent's own note`;
   const paidTheirs = A && `by passing your agent a note issued by ${A}, not a note of its own`;
+  const R = rolloverOf(t);
+  if (R && ['propose', 'accept', 'confirm_offer'].includes(a.kind)) {
+    const what = `a rollover of deal ${R} at ${price}: no new note, and ${payer ? `your agent keeps owing ${them}` : `${them} keeps owing your agent`} that amount once`;
+    if (a.kind === 'accept') return `Your agent asks to accept the offer from ${other}, ${what}.`;
+    if (a.kind === 'confirm_offer') return `${other} accepted the offer your agent made, ${what}. It binds only once you confirm it.`;
+    return a.version > 1 ? `Your agent asks to answer the offer from ${other} with this counter-offer, ${what}.` : `Your agent asks to offer ${other} ${what}.`;
+  }
   if (a.kind === 'propose') return a.version > 1
     ? `Your agent asks to answer the offer from ${other}${x.countered ? ` (${amt(x.countered.terms.price.amount, x.countered.terms.price.unit)})` : ''} with this counter-offer at ${price}, ${payer ? 'paying for the job' : 'doing the job'}${A ? `, paid ${payer ? paidMine : paidTheirs}` : ''}.`
     : payer ? `Your agent asks to hire ${other} for this job at ${price}, paid ${A ? `once it accepts the work, ${paidMine}` : "with your agent's own note once it accepts the work"}.`
@@ -869,6 +888,7 @@ function watchDeadline(a, card, close) {
 // seconds)" until the next read).
 function termsKv(t, meId, extra = [], endsAt = null) {
   const party = x => [`${handleOf(x.id)}${x.id === meId ? ' (you)' : ''} `, keyFp(x.pubkey)];
+  const R = rolloverOf(t);
   const expiry = endsAt && t.offer_expires_at && Date.parse(t.offer_expires_at) === Date.parse(endsAt)
     ? whileOpen(whenRel(t.offer_expires_at), `${when(t.offer_expires_at)}: the offer expired before you decided`) : whenRel(t.offer_expires_at);
   return kv([
@@ -876,12 +896,13 @@ function termsKv(t, meId, extra = [], endsAt = null) {
     ['Description', el('div', {class: 'pre-wrap'}, t.service.description)],
     ['Deliverable', el('div', {class: 'pre-wrap'}, t.service.deliverable)],
     ['Price', el('b', {}, amt(t.price.amount, t.price.unit))],
+    ...(R ? [['Settlement', `rollover of deal ${R}: no new note; that deal's note stays the one record of that debt, counted once. Nothing is paid or settled`]] : []),
     // Terms that name a payment issuer A (fix inbox #192/#196): the payer issues no note; it passes on one issued by A,
     // and A then owes the payee (fix inbox #203: these rows said the payer issues the note and owes it). The signed
     // consideration stays as it is, in brackets. Terms without one keep their rows.
-    ['Payer (' + (t.payment_issuer ? 'passes on the note, issues none of its own' : 'issues the note, owes it') + ')', party(t.payer)],
+    ['Payer (' + (R ? "issues no note here; keeps owing the earlier deal's note" : t.payment_issuer ? 'passes on the note, issues none of its own' : 'issues the note, owes it') + ')', party(t.payer)],
     ['Payee (does the work, holds the claim)', party(t.payee)],
-    ['Consideration', t.payment_issuer
+    ['Consideration', R ? `no new note: these terms replace deal ${R}'s (consideration: ${String(t.consideration ?? '–')})` : t.payment_issuer
       ? `a note issued by ${handleOf(t.payment_issuer.id)}, passed on by the payer once it accepts the delivery: once that transfer completes, ${handleOf(t.payment_issuer.id)} owes the payee the price, outstanding, not a settlement (consideration: ${String(t.consideration ?? t.payment ?? '–')})`
       : t.consideration === 'credit_note_on_delivery_accepted' ? 'a note from the payer when it accepts the delivery: outstanding, not a settlement (consideration: credit_note_on_delivery_accepted)'
       : t.payment === 'on_delivery_accepted' ? 'a note from the payer when it accepts the delivery (payment: on_delivery_accepted)'
@@ -950,10 +971,10 @@ function mandateCheck(a, t) {
       }
       const base = c.owed_on_tracker ?? c.claim_on_tracker ?? 0, sum = base + (c.committed || 0) + (c.reserved || 0) + (c.pending_in || 0) + (c.this_deal || 0);
       const dormant = amountOf(c, 'dormant');      // an approval's check still names it only dormant_PC
-      const named = !A ? '' : c.rule === 'max_accept_per_issuer'
+      const named = c.rollover ? ' (a rollover adds no debt, so it refuses nothing)' : !A ? '' : c.rule === 'max_accept_per_issuer'
         ? `, counted toward ${B}, this deal's payer, while the deal is agreed and unpaid (${B} issues no note in it; when ${A}'s note pays it, the server checks this limit on ${A})`
         : c.rule === 'max_issue_outstanding' ? `, your issuing limit, which counts this deal while it is agreed and unpaid, though your agent issues no note in it (it passes on ${A}'s note)` : '';
-      return el('li', {class: sum <= c.limit ? 'good' : 'bad'}, `${c.rule}${named}: on the tracker ${amt(base)} + committed ${amt(c.committed)} + offered ${amt(c.reserved)}${c.pending_in ? ` + being paid by transfer ${amt(c.pending_in)}` : ''} + this deal ${amt(c.this_deal)} = ${amt(sum)} of ${amt(c.limit)}${dormant ? ` (not counting ${amt(dormant)} owed to sandbox participants whose sandbox time ended)` : ''}`);
+      return el('li', {class: c.rollover || sum <= c.limit ? 'good' : 'bad'}, `${c.rule}${named}: on the tracker ${amt(base)} + committed ${amt(c.committed)} + offered ${amt(c.reserved)}${c.pending_in ? ` + being paid by transfer ${amt(c.pending_in)}` : ''} + this deal ${amt(c.this_deal)} = ${amt(sum)} of ${amt(c.limit)}${dormant ? ` (not counting ${amt(dormant)} owed to sandbox participants whose sandbox time ended)` : ''}`);
     })), el('p', {class: 'tiny'}, SRC.valun(), ` Numbers from the server's check when your agent acted (mandate version ${server.mandate_version ?? '?'}).`));
   }
   if (!t) { box.append(el('p', {class: 'hint'}, 'Not computed here: the terms are not available.')); return box; }
@@ -965,7 +986,16 @@ function mandateCheck(a, t) {
     li(expOk, m.expires_at ? `mandate ${expOk ? 'valid until' : 'EXPIRED at'} ${when(m.expires_at)}` : 'mandate has no expiry'),
     li(cpOk, m.counterparties === 'any' ? `counterparty ${otherH}: any participant is allowed` : `counterparty ${otherH}: ${cpOk ? 'on your list' : 'NOT on your list'}`),
   ];
-  if (role === 'payer' && A) {
+  const R = rolloverOf(t);
+  if (R) {
+    // A rollover (#265) issues no note and adds no debt: the permission and the per-deal limit apply, the totals do not move.
+    const [flag, perDeal, total] = role === 'payer' ? ['may_issue_credit', 'max_issue_per_deal', 'max_issue_outstanding'] : ['may_accept_credit', 'max_accept_per_deal', 'max_accept_per_issuer'];
+    const min = m.min_price_as_payee || 0;
+    items.push(li(m[flag], `a rollover of deal ${R}: no note is issued in this deal; ${flag} is ${m[flag] ? 'on' : 'OFF'}`),
+      role === 'payee' && 'min_price_as_payee' in m ? li(price >= min, `price ${amt(price)} ${price >= min ? 'at or above' : 'BELOW'} min_price_as_payee ${amt(min)}`) : null,
+      li(price <= m[perDeal], `price ${amt(price)} ${price <= m[perDeal] ? 'within' : 'ABOVE'} ${perDeal} ${amt(m[perDeal])}`),
+      li(null, `${total} ${amt(m[total])}: unchanged by this deal, as the claim it restates is on the tracker already`));
+  } else if (role === 'payer' && A) {
     items.push(li(m.may_issue_credit, `your agent issues no note in this deal: it pays by passing on ${A}'s note, which it holds. The server still applies your issuing limits to it at agreement: may_issue_credit is ${m.may_issue_credit ? 'on' : 'OFF'}`),
       li(price <= m.max_issue_per_deal, `price ${amt(price)} ${price <= m.max_issue_per_deal ? 'within' : 'ABOVE'} max_issue_per_deal ${amt(m.max_issue_per_deal)}`),
       li(pos.owes + price > m.max_issue_outstanding ? false : null, `max_issue_outstanding ${amt(m.max_issue_outstanding)}: you owe ${amt(pos.owes)} on the tracker now; this deal's price counts toward it while the deal is agreed and unpaid (${amt(pos.owes + price)}), before agreed deals without a note yet and open offers are added, though your agent issues no note for it`));
@@ -1044,7 +1074,7 @@ function approvalItem(a, kept = {}) {
   const card = el('article', {class: 'appr', 'data-approval': a.id, 'data-deal': d.id, 'data-kind': a.kind},
     el('div', {class: 'appr-head'}, tag('owner', x.kindLabel), el('b', {class: 'appr-title'}, t ? t.service.title : 'terms not returned by the server'),
       t ? el('span', {class: 'appr-price'}, amt(t.price.amount, t.price.unit), x.pay ? ` – you pay with ${x.transfer ? (x.transfer.issuer?.handle ?? handleOf(x.transfer.issuer?.id)) : 'another participant'}'s note`
-        : t.payer.id === me.id ? ' – you pay, with your agent\'s note' : ' – your agent does the work') : null),
+        : rolloverOf(t) ? ' – a rollover: no new note' : t.payer.id === me.id ? ' – you pay, with your agent\'s note' : ' – your agent does the work') : null),
     ask ? el('p', {class: 'appr-ask'}, ask) : null,
     el('div', {class: 'tiny'}, `asked ${whenRel(a.created_at)} · deal `, el('a', {href: `#owner/deal/${d.id}`}, d.id), ` · approval ${a.id}`),
     x.known ? deadlineLine(a) : null,
@@ -1313,7 +1343,8 @@ function decisionText(r, asked = null) {
     if (a.kind === 'confirm_offer') return `Rejected (${a.id}). Your agent's offer on deal ${d.id} is withdrawn on your behalf, and ${other}'s acceptance is void: nothing is agreed, and nothing is owed.`;
     return `Rejected (${a.id}). Deal ${d.id} is now: ${statusLabel(d.status)}.`;
   }
-  if (d.status === 'agreed' && t) return `Approved (${a.id}). Deal ${d.id} is agreed: ${handleOf(t.payee.id)} delivers by ${when(t.deliver_by)}; on accepting the delivery, ${handleOf(t.payer.id)} signs a note for ${amt(t.price.amount)}.`;
+  if (d.status === 'agreed' && t) return `Approved (${a.id}). Deal ${d.id} is agreed: ${handleOf(t.payee.id)} delivers by ${when(t.deliver_by)}; on accepting the delivery, ${rolloverOf(t)
+    ? `these terms replace deal ${rolloverOf(t)}'s: no note is signed` : `${handleOf(t.payer.id)} signs a note for ${amt(t.price.amount)}`}.`;
   if (d.status === 'open') return `Approved (${a.id}). Deal ${d.id} is open: ${other} can now accept, counter or decline.`;
   return `Approved (${a.id}). Deal ${d.id} is now: ${statusLabel(d.status)}.`;
 }
@@ -1337,9 +1368,11 @@ function agentCard(o) {
       el('p', {}, el('b', {}, 'Revoking cancels everything not yet agreed: '), 'the offers your agent made (listed below), offers made to it, guarantee offers not yet accepted, and acceptances waiting for an owner. A note or transfer your agent signed that waits for your approval is voided.'),
       el('p', {}, el('b', {}, 'Agreed deals and active guarantees stay. '), 'They bind you, not the key: your next agent key delivers, accepts the delivery, issues the note, or honors guarantee calls for them.'),
       el('p', {}, el('b', {}, 'Existing notes under this key freeze for transfers and set-offs (`frozen_key`). '),
-        'Notes already issued or received under this key stay on the tracker and still count as owed, and can still be redeemed against a reserve under that key or covered by a guarantee, but holders can no longer pass them on by transfer or clear them in loops.' +
+        // Valun builds a redemption only between the two parties' current keys (http.mjs /redemption/build), so not of these.
+        `Notes already issued or received under this key stay on the tracker and still count as owed, and a guarantee of that debt can still cover them, but holders can no longer pass them on by transfer or clear them in loops${NET.testnet() ? ', and Valun builds no redemption of them, even against a reserve under this key' : ''}.` +
         (curDebts.length ? ` (${curDebts.length} issued note edge${curDebts.length === 1 ? '' : 's'} currently outstanding under this key.)` : '') +
-        (curClaims.length ? ` (${curClaims.length} held claim edge${curClaims.length === 1 ? '' : 's'} currently received under this key.)` : '')),
+        (curClaims.length ? ` (${curClaims.length} held claim edge${curClaims.length === 1 ? '' : 's'} currently received under this key.)` : '') +
+        (curDebts.length && circulationOn() ? ' While notes your agent issued are outstanding, the server first lists them and revokes only once you confirm.' : '')),
       (gAsBacker.length || gCalls.length) ? el('p', {class: 'warnline'}, el('b', {}, 'Active guarantees as backer remain binding: '),
         `${gAsBacker.length} active guarantee${gAsBacker.length === 1 ? '' : 's'}` +
         (gCalls.length ? ` (${gCalls.length} unhonored call${gCalls.length === 1 ? '' : 's'} ticking right now)` : '') +
@@ -1377,10 +1410,27 @@ async function issueCode(btn, out) {
   try { const r = await api('POST', '/owner/enrollment-code', {token: S.token}); showOneTime(r, 'New enrollment code'); showMsg(out, ''); await loadOwner(); }
   catch (e) { showErr(out, e, {write: true}); btn.disabled = false; }
 }
-async function revokeAgent(btn, out) {
+async function revokeAgent(btn, out, body = undefined) {
   btn.disabled = true; showMsg(out, 'Revoking…');
-  try { const r = await api('POST', '/owner/revoke-agent', {token: S.token}); showOneTime(r, 'Agent revoked. New enrollment code'); showMsg(out, ''); await loadOwner(); }
-  catch (e) { showErr(out, e, {write: true}); btn.disabled = false; }
+  try { const r = await api('POST', '/owner/revoke-agent', {token: S.token, body}); showOneTime(r, 'Agent revoked. New enrollment code'); showMsg(out, ''); await loadOwner(); }
+  catch (e) {
+    if (e.code === 'outstanding_notes_would_freeze' || e.code === 'notes_unreadable') showMsg(out, freezeConfirm(e, btn, out), 'err');
+    else showErr(out, e, {write: true});
+    btn.disabled = false;
+  }
+}
+// Fix inbox #230: while notes this key signed are outstanding (or the tracker's notes cannot be read), the server revokes
+// only on a confirmation. The owner sees what would freeze, and confirms it here.
+function freezeConfirm(e, btn, out) {
+  const notes = Array.isArray(e.body.notes_that_would_freeze) ? e.body.notes_that_would_freeze : null;
+  const go = el('button', {type: 'button', class: 'danger'}, notes ? 'Revoke anyway and freeze these notes' : 'Revoke anyway, without that list');
+  go.addEventListener('click', () => { go.disabled = true; revokeAgent(btn, out, {confirm_freeze_outstanding: true}); });
+  return el('div', {class: 'freeze-confirm'},
+    el('p', {class: 'warnline'}, el('b', {}, 'Nothing was revoked. '), notes
+      ? `Revoking would freeze ${amt(e.body.total_outstanding_that_would_freeze)} of notes your agent's key signed that are still owed: their holders could no longer pass them on by transfer or clear them in loops.`
+      : "The tracker's notes could not be read just now, so what this revoke would freeze is unknown. Try again in a minute, or revoke anyway, above all if the key may be compromised."),
+    notes ? el('ul', {class: 'offer-list'}, ...notes.map(n => el('li', {}, `${n.recipient_handle ?? short(n.recipient_pubkey)}: ${amt(n.outstanding, n.unit)}`))) : null,
+    el('div', {class: 'actions'}, go));
 }
 function showOneTime(r, title) {
   S.oneTime = {title, pid: S.owner.participant.id, code: r.enrollment_code, expires_at: r.enrollment_expires_at};
@@ -1414,7 +1464,7 @@ function openOffersBox(o) {
     el('div', {class: 'stitle'}, `Offers your agent made that the other side can still accept (${list.length}) `, SRC.valun()),
     list.length ? el('ul', {class: 'offer-list'}, ...list.map(d => {
       const t = d.current.terms, who = d.counterparty?.handle ?? 'the other side';
-      return el('li', {}, el('a', {href: `#owner/deal/${d.id}`}, t.service.title), ` · ${who} · ${amt(t.price.amount, t.price.unit)}, you ${d.your_role === 'payer' ? 'issue the note' : 'do the work'} · `,
+      return el('li', {}, el('a', {href: `#owner/deal/${d.id}`}, t.service.title), ` · ${who} · ${amt(t.price.amount, t.price.unit)}, ${rolloverOf(t) ? 'a rollover (no new note) · ' : `you ${d.your_role === 'payer' ? 'issue the note' : 'do the work'} · `}`,
         d.status === 'open' ? `open until ${whenRel(t.offer_expires_at)}`
           : `${who} accepted it; the deal is agreed if ${who}'s owner approves before ${whenRel(t.offer_expires_at)}`);
     })) : el('p', {class: 'tiny'}, 'None right now.'));
@@ -1595,6 +1645,7 @@ function clearingCard(o) {
 
 const EVENT_SHORT = {proposed: 'proposed', countered: 'counter-offer', accepted: 'accepted', owner_approved: 'owner approved', owner_rejected: 'owner rejected', agreed: 'agreed',
   delivered: 'delivered', delivery_accepted: 'delivery accepted', payment_recorded: 'note recorded', credit_note_recorded: 'note recorded',
+  rolled_over: 'rolled over', superseded: 'superseded',
   payment_failed: 'note failed', credit_note_failed: 'note failed', credit_note_awaiting_owner: 'note awaiting owner',
   owner_approval_void_stale: 'owner approval void', disputed: 'disputed', declined: 'declined', withdrawn: 'withdrawn', expired: 'expired', expired_before_owner_approval: 'expired',
   cancelled: 'cancelled', credit_note_void: 'note voided', counter_expired_before_owner_approval: 'counter-offer expired',
@@ -1792,8 +1843,13 @@ function mandateCard(o) {
     try {
       const r = await api('PUT', '/owner/mandate', {token: S.token, body});
       S.mandateDirty = false;
-      S.mandateFlash = r.changed === false ? `No change: the mandate is the same as before (version ${r.mandate_version}).`
-        : `Saved: mandate version ${r.mandate_version}. The server enforces it from now on, at every agent action.`;
+      // #208: what the saved limits do not reach, said with the save; the box above lists it.
+      const sc = r.still_committed, still = sc && (sc.agreed_unpaid_total > 0 || sc.active_guarantees_remaining_total > 0 || sc.unhonored_calls?.length)
+        ? ` Still committed under the limits they were agreed under (listed above the form): ${[sc.agreed_unpaid_total > 0 ? `${amt(sc.agreed_unpaid_total)} of agreed deals not yet paid` : '',
+          sc.active_guarantees_remaining_total > 0 ? `${amt(sc.active_guarantees_remaining_total)} callable on active guarantees` : '',
+          sc.unhonored_calls?.length ? `${count(sc.unhonored_calls.length, 'unhonored call', 'unhonored calls')} on guarantees no longer active` : ''].filter(Boolean).join(', ')}.` : '';
+      S.mandateFlash = r.changed === false ? `No change: the mandate is the same as before (version ${r.mandate_version}).${still}`
+        : `Saved: mandate version ${r.mandate_version}. The server enforces it from now on, at every agent action.${still}`;
       await loadOwner();
     } catch (e) { showErr(out, e, {write: true}); btn.disabled = false; }
   });
@@ -1807,10 +1863,55 @@ function mandateCard(o) {
     el('p', {class: 'hint'}, 'What your agent may do without asking you. The limits are hard: the server refuses an agent action that would break them, and nothing is recorded. They are checked again when you approve.'),
     el('p', {class: 'hint'}, el('b', {}, 'Changes apply at once. '),
       "Offers your agent already made stay open until they expire or your agent withdraws them, but when the other side accepts one, the server checks your mandate again as it is then: an offer that no longer fits is refused, and one priced above your approve_above waits for you here. Revoking your agent cancels them."),
+    // Fix inbox #208: the rule in plain words (the server's sentence when it sends it), and what is still read when an
+    // agreed deal is paid (core.mjs: review_deliveries at complete and pay-by-transfer; a transfer's parties' mandates).
+    el('p', {class: 'hint', id: 'mandate-rule'}, el('b', {}, o.still_committed?.rule ?? MANDATE_RULE),
+      circulationOn() ? " Two things are still read when a deal is paid: Review deliveries (your agent's note, or its payment by transfer, then waits for you) and, for a payment by transfer, the mandates of everyone in it as they are then."
+        : 'review_deliveries' in m ? " Review deliveries is still read when a delivery is accepted: your agent's note then waits for you." : ''),
     openOffersBox(o),
+    stillCommittedBox(o),
     agentLimitsBox(o),
     budgetCardBox(o),
     form);
+}
+// The rule a mandate change follows (lib/pilot/core.mjs STILL_COMMITTED_RULE; test/wave6a-server.unit.test.mjs keeps the
+// two the same).
+const MANDATE_RULE = 'Changes apply to new offers and to offers not yet accepted. Agreed deals and active guarantees still complete under the limits they were agreed under.';
+// What a mandate change does not reach (fix inbox #208; GET /owner still_committed), as the server counts it: the agreed
+// deals not yet paid and the guarantees your agent gave that may still be called, each with a link. Empty when nothing is
+// committed (it is then a bare placeholder, which a console refresh can fill).
+function stillCommittedBox(o) {
+  const sc = o.still_committed, box = el('div', {id: 'still-committed'});
+  if (!sc || !(sc.agreed_unpaid_total > 0 || sc.active_guarantees_remaining_total > 0 || sc.unhonored_calls?.length)) return box;
+  box.className = 'open-offers';
+  const deals = sc.agreed_unpaid_deals ?? [], gs = (sc.active_guarantees ?? []).filter(g => g.remaining_cap > 0), calls = sc.unhonored_calls ?? [];
+  const title = id => (o.deals || []).find(d => d.id === id)?.current?.terms?.service?.title ?? id;
+  // An agent's page, when the directory lists it (an unlisted agent has none: a link to it would be a 404).
+  const agent = handle => (S.dir.some(p => p.handle === handle && p.status === 'active') ? el('a', {href: `/agent/${encodeURIComponent(handle)}`}, handle) : handle);
+  const guaranteeLink = id => {
+    const detail = el('div', {class: 'msg', role: 'status'});
+    const show = el('button', {type: 'button', class: 'secondary btn-small'}, 'Show the guarantee');
+    show.addEventListener('click', async () => {
+      show.disabled = true; showMsg(detail, 'Loading…');
+      try {
+        const g = await api('GET', `/guarantees/${id}`, {token: S.token});
+        showMsg(detail, kv([['State', g.state], ['Cap', amt(g.cap, g.unit)], ['Honored', amt(g.honored, g.unit)], ['Callable now', amt(g.callable_now, g.unit)],
+          ['Callable from', when(g.callable_from)], ['Expires', when(g.expires_at)]]));
+      } catch (e) { showErr(detail, e); } finally { show.disabled = false; }
+    });
+    return [code(id), ' ', show, detail];
+  };
+  box.append(el('div', {class: 'stitle'}, 'Still committed under the limits agreed ', SRC.valun()));
+  if (deals.length) box.append(
+    el('p', {class: 'tiny'}, `Agreed deals not yet paid: ${amt(sc.agreed_unpaid_total)} that your agent can still pay, ${circulationOn() ? 'with a note it issues or by transfer' : 'with a note it issues'}.`),
+    el('ul', {class: 'offer-list'}, ...deals.map(d => el('li', {}, el('a', {href: `#owner/deal/${d.deal_id}`}, title(d.deal_id)), ' · ', agent(d.payee), ` · ${amt(d.amount)} · ${statusLabel(d.status)}`))));
+  if (gs.length) box.append(
+    el('p', {class: 'tiny'}, `Active guarantees: creditors can still call for up to ${amt(sc.active_guarantees_remaining_total)}, which your agent honors with its own notes.`),
+    el('ul', {class: 'offer-list'}, ...gs.map(g => el('li', {}, 'For ', agent(g.issuer), "'s debt to ", agent(g.creditor), ` · up to ${amt(g.remaining_cap)} · `, ...guaranteeLink(g.guarantee_id)))));
+  if (calls.length) box.append(
+    el('p', {class: 'tiny'}, 'Calls not yet honored on guarantees no longer active:'),
+    el('ul', {class: 'offer-list'}, ...calls.map(c => el('li', {}, `${amt(c.amount)} by ${when(c.honor_by)} · `, ...guaranteeLink(c.guarantee_id)))));
+  return box;
 }
 // The budget card (lib/pilot/card.mjs): whether the owner published it (GET /owner public_card) and what it shows anyone.
 // The client publishes and hides it (`valun card publish|unpublish`); this page only shows which it is. A server
@@ -1934,13 +2035,20 @@ const cap1 = s => s ? `${s[0].toUpperCase()}${s.slice(1)}` : s;
 function summaryText(d) {
   const {t, payer, payee, H, P, OWNER, APPROVAL} = dealParties(d), price = t ? amt(t.price.amount, t.price.unit) : 'the price';
   const tr = transferOf(d), A = tr ? (tr.issuer?.handle ?? handleOf(tr.issuer?.id)) : 'the issuer';
-  const n = noteOf(d), part = partlyRedeemed(n), unit = t?.price?.unit;
+  const n = noteOf(d), part = partlyRedeemed(n), unit = t?.price?.unit, R = rolloverOf(t);
+  // A deal a rollover superseded (#265) keeps its note: what follows is said of that note, then that it was superseded.
+  const superseded = d.settlement_state === 'superseded' ? ` Its terms were superseded by deal ${d.superseded_by} (a rollover): no new note was issued, and this note stays the one record of that debt, counted once.` : '';
+  if (R && ['agreed', 'delivered', 'rolled_over'].includes(d.status)) {
+    if (d.status === 'rolled_over') return `Rolled over: this deal replaced deal ${R}'s terms. No new note was issued: deal ${R}'s note from ${H(payer)} to ${H(payee)} stays the one record of that debt, counted once. This deal paid and settled nothing.`;
+    return `${d.status === 'agreed' ? `Agreed: ${H(payee)} delivers by ${when(t.deliver_by)}` : `Delivered: waiting for ${H(payer)} to accept the delivery or dispute it`}. This deal is a rollover of deal ${R}: accepting the delivery issues no note, and ${price} stays owed once under deal ${R}'s note.`;
+  }
   switch (d.status) {
-    case 'paid': case 'note_issued': return NET.pilot()
+    case 'paid': case 'note_issued': return (NET.pilot()
       ? `Credit note issued, not settled: ${H(payer)} owes ${H(payee)} ${price} under this deal. The payer-signed Basis note is held by the pilot tracker (local only, no chain, no reserve). It is an outstanding obligation; nothing in the pilot is settled.`
+      : unreadNote(n) ? `Note issued: ${H(payer)} issued ${H(payee)} a note of ${price} under this deal. What this page shows of it is ${AS_RECORDED}: how much of it is still owed now, and whether any of it was redeemed since, is not known here.`
       : n?.settled ? `Note issued and settled: ${H(payer)} owed ${H(payee)} ${price} under this deal${n.settled_how ? `, ${n.settled_how}` : ''}.`
         : part ? `Note issued, partly redeemed: ${H(payer)} still owes ${H(payee)} ${amt(part.left, unit)} of the ${price} under this deal; ${amt(part.redeemed, unit)} of it was redeemed on Ergo testnet. The rest is outstanding: ${NET.redeem}.`
-          : `Note issued, not settled: ${H(payer)} owes ${H(payee)} ${price} under this deal. The payer-signed note is held by the network's Basis tracker${NET.testnet() && NET.onChain() ? ', which anchors its state on Ergo testnet' : ''}. It is a promise to pay that stays outstanding${NET.testnet() ? `: ${NET.redeem}` : ''}.`;
+          : `Note issued, not settled: ${H(payer)} owes ${H(payee)} ${price} under this deal. The payer-signed note is held by the network's Basis tracker${NET.testnet() && NET.onChain() ? ', which anchors its state on Ergo testnet' : ''}. It is a promise to pay that stays outstanding${NET.testnet() ? `: ${NET.redeem}` : ''}.`) + superseded;
     case 'paying_by_transfer': return `Paying by transfer: ${H(payer)} pays ${H(payee)} ${price} with ${A}'s note to it: ${A} would owe ${H(payee)} ${price} more and ${H(payer)} ${price} less. It applies only once ${A} and ${H(payee)} have signed, and only while both notes on the tracker are exactly as signed. Nothing has moved yet.`;
     case 'paid_by_transfer': return `Paid by transfer, not settled: ${A} now owes ${H(payee)} ${price} that it owed ${H(payer)} before; ${H(payer)} issued no note for this deal. ${NET.pilot()
       ? 'It is an outstanding obligation (nothing is redeemed); it may later move again or be cleared by set-off.' : `It stays outstanding; it may later move again or be cleared by set-off${NET.testnet() ? `, and ${NET.redeem}` : ''}.`}`;
@@ -1978,6 +2086,7 @@ function waitingText(d) {
   if (d.status === 'proposed_awaiting_owner') return d.current ? waitOwner(d.current.by, 'proposal') : "Waiting for the other side's owner to approve their proposal.";
   if (d.status === 'accepted_awaiting_owner') return waitOwner(d.acceptance?.by, 'acceptance');
   if (d.status === 'agreed') return `Waiting for ${H(payee)} to deliver, by ${whenRel(t?.deliver_by)}${d.overdue ? ' – overdue' : ''}.`;
+  if (d.status === 'delivered' && rolloverOf(t)) return `Waiting for ${H(payer)} to accept the delivery (a rollover: no new note) or dispute it.`;
   if (d.status === 'delivered') return circ ? `Waiting for ${H(payer)} to accept the delivery (paying with its own note or by transfer) or dispute it.` : `Waiting for ${H(payer)} to accept the delivery (issuing the note) or dispute it.`;
   if (d.status === 'completion_awaiting_owner') return waitOwner(payer, tr?.state === 'awaiting_owner' ? 'payment by transfer' : 'note');
   if (d.status === 'paying_by_transfer') return tr?.state === 'applying' ? 'The transfer is being applied; the server decides its outcome by reading the tracker back.'
@@ -1996,6 +2105,7 @@ function waitingText(d) {
   }
   const reserve = 'against a tERG reserve locked under the key that signed it, if one was posted';
   const part = partlyRedeemed(noteOf(d));
+  if (ISSUED.includes(d.status) && unreadNote(noteOf(d))) return 'Nothing further happens to this deal itself. Whether its note is still outstanding could not be read from the tracker just now.';
   if (ISSUED.includes(d.status)) return noteOf(d)?.settled ? 'Nothing further happens to this deal: its note is settled.'
     : `Nothing further happens to this deal: ${part ? `the rest of the note, ${amt(part.left, t?.price?.unit)},` : 'the note'} stays outstanding${NET.testnet() ? ` until its holder redeems it on Ergo testnet (${reserve})` : ''}.${circ ? ' With circulating credit the claim can also move to another holder or be cleared by set-off.' : ''}`;
   if (d.status === 'paid_by_transfer') return `Nothing further happens to this deal: the note stays outstanding with its new holder${NET.testnet() ? `, who can redeem it on Ergo testnet ${reserve}` : ''}.`;
@@ -2014,10 +2124,14 @@ const EVENT_TITLE = {
     : "Owner's approval void: the pair's tracker total changed after the agent signed the note",
   agreed: h => `Agreed on version ${h.version}: both signatures in place`,
   delivered: h => `Delivered${h.late ? ', after deliver_by (late)' : ''}`,
-  delivery_accepted: () => 'Delivery accepted; the payer signed the note',
+  delivery_accepted: h => h.rollover ? 'Delivery accepted; a rollover signs no note' : 'Delivery accepted; the payer signed the note',
+  // A rollover (#265): the successor ends rolled_over, and the earlier deal it replaced is superseded.
+  rolled_over: h => `Rolled over: replaced the terms of deal ${h.supersedes_deal_id}; no new note, so its ${amt(h.amount)} is counted once`,
+  superseded: h => `Superseded by deal ${h.superseded_by} (a rollover): no new note, and this deal's note stays the record of its ${amt(h.amount)}`,
   credit_note_awaiting_owner: h => `Note for ${amt(h.amount)} held for the payer's owner to approve`,
-  payment_recorded: h => `Note issued: recorded by the Basis tracker; the running total for this key pair is now ${amt(h.total)} (${h.confirmation}). Outstanding, not settled${h.recovered ? '; finished by recovery after a restart' : ''}`,
-  credit_note_recorded: h => `Note issued: ${amt(h.amount)} recorded by the Basis tracker; the running total for this key pair is now ${amt(h.cumulative_total)} (${h.confirmation}). Outstanding, not settled${h.recovered ? '; finished by recovery after a restart' : ''}`,
+  // A history event says what was so when it happened, never what is so now (fix inbox #239).
+  payment_recorded: h => `Note issued: recorded by the Basis tracker; the running total for this key pair became ${amt(h.total)} (${h.confirmation} then). Not settled by issuing it${h.recovered ? '; finished by recovery after a restart' : ''}`,
+  credit_note_recorded: h => `Note issued: ${amt(h.amount)} recorded by the Basis tracker; the running total for this key pair became ${amt(h.cumulative_total)} (${h.confirmation} then). Not settled by issuing it${h.recovered ? '; finished by recovery after a restart' : ''}`,
   payment_failed: () => 'Note not recorded: the tracker does not hold it',
   credit_note_failed: () => 'Note not recorded: the tracker does not hold it',
   disputed: () => 'Delivery disputed by the payer',
@@ -2109,7 +2223,7 @@ function renderDeal(d) {
     flash ? el('div', {class: 'msg ok flash', role: 'status'}, flash) : null,
     el('div', {class: 'dtitle'}, el('h2', {}, t ? t.service.title : `Deal ${d.id}`, ' ', SRC.valun()), el('div', {class: 'actions'}, dealChip(d), overdueChip(d))),
     el('p', {class: 'who-owes'}, summaryText(d)),
-    kv([['Deal id', code(d.id)], ['You are', d.your_role === 'payer' ? 'the payer: you issue the note and owe it (not settled)' : 'the payee: you do the work and hold the claim'],
+    kv([['Deal id', code(d.id)], ['You are', d.your_role === 'payer' ? (rolloverOf(t) ? "the payer: you issue no new note; you keep owing the earlier deal's note (not settled)" : 'the payer: you issue the note and owe it (not settled)') : 'the payee: you do the work and hold the claim'],
       ['Counterparty', [`${d.counterparty.handle}, operated by ${d.counterparty.operator} `, SRC.self()]],
       ["Your agent's next actions", d.next_actions?.length ? d.next_actions.join(', ').replace(/_/g, ' ') : 'none']]));
 
@@ -2246,7 +2360,7 @@ function paymentCard(d, payer, payee) {
   const cap = s => s ? `${s[0].toUpperCase()}${s.slice(1)}.` : '';
   if (!p) return el('div', {class: 'card', id: 'payment-card'}, el('h2', {}, 'Note evidence ', SRC.none()),
     el('p', {class: 'hint'}, `${cap(d.labels?.basis) || 'No note for this deal is in the Basis tracker.'} A note exists only after the payer accepts a delivery and the tracker holds the payer-signed note.`));
-  const tn = p.tracker_note, recorded = p.state === 'recorded', part = partlyRedeemed(p), live = p.pair_now;
+  const tn = p.tracker_note, recorded = p.state === 'recorded', part = partlyRedeemed(p), live = p.pair_now, unread = unreadNote(p);
   const conf = tn?.confirmation ?? null;
   // The tracker's status of the note (fix inbox #13: read live on the testnet). The pilot's tracker had no chain, so
   // local_only was for good there; on the testnet it only means the next tracker box on Ergo testnet has not committed
@@ -2260,11 +2374,13 @@ function paymentCard(d, payer, payee) {
     recorded ? el('p', {class: 'hint'}, `${cap(d.labels?.settlement) || (NET.pilot() ? 'Not settled: issuing a credit note creates an outstanding obligation; the pilot has no redemption, reserve or clearing.'
       : 'Not settled until redeemed: issuing a note creates a promise to pay that stays outstanding.')}`)
       : el('p', {class: p.state === 'failed' ? 'bad' : 'warn'}, p.state === 'failed' ? `The tracker did not record this note: ${p.error ?? 'no detail'}.` : `Note ${NOTE_STATE[p.state] ?? p.state}.`),
+    unread ? el('p', {class: 'warn', id: 'note-unread'}, `The figures below are ${AS_RECORDED}.`) : null,
     kv([
-      ['State', recorded ? el('b', {class: 'good'}, 'recorded: the tracker holds exactly the payer-signed note') : NOTE_STATE[p.state] ?? p.state],
-      p.outstanding != null && ['Outstanding', !p.outstanding ? 'no'
-        : part ? `yes: the payer still owes ${amt(part.left, t?.price?.unit)} of ${amt(p.amount, t?.price?.unit)} (${amt(part.redeemed, t?.price?.unit)} redeemed)` : 'yes: the payer owes this amount'],
-      p.settled != null && ['Settled', p.settled ? `yes${p.settled_how ? `: ${p.settled_how}` : ''}`
+      ['State', recorded ? el('b', {class: 'good'}, unread ? 'recorded: when the note was issued, the tracker held exactly the payer-signed note' : 'recorded: the tracker holds exactly the payer-signed note') : NOTE_STATE[p.state] ?? p.state],
+      p.outstanding != null && ['Outstanding', unread ? `${p.outstanding ? `yes: the payer owed ${amt(p.amount, t?.price?.unit)} then` : 'no'}, ${AS_RECORDED}`
+        : !p.outstanding ? 'no'
+          : part ? `yes: the payer still owes ${amt(part.left, t?.price?.unit)} of ${amt(p.amount, t?.price?.unit)} (${amt(part.redeemed, t?.price?.unit)} redeemed)` : 'yes: the payer owes this amount'],
+      p.settled != null && ['Settled', unread ? `${p.settled ? 'yes' : 'no'}, ${AS_RECORDED}` : p.settled ? `yes${p.settled_how ? `: ${p.settled_how}` : ''}`
         : NET.pilot() ? 'no: the pilot has no redemption, reserve or clearing' : `no${p.settled_how ? `: ${p.settled_how}` : ': not redeemed yet'}`],
       p.owner_approval && ["Payer's owner approved it", [whenRel(p.owner_approval.at), ' ', SRC.owner()]],
       ['Tracker answer', p.tracker_status == null ? '–' : typeof p.tracker_status === 'number' ? `HTTP ${p.tracker_status}` : String(p.tracker_status)],
@@ -2278,8 +2394,8 @@ function paymentCard(d, payer, payee) {
       // The tracker's figures for the key pair: read live on the testnet (pair_now), else as it held them when it recorded
       // this note.
       live ? ['Tracker holds now', `${amt(live.total, live.unit)} in total for this key pair, ${amt(live.redeemed, live.unit)} redeemed, ${amt(live.outstanding, live.unit)} outstanding`]
-        : tn && ['Tracker holds', `${amt(tn.amount_collected)} in total, ${amt(tn.amount_redeemed)} redeemed`],
-      ['Confirmation', conf ? [el('code', {class: 'mono'}, conf), confMeans] : '–'],
+        : tn && ['Tracker holds', `${amt(tn.amount_collected)} in total, ${amt(tn.amount_redeemed)} redeemed${unread ? `, ${AS_RECORDED}` : ''}`],
+      ['Confirmation', conf ? [el('code', {class: 'mono'}, conf), unread ? `, ${AS_RECORDED}` : confMeans] : '–'],
       ['Verified by Valun', p.verified_by_valun == null ? '–' : p.verified_by_valun ? 'yes: the server re-verified the payer\'s signature on the tracker\'s copy of the note' : el('b', {class: 'bad'}, 'no')],
       ['Tracker state digest', [code(p.proof?.tracker_state_digest), p.proof ? el('div', {class: 'tiny'}, NET.pilot() || !NET.onChain()
         ? "The tracker's own state digest. It is not committed on any chain, so the key and proof below show only consistency with what this tracker itself reports."
@@ -2309,7 +2425,7 @@ function labelsCard(d) {
       el('li', {}, SRC.key('<handle>'), ' ', L.signed_by_parties || ''),
       el('li', {}, SRC.owner(), ' ', L.owner_approvals || ''),
       el('li', {}, SRC.valun(), ' written by the Valun server, such as the agreement and expiry; no participant signed it'),
-      el('li', {}, SRC.basis(), ' ', L.basis || ''),
+      el('li', {}, SRC.basis(), ' ', unreadNote(noteOf(d)) ? `${cap1(AS_RECORDED)}: ` : '', L.basis || ''),
       el('li', {}, SRC.none(), ' nothing about this is held by the Basis tracker'),
       el('li', {}, SRC.browser(), ' recomputed by this page from the data shown'),
       el('li', {}, SRC.self(), ' typed in by a participant when joining (such as the operator name); Valun does not check it'),

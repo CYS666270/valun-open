@@ -1116,7 +1116,8 @@ async function forcedUnknowns() {
 // The owner revokes its agent's key and a new key is enrolled (decision I9's case: novations naming the old key end).
 async function rotate(P) {
   return exclusive(async () => {
-    const r = await cCall('POST', '/owner/revoke-agent', {}, P.owner, 'revoke agent');
+    // #230: confirm_freeze_outstanding, as an owner who rotates a key with notes outstanding must.
+    const r = await cCall('POST', '/owner/revoke-agent', {confirm_freeze_outstanding: true}, P.owner, 'revoke agent');
     if (r.status !== 200) return label(`rotate ${P.handle}`, r);
     K.tokens.delete(P.agent); P.agent = null;
     const key = await basis.keygen();

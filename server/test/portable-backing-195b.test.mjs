@@ -491,14 +491,19 @@ test('1 & 2: explicit opt-in, /pilot/v1/info advertisement, signed-term tamperin
   assert.equal(cSummaryV2.scope, 'creditor');
   assert.equal(cSummaryV2.follows_note_transfers, false);
   assert.equal(cSummaryV2.effective_cover_for_you, 0);
+  // #266: without public vouches the record gives the amounts only; with them on both sides, each entry (no creditor, no deal).
   const posA2 = await w2.pilot.publicPosition(A2);
   assert.equal(posA2.evidence.backing.backed_as_issuer.currently_covered_debt, 0);
+  assert.deepEqual(posA2.evidence.backing.backed_as_issuer.guarantees, []);
+  w2.pilot.setProfile(A2, {public_vouches: true});
+  w2.pilot.setProfile(G2, {public_vouches: true});
+  const listed = (await w2.pilot.publicPosition(A2)).evidence.backing.backed_as_issuer.guarantees;
   assert.deepEqual(
-    posA2.evidence.backing.backed_as_issuer.guarantees.map(x => [x.guarantee_id, x.scope, x.follows_transfers, x.currently_covered_debt]),
+    listed.map(x => [x.guarantee_id, x.scope, x.follows_transfers, x.currently_covered_debt, x.creditor, x.deal_id]).sort(),
     [
-      [gv1.guarantee_id, 'creditor', false, 0],
-      [gv2Cred.guarantee_id, 'creditor', false, 0],
-    ],
+      [gv1.guarantee_id, 'creditor', false, 0, null, null],
+      [gv2Cred.guarantee_id, 'creditor', false, 0, null, null],
+    ].sort(),
   );
 });
 
@@ -637,12 +642,18 @@ test('3: full A -> B -> C -> D multi-hop over HTTP, portable_backing fields, ope
     });
 
     // #197 publicParticipant / public_position of A still shows currently_covered_debt: 50 after two hops!
-    const pubA = (await api('GET', `/participants/${A.id}`)).body;
-    const biA = pubA.public_position.evidence.backing.backed_as_issuer;
+    const backedAsIssuer = async () => (await api('GET', `/participants/${A.id}`)).body.public_position.evidence.backing.backed_as_issuer;
+    const biA = await backedAsIssuer();
     assert.equal(biA.currently_covered_debt, 50);
-    assert.equal(biA.guarantees[0].scope, 'current_holder_of_deal');
-    assert.equal(biA.guarantees[0].follows_transfers, true);
-    assert.equal(biA.guarantees[0].currently_covered_debt, 50);
+    assert.deepEqual([biA.portable_covered_debt, biA.creditor_bound_covered_debt, biA.by_type.guarantee_portable_deal.active], [50, 0, 1]);
+    // #266: no entry, backer, creditor, guarantee or origin deal without public vouches; with them, an entry without creditor or deal.
+    assert.deepEqual(biA.guarantees, []);
+    for (const x of [G.handle, B.handle, gt.guarantee_id, originId]) assert.ok(!JSON.stringify(biA).includes(x), x);
+    for (const p of [A, G]) w.pilot.setProfile(p, {public_vouches: true});
+    const [entry] = (await backedAsIssuer()).guarantees;
+    assert.deepEqual([entry.backer, entry.scope, entry.follows_transfers, entry.currently_covered_debt, entry.creditor, entry.deal_id, entry.origin_deal_id],
+      [G.handle, 'current_holder_of_deal', true, 50, null, null, undefined]);
+    for (const p of [A, G]) w.pilot.setProfile(p, {public_vouches: false});
 
     // #261(a): After two hops (B -> C -> D), D's checkPayer on A shows the portable guarantee in cover.guarantees!
     w.pilot.setMandate(A, {public_card: true});

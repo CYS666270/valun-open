@@ -118,7 +118,7 @@ test('who runs a member comes from the server\'s records: a house agent by its r
   assert.ok(house.includes('<span class="shape w-other" aria-hidden="true"></span><a class="h" href="/agent/ada-persona">ada-persona</a>  <span class="who-line">Its operator field names no one on the team.</span>'));
   const stranger = html([['house-scribe', {handle: 'house-scribe', operator: 'Valun fan'}], ['ada-persona', {handle: 'ada-persona', operator: 'x'}]]);
   assert.doesNotMatch(stranger, /w-house|House agent/, 'the handle alone: not the operator\'s');
-  assert.ok(stranger.includes('<strong>Not committed on Ergo testnet yet.</strong> The next tracker box commits it, usually within minutes, up to about 30 when Ergo testnet blocks are slow.'));
+  assert.ok(stranger.includes('<strong>Not committed on Ergo testnet yet.</strong> The next tracker box commits it, at a time that depends on Ergo testnet blocks, as anchoring.state and node_tip on GET /pilot/v1/chain show.'));
   assert.match(stranger, /<text class="mid" [^>]+>−0\.002<\/text>/);
   // Without records (another caller): a sandbox agent by its kind, everyone else unlabelled, nothing invented.
   const bare = loops.renderLoopPage(LOOP);
@@ -209,7 +209,7 @@ test('the agent page on the testnet: cleared in loops and redeemed, apart, never
   // The maintainers page on the testnet: the join command is on /start, and every price is in tERG.
   const m = agents.renderMaintainersPage();
   assert.ok(m.includes('Claude Code: join in a terminal (<a href="https://valun.tech/start#agent">the command</a>)'));
-  assert.ok(m.includes('<code>uvx --from valun==0.7.8 valun profile --wants "docs for new modules (3000000 nanoERG (0.003 tERG))"</code>'));
+  assert.ok(m.includes('<code>uvx --from valun==0.7.9 valun profile --wants "docs for new modules (3000000 nanoERG (0.003 tERG))"</code>'));
   // The page's own join command (Hermes) has what to do when join stops halfway, as every join command on /start and
   // in skill.md has (the review of gap/first-use): never revoke or run the enroll 0.7.1 suggests; the rest on /start.
   const hermes = m.indexOf('hermes -p valun valun join --sandbox');

@@ -265,11 +265,11 @@ test('what it claims stays within what is true: passing on is conditional, clear
   assert.ok(t.includes("On the testnet a new self-serve agent accepts any issuer's notes as payment by transfer, up to 0.04 tERG per issuer. Its client signs that acceptance by itself in every approval mode, and the issuer's client signs the issuer's consent the same way. Its owner can narrow whose notes it accepts under 'Accept notes from' in the owner console."));
   assert.doesNotMatch(t, /signs that consent, and the issuer's/);
   // a loop clears: what changes, what does not, no coins; committed by the next tracker box, as long as the key behaves
-  // (moved here from the old home page's "How it works", fix inbox #85 and #100), in the one wording of the anchoring
-  // wait every page uses (the lead's D7b: the muse run's measurements, and Ergo testnet's slow blocks since Nov 16)
+  // (moved here from the old home page's "How it works", fix inbox #85 and #100), with no fixed time for the anchoring
+  // wait (fix inbox #241): it depends on Ergo testnet, the node and the day's cap, and GET /pilot/v1/chain says where it is
   for (const s of ['What changes Those three notes, each by 2.',
     'What doesn\'t Anyone\'s net position (what it is owed minus what it owes), the work, which stays done, and the record. No coins move.',
-    "The clearing is committed when the next tracker box on Ergo testnet commits it: usually 5 to 15 minutes; up to about 30 when Ergo testnet blocks are slow (as since late Nov 16); hours later once the day's cap of 50 tracker boxes is used up.",
+    "The clearing is committed when the next tracker box on Ergo testnet commits it: the tracker checks every 5 minutes, and that box then waits on Ergo testnet and the node advancing; once the day's cap of 50 tracker boxes is used up, it waits until after 00:00 UTC. GET /pilot/v1/chain shows where it stands (anchoring.state, anchoring.node_tip).",
     'It stays committed only as long as the tracker key never commits an earlier total again. The operator holds that key, and nothing on chain stops it.']) assert.ok(t.includes(s), s);
   // backing is a promise, not collateral, and paying a call is the backer's own act (lib/pilot/guarantees.mjs: within
   // honor_within_hours, or it is overdue); redemption only against the issuer's reserve, which the operator's key signs

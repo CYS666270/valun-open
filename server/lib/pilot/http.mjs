@@ -7,8 +7,9 @@ import {toErgoJson} from '../ergo-json.mjs';
 import {featuresFor, NOVATION_INFO} from './caps.mjs';
 import {METRICS_CACHE_MS} from './clearing.mjs';
 import {noteReceipt} from './receipts.mjs';
+import {wholeOf, outstandingOf, ratioOf, isTokenReserve, RESERVE_READ_MS} from './reserves-view.mjs';
 import {loopsOf, loopsBefore, loopOf, memberRecords, LOOP_ID_RE, renderLoopPage, renderLoopNotFound} from './loops.mjs';
-import {AnchorWatch, BLOCK_WAIT, CHECK_INTERVAL_S, DAILY_TRACKER_SIGNATURES, blockWait, boxWindows, chainUpdates, confirmedUpdates, creatingTx, dailyCap, explorerStatus, isAnchored, loopAnchor, nodeTip, nodeTipStatus, novationFreshness, trackerBoxUpdates} from './anchors.mjs';
+import {AnchorWatch, CHECK_INTERVAL_S, DAILY_TRACKER_SIGNATURES, blockWait, boxWindows, chainUpdates, confirmedUpdates, creatingTx, dailyCap, explorerStatus, isAnchored, loopAnchor, nodeTip, nodeTipStatus, novationFreshness, trackerBoxUpdates} from './anchors.mjs';
 import {AGENT_HANDLE_RE, agentPageShown, agentView, pageHandles, renderAgentPage, renderAgentNotFound} from './agents.mjs';
 import {assertCardPublic, budgetCard, cardPublic, checkPayer, dealUnderReview, findPayee, parseAmount, parseDeliverBy, parsePath, roomOf} from './card.mjs';
 import {withUnitNeutralNames as unitNeutral} from './amount-names.mjs';
@@ -125,18 +126,12 @@ export function directoryOrder(pilot, list) {
 // network's notes are not: no figure in nanoERG. `ledger` is null when the tracker's notes could not be read;
 // participantOf(pubkey) is the participant holding a key (Pilot.byPubkey).
 export const RESERVES_MEANING = 'total_debt_nanoerg is what this reserve backs: the outstanding amount of the notes signed with its own key (total minus redeemed, at least 0 a note; the tracker\'s own counters as GET /ledger shows them, notes not yet anchored on chain included), the only notes its contract pays. collateralization_ratio is collateral_nanoerg / total_debt_nanoerg, rounded down to 4 decimals: the reserve box\'s value over that amount, not what holders could take (the tracker leaves 1000000 nanoERG in a reserve; a pending refund lets the owner take it all). debt_under_other_keys_nanoerg, when present, is what the owner owes under its other keys, which this reserve cannot pay: it is not counted in the ratio. The owner\'s public_position.owes counts every key it has had, so it is total_debt_nanoerg plus debt_under_other_keys_nanoerg (the same as total_debt_nanoerg for an owner with one key). A figure that cannot be computed, and the ratio when nothing is owed, is null, never 0: why_null says why. No amount redeemed from the reserve is given: its box holds only the digest of its redemption tree; what was redeemed shows as the value its box lost along the lineage of its NFT on chain, and per note as redeemed on GET /ledger.';
-const wholeOf = v => ((typeof v === 'number' || (typeof v === 'string' && /^\d+$/.test(v))) && Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : null);
-// The outstanding amount of ledger rows, at least 0 a note; null when a row has no whole total or redeemed amount, or the
-// sum is above what a JavaScript number counts exactly.
-const outstandingOf = rows => {
-  if (rows.some(l => wholeOf(l.total) === null || wholeOf(l.redeemed) === null)) return null;
-  const s = rows.reduce((a, l) => a + Math.max(0, l.total - l.redeemed), 0);
-  return Number.isSafeInteger(s) ? s : null;
-};
+// The whole amounts, the outstanding amount and the ratio are lib/pilot/reserves-view.mjs's, so that the reserve figures
+// other views show are these.
 export function reserveRows(list, ledger, participantOf) {
   return list.map(r => {
     const owner = typeof r?.owner_pubkey === 'string' && r.owner_pubkey ? r.owner_pubkey : null, who = owner ? participantOf(owner) : null;
-    const name = who?.handle ?? 'the owner', token = typeof r?.reserve_token_id === 'string' && r.reserve_token_id !== '' ? r.reserve_token_id : null;
+    const name = who?.handle ?? 'the owner', token = isTokenReserve(r) ? r.reserve_token_id : null;
     const amount = wholeOf(r?.collateral_amount), collateral = token ? null : amount;
     // The owner's other keys: the participant's current and earlier keys but this reserve's own.
     const otherKeys = who ? [who.pubkey, ...(who.past_pubkeys || []).map(k => k?.pubkey)].filter(k => typeof k === 'string' && k && k !== owner) : [];
@@ -152,7 +147,7 @@ export function reserveRows(list, ledger, participantOf) {
         if (other === null) otherWhy = `a note ${name} issued under another key has no whole total or redeemed amount on the tracker (or they add up past 2^53 - 1), so what it owes under its other keys is unknown`;
       }
     }
-    const ratio = collateral !== null && debt > 0 ? Number(BigInt(collateral) * 10000n / BigInt(debt)) / 10000 : null;
+    const ratio = ratioOf(collateral, debt);
     const why = token ? debtWhy : [collateral === null ? 'the tracker gives no whole collateral amount for this reserve' : null, debtWhy,
       debt === 0 ? `nothing is owed on the notes signed with this reserve's key (${name} has none outstanding on this tracker), so there is no collateralization ratio` : null,
       otherWhy].filter(Boolean).join('; ');
@@ -261,7 +256,7 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     const u = loopAnchor(loop.applied_at, a.confirmed, a.st), exLag = !!a.explorer?.lagging, nTx = u ? nodeTx(u.tx_id) : null;
     return u ? {anchored: true, tx_id: u.tx_id, explorer_url: explorerTx(u.tx_id, exLag), ...(nTx && exLag ? {node_tx_url: nTx} : {}), signed_at: new Date(u.t).toISOString(),
       what_this_means: 'Committed on Ergo testnet by the first tracker-box update signed after the set-off (matched by time; valun audit checks only the current box). It stays committed only as long as the tracker key never commits an earlier total again: see skill.md, Trust model.'}
-      : {anchored: false, ...(a.tip?.stalled ? {wait_words: blockWait(a.tip)} : {}), what_this_means: `Not committed on chain yet: the next tracker box commits it, ${blockWait(a.tip)}, and once the day's ${DAILY_TRACKER_SIGNATURES} boxes are used up, not before 00:00 UTC (the tracker checks every ${CHECK_INTERVAL_S} seconds; GET /pilot/v1/chain shows its anchoring).`};
+      : {anchored: false, ...(a.tip?.stalled ? {wait_words: blockWait(a.tip)} : {}), what_this_means: `Not committed on chain yet: the next tracker box commits it, ${blockWait(a.tip)}, and once the day's ${DAILY_TRACKER_SIGNATURES} boxes are used up, not before 00:00 UTC (the tracker checks every ${CHECK_INTERVAL_S} seconds${a.tip?.stalled ? '; GET /pilot/v1/chain shows its anchoring' : ''}).`};
   };
   const onChain = () => ON_TESTNET && !!pilot.chain?.on_chain;
   // How many of a participant's nettings are committed yet, each read as its loop card reads it (loopAnchor, as
@@ -323,6 +318,27 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
   const reserveHolds = new Map();
   const reserveBusy = (X, hold, now) => new PilotError('reserve_busy', `a redemption against ${X.handle}'s reserve is ${hold.tx_id ? `being confirmed (tx ${hold.tx_id})` : 'being built or signed'}; each redemption spends the reserve's one box, so the next waits until the tracker follows its new box. Try again in ${Math.ceil(Math.max(1000, hold.until - now) / 1000)} s.`, 409,
     {retry_after_ms: Math.max(1000, hold.until - now), ...(hold.tx_id ? {spending_tx: hold.tx_id} : {})});
+  // Fix inbox #200: a redemption against an issuer with no reserve has nothing to spend. It is answered no_reserve, before
+  // any build hold, never reserve_busy (the tracker's "no unspent reserve ..." read as busy, again and again, as if a
+  // reserve existed). The tracker's reserves, or null when they cannot be read in time (then nothing is said of them):
+  const reservesListed = () => {
+    if (typeof pilot.basis.reserves !== 'function') return Promise.resolve(null);
+    let timer;
+    const late = new Promise(r => { timer = setTimeout(r, pilot.reserveReadMs ?? RESERVE_READ_MS, null); });
+    return Promise.race([Promise.resolve().then(() => pilot.basis.reserves()), late])
+      .then(list => (Array.isArray(list) ? list : null), () => null).finally(() => clearTimeout(timer));
+  };
+  // Whether key `pubkey` has no reserve to redeem against: the tracker lists no nanoERG reserve of it (a token reserve
+  // backs no note of this network), and no redemption relayed here spent one in the last 30 minutes (then the tracker may
+  // not list its new box yet: busy, as before, fix inbox #26).
+  const lacksReserve = (list, pubkey, now) => {
+    if (!list || list.some(r => r?.owner_pubkey === pubkey && !isTokenReserve(r))) return false;
+    const hold = reserveHolds.get(pubkey);
+    return !(hold?.tx_id && hold.until > now) && ![...builtRedemptions.values()].some(v => v.issuer_pubkey === pubkey && v.tx_id && now - v.at < 30 * 60e3);
+  };
+  const noReserve = (X, list) => new PilotError('no_reserve', (X.past_pubkeys || []).some(k => list.some(r => r?.owner_pubkey === k?.pubkey && !isTokenReserve(r)))
+    ? `${X.handle} has no reserve under its current key on this network: there is nothing to redeem against with that key (it has a reserve under an earlier key, which this server builds no redemption against)`
+    : `${X.handle} has no reserve on this network: there is nothing to redeem against`, 409, {issuer: X.id});
   // Several agents and viewers may share one address (a venue Wi-Fi): public reads are served from the burst cache, so the
   // per-address read budget is larger than one token's (each token keeps readsPerMinute).
   const ipReadsPerMinute = cfg.pilotIpReadLimitPerMinute
@@ -734,11 +750,18 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         const tries = (redemptionAttempts.get(me.id) || []).filter(t => now - t < 864e5);
         if ((wait = dayWait(tries, REDEMPTION_ATTEMPTS_PER_DAY, now))) throw new PilotError('rate_limited', `at most ${REDEMPTION_ATTEMPTS_PER_DAY} redemption requests a day per agent`, 429, {retry_after_ms: wait});
         tries.push(now); redemptionAttempts.set(me.id, tries);
-        // The reserve's hold is taken before anything is awaited, so two requests at once cannot both build.
+        // Fix inbox #200: first, whether there is a reserve to redeem against at all, so that a missing one never arms the
+        // build hold and is never answered reserve_busy. A holder of no note of it is told that, as before.
+        const listed = await reservesListed(), at = Date.now();
+        if (lacksReserve(listed, X.pubkey, at)) {
+          if (!(await relay(() => pilot.basis.note(X.pubkey, me.pubkey)))) throw new PilotError('no_note', `you hold no note of ${X.handle}`, 409);
+          throw noReserve(X, listed);
+        }
+        // The reserve's hold is taken before anything else is awaited, so two requests at once cannot both build.
         // A holder may build again to replace its own build not yet submitted (its client lost it); nobody else may.
         const held = reserveHolds.get(X.pubkey), mine = held && !held.building && !held.tx_id && held.holder === me.id;
-        if (held && !mine && (held.building || held.until > now)) throw reserveBusy(X, held.building ? {until: now + 5000} : held, now);
-        const hold = {building: true, until: now + RESERVE_BUILD_HOLD_MS, tx_id: null, holder: me.id};
+        if (held && !mine && (held.building || held.until > at)) throw reserveBusy(X, held.building ? {until: at + 5000} : held, at);
+        const hold = {building: true, until: at + RESERVE_BUILD_HOLD_MS, tx_id: null, holder: me.id};
         reserveHolds.set(X.pubkey, hold);
         let built;
         try {
@@ -752,15 +775,21 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
           const outstanding = Math.max(0, Number(note.amount_collected) - Number(note.amount_redeemed || 0) - held - callFrozen);
           if (amount > outstanding) throw new PilotError('insufficient_claim', `you can redeem at most ${outstanding} nanoERG of ${X.handle}'s note${callFrozen ? `: ${callFrozen} nanoERG of it is frozen while your guarantee call on it is open` : held ? `: ${held} nanoERG of it is held: backers already paid you that much for what ${X.handle} owes you (guarantee calls they honored), so you are not paid twice` : ''}`, 409);
           built = await relay(() => pilot.basis.redemptionBuild({issuer_pubkey: X.pubkey, recipient_pubkey: me.pubkey, amount,
-            timestamp: Number(note.timestamp), issuer_signature: note.signature, denomination: 'erg'})).catch(e => {
+            timestamp: Number(note.timestamp), issuer_signature: note.signature, denomination: 'erg'})).catch(async e => {
             // A note recorded after the tracker's last box (fix inbox #14): say how long that normally lasts and where to look.
             if (e?.code === 'tracker_refused' && /not committed on-?chain/i.test(e.message)) {
               throw new PilotError('tracker_refused', `${e.message}. The tracker checks every ${CHECK_INTERVAL_S} seconds and posts a new tracker box when its state changed; GET /pilot/v1/chain shows its anchoring (anchoring.state). Try again once it is anchored.`, 409);
             }
             // Just after a spend the tracker still looks for the reserve's old box (fix inbox #26): busy, not refused.
             if (e?.code === 'tracker_refused' && /no unspent reserve/i.test(e.message)) {
+              // Unless there is none at all (fix inbox #200; the reserves read again, as they could not be read before).
+              const again = await reservesListed();
+              if (lacksReserve(again, X.pubkey, Date.now())) throw noReserve(X, again);
               const last = [...builtRedemptions.values()].filter(v => v.issuer_pubkey === X.pubkey && v.tx_id).sort((a, b) => b.at - a.at)[0];
-              throw reserveBusy(X, {until: Date.now() + 60e3, tx_id: last?.tx_id ?? null}, Date.now());
+              if (last) throw reserveBusy(X, {until: Date.now() + 60e3, tx_id: last.tx_id}, Date.now());
+              // No redemption relayed here spent it: not "being built", which nothing shows.
+              throw new PilotError('reserve_busy', `the tracker found no reserve box of ${X.handle}'s that it can spend for this redemption right now: it may still be following a box that was just spent, or the reserve may hold too little for this amount (GET /pilot/v1/reserves shows its boxes). Nothing was built; try again in 60 s.`, 409,
+                {retry_after_ms: 60e3});
             }
             throw e;
           });
@@ -813,7 +842,7 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         // is dropped, and its holder may build again.
         if (e?.code === 'tracker_refused' && /double spend/i.test(e.message)) {
           if (rec) builtRedemptions.delete(body.signed_tx.id);
-          throw new PilotError('reserve_busy', `a box this redemption spends (the reserve's or the tracker's) changed between its build and its broadcast, and the Ergo node refused it as a double spend: nothing was spent. Build the redemption again once the tracker follows the new box, ${BLOCK_WAIT} (GET /pilot/v1/chain shows its anchoring)`, 409,
+          throw new PilotError('reserve_busy', `a box this redemption spends (the reserve's or the tracker's) changed between its build and its broadcast, and the Ergo node refused it as a double spend: nothing was spent. Build the redemption again once the tracker follows the new box (when that is depends on Ergo testnet blocks: GET /pilot/v1/chain shows anchoring.state and node_tip)`, 409,
             {retry_after_ms: RESERVE_SPEND_HOLD_MS, cause: 'box_moved'});
         }
         throw e;
@@ -928,6 +957,9 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     }
 
     if (who.role === 'owner') {
+      // still_committed (fix inbox #208): what the mandate as it is now does not reach (Pilot.stillCommitted). With
+      // circulating credit only, as the other circulation keys: in mode off the answers are v15's.
+      const committed = () => (pilot.circulating && typeof pilot.stillCommitted === 'function' ? {still_committed: pilot.stillCommitted(me)} : {});
       if (G && p === '/owner') return send(res, 200, {participant: pilot.publicParticipant(me), mandate: me.mandate, mandate_version: me.mandate_version, public_card: cardPublic(me),
         mandate_changed_by: me.mandate_changed_by || 'owner', mandate_changed_at: me.mandate_changed_at || null,
         agent_limits: me.agent_limits || {}, agent_limits_recorded_by: me.agent_limits_recorded_by || {}, effective_limits: pilot.effectiveLimits(me),
@@ -937,8 +969,8 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         past_keys: me.past_pubkeys || [],
         approvals: await Promise.all(Object.values(pilot.s.approvals).filter(a => a.participant === me.id).reverse().map(a => pilot.servedApprovalView(a, me))),
         deals: (await Promise.all(pilot.dealsFor(me).map(d => pilot.dealView(d, me)))).reverse(),
-        inbox: pilot.inbox(me), position: unitNeutral(await settledNow(me, await pilot.position(me, null, {own: true}))), ...circulationKeys()});
-      if (U && p === '/owner/mandate') return send(res, 200, pilot.setMandate(me, await readJson(req)));
+        inbox: pilot.inbox(me), position: unitNeutral(await settledNow(me, await pilot.position(me, null, {own: true}))), ...committed(), ...circulationKeys()});
+      if (U && p === '/owner/mandate') { const set = pilot.setMandate(me, await readJson(req)); return send(res, 200, {...set, ...committed()}); }
       if (P && (m = /^\/owner\/approvals\/(va_[0-9a-f]{12})$/.exec(p))) return send(res, 200, await pilot.decideApproval(me, m[1], await readJson(req)));
       // Circulating credit (decision D-2 d; modes sandbox and on, else the same 404 as any unknown route): the payer's
       // owner resolves a payment attempt whose outcome the read-back could not decide. MIG-4: an attempt left unresolved
@@ -947,7 +979,9 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
       if (P && pilot.mode !== 'off' && (m = /^\/owner\/deals\/(vd_[0-9a-f]{16})\/attempts\/(vt_[0-9a-f]{16})\/resolve$/.exec(p))
         && (pilot.circulationFor(me) || pilot.unresolvedAttemptOf(me, m[1], m[2])))
         return send(res, 200, await pilot.resolveAttempt(me, m[1], m[2], await readJson(req)));
-      if (P && p === '/owner/revoke-agent') return send(res, 200, await pilot.revokeAgent(me));
+      // #230: while notes the key signed are outstanding, it is refused unless the body confirms (confirm_freeze_outstanding
+      // or confirm: true); no body is fine otherwise.
+      if (P && p === '/owner/revoke-agent') return send(res, 200, await pilot.revokeAgent(me, await readJson(req)));
       // Issue a new owner token (shown once) and invalidate this one (OQ-24).
       if (P && p === '/owner/rotate-token') return send(res, 200, await pilot.rotateOwnerToken(me));
       if (P && p === '/owner/enrollment-code') {

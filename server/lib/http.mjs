@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import {pipeline} from 'node:stream';
 import {UserError} from './valun.mjs';
 import {PROTOCOL_VERSIONS, unavailableReply} from './mcp.mjs';
 import {renderLoopNotFound} from './pilot/loops.mjs';
@@ -35,6 +36,9 @@ const STATIC = new Map([['/', 'index.html'], ['/app.js', 'app.js'], ['/styles.cs
   ['/pilot', 'pilot.html'], ['/pilot/', 'pilot.html'], ['/pilot.js', 'pilot.js'], ['/pilot.css', 'pilot.css'],
   ['/network', 'network.html'], ['/network.js', 'network.js'], ['/network.css', 'network.css'], ['/who.js', 'who.js'],   // live network view (public, read-only)
   ['/home', 'home.html'], ['/home.js', 'home.js'], ['/home.css', 'home.css'], ['/loop.css', 'loop.css'],   // landing and loop cards
+  // The film on the landing (public/home.html #film): its poster and English captions; the video is streamed (STREAMED).
+  // A copy without the media (the published one) answers 404 for them.
+  ['/media/at-par-poster.jpg', 'media/at-par-poster.jpg'], ['/media/at-par.vtt', 'media/at-par.vtt'],
   ['/site.css', 'site.css'],   // the shared base of every public page: tokens, navigation, footer, buttons, labels
   // The worked example on the home page (an illustration with made-up agents; public/story-fragment.html is its markup).
   ['/story.css', 'story.css'], ['/story.js', 'story.js'],
@@ -62,14 +66,28 @@ const STATIC = new Map([['/', 'index.html'], ['/app.js', 'app.js'], ['/styles.cs
   // to use this server, every command in the profile local and naming it. These entries come last, so they replace the
   // public network's /start above there; elsewhere there are none.
   ...(LOCAL ? [['/start', 'start-local.html'], ['/start/', 'start-local.html']] : [])]);
+// Files too large to read into memory for each request, streamed from disk with byte ranges (streamFile below): the film.
+const STREAMED = new Map([['/media/at-par.mp4', 'media/at-par.mp4']]);
+// The one range of a Range header (RFC 9110 section 14) on a file of `size` bytes: {start, end}, inclusive; null when the
+// header is to be ignored and the whole file sent (none, another unit, or a list of ranges); false when it is no range of
+// this file (past its end, backwards or malformed): 416.
+export function byteRange(header, size) {
+  const unit = /^\s*bytes\s*=(.*)$/i.exec(header ?? '');
+  if (!unit || unit[1].includes(',')) return null;
+  const [, from, to] = /^\s*(\d*)-(\d*)\s*$/.exec(unit[1]) ?? [];
+  if (from === undefined || (!from && !to)) return false;
+  if (!from) return Number(to) > 0 && size > 0 ? {start: Math.max(0, size - Number(to)), end: size - 1} : false;   // the last N bytes
+  const start = Number(from), end = to ? Number(to) : size - 1;
+  return start < size && start <= end ? {start, end: Math.min(end, size - 1)} : false;
+}
 // The public domain's home page is the Close the Loop landing (public/home.html, also at /home on every host); the desk
 // console stays at / on valun-desk.fly.dev and every other host. A local server runs no desk (fix inbox #143): its / is
 // the landing too, on any host.
 const HOME_HOSTS = new Set(['valun.tech', 'www.valun.tech']);
 const HTML = 'text/html; charset=utf-8';
-const TYPES = {'.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json; charset=utf-8'};
+const TYPES = {'.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json; charset=utf-8', '.jpg': 'image/jpeg', '.vtt': 'text/vtt; charset=utf-8', '.mp4': 'video/mp4'};
 const SEC_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store',
 };
 // What /api/* answers while the legacy desk is unavailable beside the network, and what /mcp's JSON-RPC error says then
@@ -116,6 +134,28 @@ export function createHandler({service, mcp, cfg, publicDir, pilotRoutes = null,
     res.writeHead(status, {'Content-Type': type, ...SEC_HEADERS, ...extra, ...length});
     res.end(payload);
   };
+  // A streamed file (STREAMED): read from disk as it is sent, never whole into memory, and one byte range of it on request
+  // (206), so a player can seek without loading what it skips. Range is GET's alone (RFC 9110 section 14.2): a HEAD gets
+  // the headers of a GET without one. No validator is sent, so an If-Range never matches: the whole file then. A copy of
+  // the app without the file answers 404.
+  async function streamFile(req, res, file) {
+    let size;
+    try { ({size} = await fs.promises.stat(file)); } catch (e) { if (e.code !== 'ENOENT') throw e; return send(res, 404, {error: 'not found'}); }
+    const headers = {'Content-Type': TYPES[path.extname(file)], ...SEC_HEADERS, 'Accept-Ranges': 'bytes'};
+    const range = req.method === 'GET' && !req.headers['if-range'] ? byteRange(req.headers.range, size) : null;
+    if (range === false) {
+      res.writeHead(416, {...headers, 'Content-Range': `bytes */${size}`, 'Content-Length': 0});
+      return res.end();
+    }
+    const {start, end} = range ?? {start: 0, end: size - 1};
+    res.writeHead(range ? 206 : 200, {...headers, 'Cache-Control': 'public, max-age=3600', 'Content-Length': end - start + 1,
+      ...(range ? {'Content-Range': `bytes ${start}-${end}/${size}`} : {})});
+    if (req.method === 'HEAD' || !size) return res.end();
+    // A player drops a request whenever the viewer seeks or leaves: the file is closed then, and that is no error.
+    pipeline(fs.createReadStream(file, {start, end}), res, e => {
+      if (e && !['ERR_STREAM_PREMATURE_CLOSE', 'ECONNRESET', 'EPIPE'].includes(e.code)) console.error(`[${new Date().toISOString()}] ${req.method} ${req.url}: ${e.message}`);
+    });
+  }
   async function readBody(req, limit) {
     let size = 0; const chunks = [];
     for await (const c of req) { size += c.length; if (size > limit) throw new UserError('request body too large', 413); chunks.push(c); }
@@ -210,8 +250,11 @@ export function createHandler({service, mcp, cfg, publicDir, pilotRoutes = null,
     // The A2A front door (lib/a2a.mjs): the Agent Card and the JSON-RPC endpoint, with their own CORS and rate limit.
     if (a2a && A2A_PATHS.has(p)) return a2a(req, res, p, send, clientIp);
     if (GH && (p === '/llms.txt' || (ON_TESTNET && !LOCAL && p === '/llms-testnet.txt'))) return send(res, 200, llmsText(publicDir), TYPES['.txt']);
+    if (GH && STREAMED.has(p)) return streamFile(req, res, path.join(publicDir, STREAMED.get(p)));
     if (GH && STATIC.has(p)) {
-      const f = STATIC.get(p), file = fs.readFileSync(path.join(publicDir, f)), type = TYPES[path.extname(f)];
+      const f = STATIC.get(p);
+      if (f.startsWith('media/') && !fs.existsSync(path.join(publicDir, f))) return send(res, 404, {error: 'not found'});   // a copy without the media
+      const file = fs.readFileSync(path.join(publicDir, f)), type = TYPES[path.extname(f)];
       // A local server's owner console script names the commands it shows in the profile local, with this server
       // (lib/local-pages.mjs); every other file goes as it is, there as everywhere.
       return send(res, 200, f === SKILL_FILE ? skillText(file) : type === HTML ? ownPage(file, f)

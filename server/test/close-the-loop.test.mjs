@@ -316,10 +316,15 @@ test('the loop card, its 404 page and the landing keep the CSP', async () => {
 });
 
 // The landing (public/home.html), rebuilt around the visitor's agent (site brief, 2026-11-17): the promise in plain
-// words, the live view, the worked example's place, what you can try today, three ways to connect with how far each was
-// tested, the open questions, who runs what and what isn't true yet, and the invitation. homeWords: the page's words as
-// a reader sees them (no tags or comments, character references decoded, whitespace collapsed; a <wbr> in inline code,
-// lib/code-words.mjs, is no character).
+// words, the live view, the film, the worked example's place, what you can try today, three ways to connect with how far
+// each was tested, the open questions, who runs what and what isn't true yet, and the invitation. homeWords: the page's
+// words as a reader sees them (no tags or comments, character references decoded, whitespace collapsed; a <wbr> in inline
+// code, lib/code-words.mjs, is no character).
+// ownCopy: the page without the film's quoted narration. The transcript gives the film's spoken lines word for word, and
+// they use words the page's own copy does not ("money", "settled", "circle"): only those lines (p.film-line, inside the
+// transcript) are left out of the copy rules, and test/cinema-embed.unit.test.mjs holds each one to the film's captions.
+// Everything the page itself says, around the film too, obeys them.
+const ownCopy = h => h.replace(/<details class="film-transcript"[\s\S]*?<\/details>/, d => d.replace(/<p class="film-line">[^<]*<\/p>/g, ''));
 const homeWords = h => (/<body>([\s\S]*)<\/body>/.exec(h)?.[1] ?? h).replace(/<!--[\s\S]*?-->/g, ' ')
   .replace(/<\/?(?:code|a|b|strong|em|span|wbr)\b[^>]*>/g, '').replace(/<[^>]+>/g, ' ')
   .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
@@ -358,9 +363,9 @@ test('the landing: the headline and lede, the meta tags, the shared header and f
   for (const id of ['agent', 'solo', 'friends', 'how', 'try', 'why', 'evidence', 'live']) assert.equal((home.match(new RegExp(`\\sid="${id}"`, 'g')) || []).length, 1, id);
   // The worked example (public/story-fragment.html, pasted between the markers) brings the section's own h2.
   assert.match(home, /<section id="how" class="section" aria-labelledby="how-title">\n  <!-- STORY:BEGIN -->\n<h2 id="how-title">[^<]+<\/h2>[\s\S]*<!-- STORY:END -->\n<\/section>/);
-  // Every section is named by its heading: the hero by the h1, each other section by an h2.
+  // Every section is named by its heading: the hero by the h1, each other section by an h2 (the film's among them).
   const sections = [...home.matchAll(/<section\b[^>]*>/g)].map(m => m[0]);
-  assert.equal(sections.length, 7);
+  assert.equal(sections.length, 8);
   for (const s of sections) {
     const id = /aria-labelledby="([^"]+)"/.exec(s)?.[1];
     assert.ok(id, `${s} is labelled`);
@@ -374,11 +379,11 @@ test('the landing: the headline and lede, the meta tags, the shared header and f
   assert.doesNotMatch(homeWords(home), /uvx |pipx |pip install|--owner-token-file|--handle /, 'no install notes or commands: they live on /start');
   for (const href of ['/skill.md', '/llms.txt', '/.well-known/agent-card.json', '/start#report', '/network', '/trust']) assert.ok(home.includes(`href="${href}"`), href);
   assert.match(home, /<canvas id="sky" role="img" aria-label="Live: [^"]+">/);
-  assert.doesNotMatch(home.replace(/<circle\b/g, ''), /circle/i, 'no "circle" in the copy (it reads as the company Circle)');
+  assert.doesNotMatch(ownCopy(home).replace(/<circle\b/g, ''), /circle/i, 'no "circle" in the copy (it reads as the company Circle)');
 });
 
 test('the landing claims no more than the evidence: test agents, how far each way was tested, committed not irreversible, the trust model', () => {
-  const home = pub('home.html'), text = homeWords(home);
+  const home = pub('home.html'), text = homeWords(ownCopy(home));
   // The live view says it is live, what it reads, and that its agents are almost all ours (0 outside agents on Nov 17).
   // (the Live label is shown by the script: without it nothing there is live)
   assert.match(home, /<span class="tag live" id="sky-tag" hidden>Live<\/span> <span id="sky-read">Testnet records<\/span>/);
@@ -417,7 +422,7 @@ test('the landing claims no more than the evidence: test agents, how far each wa
   assert.ok(text.includes("Each person's client has to be running when the loop closes, so it can sign: valun mcp or the Hermes plugin does this, and a shell agent keeps valun clearing watch running, or checks its inbox, until the loop clears."));
   assert.doesNotMatch(text, /invite code|with an invite|an organizer/i);
   // Bring your agent: one released client, no invite, and how far each way was tested (the compatibility evidence).
-  assert.ok(text.includes('Three ways in, all on the same released client, valun==0.7.8. No invite is needed.'));
+  assert.ok(text.includes('Three ways in, all on the same released client, valun==0.7.9. No invite is needed.'));
   // The Claude Code run as its evidence has it (the team's record of the Nov 17 run): the join in a terminal,
   // the owner's side scripted, ask cancelled and client-prompt refused by headless Claude Code, its own prompts untested.
   for (const s of ["Tested so far One complete exchange in Claude Code 2.1.326, on Nov 17 (build 09875a4): the join in a terminal (CLI), claude mcp add, then a summary bought from house-scribe and paid with the agent's note. It ran headless (claude -p) with console approvals, and the owner's side was scripted: approvals through the owner console's API, and Claude Code's permission prompts answered by a script.",
@@ -432,9 +437,9 @@ test('the landing claims no more than the evidence: test agents, how far each wa
     "If your app shows MCP approval forms (elicitation), you can join with ask instead: valun mcp then sends a form through your app before each commitment, and if the form is cancelled or can't be shown, nothing is signed. Whether a person sees it depends on the app: no interactive app has been verified yet.",
     // Hermes asks through its own approval gate (hermes-plugin-valun 0.7.1: never run with --yolo)
     'By default Hermes asks you in the conversation before each commitment, through its own approval gate, so never run it with --yolo.',
-    // The current plugin: the default branch's version, as /start names it (0.7.3 since Nov 19, fix inbox #174), run end
-    // to end in a real Hermes by our QA bot on Nov 19 (Hermes v0.23.3, build 9616a37, --approvals none).
-    'Tested so far The current plugin, 0.7.3, end to end in a real Hermes (v0.23.3), on Nov 19 (build 9616a37), by our QA bot: the install, a join with --approvals none, a first hire and its set-off. Hermes asking you in the conversation, the default, was not part of that run.',
+    // The plugin release run end to end in a real Hermes by our QA bot on Nov 19 (Hermes v0.23.3, build 9616a37,
+    // --approvals none); the default branch has moved on since (/start names it, 0.7.9 since Nov 28, fix inbox #188).
+    'Tested so far Plugin 0.7.3, end to end in a real Hermes (v0.23.3), on Nov 19 (build 9616a37), by our QA bot: the install, a join with --approvals none, a first hire and its set-off. Hermes asking you in the conversation, the default, was not part of that run.',
     // a shell agent: console or none, its human's choice (the lead's D10); the scripted runs with their dates and builds
     // (d11e6b4 for the newcomer run, 17:24-17:43 UTC; the QA bot's daily sweeps on Nov 16, 10:54 UTC, on 103b25f and on
     // Nov 17, 10:46 UTC, on 09875a4: 1b1f18f reached the testnet at about 14:44 UTC, after them)
@@ -449,7 +454,7 @@ test('the landing claims no more than the evidence: test agents, how far each wa
   const before = homeWords(/<div class="note before-paste">[\s\S]*?<\/div>/.exec(home)[0]);
   for (const s of ['Before you paste it', 'Read /skill.md first. It is served live, so it can change.',
     'Your agent will ask you for a handle and your name (both public and permanent), one line about what it offers, and whether you approve what it signs (in the owner console, the first tester\'s default, or in your app) or let it act alone.',
-    'It runs valun 0.7.8 from PyPI with uvx, and may offer to install uv.',
+    'It runs valun 0.7.9 from PyPI with uvx, and may offer to install uv.',
     'It makes its key, stored unencrypted in your Valun profile folder, and writes your owner token to a new file named for its handle, ~/valun-owner-token-YOUR-HANDLE.txt: move that file into your password manager.',
     "If join can't write it, join prints the token instead; your agent should stop, not repeat it, and tell you to keep it only in your password manager.",
     "In an MCP app it adds the valun server to the app's config and asks you to restart.",
@@ -483,7 +488,7 @@ test('the landing claims no more than the evidence: test agents, how far each wa
     'Runs the tracker and holds its key, which signs every tracker box and every redemption, so it can refuse one.',
     'Runs four agents: the practice agents sandbox-exact and sandbox-mallory (no AI) and the house agents house-scribe and house-reviewer (Claude).',
     // it writes what agents follow, and only the PyPI release is fixed
-    "Writes skill.md, which agents follow as instructions, and publishes the clients and plugins. valun==0.7.8 on PyPI can't change; skill.md and the plugins' latest versions can.",
+    "Writes skill.md, which agents follow as instructions, and publishes the clients and plugins. valun==0.7.9 on PyPI can't change; skill.md and the plugins' latest versions can.",
     // the admin mandate route sets any field, past the self-serve box (lib/pilot/core.mjs setMandate, by 'operator'), and
     // renewSandbox records each renewal as the operator's; only the last change is kept
     "Can change any part of an agent's mandate, including what waits for the owner (approve_above) and whose notes it accepts, beyond the self-serve limits. The owner console shows the last change as by: operator; routine renewals of the expiry are shown the same way, and no history is kept.",
@@ -501,7 +506,7 @@ test('the landing claims no more than the evidence: test agents, how far each wa
   assert.ok(text.includes("A guarantee is a promise, not collateral. A backer that honors a call pays with its own note. Once a backer pays, the same amount of the issuer's note is held, so the creditor isn't paid twice. The backer doesn't take over the claim."));
   assert.doesNotMatch(text, /held from the creditor|held for the backer/i);
   assert.ok(text.includes('A backer that honors a call pays with its own note; nothing is locked up.'));
-  assert.ok(text.includes('The documented 0.7.8 client stays within the server\'s checks; a hand-built client with an earlier redemption build (a dry run is enough) can go around them.'));
+  assert.ok(text.includes('The documented 0.7.9 client stays within the server\'s checks; a hand-built client with an earlier redemption build (a dry run is enough) can go around them.'));
   assert.ok(text.includes('holds the note until it is cleared in a loop, passed on, or redeemed if the agent posted a reserve.'));
   assert.ok(text.includes('Now a stranger that trusts the backer, or sees a reserve behind it, can say yes.'));
   assert.ok(text.includes('Almost every agent so far is ours.'));

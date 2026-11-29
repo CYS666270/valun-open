@@ -7,6 +7,8 @@
 //   - the applied transfer records the consideration (at par: the amount), and GET /participants/{id} publishes, per note
 //     issuer, credit_history.transfer_discounts;
 //   - terms without it are as before.
+// Only qualified transfers set the headline figures (fix inbox #267; test/wave7-266-267.unit.test.mjs), so where a figure
+// is asserted the payee first has a completed deal with an agent of another operator (seedRecord).
 // Run: node --test test/discounted-consideration.unit.test.mjs
 import {test, after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -55,7 +57,7 @@ function world({mode = 'on'} = {}) {
     },
     setoff: async () => ({status: 503, success: false, code: null, error: 'stub', data: null})};
   const pilot = new Pilot({store: new PilotStore(dir), basis, now: () => clock.t, circulation: mode, trackerCaps: V3_CAPS, trackerSha256: PIN, trackerPins: [PIN], log: () => {}});
-  const person = handle => ({id: 'vp_' + hex(6), handle, display_name: handle, operator: 'test', about: '', services: '', pubkey: '02' + hex(32),
+  const person = handle => ({id: 'vp_' + hex(6), handle, display_name: handle, operator: `${handle} operator`, about: '', services: '', pubkey: '02' + hex(32),
     status: 'active', created_at: iso(clock.t), owner_token_hash: hex(32), agent_token_hash: hex(32), enrollment: null,
     mandate: {...DEFAULT_MANDATE, approve_above: 1e9, auto_clear: true, novate_own_debt: true, accept_transfers: true, accept_notes_from: 'any', refuse_notes_from: [], pay_with_held_notes: 'when_asked'},
     mandate_version: 1, past_pubkeys: [], last_seen_agent: iso(clock.t), last_seen_owner: null,
@@ -70,7 +72,7 @@ function world({mode = 'on'} = {}) {
     }
     pilot.save();
   }
-  return {pilot, edges, sent, tracker, clock, P, Q, A, X};
+  return {pilot, edges, sent, tracker, clock, person, P, Q, A, X};
 }
 const party = x => ({id: x.id, pubkey: x.pubkey});
 const priceOf = (w, amount, consideration) => ({amount, unit: w.pilot.unit, ...(consideration === undefined ? {} : {consideration})});
@@ -118,6 +120,19 @@ async function pay(w, d, issuer = w.A) {
   return w.pilot.s.transfers[r.transfer.id];
 }
 const history = async (w, p) => (await w.pilot.publicPosition(p)).credit_history;
+// The #250 figures of a record's transfer_discounts.
+const marks = ({discounted_count, par_count, min_pct_of_face, max_pct_of_face, last_pct_of_face}) => ({discounted_count, par_count, min_pct_of_face, max_pct_of_face, last_pct_of_face});
+// A completed deal of `taker` with an agent of another operator, before what follows: the record that lets the transfers
+// it takes count (fix inbox #267).
+async function seedRecord(w, taker = w.Q) {
+  const R = w.person('dc-earlier');
+  w.pilot.s.participants[R.id] = R;
+  const t = {...terms(w, {by: R, amount: 1, issuer: null}), payer: party(R), payee: party(taker)};
+  await propose(w, t, R);
+  await accept(w, t.deal_id, taker);
+  Object.assign(w.pilot.deal(t.deal_id), {status: 'note_issued', credit_note: {state: 'recorded', recorded_at: iso(w.clock.t)}});
+  w.clock.t += 60e3;
+}
 const total = (w, I, R) => Number(w.edges.get(`${I.pubkey}>${R.pubkey}`)?.amount_collected ?? 0);
 
 test('terms may give price.consideration below price.amount: the terms hash covers it, and the deal view and the inbox show it with implied_pct_of_face, the signed terms left as they are', async () => {
@@ -159,31 +174,38 @@ test("a discounted transfer moves the full face: the issuer owes the payee all o
 
 test("credit_history.transfer_discounts is published per note issuer across applied transfers: discounted and par counts, minimum, maximum and last percentage of face; nothing for the payer, the payee or an issuer whose notes never moved", async () => {
   const w = world(), {pilot, P, Q, A, X} = w;
+  await seedRecord(w);
   assert.equal(Object.hasOwn(await history(w, A), 'transfer_discounts'), false);
   await pay(w, await delivered(w, {amount: 4, consideration: 3}));
-  assert.deepEqual((await history(w, A)).transfer_discounts, {discounted_count: 1, par_count: 0, min_pct_of_face: 75, max_pct_of_face: 75, last_pct_of_face: 75});
+  assert.deepEqual(marks((await history(w, A)).transfer_discounts), {discounted_count: 1, par_count: 0, min_pct_of_face: 75, max_pct_of_face: 75, last_pct_of_face: 75});
   await pay(w, await delivered(w, {amount: 3, consideration: 2}));
-  assert.deepEqual((await history(w, A)).transfer_discounts, {discounted_count: 2, par_count: 0, min_pct_of_face: 66.67, max_pct_of_face: 75, last_pct_of_face: 66.67});
+  const two = (await history(w, A)).transfer_discounts;
+  assert.deepEqual(marks(two), {discounted_count: 2, par_count: 0, min_pct_of_face: 66.67, max_pct_of_face: 75, last_pct_of_face: 66.67});
+  // Weighted by face: 5 valued for 7 moved (71.43), not the mean of the two percentages; the last with its face.
+  assert.deepEqual([two.qualified_count, two.unqualified_count, two.unqualified_only, two.face_weighted_pct_of_face, two.last_face_amount], [2, 0, false, 71.43, 3]);
   // Par, both ways of saying it: no consideration, and a consideration equal to the amount.
   await pay(w, await delivered(w, {amount: 2}));
   await pay(w, await delivered(w, {amount: 2, consideration: 2}));
-  assert.deepEqual((await history(w, A)).transfer_discounts, {discounted_count: 2, par_count: 2, min_pct_of_face: 66.67, max_pct_of_face: 100, last_pct_of_face: 100});
+  assert.deepEqual(marks((await history(w, A)).transfer_discounts), {discounted_count: 2, par_count: 2, min_pct_of_face: 66.67, max_pct_of_face: 100, last_pct_of_face: 100});
   // Another issuer's record is its own.
   await pay(w, await delivered(w, {amount: 4, consideration: 1, issuer: X}), X);
-  assert.deepEqual((await history(w, X)).transfer_discounts, {discounted_count: 1, par_count: 0, min_pct_of_face: 25, max_pct_of_face: 25, last_pct_of_face: 25});
+  assert.deepEqual(marks((await history(w, X)).transfer_discounts), {discounted_count: 1, par_count: 0, min_pct_of_face: 25, max_pct_of_face: 25, last_pct_of_face: 25});
   assert.equal((await history(w, A)).transfer_discounts.discounted_count, 2);
   for (const p of [P, Q]) assert.equal(Object.hasOwn(await history(w, p), 'transfer_discounts'), false, p.handle);
   assert.ok(!/vd_|vt_|vp_/.test(JSON.stringify((await history(w, A)).transfer_discounts)), 'no deal, transfer or participant id');
   assert.equal(Object.keys(pilot.s.transfers).length, 5);
 });
 
-test('discounted or par is judged on the whole numbers, not the rounded percentage; a transfer recorded before consideration counts as par; "last" is the one applied last', () => {
-  const w = world(), {pilot, A} = w;
-  const row = (id, at, extra = {}) => { pilot.s.transfers[id] = {id, state: 'applied', issuer: {id: A.id}, amount: 1_000_000, applied_at: iso(w.clock.t + at), ...extra}; };
+test('discounted or par is judged on the whole numbers, not the rounded percentage; a transfer recorded before consideration counts as par; "last" is the one applied last', async () => {
+  const w = world(), {pilot, P, Q, A} = w;
+  await seedRecord(w);
+  const row = (id, at, extra = {}) => { pilot.s.transfers[id] = {id, state: 'applied', issuer: {id: A.id}, payer: {id: P.id}, payee: {id: Q.id}, amount: 1_000_000, applied_at: iso(w.clock.t + at), ...extra}; };
   row('vt_0000000000000001', 500);                                          // no consideration recorded
   row('vt_0000000000000002', 2000, {consideration: 999_999});               // shows as 100, and is discounted
   row('vt_0000000000000003', 1000, {consideration: 500_000});               // stored last, applied before the one above
-  assert.deepEqual(creditHistory(pilot, A, []).transfer_discounts, {discounted_count: 2, par_count: 1, min_pct_of_face: 50, max_pct_of_face: 100, last_pct_of_face: 100});
+  const d = creditHistory(pilot, A, []).transfer_discounts;
+  assert.deepEqual(marks(d), {discounted_count: 2, par_count: 1, min_pct_of_face: 50, max_pct_of_face: 100, last_pct_of_face: 100});
+  assert.equal(d.face_weighted_pct_of_face, 83.33);
 });
 
 test("terms without price.consideration are as before: the same hash (a fixed vector), the same price and words in the views; their transfers, named issuer or not, are recorded at par", async () => {
@@ -193,6 +215,7 @@ test("terms without price.consideration are as before: the same hash (a fixed ve
     deliver_by: '2026-11-22T12:00:00Z', offer_expires_at: '2026-11-21T12:00:00Z'};
   assert.equal(termsHash(fixed), 'df6b73ebfe92f328ceee7579c3de2bcae85fff654b73c767d0e6ea26976a3939');
   const w = world(), {pilot, Q, A} = w;
+  await seedRecord(w);
   const d = await delivered(w, {amount: 3});
   const seen = await pilot.dealView(d, Q);
   assert.equal(Object.hasOwn(seen, 'price'), false);
@@ -203,11 +226,12 @@ test("terms without price.consideration are as before: the same hash (a fixed ve
   // Terms that name no issuer, paid with a held note.
   const t2 = await pay(w, await delivered(w, {amount: 2, issuer: null}), w.X);
   assert.deepEqual([t2.state, t2.amount, t2.consideration], ['applied', 2, 2]);
-  assert.deepEqual((await history(w, A)).transfer_discounts, {discounted_count: 0, par_count: 1, min_pct_of_face: 100, max_pct_of_face: 100, last_pct_of_face: 100});
+  assert.deepEqual(marks((await history(w, A)).transfer_discounts), {discounted_count: 0, par_count: 1, min_pct_of_face: 100, max_pct_of_face: 100, last_pct_of_face: 100});
 });
 
 test("a transfer the read-back cannot decide is in no discount record until the payer's owner resolves it as applied, which records the consideration", async () => {
   const w = world(), {pilot, P, A} = w;
+  await seedRecord(w);
   const d = await delivered(w, {amount: 4, consideration: 3});
   w.tracker.garbled = true;
   const t = await pay(w, d);
@@ -219,7 +243,7 @@ test("a transfer the read-back cannot decide is in no discount record until the 
   w.edges.set(t.to_edge.edge, note(t.to_edge.new_total, t.timestamp, t.slots.issuer_to.signature));
   const r = await pilot.resolveAttempt(P, d.id, t.id, {outcome: 'applied'});
   assert.equal(r.transfer.consideration, 3);
-  assert.deepEqual((await history(w, A)).transfer_discounts, {discounted_count: 1, par_count: 0, min_pct_of_face: 75, max_pct_of_face: 75, last_pct_of_face: 75});
+  assert.deepEqual(marks((await history(w, A)).transfer_discounts), {discounted_count: 1, par_count: 0, min_pct_of_face: 75, max_pct_of_face: 75, last_pct_of_face: 75});
 });
 
 test('the owner cards say the work is valued below the face that moves, before the agreement and before the payment; at par they say nothing of it', async () => {

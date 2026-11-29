@@ -53,7 +53,7 @@ export function boxWindows(confirmedHeight, nodeHeight) {
 // NODE_HEIGHT_FAILED_KEEP_MS after the last one ended, whatever the number of readers.
 export const NODE_HEIGHT_KEEP_MS = 20_000, NODE_HEIGHT_FAILED_KEEP_MS = 5_000;
 // The node's tip (fix inbox #241: the testnet node stopped advancing, and GET /chain still said a box in flight would
-// be in a block "usually within minutes"): {height, header_id, block_ms, seen_ms}, read as nodeHeight's height is (one
+// be in a block within minutes): {height, header_id, block_ms, seen_ms}, read as nodeHeight's height is (one
 // read, kept and shared as above). block_ms is the tip block's timestamp (GET /blocks/<bestFullHeaderId>/header, read
 // once per header, within the same timeoutMs as GET /info; null when the node names no header or that read fails);
 // seen_ms is when this server first read that height (it outlives a failed read, not a restart).
@@ -80,17 +80,25 @@ export async function nodeTip(node, {fetchFn = fetch, timeoutMs = 4000, clock = 
         const headersHeight = block(info?.headersHeight), maxPeerHeight = block(info?.maxPeerHeight);
         const peerInfos = await peerReads;
         let networkHeight = Math.max(height, headersHeight ?? 0, maxPeerHeight ?? 0);
-        let forked = false, peersChecked = 0;
         for (const pi of peerInfos) {
           if (!pi) continue;
-          peersChecked++;
           for (const k of ['fullHeight', 'headersHeight', 'maxPeerHeight']) {
             const ph = block(pi[k]);
             if (ph !== null && ph > networkHeight) networkHeight = ph;
           }
+        }
+        // Each configured peer against the network's height (fix inbox #241: a peer frozen ~6,700 blocks behind counted
+        // as checked, though it can never show that this node lags): stale from NODE_LAG_BLOCKS behind it. Only a peer
+        // that answered with a full height and is not stale counts in peers_checked.
+        let forked = false;
+        const peerList = peers.map((url, i) => {
+          const pi = peerInfos[i];
+          if (!pi) return {url, height: null, headers_height: null, lag_blocks: null, stale: null, unreachable: true};
           const pFull = block(pi.fullHeight), pId = HEX64.test(String(pi.bestFullHeaderId)) ? pi.bestFullHeaderId : null;
           if (id && pId && pFull === height && pId !== id) forked = true;
-        }
+          const peerLag = pFull === null ? null : Math.max(0, networkHeight - pFull);
+          return {url, height: pFull, headers_height: block(pi.headersHeight), lag_blocks: peerLag, stale: peerLag === null ? null : peerLag >= NODE_LAG_BLOCKS};
+        });
         let blockMs = prev && id && prev.header_id === id ? prev.block_ms : null;
         if (id && blockMs === null) {
           try {
@@ -101,7 +109,8 @@ export async function nodeTip(node, {fetchFn = fetch, timeoutMs = 4000, clock = 
         const lagBlocks = Math.max(0, networkHeight - height);
         tip = {height, header_id: id, block_ms: blockMs, seen_ms: prev && prev.height === height ? prev.seen_ms : clock(),
           headers_height: headersHeight, max_peer_height: maxPeerHeight, network_height: networkHeight,
-          lag_blocks: lagBlocks, forked, lagging: lagBlocks >= NODE_LAG_BLOCKS || forked, peers_checked: peersChecked};
+          lag_blocks: lagBlocks, forked, lagging: lagBlocks >= NODE_LAG_BLOCKS || forked,
+          peers_checked: peerList.filter(x => x.stale === false).length, peers_stale: peerList.filter(x => x.stale === true).length, peers: peerList};
         tips.set(node, tip);
       }
     } catch { /* the node did not answer: null */ }
@@ -114,15 +123,17 @@ export async function nodeTip(node, {fetchFn = fetch, timeoutMs = 4000, clock = 
 export async function nodeHeight(node, opts) { return (await nodeTip(node, opts))?.height ?? null; }
 
 // A node whose newest block is older than this has stalled (fix inbox #241): Ergo testnet aims at a block every 2
-// minutes, and a slow stretch has gone about 30 minutes without one (BLOCK_WAIT), never an hour as it did then.
+// minutes, and a slow stretch has gone about 30 minutes without one (BLOCK_WAIT_MAX_S), never an hour as it did then.
 export const NODE_STALL_S = 3600;
 export const NOVATION_MAX_BOX_AGE_S = ANCHORED_NETTING.fresh_blocks * 120;
 const iso = ms => new Date(ms).toISOString();
 // What GET /chain shows of the node's tip (anchoring.node_tip), at `now`: its height; the tip block's time (block_time,
 // null when the node did not give it); when this server first read that height (first_seen_at); how old the tip is
 // (age_seconds, from block_time, else from first_seen_at, so then at least that old: age_from says which); peer/header
-// lag fields (`lagging`, `lag_blocks`, `headers_height`, `max_peer_height`, `network_height`); and whether the node has
-// stalled (age_seconds over stalled_after_seconds OR lagging >= NODE_LAG_BLOCKS / off peers' chain).
+// lag fields (`lagging`, `lag_blocks`, `headers_height`, `max_peer_height`, `network_height`); with peers configured,
+// each peer's height and lag (`peers`), how many answered and are fresh (`peers_checked`) and how many are stale
+// (`peers_stale`); and whether the node has stalled (age_seconds over stalled_after_seconds OR lagging >=
+// NODE_LAG_BLOCKS / off peers' chain).
 export function nodeTipStatus(tip, now = Date.now()) {
   if (!tip || block(tip.height) === null || !Number.isFinite(tip.seen_ms)) return null;
   const at = Number.isFinite(tip.block_ms) ? tip.block_ms : null;
@@ -133,7 +144,8 @@ export function nodeTipStatus(tip, now = Date.now()) {
     age_from: at === null ? 'first_seen_at' : 'block_time',
     headers_height: tip.headers_height ?? null, max_peer_height: tip.max_peer_height ?? null,
     network_height: tip.network_height ?? tip.height, lag_blocks: lagBlocks, lagging,
-    ...(tip.forked ? {forked: true} : {}), ...(tip.peers_checked ? {peers_checked: tip.peers_checked} : {}),
+    ...(tip.forked ? {forked: true} : {}),
+    ...(tip.peers?.length ? {peers_checked: tip.peers_checked, peers_stale: tip.peers_stale, peers: tip.peers} : tip.peers_checked ? {peers_checked: tip.peers_checked} : {}),
     stalled: age > NODE_STALL_S || lagging, stalled_after_seconds: NODE_STALL_S};
 }
 
@@ -274,13 +286,14 @@ export function loopAnchor(appliedAt, confirmed, st) {
 // so a lowered total stays committed only as long as the tracker key never commits an earlier total again. Every anchoring
 // state that speaks of nettings says so; none calls them final.
 export const NETTING_FINALITY = 'it stays committed only as long as the tracker key never commits an earlier total again: see skill.md, Trust model';
-// How long a tracker box waits for an Ergo testnet block, as every text of this server says it (the site's redesign,
-// round 2: one wording everywhere, and no date in a server's text). The muse report's replay of the Nov 16-17 blocks, from
-// an IOU to its confirmed box: a median of 5 to 7 minutes, the longest at least 21, while testnet blocks were slow.
-export const BLOCK_WAIT = 'usually within minutes, up to about 30 when Ergo testnet blocks are slow';
-// BLOCK_WAIT's longest wait ("up to about 30"). A box in flight longer than that and the grace is overdue (fix inbox
-// #241: one waited for hours while GET /chain still said "usually within minutes"), and so is one in flight while the
-// node has stalled (NODE_STALL_S): no block can include it until blocks come again.
+// How long a tracker box waits for an Ergo testnet block, as every text of this server says it (one wording everywhere,
+// and no date in a server's text). It promises no time (fix inbox #241: "usually within minutes" stayed up while blocks
+// had stopped, as this server saw them): it says what decides it, and where the current state of both shows.
+export const BLOCK_WAIT = 'at a time that depends on Ergo testnet blocks, as anchoring.state and node_tip on GET /pilot/v1/chain show';
+// The longest wait for a block measured while testnet blocks were slow, about 30 minutes (the muse report's replay of the
+// Nov 16-17 blocks). A box in flight longer than that and the grace is overdue (fix inbox #241: one waited for hours
+// while GET /chain still called it in flight), and so is one in flight while the node has stalled (NODE_STALL_S): no
+// block can include it until blocks come again.
 export const BLOCK_WAIT_MAX_S = 1800;
 export const IN_FLIGHT_OVERDUE_S = BLOCK_WAIT_MAX_S + OVERDUE_GRACE_S;
 // How long, in words: whole minutes under 2 hours, else whole hours (said as "more than", of a time that is more).

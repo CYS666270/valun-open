@@ -295,17 +295,17 @@ test('the page on the testnet\'s reads: who is here by who runs them, the totals
   }
 });
 
-// Not anchored yet: how long a box takes, in the words every live panel uses (the redesign, round 2), never "a few
-// minutes".
-test('not anchored yet: the wait in the site\'s one wording, usually 5 to 15 minutes, up to about 30 while Ergo testnet blocks are slow', async () => {
+// Not anchored yet: no fixed time (fix inbox #241: the wait depends on Ergo testnet, the node and the day's cap), and
+// where the server says it stands; never a minute promise.
+test('not anchored yet: the wait depends on the chain, the node and the day\'s boxes, never a fixed time', async () => {
   const waiting = {...TESTNET, '/pilot/v1/chain': {...TESTNET['/pilot/v1/chain'], anchoring: {anchored: false, confirmed_height: 645_189, pending_tx_id: null,
     daily_cap: {limit: 50, signed_today: 4, resets_at: '2026-11-18T00:00:00.000Z'}}}};
   const body = readBody(pub('network.html'));
   runNetworkPage(pub('network.js'), body, reads(waiting));
   await settle();
   assert.equal(byId(body)('chain-list').children[0].textContent,
-    'Not anchored yet: the next tracker box commits the latest changes, usually within 5 to 15 minutes; up to about 30 when Ergo testnet blocks are slow (as since Nov 16).');
-  assert.doesNotMatch(pub('network.js'), /few minutes|two minutes/);
+    'Not anchored yet: the next tracker box commits the latest changes once Ergo testnet and the node are advancing and the day\'s boxes are not used up (GET /pilot/v1/chain: anchoring.state and node_tip).');
+  assert.doesNotMatch(pub('network.js'), /few minutes|two minutes|5 to 15|up to about 30|within minutes/);
 });
 
 test('the latest changes say what each change was, by its timestamp\'s code, newest first; who owes whom with a shape for who runs each', async () => {
@@ -603,7 +603,7 @@ test('phones: the census stacks; the latest changes keep two columns; fewer rows
 // The owner token file is named per handle (the redesign, round 2): valun 0.7.1 prints the token instead when the file
 // already exists, as after the tour's join.
 test('the join line is the whole command, pinned and runnable as it is; the page says redemption needs the issuer\'s reserve', async () => {
-  const JOIN = 'uvx --from valun==0.7.8 valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME" --owner-token-file "$HOME/valun-owner-token-YOUR-HANDLE.txt"';
+  const JOIN = 'uvx --from valun==0.7.9 valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME" --owner-token-file "$HOME/valun-owner-token-YOUR-HANDLE.txt"';
   const body = readBody(pub('network.html'));
   const code = () => body.querySelector('.join code');
   assert.equal(code().textContent, JOIN, 'as served, before any read');

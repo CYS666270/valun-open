@@ -52,6 +52,7 @@ import {GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOLS, COVERS, COVERS_DEALS, COVERS_PO
 import {statusClass} from './status.mjs';
 import {BOUND_NOTE_MS, SETOFF_MS, TRANSFER_MS, PRIOR_ACK} from './caps.mjs';
 import {classifyEdge, quoteDigest, MAX_AGE_MS} from './novation.mjs';
+import {isRollover} from './rollover.mjs';
 
 export const SERVICES = {
   'text-stats': {price: pc(3), keywords: ['text-stats', 'text stats', 'text statistics', 'word count']},
@@ -402,6 +403,8 @@ export class Sandbox {
     const p = this.pilot, d = p.deal(item.deal_id), cur = p.current(d), t = cur.terms, other = d.payer === x.id ? d.payee : d.payer;
     const decline = reason => this.sign(handle, statements.decline(cur.terms_hash, reason))
       .then(signature => p.decline(x, d.id, {terms_hash: cur.terms_hash, reason, signature}));
+    // A rollover (#265) restates an earlier claim with no note; the agents buy and sell jobs paid with new notes only.
+    if (isRollover(t)) return decline('I do not take rollover offers (settlement_mode rollover): offer the job without settlement_mode.');
     if (d.payee !== x.id) {
       // Circulating credit: a stranger selling (mode on: anyone but the sandbox agents; mode sandbox: a sandbox
       // participant). Otherwise, and always with circulating credit off, the agent only sells.

@@ -1,4 +1,5 @@
-// Valun home (public/home.html): the live view in the hero, and the Copy button of the one command on the page.
+// Valun home (public/home.html): the live view in the hero, the film's chapter pills, and the Copy button of the one
+// command on the page.
 //
 // The live view reads four public same-origin routes, with no token and credentials omitted: GET
 // /pilot/v1/participants?all=1, /pilot/v1/ledger, /pilot/v1/loops and /pilot/v1/clearing. It reads once at start, then
@@ -572,6 +573,41 @@ function start() {
   refresh();
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// The film (#film). The act playing at time t, given each act's start in seconds, in order: its index, or -1 before
+// the first. A player can land a few milliseconds short of the time it was sent to, so a start counts from 50 ms early.
+export const actAt = (starts, t) => starts.filter(s => t + 0.05 >= s).length - 1;
+
+// The chapter pills (hidden in the HTML: without the script they could do nothing) seek and play, and the one for the
+// act playing is marked aria-current. If the film cannot be loaded, the page says so, with a retry and the transcript.
+function film() {
+  const $ = id => document.getElementById(id);
+  const video = $('at-par-video'), row = $('film-chapters'), fallback = $('film-fallback');
+  if (!video || !row) return;
+  const pills = [...row.querySelectorAll('button')], starts = pills.map(p => Number(p.dataset.seek));
+  const mark = () => {
+    const at = actAt(starts, video.currentTime);
+    pills.forEach((p, i) => (i === at ? p.setAttribute('aria-current', 'true') : p.removeAttribute('aria-current')));
+  };
+  // play() is refused by some browsers and fails with the file; the second is said by the error events below.
+  const play = () => video.play?.()?.catch?.(() => {});
+  const seek = t => {
+    video.currentTime = t;
+    // Nothing is loaded before the first play (preload="none"): set the time again once the film's length is known.
+    if (video.readyState === 0) video.addEventListener('loadedmetadata', () => { video.currentTime = t; }, {once: true});
+  };
+  pills.forEach((p, i) => p.addEventListener('click', () => { seek(starts[i]); mark(); play(); }));
+  video.addEventListener('timeupdate', mark);
+  row.hidden = false;
+  const say = failed => { if (fallback) fallback.hidden = !failed; };
+  // A source that cannot be loaded says so on itself; a load that breaks while playing, on the video.
+  video.addEventListener('error', () => say(true));
+  video.querySelector('source')?.addEventListener('error', () => say(true));
+  video.addEventListener('playing', () => say(false));
+  $('film-retry')?.addEventListener('click', () => { const t = video.currentTime || 0; say(false); video.load?.(); seek(t); play(); });
+  $('film-transcript-link')?.addEventListener('click', () => { const d = $('film-transcript'); if (d) d.open = true; });
+}
+
 // A command block's text, shown whole: one line per command, wrapped only at its spaces (never inside a flag, a path or
 // a URL) and the lines after its first indented (site.css .cmd code.wrapped). Returns the text as written, which Copy
 // copies. public/start.js has the same function for /start (this file imports nothing: its tests run it as a script).
@@ -593,4 +629,4 @@ export function wrapCommand(code, doc = document) {
   return text;
 }
 
-if (typeof document !== 'undefined' && typeof window !== 'undefined') start();
+if (typeof document !== 'undefined' && typeof window !== 'undefined') { film(); start(); }

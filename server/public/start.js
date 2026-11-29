@@ -48,13 +48,14 @@ export function anchoringNow(chain, now = new Date()) {
   const said = {
     anchored: 'Anchored: the latest tracker box commits every note recorded so far, so an audit run now can say MATCH.',
     waiting_for_next_update: 'Waiting for the next tracker box: the newest notes are not committed yet, so an audit says '
-      + 'UNKNOWN until that box is confirmed. A new note is usually committed 5 to 15 minutes after it is recorded, up to '
-      + 'about 30 when Ergo testnet blocks are slow.',
-    update_in_flight: 'A new tracker box is on its way: once a block includes it, usually within minutes, up to about '
-      + '30 when Ergo testnet blocks are slow, the notes recorded before it are committed.',
+      + 'UNKNOWN until that box is confirmed. How long that takes depends on Ergo testnet and the node advancing '
+      + '(anchoring.node_tip in /pilot/v1/chain).',
+    update_in_flight: 'A new tracker box is on its way: once an Ergo testnet block includes it, the notes recorded before '
+      + 'it are committed. That waits on the chain and the node advancing (anchoring.node_tip in /pilot/v1/chain).',
     daily_cap_reached: `Today's ${limit ?? 50} tracker boxes are used up, so nothing more is committed on chain until `
       + '00:00 UTC. Until then an audit says UNKNOWN, and notes recorded since the last box cannot be redeemed.',
-    overdue: 'No new tracker box for longer than it should take: a fault of the tracker, not of any note. Please tell us.',
+    overdue: 'The next tracker box is overdue: Ergo testnet or the node has stalled (anchoring.node_tip in /pilot/v1/chain), '
+      + 'or the tracker has a fault, not any note. Please tell us.',
   };
   const state = typeof a.state === 'string' ? a.state.slice(0, 40) : null;
   const lines = [Object.hasOwn(said, state ?? '') ? said[state] : `The tracker reports its anchoring as "${state ?? 'unknown'}".`];

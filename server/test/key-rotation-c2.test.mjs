@@ -365,7 +365,12 @@ test('#216 §2: held_for_backers allocates to frozen past-key edges first so new
   await honorCall(G, g.guarantee_id, call1, g.terms_hash);
 
   // A revokes AK1 (revoke-agent warns of frozen_notes_issued naming B) and enrolls AK2, then issues a fresh 6 PC note to B under AK2.
-  const rvA = ok(await call('POST', '/owner/revoke-agent', null, A.owner));
+  // #230: B still holds 20 PC of A's note under AK1 (the real tracker's figure), so the revoke asks first.
+  const asked = await call('POST', '/owner/revoke-agent', null, A.owner);
+  assert.deepEqual([asked.status, asked.body.error, asked.body.total_outstanding_that_would_freeze, asked.body.notes_that_would_freeze?.map(n => [n.recipient_handle, n.outstanding])],
+    [409, 'outstanding_notes_would_freeze', 20, [[B.handle, 20]]]);
+  const rvA = ok(await call('POST', '/owner/revoke-agent', {confirm_freeze_outstanding: true}, A.owner));
+  assert.deepEqual(rvA.notes_frozen, asked.body.notes_that_would_freeze);
   assert.equal(rvA.frozen_notes_issued.count, 1);
   assert.equal(rvA.frozen_notes_issued.total_amount, 20);
   assert.equal(rvA.frozen_notes_issued.holders[0].handle, B.handle);
@@ -435,7 +440,7 @@ test('#230 (M-088) & #216 §1/§3: transfer-template and pay-by-transfer return 
 
   const origDealId = await issueNoteOnDeal(I, Hld, 12);
   const ik1 = I.pubkey;
-  const rvI = ok(await call('POST', '/owner/revoke-agent', null, I.owner));
+  const rvI = ok(await call('POST', '/owner/revoke-agent', {confirm_freeze_outstanding: true}, I.owner));   // #230: Hld holds its note
   await reenroll(I, rvI.enrollment_code);
 
   // Public participant / directory record exposes key_rotations and key_rotation_notice without leaking past_pubkeys (D5b).

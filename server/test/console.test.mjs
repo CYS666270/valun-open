@@ -533,6 +533,43 @@ test('circulation off (/info lists no circulation/1): the mandate form shows no 
   assert.ok(on.doc.querySelector('#mandate-form [name=c_auto_clear]'), 'mode on: the circulation fields');
 });
 
+test('#265: a rollover\'s approval card and deal pages say no note is issued and nothing is added, in the server\'s numbers and the page\'s own', async () => {
+  const VD_NEW = 'vd_5555555555555555', VD_OLD = 'vd_6666666666666666', VD_DONE = 'vd_7777777777777777';
+  const rolloverTerms = id => ({...terms(id), settlement_mode: 'rollover', supersedes_deal_id: VD_OLD});
+  const t = rolloverTerms(VD_NEW), h = termsHash(t);
+  const d = dealView(VD_NEW, 'proposed_awaiting_owner');
+  Object.assign(d.current, {terms: t, terms_hash: h, state: 'awaiting_owner', offered_at: null});
+  Object.assign(d, {agreement: null, acceptance: null, delivery: null, completion: null});
+  const check = {checks: [{rule: 'max_issue_outstanding', owed_on_tracker: 3, committed: 0, reserved: 0, this_deal: 0, rollover: true, limit: 2}], mandate_version: 3};
+  const approval = {id: 'va_bbbbbbbbbbbb', participant: ME.id, deal_id: VD_NEW, kind: 'propose', version: 1, terms_hash: h, created_at: PAST, state: 'pending',
+    subject: {what: 'new_proposal', version: 1, terms: t, terms_hash: h, signer: ME.id, signer_pubkey: ME.pubkey, statement: `valun-pilot/propose/1\n${h}`, signature: SIG('5'), signed_at: PAST,
+      mandate_check: check, countered: null},
+    mandate_check: check, effect: {held_now: 'held', if_approved: 'approved', if_rejected: 'rejected', deadline: 'by then', checks_on_approve: 'checks'}, deal: d};
+  const old = dealView(VD_OLD, 'note_issued');
+  Object.assign(old, {settlement_state: 'superseded', superseded_by: VD_DONE, history: [{at: PAST, by: 'valun', event: 'superseded', superseded_by: VD_DONE, amount: 3}]});
+  const done = dealView(VD_DONE, 'rolled_over', {history: [{at: PAST, by: ME.id, event: 'delivery_accepted', sha256: H('3'), rollover: true},
+    {at: PAST, by: 'valun', event: 'rolled_over', supersedes_deal_id: VD_OLD, amount: 3}]});
+  done.current.terms = rolloverTerms(VD_DONE);
+  const page = await openConsole(serve({circulation: true, change: o => { o.approvals = [approval]; o.deals.push(d, old, done); }}));
+  const card = page.doc.querySelector('article.appr[data-kind=propose]'), words = text(card);
+  assert.match(words, /a rollover of deal vd_6666666666666666 at 3 PC: no new note, and your agent keeps owing carol that amount once/);
+  assert.match(words, /Payer \(issues no note here; keeps owing the earlier deal's note\)/);
+  assert.match(words, /max_issue_outstanding \(a rollover adds no debt, so it refuses nothing\)/);
+  assert.equal(card.querySelector('ul.checks li').getAttribute('class'), 'good', 'over the limit, and still not refused');
+  // The page's own computation below the server's numbers says the same, never that a note is issued or debt added.
+  assert.match(words, /no note is issued in this deal; may_issue_credit is on/);
+  assert.match(words, /max_issue_outstanding 50 PC: unchanged by this deal/);
+  assert.doesNotMatch(words, /your agent's own note once|issues the note, owes it|a note from the payer when it accepts|you issue the note|PC with this deal/);
+  assert.match(text(page.doc.querySelector('#approvals')), /A rollover is the exception: it adds no debt/);
+  for (const [id, wants] of [[VD_OLD, [/Its terms were superseded by deal vd_7777777777777777/, /Superseded by deal vd_7777777777777777 \(a rollover\)/]],
+    [VD_DONE, [/Rolled over: this deal replaced deal vd_6666666666666666's terms/, /a rollover signs no note/, /you issue no new note; you keep owing the earlier deal/, /rolled over: replaced an earlier deal, no new note/]]]) {
+    globalThis.location.hash = `#owner/deal/${id}`; page.hashchange(); await settle();
+    const shown = text(page.doc.querySelector('#deal-view'));
+    for (const w of wants) assert.match(shown, w);
+    assert.doesNotMatch(shown, /the payer signed the note/);
+  }
+});
+
 test('a guarantee offer held for the owner (fix inbox #18, approval kind guarantee_offer, no deal) shows its exact terms; Approve is on only while they hash to the terms hash; approving says it is offered', async () => {
   const t = {protocol: 'valun-guarantee/1', network: 'valun-pilot-1', tracker_nft_id: H('d'), denomination: `token:${H('e')}`, guarantee_id: 'vg_aaaaaaaaaaaaaaaa', nonce: H('1').slice(0, 32),
     backer: {id: ME.id, pubkey: ME.pubkey}, issuer: {id: PAYEE.id, pubkey: PAYEE.pubkey}, creditor: {id: ISS.id, pubkey: ISS.pubkey}, cap: {amount: 5, unit: 'PC'},

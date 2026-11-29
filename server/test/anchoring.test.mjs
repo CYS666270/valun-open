@@ -416,11 +416,11 @@ test('loops on the testnet link the tracker-box update that committed them; GET 
   try {
     const one = await s2.call('GET', `/pilot/v1/loops/${id}`);
     assert.equal(one.body.on_chain.anchored, false);
-    // Not committed yet: the next box commits it, usually in minutes, up to about 30 while Ergo testnet blocks are slow, and
-    // not before 00:00 UTC once the day's boxes ran out; the loop API and the card say the same (the redesign, round 2).
-    assert.equal(one.body.on_chain.what_this_means, `Not committed on chain yet: the next tracker box commits it, usually within minutes, up to about 30 when Ergo testnet blocks are slow, and once the day's 50 boxes are used up, not before 00:00 UTC (the tracker checks every ${anchors.CHECK_INTERVAL_S} seconds; GET /pilot/v1/chain shows its anchoring).`);
+    // Not committed yet: the next box commits it, at no promised time (fix inbox #241: GET /chain says the state), and not
+    // before 00:00 UTC once the day's boxes ran out; the loop API and the card say the same (the redesign, round 2).
+    assert.equal(one.body.on_chain.what_this_means, `Not committed on chain yet: the next tracker box commits it, at a time that depends on Ergo testnet blocks, as anchoring.state and node_tip on GET /pilot/v1/chain show, and once the day's 50 boxes are used up, not before 00:00 UTC (the tracker checks every ${anchors.CHECK_INTERVAL_S} seconds).`);
     const card = (await s2.call('GET', `/loop/${id}`)).text;
-    assert.ok(card.includes('<strong>Not committed on Ergo testnet yet.</strong> The next tracker box commits it, usually within minutes, up to about 30 when Ergo testnet blocks are slow.'));
+    assert.ok(card.includes('<strong>Not committed on Ergo testnet yet.</strong> The next tracker box commits it, at a time that depends on Ergo testnet blocks, as anchoring.state and node_tip on GET /pilot/v1/chain show.'));
     assert.ok(card.includes('The tracker posts at most 50 boxes a UTC day: on a busy day they run out, and nothing is committed until 00:00 UTC'));
     assert.doesNotMatch(card + one.body.on_chain.what_this_means, /\bfinal yet\b|within 8 minutes|few minutes|two minutes/);
   } finally { s2.srv.close(); }
@@ -456,11 +456,11 @@ test('every anchoring state that speaks of nettings says committed, and committe
   // matched to the loop: by time, as the card does.
   const src = fs.readFileSync(new URL('../lib/pilot/http.mjs', import.meta.url), 'utf8');
   assert.match(src, /by the first tracker-box update signed after the set-off \(matched by time; valun audit checks only the current box\)\. It stays committed only as long as the tracker key never commits an earlier total again: see skill\.md, Trust model\./);
-  // How long a box waits for a block: one wording in every state that names the wait, with no date and none of the old
-  // promises (the redesign, round 2).
-  assert.equal(anchors.BLOCK_WAIT, 'usually within minutes, up to about 30 when Ergo testnet blocks are slow');
+  // How long a box waits for a block: one wording in every state that names the wait, with no date, no promised time
+  // (fix inbox #241) and none of the old promises (the redesign, round 2).
+  assert.equal(anchors.BLOCK_WAIT, 'at a time that depends on Ergo testnet blocks, as anchoring.state and node_tip on GET /pilot/v1/chain show');
   for (const name of ['update_in_flight', 'waiting_for_next_update', 'daily_cap_reached']) assert.ok(states[name].what_this_means.includes(`once a block includes ${name === 'update_in_flight' ? 'it' : 'that box'} (${anchors.BLOCK_WAIT})`), name);
-  for (const s of Object.values(states)) assert.doesNotMatch(s.what_this_means, /few minutes|two minutes|normally within|\bNov\b/);
+  for (const s of Object.values(states)) assert.doesNotMatch(s.what_this_means, /few minutes|two minutes|normally within|usually|within minutes|up to about|\bNov\b/);
 });
 
 // The readiness assessment of Nov 18 (staging, 01:13:40Z): GET /chain, and `valun ergo chain` with it, said "overdue

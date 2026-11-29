@@ -22,7 +22,7 @@ const V3_CAPS = {tracker: 'basis', build: 'valun-circulating-credit/4', pure_cre
     setoff: {ms: 998, version: 3, max_edges: 64, per_edge_timestamps: true, signatures_per_edge: ['issuer', 'recipient']}}, onchain_edges: 0, novations_disabled_reason: null};
 const note = (total, timestamp, signature) => ({amount_collected: String(total), amount_redeemed: '0', timestamp, signature});
 
-test('#195(a), #197, #198 (E38): transfer backing_warning to B and C, public backed_as_issuer.guarantees breakdown, and deal-scoped guarantee room release + backer withdraw', async () => {
+test('#195(a), #197, #198 (E38): transfer backing_warning to B and C, public backed_as_issuer cover (its entries only with mutual public vouches, #266), and deal-scoped guarantee room release + backer withdraw', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'valun-e38-')); dirs.push(dir);
   let t = Date.parse('2026-11-28T12:00:05.600Z');
   const DAY = 864e5;
@@ -86,15 +86,28 @@ test('#195(a), #197, #198 (E38): transfer backing_warning to B and C, public bac
   await pilot.guarantees.offer(G, {terms: gt2, terms_hash: termsHash(gt2), signature: sig()});
   await pilot.guarantees.accept(B, gt2.guarantee_id, {terms_hash: termsHash(gt2), signature: sig()});
 
-  // Before transfer: #197 publicPosition of A shows breakdown with currently_covered_debt 2 and 1 (total 3), and G's room counts 3.
-  let posA = await pilot.publicPosition(A);
-  const biBefore = posA.evidence.backing.backed_as_issuer;
+  // Before transfer: #197 A's public record shows what is covered now (3) and by what kind; G's room counts 3. Without
+  // public vouches (#266, keeping #31) it lists no guarantee and names no backer, creditor, guarantee or deal.
+  const backedAsIssuer = async () => (await pilot.publicPosition(A)).evidence.backing.backed_as_issuer;
+  const namesNobody = bi => { for (const x of [G.handle, G.id, B.handle, B.id, gt1.guarantee_id, gt2.guarantee_id, dX.id]) assert.ok(!JSON.stringify(bi).includes(x), x); };
+  const biBefore = await backedAsIssuer();
   assert.equal(biBefore.currently_covered_debt, 3);
-  assert.equal(biBefore.guarantees.length, 2);
-  assert.deepEqual(biBefore.guarantees.map(x => [x.guarantee_id, x.backer, x.type, x.cap, x.currently_covered_debt, x.creditor, x.deal_id]), [
-    [gt1.guarantee_id, G.handle, 'guarantee_promised', 2, 2, B.handle, null],
-    [gt2.guarantee_id, G.handle, 'guarantee_deal_scoped', 1, 1, B.handle, dX.id],
+  assert.deepEqual([biBefore.portable_covered_debt, biBefore.creditor_bound_covered_debt, biBefore.active, biBefore.total_cap, biBefore.active_cap], [0, 3, 2, 3, 3]);
+  assert.deepEqual(biBefore.by_type, {guarantee_promised: {accepted: 1, active: 1, active_cap: 2}, guarantee_deal_scoped: {accepted: 1, active: 1, active_cap: 1}});
+  assert.deepEqual(biBefore.guarantees, []);
+  namesNobody(biBefore);
+  // The issuer itself sees each guarantee whole: backer, creditor and what it covers now (#197 "for whom").
+  assert.deepEqual((await pilot.guarantees.viewsFor(A)).map(v => [v.guarantee_id, v.backer.handle, v.creditor.handle, v.currently_covered_debt]).sort(),
+    [[gt1.guarantee_id, G.handle, B.handle, 2], [gt2.guarantee_id, G.handle, B.handle, 1]].sort());
+  // With public vouches on both sides, each has its entry (#197 per guarantee), the creditor and deal never named.
+  pilot.setProfile(A, {public_vouches: true});
+  assert.deepEqual((await backedAsIssuer()).guarantees, [], 'the backer has not chosen them');
+  pilot.setProfile(G, {public_vouches: true});
+  assert.deepEqual((await backedAsIssuer()).guarantees.map(x => [x.guarantee_id, x.backer, x.type, x.cap, x.currently_covered_debt, x.creditor, x.deal_id]), [
+    [gt1.guarantee_id, G.handle, 'guarantee_promised', 2, 2, null, null],
+    [gt2.guarantee_id, G.handle, 'guarantee_deal_scoped', 1, 1, null, null],
   ]);
+  for (const x of [B.handle, B.id, dX.id]) assert.ok(!JSON.stringify(await backedAsIssuer()).includes(x), x);
   assert.equal(roomOf(pilot, G, await pilot.ledger()).outstanding, 3);
   pilot.setMandate(A, {public_card: true});
   // #261(a) Before transfer: C checks A -> cover.guarantees is [] for C, and other_creditor_guarantees states 2 creditor-bound guarantees cover 3 PC for other creditors!
@@ -144,9 +157,9 @@ test('#195(a), #197, #198 (E38): transfer backing_warning to B and C, public bac
   assert.equal(pilot.s.transfers[payRes.transfer.id].state, 'applied');
 
   // #197: After transfer, A's publicPosition shows currently_covered_debt: 0 on BOTH G1 and G2 (never overstating backing)!
-  posA = await pilot.publicPosition(A);
-  const biAfter = posA.evidence.backing.backed_as_issuer;
+  const biAfter = await backedAsIssuer();
   assert.equal(biAfter.currently_covered_debt, 0);
+  assert.deepEqual([biAfter.portable_covered_debt, biAfter.creditor_bound_covered_debt, biAfter.active_cap], [0, 0, 2], 'G2 is exhausted; G1 stays open for new debt and covers nothing now');
   assert.deepEqual(biAfter.guarantees.map(x => [x.guarantee_id, x.currently_covered_debt]), [
     [gt1.guarantee_id, 0],
     [gt2.guarantee_id, 0],

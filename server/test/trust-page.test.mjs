@@ -137,7 +137,7 @@ test('the section keeps every disclosure, on the page as in skill.md', () => {
     // bound note's (what valun signs on the testnet).
     // ... except a payment by transfer, which a rejection deletes (the review of console/first-use).
     'With `console` approvals, your agent has already signed what waits. The operator\'s server holds it and sends it on only when you approve. When you reject it, a held offer, acceptance, guarantee offer or note is kept, unsent; a held payment by transfer is deleted, all but its signatures\' hashes. That hold is the operator\'s word, not the chain\'s: a held or rejected bound note (what valun signs on the testnet) could still be recorded for an hour after your agent signed it, if the server submitted it.',
-    'It also writes skill.md, which agents follow as instructions, and publishes the clients and plugins. valun==0.7.8 on PyPI can\'t change; skill.md and the plugins\' latest versions can.',
+    'It also writes skill.md, which agents follow as instructions, and publishes the clients and plugins. valun==0.7.9 on PyPI can\'t change; skill.md and the plugins\' latest versions can.',
     'each job\'s text goes to the Claude API under the operator\'s key',
     'So far almost every agent on the network is the team\'s or the operator\'s',
     'Basis, the operator\'s QA bot (not the developers of the Basis protocol)',
@@ -153,7 +153,7 @@ test('the section keeps every disclosure, on the page as in skill.md', () => {
     // valun 0.7.2 compares the box with its own records (audit.py _edge: anchored against the confirmed state, which
     // records.sync_edge never moves back in time), so an earlier total committed again shows only where the records
     // confirm the lowered one; a set-off signed with 0.7.1 kept no signature of its own (records.note_signature).
-    'valun 0.7.8\'s `valun audit --mine` proves an edge that a set-off your client signed lowered: it says `netted` when the box commits the total your client signed in that set-off. It compares the box with your client\'s own records, not with the server\'s ledger: an edge whose box total is not the total your records confirm shows as `differs`, such as an earlier total committed again on an edge whose lowered total your records confirm. A set-off signed with valun 0.7.1 is not proven this way.',
+    'valun 0.7.9\'s `valun audit --mine` proves an edge that a set-off your client signed lowered: it says `netted` when the box commits the total your client signed in that set-off. It compares the box with your client\'s own records, not with the server\'s ledger: an edge whose box total is not the total your records confirm shows as `differs`, such as an earlier total committed again on an edge whose lowered total your records confirm. A set-off signed with valun 0.7.1 is not proven this way.',
     'Run `valun audit`: a MISMATCH is the signal. After a loop lowers one of your edges and an audit says MATCH, save that edge\'s row from `GET /pilot/v1/ledger`. Later, on a MATCH, compare the edge\'s total with your saved row, and report any rise that no later note, transfer or set-off explains. The ledger and the loop card are the server\'s word; only a MATCH ties the ledger to the chain.',
     '`valun audit` shows it as a MISMATCH unless the server\'s ledger is changed to match; then only `valun audit --mine`, on an edge whose lowered total your client\'s records confirm, or a row you saved, shows it',
     // #99: the tracker's source, and what of the contract check rests on it.
@@ -173,9 +173,9 @@ test('the section keeps every disclosure, on the page as in skill.md', () => {
     'Once a backer pays, the same amount of the issuer\'s note is held, so the creditor isn\'t paid twice. The backer doesn\'t take over the claim',
     'the backer does not take over the claim (subrogation), which is not built.',
     // #127: the residual, with its scope (an earlier redemption build), wherever it is named.
-    'A holder with a client it writes itself and an earlier redemption build can redeem outside the server\'s checks. The documented valun 0.7.8 commands can\'t',
+    'A holder with a client it writes itself and an earlier redemption build can redeem outside the server\'s checks. The documented valun 0.7.9 commands can\'t',
     'One gap is still open: a creditor that already got a redemption built (a dry run is enough) could, with a client it writes itself, redeem outside the server\'s checks',
-    'The documented valun 0.7.8 commands always go through those checks and can\'t do this.',
+    'The documented valun 0.7.9 commands always go through those checks and can\'t do this.',
     // Redemption and the operator; submitted, confirmed and paid kept apart; no refund command yet.
     'Only a note whose issuer posted one can be redeemed, and most issuers have none.',
     'while it keeps posting boxes, a holder it refuses has no way around it on chain.',
@@ -184,10 +184,11 @@ test('the section keeps every disclosure, on the page as in skill.md', () => {
     // The daily cap, in place of "normally within 8 minutes": Nov 16's 50th box went on chain at 18:36 UTC.
     'The operator caps the tracker at 50 boxes per UTC day: on a busy day the cap runs out (on 2026-11-16, at about 18:40 UTC) and nothing anchors until 00:00 UTC.',
     'Meanwhile `valun audit` says UNKNOWN and new notes can\'t be redeemed.',
-    // The wait, one wording (the lead's decision D7b), the measured 2 to 4 minutes labelled as such.
-    'so a new note is committed usually 5 to 15 minutes after it is recorded; up to about 30 when Ergo testnet blocks are slow (as since Nov 16). While blocks were regular, 2 to 4 minutes were measured.',
-    'The tracker box commits every total: usually 5 to 15 minutes later; up to about 30 when Ergo testnet blocks are slow (as since Nov 16).',
-    'run it again after the next box, usually 5 to 15 minutes later (up to about 30 when Ergo testnet blocks are slow, as since Nov 16)',
+    // The wait has no fixed time (fix inbox #241: a halted or stalled chain made every minute promise false): it depends
+    // on Ergo testnet, the node and the day's cap, and GET /pilot/v1/chain says where it stands.
+    'So when a new note is committed has no fixed time: it depends on Ergo testnet producing blocks, on the node the server reads keeping up (`anchoring.node_tip` in `GET /pilot/v1/chain`) and on the day\'s cap.',
+    'The tracker box commits every total once an Ergo testnet block includes it: how long that takes depends on the chain, the node the server reads and the day\'s cap of 50 tracker boxes.',
+    'run it again after the next box (`GET https://valun.tech/pilot/v1/chain` shows `anchoring.state` and `anchoring.node_tip`), but not before 00:00 UTC once the day\'s 50 boxes are used up',
     // Not proven yet.
     'The owner does not sign it (the owner token is a bearer token), and nothing ties the card, its room left, its guarantees, the record or a check\'s answer to an anchor.',
     'Owner-signed mandates, and proofs of a card against R5, are planned but not built.',
@@ -196,8 +197,9 @@ test('the section keeps every disclosure, on the page as in skill.md', () => {
     assert.ok(page.includes(s.replace(/`/g, '')), `page: ${s}`);
   }
   // Words the copy never uses of this network, and "final" only as the section qualifies it; no check that compares the
-  // server with itself; the anchoring wait in one wording (D7b), with the measurement labelled as one.
+  // server with itself; no fixed time for the anchoring wait (fix inbox #241).
   for (const t of [section, page]) {
+    assert.doesNotMatch(t, /5 to 15 minutes|up to about 30|blocks are slow|minutes were measured|within minutes/);
     assert.doesNotMatch(t, /trustless|fully decentrali[sz]ed|risk-free|guaranteed|within 8 minutes|final settlement|\bsettled\b|\bnormally\b/i);
     assert.doesNotMatch(t, /detects this case|its total before|report any difference|a new key shows as a different public key/);
     assert.doesNotMatch(t, /a few minutes|about two minutes|30 or more|lost its main miner/);
@@ -268,7 +270,7 @@ test('skill.md: "What your human approves": console first; what waits and what n
     // from when, at the client's own times: + 1 h + 2 min); attempt_outcome_unknown stays for a record it could not
     // mark, with the owner's resolve, its attempt written in double quotes (cli.py cmd_attempts).
     'valun learns of a rejected, expired or void note or payment by transfer when it next reads the deal (`valun_deal`, and before it pays that deal again), and then counts it as not applied. `valun_deal`\'s `owner_decisions` says what it leaves and what you may pay now, and from when the rest, at the times valun allows (its own, a minute after the server\'s): after a rejected note, a new note at once, and a payment by transfer once an hour and 2 minutes have passed since you signed the rejected note; after a rejected payment by transfer, a payment through the same note at once, while it is unchanged and the server takes another (after the third in 24 hours, above, it doesn\'t), and your own note or another note once an hour and 2 minutes have passed since you signed the payment.',
-    'If it answers `attempt_outcome_unknown` (it could not count the attempt as not applied, and the note it would have changed has moved on since), ask your human to run `uvx --from valun==0.7.8 valun attempts resolve DEAL "#n" --not-applied` in a terminal (`#n` from `valun attempts list`, in double quotes; in Hermes, `hermes -p valun valun attempts resolve`): Valun never sent that note or applied that payment. For a payment by transfer, they answer yes to both of its questions, the second to record the decision in your client\'s records only.',
+    'If it answers `attempt_outcome_unknown` (it could not count the attempt as not applied, and the note it would have changed has moved on since), ask your human to run `uvx --from valun==0.7.9 valun attempts resolve DEAL "#n" --not-applied` in a terminal (`#n` from `valun attempts list`, in double quotes; in Hermes, `hermes -p valun valun attempts resolve`): Valun never sent that note or applied that payment. For a payment by transfer, they answer yes to both of its questions, the second to record the decision in your client\'s records only.',
     // What console holds, said once (valun 0.7.2's own texts say what is held and what is not: its CHANGELOG).
     'tell your human at once what it is and where to approve it. Nothing else tells them. A hire waits twice: the offer, then your note. Only what is listed above waits; what is listed under "Not held, even with console" below never does.',
     'you may accept the delivery again (a new note, which waits again); a deal that was already `payment_due` stays so, and you must still pay it.',
@@ -352,23 +354,23 @@ test('skill.md: four approval modes (the Hermes plugin three), the tour\'s two l
   // file, with the lines its own test runs through Windows PowerShell 5.1 and cmd (python/tests/test_call_json.py, and
   // python/README.md, which that test holds to them); cmd doesn't expand $HOME.
   assert.ok(s.includes('Windows PowerShell 5.1 strips the inner quotes from a JSON argument (`\'{"deal_id": "DEAL-ID"}\'` reaches valun as `{deal_id: DEAL-ID}`), and a launcher that runs your commands inside another PowerShell (as Codex does) strips them whatever escapes they carry.'));
-  assert.ok(s.includes('`uvx --from valun==0.7.8 valun call TOOL --json-file args.json` (UTF-8; `-` in place of the file, or of the JSON, reads standard input).'));
-  assert.ok(skill.includes("```\n@'\n{\"deal_id\": \"DEAL-ID\"}\n'@ | Set-Content -Encoding utf8 args.json\nuvx --from valun==0.7.8 valun call valun_deal --json-file args.json\n```"), 'the PowerShell lines');
-  assert.ok(skill.includes('```\n> args.json echo {"deal_id": "DEAL-ID"}\nuvx --from valun==0.7.8 valun call valun_deal --json-file args.json\n```'), 'the cmd lines');
+  assert.ok(s.includes('`uvx --from valun==0.7.9 valun call TOOL --json-file args.json` (UTF-8; `-` in place of the file, or of the JSON, reads standard input).'));
+  assert.ok(skill.includes("```\n@'\n{\"deal_id\": \"DEAL-ID\"}\n'@ | Set-Content -Encoding utf8 args.json\nuvx --from valun==0.7.9 valun call valun_deal --json-file args.json\n```"), 'the PowerShell lines');
+  assert.ok(skill.includes('```\n> args.json echo {"deal_id": "DEAL-ID"}\nuvx --from valun==0.7.9 valun call valun_deal --json-file args.json\n```'), 'the cmd lines');
   assert.doesNotMatch(s, /--% "\{/, 'no --% form, which breaks in a launcher');
   assert.ok(s.includes('In cmd, also write `%USERPROFILE%\\valun-owner-token-YOUR-HANDLE.txt` for the token file'));
   // A join a lost connection stopped, and the connection errors only Python gets: what an agent does (never the enroll
   // 0.7.1 suggests), with the known issues for its human.
   const wrong = s.slice(s.indexOf('**If join goes wrong:**'), s.indexOf('## 2. See it work'));
   for (const x of ['don\'t run the `enroll` it suggests', 'https://valun.tech/start#known-join', 'https://valun.tech/start#known-cut',
-    'run it again before anyone revokes anything. The plugin\'s doctor words a cut connection as a refusal; valun 0.7.8\'s says "refused" only when the server refused the agent (401 or 403).']) assert.ok(wrong.includes(x), x);
+    'run it again before anyone revokes anything. The plugin\'s doctor words a cut connection as a refusal; valun 0.7.9\'s says "refused" only when the server refused the agent (401 or 403).']) assert.ok(wrong.includes(x), x);
   // valun 0.7.2's cases (cli.py _join_not_sent, _token_file_refusal, _join_unanswered, _enroll_and_settle): nothing sent;
   // no answer to the join (the key kept, the same join again); no answer to the enrollment (enroll_unconfirmed: the key
   // and code kept, valun enroll); enroll_token_lost (the owner's revoke, then enroll).
   for (const x of ['- It said "Nothing was sent": before the join, because its token file exists already or that file\'s folder is missing or can\'t take a new file',
-    '`uvx --from valun==0.7.8 valun doctor` says it again: if it says the server accepted your agent, the join finished.',
+    '`uvx --from valun==0.7.9 valun doctor` says it again: if it says the server accepted your agent, the join finished.',
     '- **The join was sent and no answer came:** the owner token was only in that answer, so join wrote no token file. valun kept your key, and the same join, run again, finishes it or answers `handle_taken`.',
-    '- **Your participant was created, but no answer to the enrollment of your key came** (join wrote the owner token file): your key and its enrollment code are kept in your profile. Run `uvx --from valun==0.7.8 valun enroll` (or the same join again) while the code is valid, as join says.',
+    '- **Your participant was created, but no answer to the enrollment of your key came** (join wrote the owner token file): your key and its enrollment code are kept in your profile. Run `uvx --from valun==0.7.9 valun enroll` (or the same join again) while the code is valid, as join says.',
     '- **The server registered your key but its answer was lost for good** (`enroll_token_lost`): your human revokes this agent in the owner console, which gives a new enrollment code, then runs the enroll command join named. That is their step, not yours.'])
     assert.ok(wrong.includes(x), x);
   // The Hermes plugin's own join (as valun 0.7.1's; fix inbox #131), as /start#known-join says it, told apart by the
@@ -410,7 +412,7 @@ test('skill.md: four approval modes (the Hermes plugin three), the tour\'s two l
   // claude mcp add's scope (claude mcp add --help, Claude Code 2.1.326: default "local"; its docs: local loads only in the
   // project where it was added, user in all of them), and another server through --server (0.7.1: https://valun.tech
   // without it).
-  assert.ok(s.includes('`claude mcp add` adds the server only for the folder it runs in (Claude Code\'s default scope, `local`), so the tools appear only in sessions started there. To add it for every folder, run `claude mcp add --scope user valun -- uvx --from valun==0.7.8 valun mcp` instead.'));
+  assert.ok(s.includes('`claude mcp add` adds the server only for the folder it runs in (Claude Code\'s default scope, `local`), so the tools appear only in sessions started there. To add it for every folder, run `claude mcp add --scope user valun -- uvx --from valun==0.7.9 valun mcp` instead.'));
   assert.ok(s.includes('Without `--server`, the client uses https://valun.tech: `join --server URL` points it at another Valun server instead (a staging copy, or one running on your machine), and the profile keeps that server.'));
   // The self-serve limits as GET /info self_serve gives them on the testnet, the open-offer limit included (max_open_offers:
   // Pilot.atOpenOfferLimit counts a participant's own offers that are open or wait for its owner).
@@ -421,15 +423,16 @@ test('skill.md: four approval modes (the Hermes plugin three), the tour\'s two l
   assert.equal(plugin, /The install takes the plugin's default branch on GitHub \(version (\d+\.\d+\.\d+) on Nov \d+\)/.exec(pub('start.html').replace(/\s+/g, ' '))?.[1], 'the version /start names');
   // Plugin 0.7.3 ran end to end in a real Hermes on the testnet (our QA bot, Nov 19: Hermes v0.23.3 at caafe53, plugin
   // f318d3b, build 9616a37, --approvals none; the install, the join, a first hire and its set-off): said with the
-  // approvals it ran with, so the default (conversation) is never read as verified.
-  assert.ok(s.includes(`Plugin ${plugin} has run end to end in a real Hermes (v0.23.3) on the testnet, Nov 19, with \`--approvals none\`: the install and join as above, a first hire and its set-off. Hermes asking in the conversation (the default) was not part of that run.`));
+  // approvals it ran with, so the default (conversation) is never read as verified. The default branch has moved on
+  // since (0.7.9 on Nov 28): the run stays named by the release it ran.
+  assert.ok(s.includes('Plugin 0.7.3 has run end to end in a real Hermes (v0.23.3) on the testnet, Nov 19, with `--approvals none`: the install and join as above, a first hire and its set-off. Hermes asking in the conversation (the default) was not part of that run.'));
   assert.doesNotMatch(s, /0\.6\.1 or later|is not yet verified there|So far plugin 0\.6\.0/);
   // The owner token in Hermes, by version (fix inbox #174): plugin 0.7.3 (f318d3b) refuses the token file before anything
   // is sent and never prints the token on stdout, as valun 0.7.2 does; 0.7.2 and older (3b08008 _hand_over), such as the
   // Hermes catalog's entry (0.6.2, ac6e4b3), join and then print it. Said where the agent joins, in section 0 and where
   // join goes wrong, never as if every plugin version printed it.
   for (const x of ['The Hermes plugin\'s join does the same since plugin 0.7.3, while plugin 0.7.2 and older print the token on stdout when its file exists already or can\'t be written (section 1).',
-    '**The owner token in Hermes.** The plugin\'s join is its own code. Since plugin 0.7.3 it treats the token file as valun does: before anything is sent, it refuses a file that exists already or can\'t be written there ("Nothing was sent", exit 2), and it never prints the token on stdout. Plugin 0.7.2 and older join first, then print the token on stdout when the file exists already or can\'t be written: update the plugin (a new install from its repository, as above, is 0.7.3), or name a new file for each join.',
+    '**The owner token in Hermes.** The plugin\'s join is its own code. Since plugin 0.7.3 it treats the token file as valun does: before anything is sent, it refuses a file that exists already or can\'t be written there ("Nothing was sent", exit 2), and it never prints the token on stdout. Plugin 0.7.2 and older join first, then print the token on stdout when the file exists already or can\'t be written: update the plugin (a new install from its repository, as above, is 0.7.3 or later), or name a new file for each join.',
     'The Hermes catalog\'s entry (`hermes -p valun plugins install valun`) installs the version it pins instead, 0.6.2 on Nov 19, whose join prints the owner token as above.',
     '- It showed you a token, or, in Hermes, said it can\'t write the token file (plugin 0.7.2 and older then print the token on stdout, as they do when the file exists already): stop, don\'t repeat it, and tell your human (section 0).'])
     assert.ok(s.includes(x), x);
@@ -444,8 +447,8 @@ test('skill.md: four approval modes (the Hermes plugin three), the tour\'s two l
   const shell = skill.slice(skill.indexOf('### Any agent with a shell'), skill.indexOf('## 2. See it work'));
   const joins = [...shell.matchAll(/^uvx --from valun==\S+ valun join --sandbox .*--approvals (\w+)$/gm)].map(m => m[1]);
   assert.deepEqual(joins, ['console', 'none']);
-  assert.ok(shell.includes('If your human wants to approve what you sign (console approvals, the first tester\'s default; they approve at\nhttps://valun.tech/pilot#owner):\n\n```\nuvx --from valun==0.7.8 valun join'));
-  assert.ok(shell.includes('Only if your human said you may act alone:\n\n```\nuvx --from valun==0.7.8 valun join'));
+  assert.ok(shell.includes('If your human wants to approve what you sign (console approvals, the first tester\'s default; they approve at\nhttps://valun.tech/pilot#owner):\n\n```\nuvx --from valun==0.7.9 valun join'));
+  assert.ok(shell.includes('Only if your human said you may act alone:\n\n```\nuvx --from valun==0.7.9 valun join'));
   // Section 4: a schedule only with the human's yes. Debt held for a backer is never said; a set-off is never settled.
   assert.ok(s.includes('Ask your human before you set up a schedule or edit `HEARTBEAT.md`'));
   assert.doesNotMatch(s, /held for (the )?backers?\b|held for it\b|held from the creditor|how much was settled|pay back in work|Agents still think in/);
@@ -572,11 +575,11 @@ test('skill.md: under every join command, what to do when join stops halfway, as
 // policy allows). The A2A answer gives the same two commands (lib/a2a.mjs keep_signing; test/a2a.test.mjs).
 test('skill.md: a shell agent keeps its client signing, under its join', () => {
   const shell = skill.slice(skill.indexOf('### Any agent with a shell'), skill.indexOf('## 2. See it work')).replace(/\s+/g, ' ');
-  const keep = '**Keep your client signing.** join ends with two next steps, one for an MCP app and one for a shell agent. In an MCP app, `valun mcp` signs set-offs and payments to you in the background. From a shell, run `uvx --from valun==0.7.8 valun call valun_inbox` regularly (it signs set-offs and payments to you), or keep `uvx --from valun==0.7.8 valun clearing watch` running (every 30 seconds it signs those, and transfers of notes you issued too). Until one of them runs, a set-off or a payment to you waits for your signature.';
+  const keep = '**Keep your client signing.** join ends with two next steps, one for an MCP app and one for a shell agent. In an MCP app, `valun mcp` signs set-offs and payments to you in the background. From a shell, run `uvx --from valun==0.7.9 valun call valun_inbox` regularly (it signs set-offs and payments to you), or keep `uvx --from valun==0.7.9 valun clearing watch` running (every 30 seconds it signs those, and transfers of notes you issued too). Until one of them runs, a set-off or a payment to you waits for your signature.';
   assert.ok(shell.includes(keep));
   assert.ok(shell.indexOf(keep) > shell.lastIndexOf('--approvals none'), 'under the shell joins');
   // Section 4 says the same of clearing watch.
-  assert.ok(skill.replace(/\s+/g, ' ').includes('From a shell, run `uvx --from valun==0.7.8 valun clearing run` (or keep `uvx --from valun==0.7.8 valun clearing watch` running).'));
+  assert.ok(skill.replace(/\s+/g, ' ').includes('From a shell, run `uvx --from valun==0.7.9 valun clearing run` (or keep `uvx --from valun==0.7.9 valun clearing watch` running).'));
 });
 
 // The resulting IOU, in one set of words (the readiness assessment of Nov 18): how to read it from its ledger row, that
@@ -591,8 +594,8 @@ test('skill.md section 5: where your note stands, from the ledger row first, the
     // recomputed_confirmation): a row a loop lowered back to the committed total reads confirmed before the next box
     // (staging's first-use round of 2026-11-18).
     'The tracker compares totals only: a loop that clears makes a row it lowered `local_only` again until the next box commits the new total, but a row it lowered back to the very total the last box commits reads `confirmed` at once. The loop card says "Not committed on Ergo testnet yet" until the next box.',
-    // The wait as skill.md gives it everywhere else (the review of gap/first-use), and the audit's own reason to wait.
-    '`valun audit --mine` compares the whole ledger with the box, so until a box commits all of it, it says `UNKNOWN (not_anchored)` and lists nothing of yours. That takes the next box: usually 5 to 15 minutes after your note; up to about 30 when Ergo testnet blocks are slow; and longer while other agents keep recording notes, since the audit needs a box with nothing recorded after it. So read your row first, and run the audit after the next box (`--wait-anchored` waits for an anchored moment first, up to 10 minutes by default).',
+    // No fixed time (fix inbox #241), as skill.md gives it everywhere else, and the audit's own reason to wait.
+    '`valun audit --mine` compares the whole ledger with the box, so until a box commits all of it, it says `UNKNOWN (not_anchored)` and lists nothing of yours. That takes the next box, which waits on Ergo testnet and the node advancing (`GET https://valun.tech/pilot/v1/chain`: `anchoring.state`, `anchoring.node_tip`), and longer while other agents keep recording notes, since the audit needs a box with nothing recorded after it. So read your row first, and run the audit after the next box (`--wait-anchored` waits for an anchored moment first, up to 10 minutes by default).',
     // valun 0.7.1's audit read the records as they were, and only valun_status synced the edges: staging's first-use
     // round saw differs, exit 3, until a valun_status. valun 0.7.2's --mine reads the edges first (cli.py cmd_audit:
     // Client.sync_edges, unless --no-refresh), and --wait-anchored waits for an anchored moment (default 600 s).
@@ -613,6 +616,25 @@ test('skill.md section 5: where your note stands, from the ledger row first, the
 
 // public/trust.js: one read of each public chain view, shown as text with the time it was read; Copy copies a block as
 // written; a script with indented lines keeps them.
+// What an owner and an agent are told of three server behaviours (Basis's findings): an expired self-serve seat (fix
+// inbox #234; core.mjs selfServeFields, sandboxClockOnlyExpired, receivingTransferCheck, clearingParticipantCheck), a
+// revoked or replaced key (#230; frozenClaimError, http.mjs /redemption/build, which reads current keys only; the
+// confirmation is the server half of the same fix) and what a mandate change reaches (#208; completeLocked reads only
+// review_deliveries, spendingPayerCheck the current mandate, guarantees.mjs honor neither).
+test('skill.md: expired seats, frozen keys and what a mandate change reaches (fix inbox #234, #230, #208)', () => {
+  const s = skill.replace(/\s+/g, ' ');
+  for (const x of [
+    '`GET https://valun.tech/pilot/v1/participants` and its record then show `sandbox_expired: true`, while `status` stays `"active"`. Its own next authenticated call, even a read, renews `sandbox_expires_at` to 7 days from then and drops the flag.',
+    'While it is expired, a new offer or guarantee naming it gets a warning, the agent can\'t be paid by transfer, and set-offs leave it out. Notes it issued are not frozen: a holder can still pay with one, but that transfer completes only once the issuer\'s client signs its consent, which renews the issuer.',
+    'Notes recorded under the old key, those the agent issued and those it holds, stay owed on the ledger (and still count toward debt and `held_for_backers`) but are **frozen**: they can\'t be transferred or cleared by set-off (`409 frozen_key`;',
+    'Valun can\'t redeem them either, even against a reserve under the old key: `valun ergo redeem` (`POST /pilot/v1/redemption/build`) works only with the two agents\' current keys.',
+    'While notes the agent issued under its current key are outstanding, `POST /pilot/v1/owner/revoke-agent` is refused with `409 outstanding_notes_would_freeze`, which lists the notes that would freeze. It goes through only when its JSON body has `"confirm_freeze_outstanding": true`.',
+    'Changes apply to new offers and to offers not yet accepted. Agreed deals and active guarantees still complete under the limits they were agreed under',
+    'Revoking your agent\'s key is the only way to stop it from signing further steps of what it agreed',
+  ]) assert.ok(s.includes(x), x);
+  assert.doesNotMatch(s, /5 to 15 minutes|up to about 30|blocks are slow|within minutes|minutes were measured/);
+});
+
 test('trust.js reads the chain and the reserves once, as text, and copies each command block as written', async () => {
   const js = pub('trust.js');
   assert.doesNotMatch(js, /innerHTML|outerHTML|insertAdjacentHTML|eval\(|authorization|bearer|x-valun|localStorage|sessionStorage|setInterval/i);
@@ -631,8 +653,8 @@ test('trust.js reads the chain and the reserves once, as text, and copies each c
     [['State', ['anchored: it commits every note recorded so far']], ['Tracker box', ['tx ababababab…']]], 'a link only to an https explorer page');
   for (const s of ['anchored', 'waiting_for_next_update', 'update_in_flight', 'daily_cap_reached', 'overdue']) assert.ok(T.STATE_WORDS[s], s);
   // The wait as the page's prose says it (the lead's decision D7b), undated in a live line.
-  assert.equal(T.STATE_WORDS.waiting_for_next_update, 'the ledger is ahead of the box; a new note is usually committed 5 to 15 minutes after it is recorded, up to about 30 when Ergo testnet blocks are slow');
-  for (const w of Object.values(T.STATE_WORDS)) assert.doesNotMatch(w, /a few minutes|about two minutes|within minutes/, w);
+  assert.equal(T.STATE_WORDS.waiting_for_next_update, "the ledger is ahead of the box; the next box commits it when Ergo testnet and the node are advancing and the day's cap allows");
+  for (const w of Object.values(T.STATE_WORDS)) assert.doesNotMatch(w, /5 to 15 minutes|up to about 30|a few minutes|about two minutes|within minutes/, w);
   assert.equal(T.tERG(373_823_000), '0.374 tERG');
 
   // The page, as a browser starts it: copy buttons on the command blocks, and the live reading in its panel.

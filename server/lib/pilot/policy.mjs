@@ -159,7 +159,8 @@ export function issuerNetDebt(pilot, X, ledger, {excludeDealId = null, excludeGu
 // `signedIssuer` (transfers only): X is the issuer the deal's signed terms name (payment_issuer), which C agreed to when
 // it accepted them (its owner's policy was checked then: Pilot.paymentIssuerCheck), so the standing lists (a) and (b) do
 // not refuse it; the entry {rule: 'payment_issuer', named_in_terms: true} says so. The other rules run as always.
-export async function creditCheck(pilot, C, X, amount, {via, ledger = null, excludeDealId = null, excludeTransferId = null, excludeGuaranteeId = null, signedIssuer = false} = {}) {
+// `listsOnly` (#265, a rollover): only (a) to (c); the amount rules weigh new credit, and a rollover adds none.
+export async function creditCheck(pilot, C, X, amount, {via, ledger = null, excludeDealId = null, excludeTransferId = null, excludeGuaranteeId = null, signedIssuer = false, listsOnly = false} = {}) {
   if (via !== 'agreement' && via !== 'transfer') throw new TypeError(`policy: via must be 'agreement' or 'transfer', not ${JSON.stringify(via)}`);
   const m = pilot.effectiveLimits(C), v = k => policyValue(C, m, k), checks = [];
   const fail = (rule, detail) => ({ok: false, rule, detail, source: pilot.limitSource(C, rule, {issuer: X.id}), checks});
@@ -182,6 +183,7 @@ export async function creditCheck(pilot, C, X, amount, {via, ledger = null, excl
     if (pilot.serverRun(X)) return fail('accept_operator_issuers', `${X.handle} is run by the Valun operator, which holds its keys, and accept_operator_issuers is off: this agent takes no claim on a participant the operator runs`);
     checks.push({rule: 'accept_operator_issuers', issuer_operator_run: false, limit: false});
   }
+  if (listsOnly) return {ok: true, checks};
   ledger ??= await pilot.ledger();
   // (d)
   if (via === 'transfer') {
@@ -211,27 +213,118 @@ export async function creditCheck(pilot, C, X, amount, {via, ledger = null, excl
 
 // ---------- what GET /participants/{id} publishes (circulation modes sandbox and on) ----------
 // Fix inbox #250: the value the terms give the work as a percentage of the face of the note that pays it, to two
-// decimals (100: par).
-export const pctOfFace = (consideration, face) => Math.round(consideration * 10000 / face) / 100;
+// decimals (100: par). Fix inbox #267: a positive value is never 0. Under 0.01% of the face the figure is 0.01 (its
+// floor), pctDisplay says '<0.01%' and bpsOfFace is 1. consideration and face are whole numbers.
+export const belowPctFloor = (consideration, face) => consideration > 0 && consideration * 10000 < face;
+export const pctOfFace = (consideration, face) => (belowPctFloor(consideration, face) ? 0.01 : Math.round(consideration * 10000 / face) / 100);
+export const pctDisplay = (consideration, face) => (belowPctFloor(consideration, face) ? '<0.01%' : `${pctOfFace(consideration, face)}%`);
+export const bpsOfFace = (consideration, face) => (consideration > 0 ? Math.max(1, Math.floor(consideration * 10000 / face)) : 0);
 
-// Fix inbox #250: how p's notes changed hands. Every applied payment by transfer of a note p issued, by what its signed
-// terms priced the work at (t.consideration; absent, as on every transfer recorded before: par) against the face moved.
-// Discounted or par is judged on the whole numbers, never the rounded percentage (999999 of 1000000 rounds to 100).
-// null while none of p's notes has moved. The figures are the payer's and the payee's: p signs none of them, and p owes
-// the full face whatever they are.
-function transferDiscounts(pilot, p) {
+// Fix inbox #267 (P29): which transfers set an issuer's price mark. A holder and a second agent of its own could give any
+// issuer a mark, so a transfer counts ("qualified") only when
+//   - no two of the payer, the taker and the issuer are run by one operator: they declare the same operator (outer spaces
+//     and case aside), or the server runs both;
+//   - the taker is not one of the server's own agents (practice or house), which take notes by rule;
+//   - before it, the taker had completed a deal (note_issued or paid_by_transfer) with an agent independent of all three:
+//     not the payer or the issuer, not one of the server's own (sandbox-exact sends every newcomer a job, so that deal
+//     would cost a second agent nothing), and not run by any of their operators.
+// This raises what a wash trade costs. It cannot prove two agents are independent: operators are as declared, and one
+// person can run more agents than these (docs/EVIDENCE-ATTACKS.md).
+// What joinSandbox records when the joiner names no operator: not a declaration, so it links nobody.
+export const SANDBOX_DEFAULT_OPERATOR = 'self-serve sandbox tester';
+const declaredOperator = p => {
+  const s = typeof p?.operator === 'string' ? p.operator.trim().toLowerCase() : '';
+  return s === SANDBOX_DEFAULT_OPERATOR ? '' : s;
+};
+const oneOperator = (pilot, a, b) => !!a && !!b
+  && ((declaredOperator(a) !== '' && declaredOperator(a) === declaredOperator(b)) || (pilot.serverRun(a) && pilot.serverRun(b)));
+const serversOwn = (pilot, p) => pilot.serverRun(p) || !!pilot.sandboxIds?.has(p.id) || !!pilot.houseIds?.has(p.id);
+// When a completed deal was completed; NaN for any other deal.
+const completedAt = d => Date.parse(d.status === 'note_issued' ? d.credit_note?.recorded_at : d.status === 'paid_by_transfer' ? d.payment?.applied_at : '');
+
+// The applied payments by transfer of notes p issued, oldest first (`newest`: only that many of the latest), each with
+// what its signed terms priced the work at (t.consideration; absent, as on every transfer recorded before: par) against
+// the face moved, and whether it is qualified.
+function noteTransferMarks(pilot, p, {newest = Infinity} = {}) {
   const rows = Object.values(pilot.s.transfers || {}).filter(t => t.state === 'applied' && t.issuer.id === p.id)
-    .sort((a, b) => Date.parse(a.applied_at) - Date.parse(b.applied_at));
-  if (!rows.length) return null;
-  const worth = t => t.consideration ?? t.amount, pct = rows.map(t => pctOfFace(worth(t), t.amount));
-  const discounted = rows.filter(t => worth(t) < t.amount).length;
-  return {discounted_count: discounted, par_count: rows.length - discounted,
-    min_pct_of_face: pct.reduce((a, x) => Math.min(a, x)), max_pct_of_face: pct.reduce((a, x) => Math.max(a, x)), last_pct_of_face: pct.at(-1)};
+    .sort((a, b) => Date.parse(a.applied_at) - Date.parse(b.applied_at)).slice(-newest);
+  if (!rows.length) return [];
+  const who = id => pilot.s.participants?.[id] ?? null;
+  // The completed deals of these transfers' takers: the deals are read once.
+  const takers = new Set(rows.map(t => t.payee?.id).filter(Boolean)), done = new Map();
+  for (const d of Object.values(pilot.s.deals || {})) {
+    const at = completedAt(d);
+    if (!Number.isFinite(at)) continue;
+    for (const [side, other] of [[d.payer, d.payee], [d.payee, d.payer]]) {
+      if (!takers.has(side)) continue;
+      if (!done.has(side)) done.set(side, []);
+      done.get(side).push({other, at});
+    }
+  }
+  return rows.map(t => {
+    const B = who(t.payer?.id), S = who(t.payee?.id), at = Date.parse(t.applied_at);
+    const face = t.amount, worth = t.consideration ?? t.amount;
+    const linked = oneOperator(pilot, B, S) || oneOperator(pilot, S, p) || oneOperator(pilot, B, p);
+    const independent = id => {
+      const c = who(id);
+      return !!c && id !== S.id && id !== B?.id && id !== p.id && !serversOwn(pilot, c) && ![S, B, p].some(x => oneOperator(pilot, c, x));
+    };
+    const prior = S ? (done.get(S.id) ?? []).filter(x => x.at < at && independent(x.other)).length : 0;
+    const why = !B || !S ? 'a party to it is not on record'
+      : linked ? 'two of the payer, the taker and the issuer declare the same operator, or the server runs both'
+      : serversOwn(pilot, S) ? 'the taker is one of the server\'s own agents, which take notes by rule'
+      : !prior ? 'the taker had completed no deal with an independent agent before it'
+      : null;
+    const age = Math.floor((at - Date.parse(S?.created_at)) / 3600e3);
+    return {transfer_id: t.id, applied_at: t.applied_at, face_amount: face, consideration: worth,
+      pct_of_face: pctOfFace(worth, face), pct_display: pctDisplay(worth, face), bps_of_face: bpsOfFace(worth, face),
+      qualified: why === null, same_operator: linked, taker_prior_independent_deals: prior,
+      taker_age_hours: Number.isFinite(age) ? Math.max(0, age) : null,
+      note: why === null ? `counted: before it the taker had completed ${prior} deal${prior === 1 ? '' : 's'} with independent agents` : `not counted: ${why}`};
+  });
 }
 
-// The credit history: aggregates only (no deal, counterparty or amount of a single deal), from Valun's own records.
-// transfer_discounts (transferDiscounts, present once a note of its has moved) gives percentages only, of which the
-// minimum, maximum and last are each one transfer's.
+const TRANSFER_DISCOUNTS_READ_AS = 'What this agent\'s notes were valued at when passed on to pay for work: the value the signed terms gave the work, against the face moved. Only qualified transfers set the figures: no two of payer, taker and issuer run by one operator, and a taker, not one of the server\'s own agents, that had completed a deal with an independent agent before. The others are counted apart (unqualified_*), and last_observation is the latest of all. This agent owes the full face whatever they say, and no rule proves two agents independent.';
+
+// Fix inbox #250: how p's notes changed hands; null while none has moved. The marks (face-weighted, lowest, highest, last)
+// are over qualified transfers only (fix inbox #267) and null while there is none, never 0. Discounted or par is judged on
+// the whole numbers, never the rounded percentage (999999 of 1000000 rounds to 100). The values are the payer's and the
+// payee's: p signs none of them, and p owes the full face whatever they are.
+function transferDiscounts(pilot, p) {
+  const marks = noteTransferMarks(pilot, p);
+  if (!marks.length) return null;
+  const counted = marks.filter(m => m.qualified), rest = marks.filter(m => !m.qualified), n = counted.length;
+  const discounted = xs => xs.filter(m => m.consideration < m.face_amount).length;
+  const total = f => counted.reduce((a, m) => a + m[f], 0);
+  const worth = n ? total('consideration') : 0, face = n ? total('face_amount') : 0, last = counted.at(-1);
+  const {transfer_id: _id, applied_at: _at, consideration: _value, ...observed} = marks.at(-1);
+  return {
+    qualified_count: n, discounted_count: discounted(counted), par_count: n - discounted(counted),
+    face_weighted_pct_of_face: n ? pctOfFace(worth, face) : null, face_weighted_pct_display: n ? pctDisplay(worth, face) : null,
+    min_pct_of_face: n ? counted.reduce((a, m) => Math.min(a, m.pct_of_face), Infinity) : null,
+    max_pct_of_face: n ? counted.reduce((a, m) => Math.max(a, m.pct_of_face), 0) : null,
+    last_pct_of_face: last?.pct_of_face ?? null, last_pct_display: last?.pct_display ?? null, last_face_amount: last?.face_amount ?? null,
+    unqualified_count: rest.length, unqualified_discounted_count: discounted(rest), unqualified_par_count: rest.length - discounted(rest),
+    unqualified_only: !n,
+    last_observation: observed,
+    reads_as: TRANSFER_DISCOUNTS_READ_AS,
+  };
+}
+
+// Fix inbox #267: the issuer is told when its notes change hands, and at what (its client co-signs the transfer, but the
+// value is the payer's and the payee's): the newest ISSUER_TRANSFERS_SHOWN, newest first. For its inbox and its own
+// position only; the public record names no transfer.
+const ISSUER_TRANSFERS_SHOWN = 20;
+export function issuerNoteTransfers(pilot, p) {
+  return noteTransferMarks(pilot, p, {newest: ISSUER_TRANSFERS_SHOWN}).reverse().map(m => ({
+    transfer_id: m.transfer_id, applied_at: m.applied_at, face_amount: m.face_amount, consideration: m.consideration,
+    pct_of_face: m.pct_of_face, pct_display: m.pct_display, bps_of_face: m.bps_of_face, qualified: m.qualified, same_operator: m.same_operator,
+    summary: `your note changed hands at ${m.pct_display} of face (${m.transfer_id}, face ${amt(m.face_amount)})`}));
+}
+
+// The credit history: aggregates only (no deal or counterparty), from Valun's own records. transfer_discounts
+// (transferDiscounts, present once a note of its has moved) is the one exception for amounts: its lowest, highest and last
+// percentages are each one transfer's, as are last_face_amount and last_observation's face.
 // `deals`: the participant's deals, swept (Pilot.position). Counts and PC: notes it issued as payer (note_issued), deals it
 // paid by transfer as payer and was paid by transfer as payee, set-offs applied with it as a member and the PC they
 // cleared on its edges (one side: its claims fell by as much as its debts), deals it accepted and has not paid

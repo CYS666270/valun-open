@@ -586,7 +586,7 @@ test('revoking a member\'s key voids its collecting set-off (void_key_revoked, p
   await owes(R1, R2, 2); await owes(R2, R1, 2);
   const o = await waitFor(() => liveWith(R1, R2), 'the proposal');
   ok(await consent(R1, o.id));
-  const rv = ok(await call('POST', '/owner/revoke-agent', null, R2.owner));
+  const rv = ok(await call('POST', '/owner/revoke-agent', {confirm_freeze_outstanding: true}, R2.owner));   // #230: R1 holds R2's note
   assert.deepEqual(rv.voided_setoffs, [o.id]);
   assert.deepEqual([o.state, o.result.code], ['void_key_revoked', 'key_revoked']);
   assert.ok(o.edges.every(e => !e.slots.issuer?.signature && !e.slots.recipient?.signature));
