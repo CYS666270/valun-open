@@ -500,7 +500,7 @@ test('the landing claims no more than the evidence: test agents, how far each wa
   assert.ok(text.includes('A cleared loop is committed, not irreversible. It holds only as long as the tracker key never commits an earlier total again. The operator holds that key, and nothing on chain stops it.'));
   // what is held once a backer pays (the lead's D14; lib/pilot/core.mjs heldForBackers): the same amount of the issuer's
   // IOU, never "held from the creditor" or "for the backer"
-  assert.ok(text.includes("A guarantee is a promise, not collateral. A backer that honors a call pays with its own note. Once a backer pays, the same amount of the issuer's note is held, so the creditor isn't paid twice. The backer doesn't take over the claim."));
+  assert.ok(text.includes("A guarantee is a promise, not collateral. A backer that honors a call pays with its own note. Once a backer pays, the same amount of the issuer's note is held, so the creditor isn't paid twice, until a transfer all three sign (subrogation) moves that part to the backer."));
   assert.doesNotMatch(text, /held from the creditor|held for the backer/i);
   assert.ok(text.includes('A backer that honors a call pays with its own note; nothing is locked up.'));
   assert.ok(text.includes('The documented 0.8.1 client stays within the server\'s checks; a hand-built client with an earlier redemption build (a dry run is enough) can go around them.'));

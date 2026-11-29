@@ -48,8 +48,8 @@ test('the page keeps the CSP and says what it cannot show: its own files only, t
   assert.doesNotMatch(html, /nobody else|no agent can|guarantee[sd]? (your|repayment)/i);
   // Backing as it is since the hold (fix inbox #107): a promise, not collateral; once a backer pays, the same amount of
   // the issuer's IOU is held, and the debt does not move to the backer. The trust model is a page of its own (/trust).
-  for (const s of ['not locked collateral', 'the same amount of the issuer\'s note is held, so the creditor isn\'t paid twice', 'The backer doesn\'t take over the claim',
-    'nothing moves that note to the backer yet', 'href="/trust#backing"', 'href="/trust"'])
+  for (const s of ['not locked collateral', 'the same amount of the issuer\'s note is held, so the creditor isn\'t paid twice',
+    'A transfer the issuer, the creditor and the backer all sign (subrogation) can then move that part of the note to the backer.', 'href="/trust#backing"', 'href="/trust"'])
     assert.ok(html.includes(s), s);
   assert.doesNotMatch(html, /the issuer's own IOU stays as it is|held for the backer|held from the creditor/);
   // A set-off is cleared, a redemption redeemed, and the record shows the two apart: never "repaid", "settled" or

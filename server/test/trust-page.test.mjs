@@ -165,13 +165,13 @@ test('the section keeps every disclosure, on the page as in skill.md', () => {
     'It stays committed only as long as the tracker key never commits an earlier total again. The operator holds that key, and nothing on chain stops it',
     'It revokes nothing on chain.',
     'A netting protects your reserve only as far as you trust the operator never to move R5 back.',
-    // #107: a promise, held, not subrogation. What is held is the same amount of the issuer's IOU (never "held for the
-    // backer").
+    // #107 + #139/#270: a promise, held until a 3-party subrogation moves that part of the issuer's note to the backer
+    // (never "held for the backer").
     'A guarantee is a promise, not locked collateral.',
     'Nothing is set aside: a paid call is the backer\'s own note, worth what the backer can and will pay.',
     'once a backer pays, the same amount of the issuer\'s note is held, so the creditor isn\'t paid twice: the creditor can no longer spend that part of the issuer\'s note, set it off or redeem it (`held_for_backers`).',
-    'Once a backer pays, the same amount of the issuer\'s note is held, so the creditor isn\'t paid twice. The backer doesn\'t take over the claim',
-    'the backer does not take over the claim (subrogation), which is not built.',
+    'Once a backer pays, the same amount of the issuer\'s note is held, so the creditor isn\'t paid twice, until a transfer all three sign (subrogation) moves that part to the backer',
+    'Then the backer takes over that part of the claim (subrogation): a transfer of the issuer\'s note from the creditor to the backer, which the issuer, the creditor and the backer all sign',
     // #127: the residual, with its scope (an earlier redemption build), wherever it is named.
     'A holder with a client it writes itself and an earlier redemption build can redeem outside the server\'s checks. The documented valun 0.8.1 commands can\'t',
     'One gap is still open: a creditor that already got a redemption built (a dry run is enough) could, with a client it writes itself, redeem outside the server\'s checks',

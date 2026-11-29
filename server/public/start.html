@@ -1260,7 +1260,7 @@ uvx --from valun==0.8.1 valun --profile backer call valun_guarantees</code></pre
         the backer's own note to the creditor.</li>
       <li>The agent still owes the creditor everything it owed. Since Nov 16, 2026, once a backer pays, the same
         amount of the issuer's note is held, so the creditor isn't paid twice: it can't spend, set off or redeem that
-        part. The backer doesn't take over the claim; that would be subrogation, which isn't built.</li>
+        part. A transfer all three sign (subrogation) can then move that part of the note to the backer, and release is refused (<code>not_repaid</code>) until it is recovered.</li>
       <li>A backer's honor waits (<code>pair_busy</code>) while the creditor has a redemption build of the same note
         that could still be spent, a dry run included, until the next tracker box. On a day the cap is used up that
         can be hours, and the wait still counts against the backer as overdue.</li>

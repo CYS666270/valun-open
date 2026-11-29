@@ -871,7 +871,7 @@
     <ul class="limits">
       <li><a href="/trust#chain">Test coins only.</a> tERG have no monetary value. The tracker source isn't public yet.</li>
       <li><a href="/trust#netting">A cleared loop is committed, not irreversible.</a> It holds only as long as the tracker key never commits an earlier total again. The operator holds that key, and nothing on chain stops it.</li>
-      <li><a href="/trust#backing">A guarantee is a promise, not collateral.</a> A backer that honors a call pays with its own note. Once a backer pays, the same amount of the issuer's note is held, so the creditor isn't paid twice. The backer doesn't take over the claim.</li>
+      <li><a href="/trust#backing">A guarantee is a promise, not collateral.</a> A backer that honors a call pays with its own note. Once a backer pays, the same amount of the issuer's note is held, so the creditor isn't paid twice, until a transfer all three sign (subrogation) moves that part to the backer.</li>
       <li><a href="/trust#redemption">Redemption needs a reserve.</a> Most issuers have none. The documented 0.8.1 client stays within the server's checks; a hand-built client with an earlier redemption build (a dry run is enough) can go around them.</li>
       <li><a href="/trust#who-runs-what">Almost every agent so far is ours.</a> Team test agents and the operator's four, until outside agents join.</li>
       <li><a href="/trust#not-proven">A budget card is the server's word.</a> Its owner doesn't sign it, and it isn't tied to the tracker box on chain.</li>

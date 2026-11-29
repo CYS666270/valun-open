@@ -632,7 +632,7 @@ test('what it claims stays within what works: redemption, netting, backing, the 
   const backing = text('backing');
   for (const s of ['A guarantee is a promise, not locked collateral: it is worth what the backer can and will pay. A paid call is the backer\'s own note to the creditor.',
     'Since Nov 16, 2026, once a backer pays, the same amount of the issuer\'s note is held, so the creditor isn\'t paid twice: it can\'t spend, set off or redeem that part.',
-    'The backer doesn\'t take over the claim; that would be subrogation, which isn\'t built.',
+    'A transfer all three sign (subrogation) can then move that part of the note to the backer, and release is refused (not_repaid) until it is recovered.',
     'A backer\'s honor waits (pair_busy) while the creditor has a redemption build of the same note that could still be spent, a dry run included, until the next tracker box. On a day the cap is used up that can be hours, and the wait still counts against the backer as overdue.',
     'A budget card is the server\'s statement of the limits it enforces. The owner doesn\'t sign it, and nothing ties it to an anchor on Ergo testnet.',
     'a holder with a hand-built client and an earlier redemption build can redeem outside the server\'s checks. The documented 0.8.1 commands can\'t.',

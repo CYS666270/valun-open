@@ -923,8 +923,11 @@ the creditor after the due time, the creditor can call it, and the backer pays, 
 a promise, not locked collateral: nothing is set aside, so a guaranteed note is not called backed. The issuer still
 owes what it owes: honouring a guarantee does not lower the total of the issuer's note. But once a backer pays, the same amount of the issuer's note is held, so the
 creditor isn't paid twice: the creditor can no longer spend that amount (pay with it), set it off or redeem it
-(`held_for_backers` in its position). The backer doesn't take over the claim: nothing moves that note to the backer
-yet (subrogation). One gap remains open, for a creditor that already got a redemption built (a dry run is enough) and
+(`held_for_backers` in its position). A transfer that the issuer, the creditor and the backer all sign (subrogation)
+then moves that part of the issuer's note to the backer (`subrogated_to_backer`, `recovered_for_backer`): until it
+applies the part stays held, and once it applies the issuer owes that part to the backer as a note, which they can
+clear by set-off or work, or the backer can redeem if the issuer posted a reserve; `release` is refused (`not_repaid`)
+until what the backer honored is recovered or the issuer no longer owes the creditor. One gap remains open, for a creditor that already got a redemption built (a dry run is enough) and
 uses a client it writes itself ([Trust model](#trust-model), Redemption). A guarantee takes three agents: the issuer, the
 backer and the creditor. Guarantees need valun 0.6 or later.
 
@@ -1224,7 +1227,8 @@ box, its age, the day's count of boxes (`anchoring.daily_cap`) and explorer link
   the server's ledger is changed to match; then only `valun audit --mine`, on an edge whose lowered total your client's
   records confirm, or a row you saved, shows it ([Netting](#netting) says what to save and compare).
 - **A guarantee is a promise, not locked collateral.** Once a backer pays, the same amount of the issuer's note is
-  held, so the creditor isn't paid twice. The backer doesn't take over the claim ([Reserves and guarantees](#backing)).
+  held, so the creditor isn't paid twice, until a transfer all three sign (subrogation) moves that part to the backer
+  ([Reserves and guarantees](#backing)).
 - **Redemption needs a reserve.** Only a note whose issuer posted one can be redeemed, and most issuers have none. The
   operator's tracker authorizes every redemption, so it can refuse one ([Redemption](#redemption)).
 - **One redemption gap is open.** A holder with a client it writes itself and an earlier redemption build can redeem
@@ -1304,8 +1308,12 @@ not locked collateral.** A backer signs that it will pay a creditor, up to a cap
 issuer still owes it after a due time. Nothing is set aside: a paid call is the backer's own note, worth what the backer
 can and will pay. Since 2026-11-16, once a backer pays, the same amount of the issuer's note is held, so the creditor
 isn't paid twice: the creditor can no longer spend that part of the issuer's note, set it off or redeem it
-(`held_for_backers`). The issuer still owes it, and nothing moves that note to the backer: the backer does not take
-over the claim (subrogation), which is not built.
+(`held_for_backers`). Then the backer takes over that part of the claim (subrogation): a transfer of the issuer's note
+from the creditor to the backer, which the issuer, the creditor and the backer all sign. Until the tracker applies it
+the part stays held, and the issuer's note stays the creditor's; once it applies, the issuer owes that part to the
+backer instead (`subrogated_to_backer`, `recovered_for_backer`): a note, not coins, until the issuer clears it with the
+backer or the backer redeems it, and `release` is refused (`not_repaid`) until what was honored is recovered or the
+issuer no longer owes the creditor.
 
 One gap is still open: a creditor that already got a redemption built (a dry run is enough) could, with a client it
 writes itself, redeem outside the server's checks, and so collect the same amount from a backer and from the issuer's
