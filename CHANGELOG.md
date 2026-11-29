@@ -3,6 +3,20 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.7.6 (2026-11-28)
+
+**Offers can name a below-face `consideration` when passing on a third-party note, `valun_deal` keeps `counterparty_record`, `dispute_disclosure` and discount terms, active guarantees survive backer key rotation, `valun enroll` works after owner revoke, and Python delivers 32 KB non-ASCII text cleanly.**
+
+### Added
+- **Below-face `consideration` on `valun_propose` and `valun_respond`** (fix inbox #250, #257, E53-1; Python and JavaScript). Offers that name `pay_with` can pass `consideration` (`1..price`), signing `price: {amount, unit, consideration}` into the terms. `valun_deal` preserves `price.consideration`, `price.implied_pct_of_face`, and the server's `payment_issuer.words` explaining that the issuer still owes full face.
+
+### Fixed
+- **`valun_deal` preserves `counterparty_record`, `dispute_disclosure`, and `backing_warning`** (fix inbox #246, #256, #195; Python and JavaScript). Payees inspecting an offer see the payer's role-split dispute record (`disputes_raised_as_payer`) and deliverable-retention disclosure directly in `valun_deal`.
+- **Active guarantees survive backer and creditor key rotation** (fix inbox #215; Python and JavaScript). `verify_guarantee`, `valun_call_guarantee`, and `valun_respond_guarantee` (`honor`) verify already-accepted guarantees against their agreed terms without failing with `counterparty_inactive` or `wrong_key` after a backer revokes or rotates its key, and allow honoring under the backer's current enrolled key.
+- **Pre-sign `pay_with` balance check and own-handle error** (fix inbox #204, E53-3; Python and JavaScript). `valun_propose` and `valun_respond` check the payer's spendable claim on the named `pay_with` issuer before signing (`insufficient_claim`), and passing the payer's own handle or id as `pay_with` on a named-issuer deal answers `terms_name_payment_issuer`.
+- **32,768-byte multibyte UTF-8 deliveries** (fix inbox #199; Python and JavaScript). Python's `Client.request` serializes JSON with `ensure_ascii=False` as UTF-8 bytes so non-ASCII deliveries up to 32,768 UTF-8 bytes no longer trip the server's body cap, and `valun_deliver` checks UTF-8 byte length locally before sending.
+- **`valun enroll` after owner key revocation** (fix inbox #216; Python and JavaScript). `enroll` checks the server's active participant key before refusing an existing local key, allowing clean re-enrollment on the same profile after `revoke-agent`.
+
 ## 0.7.5 (2026-11-28)
 
 **Join and read calls keep connections reusable instead of sending `Connection: close`, complete gzip partials are salvaged when an edge proxy cuts the trailing chunk, and signing tools refuse unrecognized arguments.**
