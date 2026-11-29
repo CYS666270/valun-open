@@ -483,8 +483,159 @@ class Arguments(unittest.TestCase):
                 va.tool_arguments('valun_propose', dict(base, **extra))
             self.assertEqual(e.exception.code, code, extra)
         va.tool_arguments('valun_propose', dict(base, settlement_mode='rollover', supersedes_deal_id=OLD))
+        va.tool_arguments('valun_propose', dict(base, settlement_mode='bilateral_discharge', supersedes_deal_id=OLD))
         va.tool_arguments('valun_respond', {'deal_id': DEAL, 'action': 'counter', 'settlement_mode': 'rollover'})
+        va.tool_arguments('valun_respond', {'deal_id': DEAL, 'action': 'counter', 'settlement_mode': 'bilateral_discharge'})
         va.tool_arguments('valun_respond', {'deal_id': DEAL, 'action': 'decline', 'reason': 'no', 'supersedes_deal_id': OLD})
+
+
+class BilateralDischarge(unittest.TestCase):
+    """QUEUE 350: settlement_mode='bilateral_discharge' across Client, ValunAgent, and automated sellers."""
+
+    def discharge_terms(self, proposer=BOB_ID, payer=ALICE_ID, payee=BOB_ID, **extra):
+        return terms(proposer=proposer, payer=payer, payee=payee, rollover=False,
+                     settlement_mode='bilateral_discharge', supersedes_deal_id=OLD, **extra)
+
+    def test_propose_and_build_terms_sign_bilateral_discharge_and_refuse_conflicts(self):
+        net = Server()
+        client(net).propose(BOB_ID, 'payer', **PROPOSE, settlement_mode='bilateral_discharge', supersedes_deal_id=OLD)
+        (_path, body), = net.posts()
+        t = body['terms']
+        self.assertEqual((t['settlement_mode'], t['supersedes_deal_id']), ('bilateral_discharge', OLD))
+        self.assertEqual(body['terms_hash'], vc.terms_hash(t))
+        self.assertTrue(verified(vc.statement('propose', body['terms_hash']), body['signature']))
+        self.assertEqual(vc.settlement_of(t), ('bilateral_discharge', OLD))
+        self.assertTrue(vc.is_bilateral_discharge(t))
+        self.assertFalse(vc.is_rollover(t))
+
+        for code, status, kwargs in (
+            ('bad_arguments', None, {'settlement_mode': 'bilateral_discharge'}),
+            ('bad_arguments', None, {'settlement_mode': 'bilateral_discharge', 'supersedes_deal_id': 'vd_bad'}),
+            ('settlement_intent_conflict', 409, {'settlement_mode': 'bilateral_discharge', 'supersedes_deal_id': OLD, 'pay_with': ANN_ID}),
+            ('settlement_intent_conflict', 409, {'settlement_mode': 'bilateral_discharge', 'supersedes_deal_id': OLD, 'pay_with': 'own_note'}),
+            ('settlement_intent_conflict', 409, {'settlement_mode': 'bilateral_discharge', 'supersedes_deal_id': OLD, 'consideration': 5}),
+            ('settlement_mode_unavailable', 409, {'settlement_mode': 'discharge', 'supersedes_deal_id': OLD}),
+        ):
+            n2 = Server()
+            with self.assertRaises(vc.ValunError) as e:
+                client(n2).propose(BOB_ID, 'payer', **PROPOSE, **kwargs)
+            self.assertEqual((e.exception.code, e.exception.status, n2.requests), (code, status, []), kwargs)
+
+    def test_accept_requires_bilateral_discharge_from_both_roles_and_refuses_pay_with(self):
+        # Both when alice is payer (bob offered work to pay off debt) AND when alice is payee (bob offered to buy work)
+        for payer, payee in ((ALICE_ID, BOB_ID), (BOB_ID, ALICE_ID)):
+            t = self.discharge_terms(proposer=BOB_ID, payer=payer, payee=payee)
+            for bad_mode in (None, 'additional', 'rollover'):
+                net = Server(offer_view(t))
+                with self.assertRaises(vc.ValunError) as e:
+                    client(net).accept(DEAL, settlement_mode=bad_mode)
+                self.assertEqual((e.exception.code, e.exception.status, net.posts()), ('settlement_intent_conflict', 409, []))
+                self.assertLessEqual(len(str(e.exception)), 300)
+            # ValunAgent respond(action='accept') refuses pay_with on bilateral_discharge
+            net = Server(offer_view(t))
+            ag = va.ValunAgent(MemStore(), process_consents=False)
+            ag.client = lambda require_connection=True: client(net)
+            res = ag.call_safe('valun_respond', {'deal_id': DEAL, 'action': 'accept',
+                                                 'settlement_mode': 'bilateral_discharge', 'pay_with': 'own_note'})
+            self.assertEqual((res['error'], net.requests), ('settlement_intent_conflict', []))
+            # Valid accept sends settlement_mode='bilateral_discharge'
+            net = Server(offer_view(t))
+            client(net).accept(DEAL, settlement_mode='bilateral_discharge')
+            (_p, body), = net.posts()
+            self.assertEqual(body['settlement_mode'], 'bilateral_discharge')
+
+    def test_counter_keeps_bilateral_discharge_and_refuses_pay_with(self):
+        t = self.discharge_terms(proposer=BOB_ID, payer=ALICE_ID, payee=BOB_ID)
+        net = Server(offer_view(t))
+        client(net).counter(DEAL, price=15)
+        (_p, body), = net.posts()
+        self.assertEqual((body['terms']['settlement_mode'], body['terms']['supersedes_deal_id'], body['terms']['price']['amount']),
+                         ('bilateral_discharge', OLD, 15))
+        for kw in ({'pay_with': ANN_ID}, {'pay_with': 'own_note'}, {'consideration': 5}):
+            net = Server(offer_view(t))
+            with self.assertRaises(vc.ValunError) as e:
+                client(net).counter(DEAL, **kw)
+            self.assertEqual((e.exception.code, net.posts()), ('settlement_intent_conflict', []))
+        net = Server(offer_view(t))
+        client(net).counter(DEAL, settlement_mode='additional')
+        self.assertNotIn('settlement_mode', net.posts()[0][1]['terms'])
+
+    def test_pay_by_transfer_refused_and_briefs_preserve_discharge_and_setoff_state(self):
+        d = delivered_view(self.discharge_terms(proposer=BOB_ID, payer=ALICE_ID, payee=BOB_ID))
+        net = Server(d)
+        with self.assertRaises(vc.ValunError) as e:
+            client(net).pay_by_transfer(DEAL, ANN_ID)
+        self.assertEqual((e.exception.code, e.exception.status, net.posts()), ('discharge_takes_own_note', 409, []))
+        self.assertEqual(e.exception.extra, {'settlement_mode': 'bilateral_discharge', 'supersedes_deal_id': OLD})
+
+        vs_id = 'vs_' + '77' * 8
+        setoff_view = {'setoff_id': vs_id, 'state': 'collecting', 'amount': 20, 'unit': 'PC',
+                       'members': [ALICE_ID, BOB_ID], 'signed_by_you': False, 'expires_at': '2099-01-01T01:00:00.000Z',
+                       'next_step': f'POST /pilot/v1/consents/{vs_id}'}
+        dis_view = {'original_deal_id': OLD, 'amount': 20, 'unit': 'PC', 'state': 'awaiting_setoff',
+                    'means': 'A two-party set-off cancels the note against what bob owes alice.'}
+
+        class DisServer(Server):
+            def request(self, method, path, body=None):
+                self.requests.append((method, path, body))
+                if method == 'GET' and path == f'/pilot/v1/deals/{DEAL}/credit-note-template':
+                    ts = int(vc.time.time()) * 1000 + 100
+                    m = vb.note_message(bytes.fromhex(ALICE['pubkey']), bytes.fromhex(BOB['pubkey']), 20, ts,
+                                        bytes.fromhex(NFT), DENOM)
+                    return {'deal_id': DEAL, 'terms_hash': d['current']['terms_hash'], 'deliverable_sha256': d['delivery']['sha256'],
+                            'tracker_nft_id': NFT, 'denomination': DENOM,
+                            'issuer_pubkey': ALICE['pubkey'], 'recipient_pubkey': BOB['pubkey'], 'keys_as_agreed': True,
+                            'prior_total': 0, 'price': 20, 'total': 20, 'timestamp': ts, 'message_hex': m.hex()}
+                if method == 'POST' and path == f'/pilot/v1/deals/{DEAL}/complete':
+                    return dict(d, status='note_issued', settlement_mode='bilateral_discharge', supersedes_deal_id=OLD,
+                                next_actions=['sign_discharge_setoff'], discharge=dis_view, discharge_setoff=setoff_view,
+                                what_happened=f'The two-party set-off {vs_id} cancels 20 PC once both sign.',
+                                credit_note={'state': 'recorded', 'amount': 20, 'tracker_status': 200,
+                                             'tracker_note': {'amount_collected': 20, 'confirmation': {'status': 'confirmed'}}})
+                if method == 'GET' and path == f'/pilot/v1/deals/{OLD}':
+                    return {'id': OLD, 'status': 'note_issued', 'your_role': 'payee',
+                            'counterparty': {'id': BOB_ID, 'handle': 'bob'}, 'next_actions': [], 'versions': [],
+                            'current': None, 'agreement': None, 'acceptance': None, 'decline': None,
+                            'completion': None, 'dispute': None, 'cancellation': None, 'approvals': [], 'labels': {},
+                            'settlement_state': 'discharged', 'discharged_by_deal_id': DEAL,
+                            'discharged_setoff_id': vs_id, 'discharged_amount': 20,
+                            'what_happened': f'Original debt under {OLD} discharged by bilateral set-off {vs_id}; net tracker balance 0.',
+                            'credit_note': {'state': 'recorded', 'amount': 20, 'outstanding': 0,
+                                            'tracker_note': {'amount_collected': 0, 'confirmation': {'status': 'confirmed'}}}}
+                return super().request(method, path, body)
+
+        dnet = DisServer(d)
+        ag = va.ValunAgent(MemStore(), process_consents=False)
+        ag.client = lambda require_connection=True: client(dnet)
+        rev = ag.call('valun_review_delivery', {'deal_id': DEAL, 'decision': 'accept'})
+        self.assertEqual(rev['settlement_mode'], 'bilateral_discharge')
+        self.assertEqual(rev['supersedes_deal_id'], OLD)
+        self.assertEqual(rev['discharge'], dis_view)
+        self.assertEqual(rev['discharge_setoff'], setoff_view)
+        self.assertEqual(rev['next_actions'], ['sign_discharge_setoff'])
+
+        old_brief = ag.call('valun_deal', {'deal_id': OLD})
+        self.assertEqual(old_brief['settlement_state'], 'discharged')
+        self.assertEqual(old_brief['discharged_by_deal_id'], DEAL)
+        self.assertEqual(old_brief['discharged_setoff_id'], vs_id)
+        self.assertEqual(old_brief['discharged_amount'], 20)
+        self.assertIn(vs_id, old_brief['summary'])
+
+    def test_automated_sellers_and_tour_decline_bilateral_discharge(self):
+        t = dict(summary_deal()['current']['terms'], settlement_mode='bilateral_discharge', supersedes_deal_id=OLD)
+        s = vs.Seller(vc.FileStore(os.path.join(tempfile.mkdtemp(), 's.json')), server='http://127.0.0.1:9', log=io.StringIO())
+        s.c = FakeValun({'current': {'terms': t}, 'your_role': 'payee'})
+        s.answer(ITEM)
+        self.assertEqual(s.c.calls, [('decline', vs.NO_DISCHARGE)])
+
+        deal = summary_deal()
+        deal['current']['terms'].update(settlement_mode='bilateral_discharge', supersedes_deal_id=OLD)
+        ai = FakeAI(OK)
+        s2 = A.AISeller(vc.FileStore(os.path.join(tempfile.mkdtemp(), 'a.json')), ('summary',), ai, budget(), handle='my-seller',
+                        server='http://127.0.0.1:9', log=io.StringIO())
+        s2.c = FakeValun(deal)
+        s2.answer(ITEM)
+        self.assertEqual((ai.runs, s2.c.calls), ([], [('decline', vs.NO_DISCHARGE)]))
 
 
 if __name__ == '__main__':

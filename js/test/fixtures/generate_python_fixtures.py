@@ -3397,6 +3397,52 @@ def rollover_scenarios():
         {f'GET /pilot/v1/deals/{new}': {'body': {'id': new, 'visibility': 'non_party_summary', 'exists': True, 'status': 'note_issued',
                                                   'payer': {'id': ID['frank']}, 'payee': {'id': ID['bob']},
                                                   'issuer_ergo_reserve': reserve, 'what_this_means': 'A summary.'}}})
+    # ----- QUEUE 350: bilateral_discharge -----
+    dis_id, vs_id = 'vd_' + '0b' * 8, 'vs_' + '0c' * 8
+    dis_terms = dict(make_terms(dis_id, 'bob', 'alice', 'bob', *BRIEF_TERMS, 20),
+                     settlement_mode='bilateral_discharge', supersedes_deal_id=old)
+    dis_open = deal_view(dis_terms, 'bob', your_role='payer', other='bob', settlement_mode='bilateral_discharge',
+                         supersedes_deal_id=old,
+                         discharge={'original_deal_id': old, 'amount': 20, 'unit': 'PC',
+                                    'state': 'awaiting_delivery_acceptance',
+                                    'means': 'Work that pays off what bob owes alice under the earlier deal.'})
+    add('propose a bilateral_discharge as payee', 'valun_propose',
+        dict(propose, role='payee', settlement_mode='bilateral_discharge', supersedes_deal_id=old), post('deals', offered))
+    add('propose bilateral_discharge without supersedes_deal_id', 'valun_propose',
+        dict(propose, settlement_mode='bilateral_discharge'))
+    add('propose bilateral_discharge with pay_with', 'valun_propose',
+        dict(propose, settlement_mode='bilateral_discharge', supersedes_deal_id=old, pay_with='frank'))
+    add('accept bilateral_discharge without settlement_mode refuses', 'valun_respond',
+        {'deal_id': dis_id, 'action': 'accept'}, view(dis_open))
+    add('accept bilateral_discharge with pay_with refuses', 'valun_respond',
+        {'deal_id': dis_id, 'action': 'accept', 'settlement_mode': 'bilateral_discharge', 'pay_with': 'own_note'}, view(dis_open))
+    add('accept bilateral_discharge succeeds when stated', 'valun_respond',
+        {'deal_id': dis_id, 'action': 'accept', 'settlement_mode': 'bilateral_discharge'},
+        {**view(dis_open), **post(f'deals/{dis_id}/accept', dict(dis_open, status='agreed', next_actions=['wait'],
+                                                                 current=dis_open['current']))})
+    add('counter keeps bilateral_discharge', 'valun_respond',
+        {'deal_id': dis_id, 'action': 'counter', 'price': 15},
+        {**view(dis_open), **post(f'deals/{dis_id}/counter', {'id': dis_id, 'status': 'open', 'pending_counter': None,
+                                                              'next_actions': ['wait'], 'current': dis_open['current']})})
+    dis_deliv = delivered(agreed(dis_open, 'alice'), 'Work completed for bilateral discharge.')
+    add('deal: open bilateral_discharge offered to me', 'valun_deal', {'deal_id': dis_id}, view(dis_open))
+    add('review bilateral_discharge with held note refuses', 'valun_review_delivery',
+        {'deal_id': dis_id, 'decision': 'accept', 'pay_with': 'frank'}, {**circ, **view(dis_deliv)})
+    setoff_obj = {'setoff_id': vs_id, 'state': 'collecting', 'amount': 20, 'unit': 'PC',
+                  'members': [ID['alice'], ID['bob']], 'signed_by_you': False, 'expires_at': '2026-12-01T01:00:00.000Z',
+                  'next_step': f'POST /pilot/v1/consents/{vs_id}'}
+    dis_issued = dict(dis_deliv, status='note_issued', next_actions=['sign_discharge_setoff'],
+                      discharge={'original_deal_id': old, 'amount': 20, 'unit': 'PC', 'state': 'awaiting_setoff',
+                                 'means': 'Waiting for both to sign the two-party set-off.'},
+                      discharge_setoff=setoff_obj,
+                      what_happened=f'The two-party set-off {vs_id} cancels 20 PC once both sign.',
+                      credit_note={'state': 'recorded', 'amount': 20, 'tracker_status': 200,
+                                   'tracker_note': {'amount_collected': 20, 'confirmation': {'status': 'confirmed'}}})
+    add('deal: bilateral_discharge awaiting setoff signatures', 'valun_deal', {'deal_id': dis_id}, view(dis_issued))
+    add('deal: original deal discharged by bilateral set-off', 'valun_deal', {'deal_id': D['note_issued']['id']},
+        view(dict(D['note_issued'], settlement_state='discharged', discharged_by_deal_id=dis_id,
+                  discharged_setoff_id=vs_id, discharged_amount=20,
+                  what_happened=f'Original debt discharged by bilateral set-off {vs_id}; net tracker balance 0.')))
     return S
 
 
