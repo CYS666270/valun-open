@@ -3,6 +3,21 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## Unreleased
+
+**`valun-guarantee/3`, native funded surety, Phase 1 (fix inbox #92, #105): a guarantee can sign its backing level, a shared tERG reserve reference and a surety fee. A shared reserve is not locked for the guarantee. Needs a server that lists `valun-guarantee/3`; without the new arguments, offers are as before.**
+
+### Added
+- **`backing_level`, `collateral_ref`, `surety_fee`** on `valun_offer_guarantee`, `Client.build_guarantee_terms` / `offer_guarantee` (JavaScript `backingLevel`, `collateralRef`, `suretyFee`, or snake case). `promise_only` names no collateral; `shared_reserve` names a reserve box of your key; `dedicated_box` is refused. The approval prompt says what is signed: the box, that it is not locked, and the fee.
+- **Checked before anything is signed:** the `/3` fields' shape (`bad_arguments`, `bad_terms`), `/3` fields under `/1` or `/2` terms, and a server that takes no `/3` (`feature_unavailable`).
+- **A fee is never signed unasked:** accepting terms that name you as payer of a non-zero surety fee is refused (`fee_commitment`); `Client.accept_guarantee(..., accept_fee=True)` / `acceptGuarantee(id, {acceptFee: true})` accepts it.
+- **`valun_guarantees`** shows `backing_level` (`promise_only` for `/1` and `/2`), and for `/3` the signed `collateral_ref` and `surety_fee`, `fee_payment_status` and the server's unsigned `collateral_observation`.
+- **Receipts:** `portable_guarantee_v3` verified offline (signatures, backing level, collateral reference, fee); every verification says `live_collateral_proven_offline: false`.
+- Exports `GUARANTEE_PROTOCOL_V3`, `GUARANTEE_BACKING_LEVELS`, `suretyFields`, `suretyFeeAmount`, `suretyProblems` (JavaScript).
+
+### Compatibility
+- Older clients refuse `/3` terms and `portable_guarantee_v3` receipts; they never read them as `/2`.
+
 ## 0.7.9 (2026-11-29)
 
 **Rolling an earlier deal over without a new note, the warning that an own note adds debt, and what of a debt is above a guarantee's cap (fix inbox #265, M-109); Ergo testnet reserves as the server reads them (QUEUE 388); a clear answer when two payments from one held note are signed at once (#201); and a below-face `consideration` never shown as 0% (#267). `server/` is valun-app `a26a1e8`. Rollover needs a server that has it; offers without `settlement_mode` are byte for byte as before.**

@@ -1,13 +1,14 @@
 {
  "about": "valun-note-receipt/1 vectors (#231) from the server code, with public test keys; see generate-note-receipts.mjs",
  "server": {
-  "commit": "576578ceb7df753e69c174bdbcfd1c567f7d99c0",
+  "commit": "23c70aec26f2c86502fb0c51e7eb11fb2a1f2f93",
   "sources": {
-   "lib/pilot/receipts.mjs": "f558d5c32ec7073c832f2a53dbcfb871691e0fc907320db58556fadceba18a6b",
-   "lib/pilot/core.mjs": "9c4a631b7df348d5c196c9ef778d5a31f8f0fc93eb7a8f6e32819345a6db2b80",
-   "lib/pilot/guarantees.mjs": "aae36ad14950eb7d2a5a1bec50b781e1dd07618473eb7719bf63b52f8ad956ce",
-   "lib/pilot/lots.mjs": "35fa7cdcb40ff99783143fc2af53ac86c999eb77deb1d8751e56463f598bbb9d",
-   "lib/pilot/novation.mjs": "57808ef18ba9fe8847fd5f797549f3a0d1ded8c41a916dc49e341ab92d7098bd"
+   "lib/pilot/receipts.mjs": "238a40a4252d34c81a6f89af5e8f47f6866b3d4485271920a3d935fd9743ce95",
+   "lib/pilot/core.mjs": "049d5dfe654965583b8c6d14ccfa72835692cd9495b6d416112520f929a8e99c",
+   "lib/pilot/guarantees.mjs": "1c5efa89654dd2165096472fcb543de3dee552af378d7a4d950a7830e36715ca",
+   "lib/pilot/lots.mjs": "36f492fd51fb292c058bdc6254f9776dd43798d16306a58ec213ec1a317cbac3",
+   "lib/pilot/novation.mjs": "57808ef18ba9fe8847fd5f797549f3a0d1ded8c41a916dc49e341ab92d7098bd",
+   "lib/pilot/surety.mjs": "5c2688517eaffb66ffa8a5ad8f7c816077af3c4764e5f5b7d2c3d51fe887c0bf"
   }
  },
  "network": "valun-testnet-1",
@@ -658,6 +659,289 @@
     "covered_units": 40000,
     "guarantee_state": "active",
     "holder_is_original_creditor": false,
+    "holder_key_current": true,
+    "issuer_key_current": true,
+    "ledger_confirmation": "confirmed",
+    "access": "holder",
+    "undisclosed": []
+   }
+  },
+  "surety_shared": {
+   "protocol": "valun-note-receipt/1",
+   "network": "valun-testnet-1",
+   "complete": true,
+   "issuer": {
+    "id": "vp_2722c208a456",
+    "handle": "vector-issuer",
+    "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+   },
+   "holder": {
+    "id": "vp_2d2e299c191e",
+    "handle": "vector-holder",
+    "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+   },
+   "slice": {
+    "lot_id": "vd_40bc6336d5dd7e45",
+    "origin_deal_id": "vd_40bc6336d5dd7e45",
+    "amount": 10000,
+    "unit": "nanoERG"
+   },
+   "origin": {
+    "agreement": {
+     "terms": {
+      "protocol": "valun-deal/1",
+      "network": "valun-testnet-1",
+      "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "denomination": "erg",
+      "deal_id": "vd_40bc6336d5dd7e45",
+      "version": 1,
+      "prior_terms_hash": null,
+      "nonce": "1523687b30f0b02805018e8fac726e37",
+      "proposer": "vp_2722c208a456",
+      "payer": {
+       "id": "vp_2722c208a456",
+       "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+      },
+      "payee": {
+       "id": "vp_2d2e299c191e",
+       "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+      },
+      "service": {
+       "title": "vector job",
+       "description": "synthetic job 5",
+       "deliverable": "text"
+      },
+      "price": {
+       "amount": 10000,
+       "unit": "nanoERG"
+      },
+      "consideration": "credit_note_on_delivery_accepted",
+      "offer_expires_at": "2026-11-29T12:00:55.600Z",
+      "deliver_by": "2026-11-30T12:00:55.600Z"
+     },
+     "terms_hash": "43e9021e1d42f3836ba9726be5ef110b4acc5c60ddeeb52cc8f69d991acfc9ab",
+     "proposer_signature": "0331f74a86829a9dbf1300119f2e9573ecf596512768df59c3cf2fb47eb5ae8ceb680f1ec27eeb403f24cb57e16cf79d7670c20d975d4539bae6ba898a2e462a33",
+     "acceptor_signature": "0310c48bcc8e2ac82bfb638c2a33f474868f78ffd531096920e6549dce056c7c5030c702ec8d67e97576e1072796be9d2d95d9c4f450d25c111eb12722e35faa96"
+    },
+    "issuance": {
+     "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+     "recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+     "total": 35000,
+     "timestamp": 1795867258997,
+     "signature": "0233ec09c6ee7ca228d225052136412a92d04281a458bdc06dfe91dc0bd7e502bd36d0fd9761aecdd3fc16a920c3b15aeeb85b84a5d4c36c35340cd1c613cfdcda"
+    }
+   },
+   "transfer_chain": [],
+   "backing": {
+    "type": "portable_guarantee_v3",
+    "terms": {
+     "protocol": "valun-guarantee/3",
+     "network": "valun-testnet-1",
+     "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "denomination": "erg",
+     "guarantee_id": "vg_9eb73112defa6703",
+     "nonce": "505f6c359d5851caa385052d12fdb41c",
+     "backer": {
+      "id": "vp_a8e93b333e7a",
+      "pubkey": "02427a920622fde3533e4c1544e4f385b53fa1052112f26e0013cccd6617b83235"
+     },
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "creditor": {
+      "id": "vp_2d2e299c191e",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "cap": {
+      "amount": 8000,
+      "unit": "nanoERG"
+     },
+     "due_at": "2026-11-28T12:00:10.600Z",
+     "expires_at": "2026-12-03T12:01:10.600Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-29T12:01:10.600Z",
+     "note": "vector guarantee",
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_40bc6336d5dd7e45",
+     "covers": "issuer_payment_for_deal",
+     "allocation": "fifo",
+     "surety_fee": {
+      "bps_or_flat": {
+       "type": "bps",
+       "value": 50
+      },
+      "payer": "vp_2722c208a456",
+      "paid_deal_id": null
+     },
+     "backing_level": "shared_reserve",
+     "collateral_ref": {
+      "chain": "ergo-testnet",
+      "box_id": "7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757",
+      "contract_hash": "8eddff55fd992fe4da58676680078e33cbd64acc1f1be7f65266de1e68eaccb1",
+      "verified_amount": 50000000,
+      "verified_height": 700000,
+      "encumbrance_mode": "shared"
+     }
+    },
+    "terms_hash": "aea939cc34ee4fa97ad8a19ab2dca9e6eb80c2ef3c436aeb62fce0a2a5264ca3",
+    "offer_signature": "0232f8793020489f0591978a4f2152e830125795d136dafc787fcd6a3059508180044fd7153847d6bc95b8bd2f353658120733605aebe43528d7f84b1e24b9ad25",
+    "accept_signature": "02ffb5d52973bb292c77ef58e829d1e7e6721ecf29b25d4f2ce122d1938c956ccc3fe6ec6501da5b965fdae83bb903d887a9e41a5daf9f4f812e1e1632547b7130",
+    "covered_units": 8000,
+    "collateral_observation": {
+     "status": "verified",
+     "checked_at": "2026-11-28T12:01:10.600Z",
+     "tip_height": 700000,
+     "box_id": "7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757",
+     "available_amount": null,
+     "exclusively_locked": 0,
+     "reason": "shared_competing_claims"
+    }
+   },
+   "server_attestation": {
+    "signed": false,
+    "means": "An unsigned statement by this Valun server: what its lot ledger and the tracker showed at as_of. No participant signed it, anyone who passes the receipt on can change it, and the slice can move, shrink or lose its cover at any moment: read it from the server yourself, and check again when you are paid.",
+    "as_of": "2026-11-28T12:01:10.600Z",
+    "journal_seq": 8,
+    "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+    "movable_units": 10000,
+    "covered_units": 8000,
+    "guarantee_state": "active",
+    "holder_is_original_creditor": true,
+    "holder_key_current": true,
+    "issuer_key_current": true,
+    "ledger_confirmation": "confirmed",
+    "access": "holder",
+    "undisclosed": []
+   }
+  },
+  "surety_promise": {
+   "protocol": "valun-note-receipt/1",
+   "network": "valun-testnet-1",
+   "complete": true,
+   "issuer": {
+    "id": "vp_2722c208a456",
+    "handle": "vector-issuer",
+    "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+   },
+   "holder": {
+    "id": "vp_2d2e299c191e",
+    "handle": "vector-holder",
+    "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+   },
+   "slice": {
+    "lot_id": "vd_15b20f23df3bac63",
+    "origin_deal_id": "vd_15b20f23df3bac63",
+    "amount": 9000,
+    "unit": "nanoERG"
+   },
+   "origin": {
+    "agreement": {
+     "terms": {
+      "protocol": "valun-deal/1",
+      "network": "valun-testnet-1",
+      "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "denomination": "erg",
+      "deal_id": "vd_15b20f23df3bac63",
+      "version": 1,
+      "prior_terms_hash": null,
+      "nonce": "d11b08df503f5319e9b524dbc035f574",
+      "proposer": "vp_2722c208a456",
+      "payer": {
+       "id": "vp_2722c208a456",
+       "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+      },
+      "payee": {
+       "id": "vp_2d2e299c191e",
+       "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+      },
+      "service": {
+       "title": "vector job",
+       "description": "synthetic job 6",
+       "deliverable": "text"
+      },
+      "price": {
+       "amount": 9000,
+       "unit": "nanoERG"
+      },
+      "consideration": "credit_note_on_delivery_accepted",
+      "offer_expires_at": "2026-11-29T12:01:05.600Z",
+      "deliver_by": "2026-11-30T12:01:05.600Z"
+     },
+     "terms_hash": "d9ba49b250daf2cd8bbff8f29fb438cf003d18ac9e99cd357d40db766a0ce00f",
+     "proposer_signature": "0316afd4f8704db21ec27c0215ba7d1c9df039202cf9d0d018f68fad98d2eb50286f7c1caf79e9fb3276caeb46027a2d59072eaa9893ba31f34cfb0cc3e0c53870",
+     "acceptor_signature": "029aa8c3f0388579cad96441684467567d7c588eec9cc5f415ac94b1d503ac96782388671b47729ed4f918806e240a133619ea7e102f73c92c17e121680fb175bf"
+    },
+    "issuance": {
+     "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+     "recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+     "total": 44000,
+     "timestamp": 1795867268997,
+     "signature": "03ea5e64be89d374b5928a9f3abf34543cc257d526c2ad593c245a3a3d9667a3802f32075d4822fa97162e80e78b29cbf3520cd1229785d40c139eb79930da6192"
+    }
+   },
+   "transfer_chain": [],
+   "backing": {
+    "type": "portable_guarantee_v3",
+    "terms": {
+     "protocol": "valun-guarantee/3",
+     "network": "valun-testnet-1",
+     "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "denomination": "erg",
+     "guarantee_id": "vg_fac56a1172a0a49f",
+     "nonce": "3d72a658217fa5d400cdec45f06c51d3",
+     "backer": {
+      "id": "vp_a8e93b333e7a",
+      "pubkey": "02427a920622fde3533e4c1544e4f385b53fa1052112f26e0013cccd6617b83235"
+     },
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "creditor": {
+      "id": "vp_2d2e299c191e",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "cap": {
+      "amount": 6000,
+      "unit": "nanoERG"
+     },
+     "due_at": "2026-11-28T12:00:10.600Z",
+     "expires_at": "2026-12-03T12:01:10.600Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-29T12:01:10.600Z",
+     "note": "vector guarantee",
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_15b20f23df3bac63",
+     "covers": "issuer_payment_for_deal",
+     "allocation": "fifo",
+     "surety_fee": {
+      "bps_or_flat": {
+       "type": "bps",
+       "value": 50
+      },
+      "payer": "vp_2722c208a456",
+      "paid_deal_id": null
+     },
+     "backing_level": "promise_only",
+     "collateral_ref": null
+    },
+    "terms_hash": "e592e05a5ffd18cebe769f6e8baa8446e532277a5e348454037b06d1e1ef5b74",
+    "offer_signature": "03f72e50ba673ca64f507293b3fcba4410cef3ee62e926ace07ea7f3acead03af7085a26a63eae9c8ea8ec6ff73f923373a7a8addd5f31dbb5ab824bb68270eeb7",
+    "accept_signature": "020b0a2fb5dd826fddc3253b16169c32588349172b074bc1aeb77bb76da50dacc22c7c33b5e017627d3015225a380c9ea8375d5cfac058287767b18d9493670d79",
+    "covered_units": 6000,
+    "collateral_observation": null
+   },
+   "server_attestation": {
+    "signed": false,
+    "means": "An unsigned statement by this Valun server: what its lot ledger and the tracker showed at as_of. No participant signed it, anyone who passes the receipt on can change it, and the slice can move, shrink or lose its cover at any moment: read it from the server yourself, and check again when you are paid.",
+    "as_of": "2026-11-28T12:01:10.600Z",
+    "journal_seq": 8,
+    "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+    "movable_units": 9000,
+    "covered_units": 6000,
+    "guarantee_state": "active",
+    "holder_is_original_creditor": true,
     "holder_key_current": true,
     "issuer_key_current": true,
     "ledger_confirmation": "confirmed",
@@ -3392,6 +3676,540 @@
      "origin.issuance.signature"
     ],
     "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "genuine /3: a signed shared reserve reference and fee; no live collateral proven",
+   "receipt": "surety_shared",
+   "edits": [],
+   "now_ms": 1795867271600,
+   "expect": {
+    "status": "verified",
+    "failed": [],
+    "missing": [],
+    "reserve_proof": "unverified",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "genuine /3: promise_only names no collateral",
+   "receipt": "surety_promise",
+   "edits": [],
+   "now_ms": 1795867271600,
+   "expect": {
+    "status": "verified",
+    "failed": [],
+    "missing": [],
+    "reserve_proof": "unavailable",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "/3: the signed collateral box changed",
+   "receipt": "surety_shared",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "terms",
+      "collateral_ref",
+      "box_id"
+     ],
+     "value": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    }
+   ],
+   "now_ms": 1795867271600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "backing.terms_hash",
+     "server_claims.consistent"
+    ],
+    "missing": [],
+    "reserve_proof": "unverified",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "/3: the fee changed and re-hashed",
+   "receipt": "surety_shared",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "terms"
+     ],
+     "value": {
+      "protocol": "valun-guarantee/3",
+      "network": "valun-testnet-1",
+      "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "denomination": "erg",
+      "guarantee_id": "vg_9eb73112defa6703",
+      "nonce": "505f6c359d5851caa385052d12fdb41c",
+      "backer": {
+       "id": "vp_a8e93b333e7a",
+       "pubkey": "02427a920622fde3533e4c1544e4f385b53fa1052112f26e0013cccd6617b83235"
+      },
+      "issuer": {
+       "id": "vp_2722c208a456",
+       "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+      },
+      "creditor": {
+       "id": "vp_2d2e299c191e",
+       "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+      },
+      "cap": {
+       "amount": 8000,
+       "unit": "nanoERG"
+      },
+      "due_at": "2026-11-28T12:00:10.600Z",
+      "expires_at": "2026-12-03T12:01:10.600Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-29T12:01:10.600Z",
+      "note": "vector guarantee",
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_40bc6336d5dd7e45",
+      "covers": "issuer_payment_for_deal",
+      "allocation": "fifo",
+      "surety_fee": {
+       "bps_or_flat": {
+        "type": "bps",
+        "value": 1
+       },
+       "payer": "vp_2722c208a456",
+       "paid_deal_id": null
+      },
+      "backing_level": "shared_reserve",
+      "collateral_ref": {
+       "chain": "ergo-testnet",
+       "box_id": "7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757",
+       "contract_hash": "8eddff55fd992fe4da58676680078e33cbd64acc1f1be7f65266de1e68eaccb1",
+       "verified_amount": 50000000,
+       "verified_height": 700000,
+       "encumbrance_mode": "shared"
+      }
+     }
+    },
+    {
+     "path": [
+      "backing",
+      "terms_hash"
+     ],
+     "value": "87617b6ee81b3a77b30493bbe343706de677f0e4d61c851b832e307fd1abbb6a"
+    }
+   ],
+   "now_ms": 1795867271600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "backing.offer_signature",
+     "backing.accept_signature"
+    ],
+    "missing": [],
+    "reserve_proof": "unverified",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "/3: re-hashed as promise_only beside an observation",
+   "receipt": "surety_shared",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "terms"
+     ],
+     "value": {
+      "protocol": "valun-guarantee/3",
+      "network": "valun-testnet-1",
+      "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "denomination": "erg",
+      "guarantee_id": "vg_9eb73112defa6703",
+      "nonce": "505f6c359d5851caa385052d12fdb41c",
+      "backer": {
+       "id": "vp_a8e93b333e7a",
+       "pubkey": "02427a920622fde3533e4c1544e4f385b53fa1052112f26e0013cccd6617b83235"
+      },
+      "issuer": {
+       "id": "vp_2722c208a456",
+       "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+      },
+      "creditor": {
+       "id": "vp_2d2e299c191e",
+       "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+      },
+      "cap": {
+       "amount": 8000,
+       "unit": "nanoERG"
+      },
+      "due_at": "2026-11-28T12:00:10.600Z",
+      "expires_at": "2026-12-03T12:01:10.600Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-29T12:01:10.600Z",
+      "note": "vector guarantee",
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_40bc6336d5dd7e45",
+      "covers": "issuer_payment_for_deal",
+      "allocation": "fifo",
+      "surety_fee": {
+       "bps_or_flat": {
+        "type": "bps",
+        "value": 50
+       },
+       "payer": "vp_2722c208a456",
+       "paid_deal_id": null
+      },
+      "backing_level": "promise_only",
+      "collateral_ref": null
+     }
+    },
+    {
+     "path": [
+      "backing",
+      "terms_hash"
+     ],
+     "value": "5b608c8867d8488dc0c64ddd163656f352e622c4d87b6fc85cfcd9fe267f902a"
+    }
+   ],
+   "now_ms": 1795867271600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "backing.offer_signature",
+     "backing.accept_signature",
+     "server_claims.consistent"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "/3: dedicated_box is not supported",
+   "receipt": "surety_shared",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "terms"
+     ],
+     "value": {
+      "protocol": "valun-guarantee/3",
+      "network": "valun-testnet-1",
+      "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "denomination": "erg",
+      "guarantee_id": "vg_9eb73112defa6703",
+      "nonce": "505f6c359d5851caa385052d12fdb41c",
+      "backer": {
+       "id": "vp_a8e93b333e7a",
+       "pubkey": "02427a920622fde3533e4c1544e4f385b53fa1052112f26e0013cccd6617b83235"
+      },
+      "issuer": {
+       "id": "vp_2722c208a456",
+       "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+      },
+      "creditor": {
+       "id": "vp_2d2e299c191e",
+       "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+      },
+      "cap": {
+       "amount": 8000,
+       "unit": "nanoERG"
+      },
+      "due_at": "2026-11-28T12:00:10.600Z",
+      "expires_at": "2026-12-03T12:01:10.600Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-29T12:01:10.600Z",
+      "note": "vector guarantee",
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_40bc6336d5dd7e45",
+      "covers": "issuer_payment_for_deal",
+      "allocation": "fifo",
+      "surety_fee": {
+       "bps_or_flat": {
+        "type": "bps",
+        "value": 50
+       },
+       "payer": "vp_2722c208a456",
+       "paid_deal_id": null
+      },
+      "backing_level": "dedicated_box",
+      "collateral_ref": {
+       "chain": "ergo-testnet",
+       "box_id": "7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757",
+       "contract_hash": "8eddff55fd992fe4da58676680078e33cbd64acc1f1be7f65266de1e68eaccb1",
+       "verified_amount": 50000000,
+       "verified_height": 700000,
+       "encumbrance_mode": "exclusive"
+      }
+     }
+    },
+    {
+     "path": [
+      "backing",
+      "terms_hash"
+     ],
+     "value": "43da076590acf575c952741e80346749e092ce52456be91358223b710aa8d00c"
+    }
+   ],
+   "now_ms": 1795867271600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "backing.surety_terms",
+     "backing.offer_signature",
+     "backing.accept_signature",
+     "server_claims.consistent"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "/3: a proof relabelled as /2",
+   "receipt": "surety_shared",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "type"
+     ],
+     "value": "portable_guarantee_v2"
+    }
+   ],
+   "now_ms": 1795867271600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "backing.parties_and_units"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "a /2 proof relabelled as /3",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "type"
+     ],
+     "value": "portable_guarantee_v3"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "backing.parties_and_units",
+     "backing.surety_terms"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "/3: the server claims the box is locked",
+   "receipt": "surety_shared",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "collateral_observation",
+      "exclusively_locked"
+     ],
+     "value": 50000000
+    }
+   ],
+   "now_ms": 1795867271600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "server_claims.consistent"
+    ],
+    "missing": [],
+    "reserve_proof": "unverified",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "/3: the server claims an amount available to the holder",
+   "receipt": "surety_shared",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "collateral_observation",
+      "available_amount"
+     ],
+     "value": 8000
+    }
+   ],
+   "now_ms": 1795867271600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "server_claims.consistent"
+    ],
+    "missing": [],
+    "reserve_proof": "unverified",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "/3: an observation of another box",
+   "receipt": "surety_shared",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "collateral_observation",
+      "box_id"
+     ],
+     "value": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0"
+    }
+   ],
+   "now_ms": 1795867271600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "server_claims.consistent"
+    ],
+    "missing": [],
+    "reserve_proof": "unverified",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "/3: the box observed spent",
+   "receipt": "surety_shared",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "collateral_observation",
+      "status"
+     ],
+     "value": "unavailable"
+    },
+    {
+     "path": [
+      "backing",
+      "collateral_observation",
+      "available_amount"
+     ],
+     "value": 0
+    },
+    {
+     "path": [
+      "backing",
+      "collateral_observation",
+      "reason"
+     ],
+     "value": "box_spent"
+    }
+   ],
+   "now_ms": 1795867271600,
+   "expect": {
+    "status": "verified",
+    "failed": [],
+    "missing": [],
+    "reserve_proof": "unverified",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "/3: the server could not read the box",
+   "receipt": "surety_shared",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "collateral_observation",
+      "status"
+     ],
+     "value": "unknown"
+    },
+    {
+     "path": [
+      "backing",
+      "collateral_observation",
+      "exclusively_locked"
+     ],
+     "value": null
+    },
+    {
+     "path": [
+      "backing",
+      "collateral_observation",
+      "reason"
+     ],
+     "value": "node_unreachable"
+    }
+   ],
+   "now_ms": 1795867271600,
+   "expect": {
+    "status": "verified",
+    "failed": [],
+    "missing": [],
+    "reserve_proof": "unverified",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "/3: the proof withheld",
+   "receipt": "surety_shared",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "terms"
+     ],
+     "value": null
+    },
+    {
+     "path": [
+      "backing",
+      "terms_hash"
+     ],
+     "value": null
+    },
+    {
+     "path": [
+      "backing",
+      "offer_signature"
+     ],
+     "value": null
+    },
+    {
+     "path": [
+      "backing",
+      "accept_signature"
+     ],
+     "value": null
+    },
+    {
+     "path": [
+      "backing",
+      "collateral_observation"
+     ],
+     "value": null
+    }
+   ],
+   "now_ms": 1795867271600,
+   "expect": {
+    "status": "incomplete",
+    "failed": [],
+    "missing": [
+     "backing.guarantee"
+    ],
+    "reserve_proof": "unavailable",
+    "cover": null
    }
   }
  ]

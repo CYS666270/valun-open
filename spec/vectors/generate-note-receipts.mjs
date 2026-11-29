@@ -43,7 +43,7 @@ const stream = (label, n) => {
 crypto.randomBytes = n => stream(`valun-note-receipt/server/${seed++}`, n);
 
 const core = await server('lib/pilot/core.mjs');
-const {GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOL_V2, COVERS_DEALS, COVERS_PORTABLE_DEAL} = await server('lib/pilot/guarantees.mjs');
+const {GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOL_V2, GUARANTEE_PROTOCOL_V3, COVERS_DEALS, COVERS_PORTABLE_DEAL} = await server('lib/pilot/guarantees.mjs');
 const {noteReceipt} = await server('lib/pilot/receipts.mjs');
 const {trackerTransferBody} = await server('lib/pilot/novation.mjs');
 const {Pilot, PilotStore, DEFAULT_MANDATE, NETWORK, PROTOCOL, termsHash, statements, circulationStatements, guaranteeStatements} = core;
@@ -311,7 +311,69 @@ add('a lone surrogate in signed terms', 'creditor_portable', [set(['origin', 'ag
 add('a key that is not ASCII in signed terms', 'creditor_portable', [set(['origin', 'agreement', 'terms', 'é'], 1)], 'invalid',
   {failed: [`${ag}.terms_hash`], missing: [`${iss}.signature`]});
 
-const sources = Object.fromEntries(['lib/pilot/receipts.mjs', 'lib/pilot/core.mjs', 'lib/pilot/guarantees.mjs', 'lib/pilot/lots.mjs', 'lib/pilot/novation.mjs']
+// ---- valun-guarantee/3 (fix inbox #92, #105; Phase 1) ---------------------------------------------------------------
+// Made after every /1 and /2 receipt and case, so those stay byte for byte as they were. The shared reserve the terms
+// name is read from a stand-in Ergo node, and listed by the tracker stand-in.
+const O3 = await issue(A, B, 10_000), O4 = await issue(A, B, 9_000);
+const HEIGHT = 700_000, RESERVE = hex('reserve', 32), TREE = '1b' + 'c5'.repeat(40);
+const CONTRACT = (() => {
+  const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  let n = BigInt(`0x13${TREE}00000000`), out = '';
+  while (n > 0n) { out = B58[Number(n % 58n)] + out; n /= 58n; }
+  return out;
+})();
+const box = {boxId: RESERVE, value: 50_000_000, ergoTree: TREE, assets: [{tokenId: hex('reserve-nft', 32), amount: 1}],
+  additionalRegisters: {R4: '07' + G.pubkey, R5: '64' + '00'.repeat(33) + '032000', R6: '0e20' + NFT, R7: '0500'}};
+const answer = (body, status = 200) => ({ok: status === 200, status, json: async () => structuredClone(body)});
+const fetchFn = async url => {
+  const route = new URL(url).pathname;
+  if (route === '/info') return answer({fullHeight: HEIGHT, headersHeight: HEIGHT, maxPeerHeight: HEIGHT, bestFullHeaderId: '1d'.repeat(32)});
+  if (route === `/utxo/byId/${RESERVE}`) return answer(box);
+  if (route === `/blockchain/box/byId/${RESERVE}`) return answer({...box, inclusionHeight: HEIGHT - 5, spentTransactionId: null});
+  return answer({error: 404}, 404);
+};
+basis.reserves = async () => [{box_id: RESERVE, owner_pubkey: G.pubkey, collateral_amount: box.value, refund_initiation_height: null, reserve_token_id: null}];
+pilot.chain = {name: 'ergo-testnet', on_chain: true, tracker_nft_id: NFT, reserve_contract: CONTRACT, node: 'http://ergo-node.invalid', fetchFn};
+const surety = (dealId, more) => ({protocol: GUARANTEE_PROTOCOL_V3, scope: 'current_holder_of_deal', origin_deal_id: dealId, covers: COVERS_PORTABLE_DEAL,
+  allocation: 'fifo', surety_fee: {bps_or_flat: {type: 'bps', value: 50}, payer: A.id, paid_deal_id: null}, ...more});
+await guarantee(G, A, B, 8_000, surety(O3, {backing_level: 'shared_reserve', collateral_ref: {chain: 'ergo-testnet', box_id: RESERVE,
+  contract_hash: crypto.createHash('sha256').update(Buffer.from(TREE, 'hex')).digest('hex'), verified_amount: box.value, verified_height: HEIGHT,
+  encumbrance_mode: 'shared'}}));
+await guarantee(G, A, B, 6_000, surety(O4, {backing_level: 'promise_only', collateral_ref: null}));
+receipts.surety_shared = await receipt(O3, B);
+receipts.surety_promise = await receipt(O4, B);
+const S = receipts.surety_shared, observed = S.backing.collateral_observation;
+assert.equal(S.backing.type, 'portable_guarantee_v3');
+assert.deepEqual([observed.status, observed.available_amount, observed.exclusively_locked], ['verified', null, 0]);
+assert.deepEqual([receipts.surety_promise.backing.type, receipts.surety_promise.backing.collateral_observation], ['portable_guarantee_v3', null]);
+
+const at = Date.parse(S.server_attestation.as_of) + 1000;
+const add3 = (name, edits, status, more = {}) => add(name, 'surety_shared', edits, status, {at, reserve: 'unverified', cover: 'within_window', ...more});
+const obs = (k, v) => set(['backing', 'collateral_observation', k], v);
+const resigned = change => { const x = rehash(S.backing.terms, change); return [set(['backing', 'terms'], x.terms), set(['backing', 'terms_hash'], x.hash)]; };
+const unsigned = ['backing.offer_signature', 'backing.accept_signature'];
+add3('genuine /3: a signed shared reserve reference and fee; no live collateral proven', [], 'verified');
+add('genuine /3: promise_only names no collateral', 'surety_promise', [], 'verified', {at, cover: 'within_window'});
+add3('/3: the signed collateral box changed', [set(['backing', 'terms', 'collateral_ref', 'box_id'], 'ee'.repeat(32))], 'invalid',
+  {failed: ['backing.terms_hash', 'server_claims.consistent']});
+add3('/3: the fee changed and re-hashed', resigned(t => { t.surety_fee.bps_or_flat.value = 1; }), 'invalid', {failed: unsigned});
+add('/3: re-hashed as promise_only beside an observation', 'surety_shared', resigned(t => { t.backing_level = 'promise_only'; t.collateral_ref = null; }), 'invalid',
+  {failed: [...unsigned, 'server_claims.consistent'], at, cover: 'within_window'});
+add('/3: dedicated_box is not supported', 'surety_shared', resigned(t => { t.backing_level = 'dedicated_box'; t.collateral_ref.encumbrance_mode = 'exclusive'; }), 'invalid',
+  {failed: ['backing.surety_terms', ...unsigned, 'server_claims.consistent'], at, cover: 'within_window'});
+add('/3: a proof relabelled as /2', 'surety_shared', [set(['backing', 'type'], 'portable_guarantee_v2')], 'invalid',
+  {failed: ['backing.parties_and_units'], at, cover: 'within_window'});
+add('a /2 proof relabelled as /3', 'creditor_portable', [set(['backing', 'type'], 'portable_guarantee_v3')], 'invalid',
+  {failed: ['backing.parties_and_units', 'backing.surety_terms'], cover: 'within_window'});
+add3('/3: the server claims the box is locked', [obs('exclusively_locked', box.value)], 'invalid', {failed: ['server_claims.consistent']});
+add3('/3: the server claims an amount available to the holder', [obs('available_amount', 8_000)], 'invalid', {failed: ['server_claims.consistent']});
+add3('/3: an observation of another box', [obs('box_id', BOX)], 'invalid', {failed: ['server_claims.consistent']});
+add3('/3: the box observed spent', [obs('status', 'unavailable'), obs('available_amount', 0), obs('reason', 'box_spent')], 'verified');
+add3('/3: the server could not read the box', [obs('status', 'unknown'), obs('exclusively_locked', null), obs('reason', 'node_unreachable')], 'verified');
+add('/3: the proof withheld', 'surety_shared', [...['terms', 'terms_hash', 'offer_signature', 'accept_signature', 'collateral_observation'].map(k => set(['backing', k], null))],
+  'incomplete', {missing: ['backing.guarantee'], at, cover: null});
+
+const sources = Object.fromEntries(['lib/pilot/receipts.mjs', 'lib/pilot/core.mjs', 'lib/pilot/guarantees.mjs', 'lib/pilot/lots.mjs', 'lib/pilot/novation.mjs', 'lib/pilot/surety.mjs']
   .map(f => [f, crypto.createHash('sha256').update(fs.readFileSync(path.join(app, f), 'utf8').replace(/\r\n/g, '\n')).digest('hex')]));
 let commit = null;
 try { commit = execFileSync('git', ['-C', app, 'rev-parse', 'HEAD'], {encoding: 'utf8'}).trim(); } catch { /* an export has none */ }

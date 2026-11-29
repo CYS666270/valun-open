@@ -37,7 +37,7 @@
 
 import {noteMessage, priorAckMessage, validatePublicKey, verify as basisVerify} from './basis.js';
 import {hexToBytes, utf8} from './bytes.js';
-import {NETWORKS, PROTOCOL, TESTNET, statement, termsHash} from './protocol.js';
+import {NETWORKS, PROTOCOL, TESTNET, statement, suretyProblems, termsHash} from './protocol.js';
 import {PyError, get as pyGet, isDict, pyEq, str, truthy} from './py.js';
 
 /** 2^64: totals and timestamps are unsigned 64-bit on the tracker (here: safe integers, 0 <= v < 2^53). */
@@ -230,7 +230,11 @@ export function acceptPrior(recs, pair, priorNote, myPubkey, verify) {
 // parity fixtures).
 
 export const NOTE_RECEIPT_PROTOCOL = 'valun-note-receipt/1';
-export const NOTE_RECEIPT_BACKING = Object.freeze(['none', 'creditor_bound_not_portable', 'portable_guarantee_v2', 'ergo_reserve', 'sats_htlc_lock']);
+export const NOTE_RECEIPT_BACKING = Object.freeze(['none', 'creditor_bound_not_portable', 'portable_guarantee_v2', 'portable_guarantee_v3',
+  'ergo_reserve', 'sats_htlc_lock']);
+// The portable kinds and the terms protocol each proves (valun-guarantee/3: fix inbox #92, #105).
+const PORTABLE_BACKING = Object.freeze({portable_guarantee_v2: 'valun-guarantee/2', portable_guarantee_v3: 'valun-guarantee/3'});
+const OBSERVATION_STATUSES = Object.freeze(['verified', 'unavailable', 'unconfirmed', 'unknown']);
 export const NOTE_RECEIPT_MAX_TRANSFERS = 64;
 export const NOTE_RECEIPT_STALE_MS = 300_000;
 const GUARANTEE_STATES = Object.freeze(['awaiting_owner', 'offered', 'active', 'expired', 'released', 'declined', 'withdrawn',
@@ -307,6 +311,7 @@ class Receipt {
     this.checks = [];
     this.errors = [];
     this.missing = [];
+    this.surety = null;                 // a valun-guarantee/3 proof's terms, once its /3 fields check
   }
 
   check(name, ok, detail) {
@@ -459,10 +464,12 @@ class Receipt {
       "the issuer's Basis note over (issuer, recipient, total, timestamp)");
   }
 
-  // A portable valun-guarantee/2: that it backs this deal's note, its hash and both signatures. Returns its signed window
-  // {due_at, expires_at} in ms when the terms could be read.
+  // A portable guarantee: that it backs this deal's note, its hash and both signatures, and for valun-guarantee/3 its
+  // signed backing level, collateral reference and fee. Returns its signed window {due_at, expires_at} in ms when the
+  // terms could be read.
   guarantee(backing, agreement) {
     const {slice: sl, issuer} = this;
+    const protocol = PORTABLE_BACKING[backing.type];
     const covered = positive(field(backing, 'covered_units'));
     this.check('backing.covered_units', covered !== null && covered <= sl.amount, 'a positive amount within the slice');
     if (['terms', 'terms_hash', 'offer_signature', 'accept_signature'].some(k => isNull(field(backing, k)))) {
@@ -476,8 +483,8 @@ class Receipt {
     const capAmount = positive(field(cap, 'amount'));
     const due = isoUtcMs(field(terms, 'due_at')), expires = isoUtcMs(field(terms, 'expires_at'));
     const problems = [];
-    if (field(terms, 'protocol') !== 'valun-guarantee/2' || field(terms, 'scope') !== 'current_holder_of_deal') {
-      problems.push('not a portable valun-guarantee/2 (scope current_holder_of_deal)');
+    if (field(terms, 'protocol') !== protocol || field(terms, 'scope') !== 'current_holder_of_deal') {
+      problems.push(`not a portable ${protocol} (scope current_holder_of_deal)`);
     }
     if (field(terms, 'covers') !== 'issuer_payment_for_deal' || field(terms, 'allocation') !== 'fifo') {
       problems.push('it must cover issuer_payment_for_deal, allocated fifo');
@@ -500,6 +507,11 @@ class Receipt {
       problems.push("the tracker or denomination is not this network's");
     }
     this.check('backing.parties_and_units', problems.length === 0, problems.join('; ') || 'its scope, deal, issuer, cap and unit');
+    if (protocol === 'valun-guarantee/3') {
+      const surety = suretyProblems(terms, this.network, sl.unit);
+      this.check('backing.surety_terms', surety.length === 0, surety.join('; ') || 'the signed backing level, collateral reference and fee');
+      this.surety = surety.length ? null : terms;
+    }
     if (h !== null && backer && creditor) {
       this.statement('backing.offer_signature', backing.offer_signature, 'guarantee-offer', h, backer.pubkey, backer.id);
       this.statement('backing.accept_signature', backing.accept_signature, 'guarantee-accept', h, creditor.pubkey, creditor.id);
@@ -545,6 +557,27 @@ class Receipt {
     }
   }
 
+  // The server's unsigned read of a shared reserve, strictly read: never an amount for one holder, nothing locked.
+  observation(backing, contradictions) {
+    const o = field(backing, 'collateral_observation');
+    if (isNull(o)) return null;
+    const terms = this.surety;
+    if (!(isDict(o) && terms && field(terms, 'backing_level') === 'shared_reserve')) {
+      contradictions.push('a collateral observation without signed shared_reserve terms');
+      return null;
+    }
+    const status = field(o, 'status'), tip = natural(field(o, 'tip_height')), at = isoUtcMs(field(o, 'checked_at'));
+    const amounts = [field(o, 'available_amount'), field(o, 'exclusively_locked')];
+    if (!OBSERVATION_STATUSES.includes(status) || at === null) contradictions.push('the collateral observation has no known status and time');
+    if (field(o, 'box_id') !== terms.collateral_ref.box_id) contradictions.push('the collateral observation is of another box than the signed one');
+    if (amounts.some(v => v !== null && v !== 0)) contradictions.push('a shared reserve has no amount available to one holder and nothing locked for it');
+    return {
+      status: OBSERVATION_STATUSES.includes(status) ? status : null, checked_at: at !== null ? o.checked_at : null, tip_height: tip,
+      box_id: matches(HEX64, field(o, 'box_id')) ? o.box_id : null, reason: matches(/^[a-z_]{1,40}$/, field(o, 'reason')) ? o.reason : null,
+      signed: false,
+    };
+  }
+
   // What only the server says, read strictly (no free text is passed on), and where it contradicts the receipt.
   serverClaims(attestation, backing, window, agreement, nowMs) {
     const {slice: sl, holder} = this;
@@ -558,7 +591,7 @@ class Receipt {
     if (movable === null || covered === null) problems.push('movable_units and covered_units must be whole numbers');
     if (!isNull(state) && knownState === null) problems.push('guarantee_state is not a guarantee state');
     this.check('server_attestation', problems.length === 0, problems.join('; ') || 'an unsigned server statement');
-    const portable = backing.type === 'portable_guarantee_v2';
+    const portable = Object.hasOwn(PORTABLE_BACKING, backing.type);
     const claimed = portable ? positive(field(backing, 'covered_units')) : 0;
     const contradictions = [];
     if (movable !== null && movable > sl.amount) contradictions.push('more movable units than the slice holds');
@@ -571,6 +604,7 @@ class Receipt {
     if (agreement && typeof original === 'boolean' && original !== (holder.id === agreement.payee.id)) {
       contradictions.push('holder_is_original_creditor contradicts the agreement');
     }
+    const observed = backing.type === 'portable_guarantee_v3' ? this.observation(backing, contradictions) : null;
     this.check('server_claims.consistent', contradictions.length === 0, contradictions.join('; ') || 'no contradiction within the receipt');
     let cover = null;
     if (portable && window) cover = nowMs >= window.expires_at ? 'expired' : nowMs < window.due_at ? 'before_due' : 'within_window';
@@ -582,6 +616,7 @@ class Receipt {
       tracker_state: matches(/^(?:ergo-box|tracker-digest):[0-9a-f]{2,80}$/, trackerState) ? trackerState : null,
       movable_units: movable, covered_units: covered, guarantee_state: knownState,
       cover_by_signed_dates: cover, contradictions,
+      ...(backing.type === 'portable_guarantee_v3' ? {collateral_observation: observed} : {}),
     };
   }
 
@@ -614,16 +649,26 @@ class Receipt {
     if (!this.check('transfer_chain.length', chain.length <= NOTE_RECEIPT_MAX_TRANSFERS, `at most ${NOTE_RECEIPT_MAX_TRANSFERS} transfers`)) return [null, []];
     const agreement = this.agreement(field(origin, 'agreement'));
     this.issuance(field(origin, 'issuance'), agreement);
-    const window = kind === 'portable_guarantee_v2' ? this.guarantee(backing, agreement) : null;
+    const window = Object.hasOwn(PORTABLE_BACKING, kind) ? this.guarantee(backing, agreement) : null;
     chain.forEach((t, n) => this.transfer(n, t, agreement));
     const claims = this.serverClaims(attestation, backing, window, agreement, nowMs);
     const limits = [];
     if (claims.cover_by_signed_dates === 'expired') limits.push("By your clock the guarantee's signed expires_at has passed: it takes no new call.");
     if (claims.cover_by_signed_dates === 'before_due') limits.push('The guarantee can be called only from its signed due_at.');
-    if (kind === 'portable_guarantee_v2') {
+    if (Object.hasOwn(PORTABLE_BACKING, kind)) {
       limits.push("covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and "
         + "other holders' cover are not shown.");
     }
+    if (this.surety && this.surety.backing_level === 'shared_reserve') {
+      limits.push(`The signatures cover a shared reserve reference (box ${this.surety.collateral_ref.box_id}), `
+        + "which is not locked for this guarantee: every note of the backer's key can draw on it, and its owner "
+        + 'can start a refund. Nothing offline shows that the box exists, is a reserve, is unspent, confirmed, free '
+        + 'of a refund or collectible: on a trusted Ergo testnet node check its contract (contract_hash), that '
+        + "its owner (R4) is the backer's key and that it is unspent, and read the tracker and the lots, before "
+        + "relying on it. collateral_observation is the server's unsigned read.");
+    }
+    if (this.surety && this.surety.backing_level === 'promise_only') limits.push('Backing level promise_only: the signed terms name no collateral.');
+    if (this.surety) limits.push('The surety fee is a signed term: nothing here shows it was paid.');
     if (kind === 'creditor_bound_not_portable') limits.push('Its backing stays with one creditor: it does not follow a transfer to you.');
     if (kind === 'ergo_reserve' || kind === 'sats_htlc_lock') limits.push('Reserve evidence has no verifier yet: it is unverified. Do not treat the note as funded.');
     if (agreement && holder.id !== agreement.payee.id && chain.length === 0) {
@@ -645,11 +690,13 @@ class Receipt {
 
 /**
  * Check a valun-note-receipt/1 offline (the Python records.verify_note_receipt). Returns
- * {valid, status, signature_checks, errors, server_claims, reserve_proof, limitations}. status: 'verified' (every piece
+ * {valid, status, signature_checks, errors, server_claims, reserve_proof, live_collateral_proven_offline, limitations}.
+ * live_collateral_proven_offline is always false: signatures never show a box's state. status: 'verified' (every piece
  * of evidence it claims is there and checks), 'incomplete' (some is not there: an absent proof is unavailable, never
  * valid) or 'invalid'; valid is status === 'verified'. signature_checks: [{check, ok (true, false, or null:
  * unavailable), detail}]. server_claims: what only the server says (null when the receipt cannot be read).
- * reserve_proof: 'unavailable' (none in the receipt) or 'unverified' (reserve or HTLC evidence: no verifier yet). nowMs:
+ * reserve_proof: 'unavailable' (none in the receipt) or 'unverified' (reserve or HTLC evidence, or a signed shared
+ * reserve reference: no offline verifier). nowMs:
  * the time the signed dates are judged at (default: this computer's clock). It reads no network and does not throw for a
  * malformed receipt.
  */
@@ -664,13 +711,17 @@ export function verifyNoteReceipt(receipt, {nowMs = null} = {}) {
   }
   const status = report.errors.length ? 'invalid' : report.missing.length ? 'incomplete' : 'verified';
   const backing = isDict(field(receipt, 'backing')) ? receipt.backing : {};
+  const terms = isDict(field(backing, 'terms')) ? backing.terms : {};
+  const referenced = ['ergo_reserve', 'sats_htlc_lock'].includes(field(backing, 'type'))
+    || (field(backing, 'type') === 'portable_guarantee_v3' && field(terms, 'backing_level') === 'shared_reserve');
   return {
     valid: status === 'verified',
     status,
     signature_checks: report.checks,
     errors: report.errors,
     server_claims: claims,
-    reserve_proof: ['ergo_reserve', 'sats_htlc_lock'].includes(field(backing, 'type')) ? 'unverified' : 'unavailable',
+    reserve_proof: referenced ? 'unverified' : 'unavailable',
+    live_collateral_proven_offline: false,
     limitations: [...limits, ...NOTE_RECEIPT_LIMITS],
   };
 }

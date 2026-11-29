@@ -2,17 +2,30 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
+<<<<<<< HEAD
   "agent.py": "fa8b2a4290d5c2dee71404f9fc88227d18b7f313fc189c0ac6a153ff76ad3f10",
   "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
   "client.py": "b837ee34b1f5782687cd319ccb88bf01912a87001da92aeb3dd1631454dba3d5",
+=======
+  "agent.py": "cc494a5d29a0a03a7039d2d3dedccaa79e657a8a49fd20b993b71f41fc3b1ad5",
+  "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
+  "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
+  "client.py": "4397389cd7eb864201061e4632ab489a38c646d617205afad0151b6577182d7b",
+>>>>>>> claude/surety-v3-client
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "mcp_server.py": "17ee7c8f20a50e023d86c39e5015c25530b3b976b83f82701e55fc8e2ab2c2c2",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "f4d99834f657f4c5f19429f45c2ddac505ed95c4b2867188c66898e47d4c4683",
+<<<<<<< HEAD
   "records.py": "1107302090d3737f70dfe0dfa0c69a171eefd4de3cad6b8caa8cf64d95e75249",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
   "schemas.py": "ee86c878beab549441c3c681c8f04af4e9669594d1642499ecd5a84ee04fa54d"
+=======
+  "records.py": "3abbb839aacf7cb5620f0cf8d99e0fdc204ddc7d9bbf0177379fb02bf1018b07",
+  "sandbox.py": "4c32b047422d0c79d022507a64f1a380f4770e39cc0bfbb263a6c16c52ef6255",
+  "schemas.py": "c683e29e9e207c414a6808c8b5fd93358b8bf165db73cc3ebe94b657bafaf4ca"
+>>>>>>> claude/surety-v3-client
  },
  "python_tests_sha256": {
   "test_novation.py": "7da12de7bfa7c9867f7d7b386f15fa7f0dd32b97ebc674472110a878c7b7b776"
@@ -468,6 +481,10 @@
     "scope": [
      "bad_arguments",
      "scope must be 'creditor' or 'current_holder_of_deal'; nothing was signed"
+    ],
+    "backing_level": [
+     "bad_arguments",
+     "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
     ]
    },
    "valun_respond_guarantee": {
@@ -819,6 +836,22 @@
     "origin_deal_id": {
      "type": "string",
      "description": "Optional (required when scope='current_holder_of_deal'): the origin deal id (vd_ + 16 hex, in which the issuer pays the creditor with its own note) whose note's current holders this guarantee covers across transfers (FIFO, single conserved cap). Cannot be combined with deals"
+    },
+    "backing_level": {
+     "type": "string",
+     "enum": [
+      "promise_only",
+      "shared_reserve"
+     ],
+     "description": "Optional: makes it valun-guarantee/3, whose signed terms name the backing. 'promise_only': no collateral. 'shared_reserve': names a tERG reserve box of your key (collateral_ref), which is not locked for this guarantee: every note of your key can draw on it"
+    },
+    "collateral_ref": {
+     "type": "object",
+     "description": "Required with backing_level 'shared_reserve': {chain, box_id, contract_hash, verified_amount (the box's nanoERG), verified_height (the node's block height now), encumbrance_mode: 'shared'}; chain and contract_hash as the server's info lists them under guarantees.collateral"
+    },
+    "surety_fee": {
+     "type": "object",
+     "description": "Optional, with backing_level: {bps_or_flat: {type: 'bps', value} or {type: 'flat', amount, unit}, payer (participant id), paid_deal_id (null or a deal id)}; default no fee. A signed term only: Valun collects nothing"
     }
    },
    "valun_respond_guarantee": {
@@ -46580,6 +46613,1656 @@
   [
    "valun_offer_guarantee",
    "origin_deal_id",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "x",
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "x",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "",
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "vd_1",
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "vd_1",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "accept",
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "payer",
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "payer",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "Accept",
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "Accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "own_note",
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "own_note",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_offer_guarantee",
+   "backing_level",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "x",
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "x",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "",
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "vd_1",
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "vd_1",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   {
+    "a": 1
+   },
+   "PC",
+   null
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "accept",
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "payer",
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "payer",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "Accept",
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "Accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "own_note",
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "own_note",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "collateral_ref must be a JSON object, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_offer_guarantee",
+   "collateral_ref",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "x",
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "x",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "",
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "vd_1",
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "vd_1",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   {
+    "a": 1
+   },
+   "PC",
+   null
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "accept",
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "payer",
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "payer",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "Accept",
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "Accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "own_note",
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "own_note",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "surety_fee must be a JSON object, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_offer_guarantee",
+   "surety_fee",
    null,
    "nanoERG",
    null

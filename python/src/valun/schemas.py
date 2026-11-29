@@ -223,6 +223,12 @@ OFFER_GUARANTEE = {
                   "description": "Optional: who can call the guarantee. 'creditor' (default): only the named creditor; cover does not follow note transfers. 'current_holder_of_deal': valun-guarantee/2 portable cover that follows current holders of the note from origin_deal_id across transfers in FIFO order under one conserved cap (requires origin_deal_id)"},
         "origin_deal_id": {"type": "string",
                            "description": "Optional (required when scope='current_holder_of_deal'): the origin deal id (vd_ + 16 hex, in which the issuer pays the creditor with its own note) whose note's current holders this guarantee covers across transfers (FIFO, single conserved cap). Cannot be combined with deals"},
+        "backing_level": {"type": "string", "enum": ["promise_only", "shared_reserve"],
+                          "description": "Optional: makes it valun-guarantee/3, whose signed terms name the backing. 'promise_only': no collateral. 'shared_reserve': names a tERG reserve box of your key (collateral_ref), which is not locked for this guarantee: every note of your key can draw on it"},
+        "collateral_ref": {"type": "object",
+                           "description": "Required with backing_level 'shared_reserve': {chain, box_id, contract_hash, verified_amount (the box's nanoERG), verified_height (the node's block height now), encumbrance_mode: 'shared'}; chain and contract_hash as the server's info lists them under guarantees.collateral"},
+        "surety_fee": {"type": "object",
+                       "description": "Optional, with backing_level: {bps_or_flat: {type: 'bps', value} or {type: 'flat', amount, unit}, payer (participant id), paid_deal_id (null or a deal id)}; default no fee. A signed term only: Valun collects nothing"},
     }, "required": ["issuer", "creditor", "cap", "due_in_hours"]},
 }
 
@@ -230,7 +236,8 @@ RESPOND_GUARANTEE = {
     "name": "valun_respond_guarantee",
     "description": (
         "Act on a guarantee. As its creditor: action='accept' takes the guarantee (it commits you to nothing; you can "
-        "call it once it is due), 'decline' refuses it, 'release' ends an accepted one (the issuer repaid you, say): it "
+        "call it once it is due; terms naming you as payer of a surety fee are refused, unsigned), 'decline' refuses it, "
+        "'release' ends an accepted one (the issuer repaid you, say): it "
         "can no longer be called. As its backer: 'withdraw' takes back your offer before it is accepted, and 'honor' "
         "pays a call: your Valun client signs your OWN note to the creditor for the called amount (you then owe "
         "it that much; it is not settled). Pass expected_terms_hash from valun_guarantees so you never sign terms that "
