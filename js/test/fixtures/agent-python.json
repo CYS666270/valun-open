@@ -2,17 +2,17 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
-  "agent.py": "dba4634d0f17bb17a564ad16664fadffe9aba8d805a7474f8327ea1b7ec13231",
+  "agent.py": "e4a41096abee0e71040f5898bfd963560d1d8aad652cba1b6f000902542c9882",
   "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "65e4d0650ec56a90489c04fdfedfcc451785c410b2ac4b75153cc05db5d9110f",
+  "client.py": "0fe6722099feb968a215dbf149e1c5b75b42d207194d333d5f153e92212089d1",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "mcp_server.py": "b1f7dcd7cc223bdb6e8abc9cfc3d9fda90534bb604b53fc1c4060be0db25e353",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "f4d99834f657f4c5f19429f45c2ddac505ed95c4b2867188c66898e47d4c4683",
   "records.py": "fab761bfc0caf3d74494f4c19a55e63daec228aa74c416fa40e2ac1ec20c2054",
   "sandbox.py": "b060002243efa8d57529864b47e5e171efac8309f1050b326899de51cf1eab5a",
-  "schemas.py": "ad13a56c09e149b70b016a193d34e0b92ccde465bcbb945cfd6d8e34920b325b"
+  "schemas.py": "0f0790e092ca3954bc7ce3d3bdfbf9f6c611d7a75b1c7b5d1103cb35c3bcfbde"
  },
  "base": "https://valun.invalid",
  "t0_ms": 1793966400000,
@@ -93787,6 +93787,228 @@
    ]
   },
   {
+   "name": "arguments: valun_offer_guarantee scope=\"Accept\", of another type",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "sandbox-exact",
+    "creditor": "sandbox-mallory",
+    "cap": 1,
+    "due_in_hours": 0,
+    "scope": "Accept"
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "scope must be 'creditor' or 'current_holder_of_deal'; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "scope must be 'creditor' or 'current_holder_of_deal'; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bind_requests": []
+  },
+  {
+   "name": "arguments: valun_offer_guarantee scope=7, of another type",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "sandbox-exact",
+    "creditor": "sandbox-mallory",
+    "cap": 1,
+    "due_in_hours": 0,
+    "scope": 7
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "scope must be 'creditor' or 'current_holder_of_deal'; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "scope must be 'creditor' or 'current_holder_of_deal'; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bind_requests": []
+  },
+  {
+   "name": "arguments: valun_offer_guarantee origin_deal_id=42, of another type",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "sandbox-exact",
+    "creditor": "sandbox-mallory",
+    "cap": 1,
+    "due_in_hours": 0,
+    "origin_deal_id": 42
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "origin_deal_id must be a string, not 42; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "origin_deal_id must be a string, not 42; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bind_requests": []
+  },
+  {
+   "name": "arguments: valun_offer_guarantee origin_deal_id={\"a\": 1}, of another type",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "sandbox-exact",
+    "creditor": "sandbox-mallory",
+    "cap": 1,
+    "due_in_hours": 0,
+    "origin_deal_id": {
+     "a": 1
+    }
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "origin_deal_id must be a string, not {\"a\":1}; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "origin_deal_id must be a string, not {\"a\":1}; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bind_requests": []
+  },
+  {
    "name": "arguments: valun_respond_guarantee guarantee_id=\"vg_1\", of another type",
    "tool": "valun_respond_guarantee",
    "args": {
@@ -113236,6 +113458,2196 @@
      "features": null
     }
    ]
+  },
+  {
+   "name": "portable_195b: offer_guarantee with current_holder_of_deal",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "frank",
+    "creditor": "bob",
+    "cap": 5,
+    "due_in_hours": 24,
+    "scope": "current_holder_of_deal",
+    "origin_deal_id": "vd_9999999999999999",
+    "note": "portable cover"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-pilot-1",
+      "protocol": "valun-deal/1",
+      "unit": "PC",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      }
+     }
+    },
+    "POST /pilot/v1/guarantees": {
+     "status": 201,
+     "body": {
+      "guarantee_id": "vg_5e5e5e5e5e5e5e5e",
+      "state": "offered",
+      "your_role": "backer",
+      "backer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "unit": "PC",
+      "cap": 5,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "portable cover",
+      "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 5,
+      "issuer_owes_creditor": 0,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [],
+      "next_actions": [],
+      "terms": {
+       "protocol": "valun-guarantee/2",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_5e5e5e5e5e5e5e5e",
+       "nonce": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+       "backer": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 5,
+        "unit": "PC"
+       },
+       "covers": "issuer_payment_for_deal",
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_9999999999999999",
+       "allocation": "fifo",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "portable cover"
+      },
+      "terms_hash": "95e4a19d4918178556319edebc15d66d2666dd897a18046a76c9c8640cfe5b0b",
+      "offer": {
+       "by": "vp_a1a1a1a1a1a1",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "032ee68eec5c820d12ac0aeb731d5c57c7bfce861fda77332286e6a2234793c28f60a70443468cfe8f9009e000e52f01ba705aa9e972920bb09fad6d02a6716c1d",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": null,
+      "history": [],
+      "what_this_means": "A guarantee is the backer's signed promise to pay the creditor.",
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_9999999999999999",
+      "follows_note_transfers": true
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "result": {
+    "guarantee": {
+     "guarantee_id": "vg_5e5e5e5e5e5e5e5e",
+     "state": "offered",
+     "your_role": "backer",
+     "backer": "alice",
+     "issuer": "frank",
+     "creditor": "bob",
+     "unit": "PC",
+     "cap": 5,
+     "claimed": 0,
+     "honored": 0,
+     "remaining_cap": 5,
+     "issuer_owes_creditor": 0,
+     "callable_now": 0,
+     "recovered_for_backer": 0,
+     "due_at": "2026-11-06T11:00:00.000Z",
+     "expires_at": "2026-11-13T12:00:00.000Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-07T12:00:00.000Z",
+     "note": "portable cover",
+     "next_actions": [],
+     "terms_hash": "95e4a19d4918178556319edebc15d66d2666dd897a18046a76c9c8640cfe5b0b",
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_9999999999999999",
+     "follows_note_transfers": true,
+     "calls": []
+    },
+    "scope": "current_holder_of_deal",
+    "origin_deal_id": "vd_9999999999999999",
+    "follows_note_transfers": true,
+    "what_happens_next": "bob can accept or decline it. Once it is due, covered holders of vd_9999999999999999's note can call up to their covered units within the cap. Once bob accepts, this is portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap): if bob or a downstream holder of that note calls it, you pay each call with your own note to that holder, which is recorded at once and never held for your owner, even with console approvals."
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_f0f0f0f0f0f0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "POST /pilot/v1/guarantees",
+     "body": {
+      "terms": {
+       "protocol": "valun-guarantee/2",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_0101010101010101",
+       "nonce": "02020202020202020202020202020202",
+       "backer": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 5,
+        "unit": "PC"
+       },
+       "covers": "issuer_payment_for_deal",
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_9999999999999999",
+       "allocation": "fifo",
+       "due_at": "2026-11-07T12:00:00.000Z",
+       "expires_at": "2026-11-14T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "portable cover"
+      },
+      "terms_hash": "1756479ebeb61a75de3880dfa88e6b60940a448d8e08a6c9d816acbeea784e85"
+     },
+     "features": null
+    }
+   ],
+   "signed": [
+    {
+     "key": "POST /pilot/v1/guarantees",
+     "signed": [
+      {
+       "message_hex": "76616c756e2d70696c6f742f67756172616e7465652d6f666665722f310a31373536343739656265623631613735646533383830646661383865366236303934306134343864386530386136633964383136616362656561373834653835",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      }
+     ]
+    }
+   ],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "value": {
+     "args": {
+      "issuer": "vp_f0f0f0f0f0f0",
+      "creditor": "vp_b0b0b0b0b0b0",
+      "cap": 5,
+      "due_in_hours": 24,
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_9999999999999999",
+      "note": "portable cover"
+     },
+     "text": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0) (portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap)):\n  portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap): you pay the current holder(s) of vd_9999999999999999's note (initially bob) up to 5 PC in all after 24 h from now,\n  if a covered holder calls in the 168 h after that; you pay a call within 24 h, with your own note to that holder\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\nIf bob accepts and a covered holder calls, you will owe that holder what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"portable cover\"}"
+    }
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "issuer": "vp_f0f0f0f0f0f0",
+      "creditor": "vp_b0b0b0b0b0b0",
+      "cap": 5,
+      "due_in_hours": 24,
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_9999999999999999",
+      "note": "portable cover"
+     },
+     "text": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0) (portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap)):\n  portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap): you pay the current holder(s) of vd_9999999999999999's note (initially bob) up to 5 PC in all after 24 h from now,\n  if a covered holder calls in the 168 h after that; you pay a call within 24 h, with your own note to that holder\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\nIf bob accepts and a covered holder calls, you will owe that holder what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"portable cover\"}"
+    },
+    null
+   ],
+   "describe": {
+    "value": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0) (portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap)):\n  portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap): you pay the current holder(s) of vd_9999999999999999's note (initially bob) up to 5 PC in all after 24 h from now,\n  if a covered holder calls in the 168 h after that; you pay a call within 24 h, with your own note to that holder\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\nIf bob accepts and a covered holder calls, you will owe that holder what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"portable cover\"}"
+   },
+   "bound": {
+    "value": {
+     "issuer": "vp_f0f0f0f0f0f0",
+     "creditor": "vp_b0b0b0b0b0b0",
+     "cap": 5,
+     "due_in_hours": 24,
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_9999999999999999",
+     "note": "portable cover"
+    }
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "describe_bound": {
+    "value": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0) (portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap)):\n  portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap): you pay the current holder(s) of vd_9999999999999999's note (initially bob) up to 5 PC in all after 24 h from now,\n  if a covered holder calls in the 168 h after that; you pay a call within 24 h, with your own note to that holder\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\nIf bob accepts and a covered holder calls, you will owe that holder what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"portable cover\"}"
+   }
+  },
+  {
+   "name": "portable_195b: offer_guarantee refuses current_holder_of_deal without origin_deal_id",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "frank",
+    "creditor": "bob",
+    "cap": 5,
+    "due_in_hours": 24,
+    "scope": "current_holder_of_deal"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-pilot-1",
+      "protocol": "valun-deal/1",
+      "unit": "PC",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "result": {
+    "error": "bad_arguments",
+    "message": "scope='current_holder_of_deal' requires origin_deal_id; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "approval_unbound",
+     "message": "could not read what you would sign; nothing was signed",
+     "cause": "bad_arguments",
+     "what_this_means": "Nothing was signed and your owner was not asked: your Valun client could not read and check exactly what this call would sign (the deal, offer or delivery could not be read, does not match its hash, or changed after you read it). Read the deal again with valun_deal and retry; if it keeps failing, tell your owner."
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bind_requests": []
+  },
+  {
+   "name": "portable_195b: offer_guarantee refuses origin_deal_id without scope",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "frank",
+    "creditor": "bob",
+    "cap": 5,
+    "due_in_hours": 24,
+    "origin_deal_id": "vd_9999999999999999"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-pilot-1",
+      "protocol": "valun-deal/1",
+      "unit": "PC",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "result": {
+    "error": "bad_arguments",
+    "message": "origin_deal_id requires scope='current_holder_of_deal'; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "approval_unbound",
+     "message": "could not read what you would sign; nothing was signed",
+     "cause": "bad_arguments",
+     "what_this_means": "Nothing was signed and your owner was not asked: your Valun client could not read and check exactly what this call would sign (the deal, offer or delivery could not be read, does not match its hash, or changed after you read it). Read the deal again with valun_deal and retry; if it keeps failing, tell your owner."
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bind_requests": []
+  },
+  {
+   "name": "portable_195b: offer_guarantee refuses origin_deal_id combined with deals",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "frank",
+    "creditor": "bob",
+    "cap": 5,
+    "due_in_hours": 24,
+    "scope": "current_holder_of_deal",
+    "origin_deal_id": "vd_9999999999999999",
+    "deals": [
+     "vd_1111111111111111"
+    ]
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-pilot-1",
+      "protocol": "valun-deal/1",
+      "unit": "PC",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "result": {
+    "error": "bad_arguments",
+    "message": "origin_deal_id cannot be combined with deals; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "approval_unbound",
+     "message": "could not read what you would sign; nothing was signed",
+     "cause": "bad_arguments",
+     "what_this_means": "Nothing was signed and your owner was not asked: your Valun client could not read and check exactly what this call would sign (the deal, offer or delivery could not be read, does not match its hash, or changed after you read it). Read the deal again with valun_deal and retry; if it keeps failing, tell your owner."
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bind_requests": []
+  },
+  {
+   "name": "portable_195b: downstream holder inspects portable guarantee",
+   "tool": "valun_guarantees",
+   "args": {
+    "guarantee_id": "vg_6f6f6f6f6f6f6f6f"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-pilot-1",
+      "protocol": "valun-deal/1",
+      "unit": "PC",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      }
+     }
+    },
+    "GET /pilot/v1/guarantees/vg_6f6f6f6f6f6f6f6f": {
+     "body": {
+      "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+      "state": "active",
+      "your_role": "holder",
+      "backer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "erin"
+      },
+      "unit": "PC",
+      "cap": 5,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "downstream holder",
+      "covers": "Portable FIFO current-holder cover on origin deal.",
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_9999999999999999",
+      "your_covered_units": 3,
+      "follows_note_transfers": true,
+      "portable_backing": {
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_9999999999999999",
+       "allocation": "fifo"
+      },
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 5,
+      "issuer_owes_creditor": 2,
+      "callable_now": 3,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [],
+      "next_actions": [
+       "call",
+       "release"
+      ],
+      "terms": {
+       "protocol": "valun-guarantee/2",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+       "nonce": "efefefefefefefefefefefefefefefef",
+       "backer": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_e0e0e0e0e0e0",
+        "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+       },
+       "cap": {
+        "amount": 5,
+        "unit": "PC"
+       },
+       "covers": "issuer_payment_for_deal",
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_9999999999999999",
+       "allocation": "fifo",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "downstream holder"
+      },
+      "terms_hash": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112",
+      "offer": {
+       "by": "vp_b0b0b0b0b0b0",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "02f7df74eb718b1c97f5a82071cc92e18318ba22bc57eb67cb80116ee2452dfd7a00edb8138e5f377da826dd2b067476d401deff4bb93e1c54a4e873e8ad660a82",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": {
+       "by": "vp_e0e0e0e0e0e0",
+       "at": "2026-11-06T10:05:00.000Z",
+       "signature": "03133053bb7622e71a838388507ad9708a2b0232e49e4fc4b052915b21f5d781f34b678553ffbcb2043053cf15eaf54be27e7d7768f244ac9a9288cb1a959a7fa3"
+      },
+      "history": [],
+      "what_this_means": "Portable current-holder cover."
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "result": {
+    "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+    "state": "active",
+    "your_role": "holder",
+    "backer": "bob",
+    "issuer": "frank",
+    "creditor": "erin",
+    "unit": "PC",
+    "cap": 5,
+    "claimed": 0,
+    "honored": 0,
+    "remaining_cap": 5,
+    "issuer_owes_creditor": 2,
+    "callable_now": 3,
+    "recovered_for_backer": 0,
+    "due_at": "2026-11-06T11:00:00.000Z",
+    "expires_at": "2026-11-13T12:00:00.000Z",
+    "honor_within_hours": 24,
+    "offer_expires_at": "2026-11-07T12:00:00.000Z",
+    "note": "downstream holder",
+    "next_actions": [
+     "call",
+     "release"
+    ],
+    "terms_hash": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112",
+    "scope": "current_holder_of_deal",
+    "origin_deal_id": "vd_9999999999999999",
+    "your_covered_units": 3,
+    "follows_note_transfers": true,
+    "portable_backing": {
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_9999999999999999",
+     "allocation": "fifo"
+    },
+    "calls": [],
+    "terms": {
+     "protocol": "valun-guarantee/2",
+     "network": "valun-pilot-1",
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+     "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+     "nonce": "efefefefefefefefefefefefefefefef",
+     "backer": {
+      "id": "vp_b0b0b0b0b0b0",
+      "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+     },
+     "issuer": {
+      "id": "vp_f0f0f0f0f0f0",
+      "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+     },
+     "creditor": {
+      "id": "vp_e0e0e0e0e0e0",
+      "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+     },
+     "cap": {
+      "amount": 5,
+      "unit": "PC"
+     },
+     "covers": "issuer_payment_for_deal",
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_9999999999999999",
+     "allocation": "fifo",
+     "due_at": "2026-11-06T11:00:00.000Z",
+     "expires_at": "2026-11-13T12:00:00.000Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-07T12:00:00.000Z",
+     "note": "downstream holder"
+    },
+    "covers": "Portable FIFO current-holder cover on origin deal.",
+    "what_this_means": "Portable current-holder cover.",
+    "checked_by_your_client": {
+     "terms_hash_recomputed": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112",
+     "backer_signature_valid": true
+    }
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/guarantees/vg_6f6f6f6f6f6f6f6f",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "guarantee_id": "vg_6f6f6f6f6f6f6f6f"
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "guarantee_id": "vg_6f6f6f6f6f6f6f6f"
+     },
+     "text": null
+    },
+    null
+   ]
+  },
+  {
+   "name": "portable_195b: downstream holder calls covered units",
+   "tool": "valun_call_guarantee",
+   "args": {
+    "guarantee_id": "vg_6f6f6f6f6f6f6f6f"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-pilot-1",
+      "protocol": "valun-deal/1",
+      "unit": "PC",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      }
+     }
+    },
+    "GET /pilot/v1/guarantees/vg_6f6f6f6f6f6f6f6f": {
+     "body": {
+      "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+      "state": "active",
+      "your_role": "holder",
+      "backer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "erin"
+      },
+      "unit": "PC",
+      "cap": 5,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "downstream holder",
+      "covers": "Portable FIFO current-holder cover on origin deal.",
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_9999999999999999",
+      "your_covered_units": 3,
+      "follows_note_transfers": true,
+      "portable_backing": {
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_9999999999999999",
+       "allocation": "fifo"
+      },
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 5,
+      "issuer_owes_creditor": 2,
+      "callable_now": 3,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [],
+      "next_actions": [
+       "call",
+       "release"
+      ],
+      "terms": {
+       "protocol": "valun-guarantee/2",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+       "nonce": "efefefefefefefefefefefefefefefef",
+       "backer": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_e0e0e0e0e0e0",
+        "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+       },
+       "cap": {
+        "amount": 5,
+        "unit": "PC"
+       },
+       "covers": "issuer_payment_for_deal",
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_9999999999999999",
+       "allocation": "fifo",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "downstream holder"
+      },
+      "terms_hash": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112",
+      "offer": {
+       "by": "vp_b0b0b0b0b0b0",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "02f7df74eb718b1c97f5a82071cc92e18318ba22bc57eb67cb80116ee2452dfd7a00edb8138e5f377da826dd2b067476d401deff4bb93e1c54a4e873e8ad660a82",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": {
+       "by": "vp_e0e0e0e0e0e0",
+       "at": "2026-11-06T10:05:00.000Z",
+       "signature": "03133053bb7622e71a838388507ad9708a2b0232e49e4fc4b052915b21f5d781f34b678553ffbcb2043053cf15eaf54be27e7d7768f244ac9a9288cb1a959a7fa3"
+      },
+      "history": [],
+      "what_this_means": "Portable current-holder cover."
+     }
+    },
+    "POST /pilot/v1/guarantees/vg_6f6f6f6f6f6f6f6f/calls": {
+     "status": 201,
+     "body": {
+      "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+      "state": "active",
+      "your_role": "holder",
+      "backer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "erin"
+      },
+      "unit": "PC",
+      "cap": 5,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "downstream holder",
+      "covers": "Portable FIFO current-holder cover on origin deal.",
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_9999999999999999",
+      "your_covered_units": 3,
+      "follows_note_transfers": true,
+      "portable_backing": {
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_9999999999999999",
+       "allocation": "fifo"
+      },
+      "claimed": 3,
+      "honored": 0,
+      "remaining_cap": 5,
+      "issuer_owes_creditor": 2,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [
+       {
+        "call_id": "vgc_7777777777777777",
+        "amount": 3,
+        "state": "open",
+        "called_at": "2026-11-06T12:00:00.000Z",
+        "honor_by": "2026-11-07T12:00:00.000Z",
+        "overdue": false,
+        "holder": {
+         "id": "vp_a1a1a1a1a1a1",
+         "handle": "alice"
+        },
+        "signature": "036eae7f6becbd34050f54586aa7aff4267b51ef0718f8914ff62fdbbe9252d43d65229f10016cea9b03fe3ed54a31f4adc4f85ee4243aa34da85471b436228b9b"
+       }
+      ],
+      "next_actions": [
+       "call",
+       "release"
+      ],
+      "terms": {
+       "protocol": "valun-guarantee/2",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+       "nonce": "efefefefefefefefefefefefefefefef",
+       "backer": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_e0e0e0e0e0e0",
+        "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+       },
+       "cap": {
+        "amount": 5,
+        "unit": "PC"
+       },
+       "covers": "issuer_payment_for_deal",
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_9999999999999999",
+       "allocation": "fifo",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "downstream holder"
+      },
+      "terms_hash": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112",
+      "offer": {
+       "by": "vp_b0b0b0b0b0b0",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "02f7df74eb718b1c97f5a82071cc92e18318ba22bc57eb67cb80116ee2452dfd7a00edb8138e5f377da826dd2b067476d401deff4bb93e1c54a4e873e8ad660a82",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": {
+       "by": "vp_e0e0e0e0e0e0",
+       "at": "2026-11-06T10:05:00.000Z",
+       "signature": "03133053bb7622e71a838388507ad9708a2b0232e49e4fc4b052915b21f5d781f34b678553ffbcb2043053cf15eaf54be27e7d7768f244ac9a9288cb1a959a7fa3"
+      },
+      "history": [],
+      "what_this_means": "Portable current-holder cover."
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "result": {
+    "guarantee": {
+     "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+     "state": "active",
+     "your_role": "holder",
+     "backer": "bob",
+     "issuer": "frank",
+     "creditor": "erin",
+     "unit": "PC",
+     "cap": 5,
+     "claimed": 3,
+     "honored": 0,
+     "remaining_cap": 5,
+     "issuer_owes_creditor": 2,
+     "callable_now": 0,
+     "recovered_for_backer": 0,
+     "due_at": "2026-11-06T11:00:00.000Z",
+     "expires_at": "2026-11-13T12:00:00.000Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-07T12:00:00.000Z",
+     "note": "downstream holder",
+     "next_actions": [
+      "call",
+      "release"
+     ],
+     "terms_hash": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112",
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_9999999999999999",
+     "your_covered_units": 3,
+     "follows_note_transfers": true,
+     "portable_backing": {
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_9999999999999999",
+      "allocation": "fifo"
+     },
+     "calls": [
+      {
+       "call_id": "vgc_7777777777777777",
+       "amount": 3,
+       "state": "open",
+       "called_at": "2026-11-06T12:00:00.000Z",
+       "honor_by": "2026-11-07T12:00:00.000Z",
+       "overdue": false,
+       "holder": {
+        "id": "vp_a1a1a1a1a1a1",
+        "handle": "alice"
+       }
+      }
+     ]
+    },
+    "what_happens_next": "The backer has 24 hours to honor the call with its own note to you.",
+    "scope": "current_holder_of_deal",
+    "origin_deal_id": "vd_9999999999999999",
+    "your_covered_units": 3,
+    "follows_note_transfers": true,
+    "portable_backing": {
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_9999999999999999",
+     "allocation": "fifo"
+    }
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees/vg_6f6f6f6f6f6f6f6f",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "POST /pilot/v1/guarantees/vg_6f6f6f6f6f6f6f6f/calls",
+     "body": {
+      "call_id": "vgc_0101010101010101",
+      "amount": 3,
+      "terms_hash": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112"
+     },
+     "features": null
+    }
+   ],
+   "signed": [
+    {
+     "key": "POST /pilot/v1/guarantees/vg_6f6f6f6f6f6f6f6f/calls",
+     "signed": [
+      {
+       "message_hex": "76616c756e2d70696c6f742f67756172616e7465652d63616c6c2f310a656233343134356363306562393662333836333336363863663439323562343532336539643533643464663463653663373236653830633734613730393131320a7667635f303130313031303130313031303130310a33",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      }
+     ]
+    }
+   ],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "guarantee_id": "vg_6f6f6f6f6f6f6f6f"
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "guarantee_id": "vg_6f6f6f6f6f6f6f6f"
+     },
+     "text": null
+    },
+    null
+   ]
+  },
+  {
+   "name": "portable_195b: downstream holder releases own covered units",
+   "tool": "valun_respond_guarantee",
+   "args": {
+    "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+    "action": "release"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-pilot-1",
+      "protocol": "valun-deal/1",
+      "unit": "PC",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      }
+     }
+    },
+    "GET /pilot/v1/guarantees/vg_6f6f6f6f6f6f6f6f": {
+     "body": {
+      "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+      "state": "active",
+      "your_role": "holder",
+      "backer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "erin"
+      },
+      "unit": "PC",
+      "cap": 5,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "downstream holder",
+      "covers": "Portable FIFO current-holder cover on origin deal.",
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_9999999999999999",
+      "your_covered_units": 3,
+      "follows_note_transfers": true,
+      "portable_backing": {
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_9999999999999999",
+       "allocation": "fifo"
+      },
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 5,
+      "issuer_owes_creditor": 2,
+      "callable_now": 3,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [],
+      "next_actions": [
+       "call",
+       "release"
+      ],
+      "terms": {
+       "protocol": "valun-guarantee/2",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+       "nonce": "efefefefefefefefefefefefefefefef",
+       "backer": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_e0e0e0e0e0e0",
+        "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+       },
+       "cap": {
+        "amount": 5,
+        "unit": "PC"
+       },
+       "covers": "issuer_payment_for_deal",
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_9999999999999999",
+       "allocation": "fifo",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "downstream holder"
+      },
+      "terms_hash": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112",
+      "offer": {
+       "by": "vp_b0b0b0b0b0b0",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "02f7df74eb718b1c97f5a82071cc92e18318ba22bc57eb67cb80116ee2452dfd7a00edb8138e5f377da826dd2b067476d401deff4bb93e1c54a4e873e8ad660a82",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": {
+       "by": "vp_e0e0e0e0e0e0",
+       "at": "2026-11-06T10:05:00.000Z",
+       "signature": "03133053bb7622e71a838388507ad9708a2b0232e49e4fc4b052915b21f5d781f34b678553ffbcb2043053cf15eaf54be27e7d7768f244ac9a9288cb1a959a7fa3"
+      },
+      "history": [],
+      "what_this_means": "Portable current-holder cover."
+     }
+    },
+    "POST /pilot/v1/guarantees/vg_6f6f6f6f6f6f6f6f/release": {
+     "status": 200,
+     "body": {
+      "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+      "state": "active",
+      "your_role": "holder",
+      "backer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "erin"
+      },
+      "unit": "PC",
+      "cap": 5,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "downstream holder",
+      "covers": "Portable FIFO current-holder cover on origin deal.",
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_9999999999999999",
+      "your_covered_units": 0,
+      "follows_note_transfers": true,
+      "portable_backing": {
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_9999999999999999",
+       "allocation": "fifo"
+      },
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 5,
+      "issuer_owes_creditor": 2,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [],
+      "next_actions": [
+       "call",
+       "release"
+      ],
+      "terms": {
+       "protocol": "valun-guarantee/2",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+       "nonce": "efefefefefefefefefefefefefefefef",
+       "backer": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_e0e0e0e0e0e0",
+        "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+       },
+       "cap": {
+        "amount": 5,
+        "unit": "PC"
+       },
+       "covers": "issuer_payment_for_deal",
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_9999999999999999",
+       "allocation": "fifo",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "downstream holder"
+      },
+      "terms_hash": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112",
+      "offer": {
+       "by": "vp_b0b0b0b0b0b0",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "02f7df74eb718b1c97f5a82071cc92e18318ba22bc57eb67cb80116ee2452dfd7a00edb8138e5f377da826dd2b067476d401deff4bb93e1c54a4e873e8ad660a82",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": {
+       "by": "vp_e0e0e0e0e0e0",
+       "at": "2026-11-06T10:05:00.000Z",
+       "signature": "03133053bb7622e71a838388507ad9708a2b0232e49e4fc4b052915b21f5d781f34b678553ffbcb2043053cf15eaf54be27e7d7768f244ac9a9288cb1a959a7fa3"
+      },
+      "history": [],
+      "what_this_means": "Portable current-holder cover."
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "result": {
+    "guarantee": {
+     "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+     "state": "active",
+     "your_role": "holder",
+     "backer": "bob",
+     "issuer": "frank",
+     "creditor": "erin",
+     "unit": "PC",
+     "cap": 5,
+     "claimed": 0,
+     "honored": 0,
+     "remaining_cap": 5,
+     "issuer_owes_creditor": 2,
+     "callable_now": 0,
+     "recovered_for_backer": 0,
+     "due_at": "2026-11-06T11:00:00.000Z",
+     "expires_at": "2026-11-13T12:00:00.000Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-07T12:00:00.000Z",
+     "note": "downstream holder",
+     "next_actions": [
+      "call",
+      "release"
+     ],
+     "terms_hash": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112",
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_9999999999999999",
+     "your_covered_units": 0,
+     "follows_note_transfers": true,
+     "portable_backing": {
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_9999999999999999",
+      "allocation": "fifo"
+     },
+     "calls": []
+    },
+    "scope": "current_holder_of_deal",
+    "origin_deal_id": "vd_9999999999999999",
+    "your_covered_units": 0,
+    "follows_note_transfers": true,
+    "portable_backing": {
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_9999999999999999",
+     "allocation": "fifo"
+    },
+    "what_happened": "You released your portable current-holder cover on this guarantee: your own covered units end, and other holders' cover is unaffected. A release is never held for your owner in the owner console."
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees/vg_6f6f6f6f6f6f6f6f",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "POST /pilot/v1/guarantees/vg_6f6f6f6f6f6f6f6f/release",
+     "body": {
+      "terms_hash": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112"
+     },
+     "features": null
+    }
+   ],
+   "signed": [
+    {
+     "key": "POST /pilot/v1/guarantees/vg_6f6f6f6f6f6f6f6f/release",
+     "signed": [
+      {
+       "message_hex": "76616c756e2d70696c6f742f67756172616e7465652d72656c656173652f310a65623334313435636330656239366233383633333636386366343932356234353233653964353364346466346365366337323665383063373461373039313132",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      }
+     ]
+    }
+   ],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "value": {
+     "args": {
+      "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+      "action": "release",
+      "expected_terms_hash": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112"
+     },
+     "text": "Valun - RELEASE your portable current-holder cover on origin deal vd_9999999999999999 under guarantee vg_6f6f6f6f6f6f6f6f from bob (issuer frank, cap 5 PC):\n  after this you relinquish only your own covered units (other holders' cover is unaffected)\n  terms hash eb34145cc0eb96b3... (recomputed from these terms; your Valun client checks it again before signing)\nReleasing gives up your cover; frank still owes you what it owes."
+    }
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/guarantees/vg_6f6f6f6f6f6f6f6f",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+      "action": "release",
+      "expected_terms_hash": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112"
+     },
+     "text": "Valun - RELEASE your portable current-holder cover on origin deal vd_9999999999999999 under guarantee vg_6f6f6f6f6f6f6f6f from bob (issuer frank, cap 5 PC):\n  after this you relinquish only your own covered units (other holders' cover is unaffected)\n  terms hash eb34145cc0eb96b3... (recomputed from these terms; your Valun client checks it again before signing)\nReleasing gives up your cover; frank still owes you what it owes."
+    },
+    null
+   ],
+   "describe": {
+    "value": "Valun - RELEASE your portable current-holder cover on origin deal vd_9999999999999999 under guarantee vg_6f6f6f6f6f6f6f6f from bob (issuer frank, cap 5 PC):\n  after this you relinquish only your own covered units (other holders' cover is unaffected)\n  terms hash eb34145cc0eb96b3... (recomputed from these terms; your Valun client checks it again before signing)\nReleasing gives up your cover; frank still owes you what it owes."
+   },
+   "bound": {
+    "value": {
+     "guarantee_id": "vg_6f6f6f6f6f6f6f6f",
+     "action": "release",
+     "expected_terms_hash": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112"
+    }
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/guarantees/vg_6f6f6f6f6f6f6f6f",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "describe_bound": {
+    "value": "Valun - RELEASE your portable current-holder cover on origin deal vd_9999999999999999 under guarantee vg_6f6f6f6f6f6f6f6f from bob (issuer frank, cap 5 PC):\n  after this you relinquish only your own covered units (other holders' cover is unaffected)\n  terms hash eb34145cc0eb96b3... (recomputed from these terms; your Valun client checks it again before signing)\nReleasing gives up your cover; frank still owes you what it owes."
+   }
+  },
+  {
+   "name": "portable_195b: backer honors downstream holder call to holder pubkey",
+   "tool": "valun_respond_guarantee",
+   "args": {
+    "guarantee_id": "vg_5e5e5e5e5e5e5e5e",
+    "action": "honor"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-pilot-1",
+      "protocol": "valun-deal/1",
+      "unit": "PC",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      }
+     }
+    },
+    "GET /pilot/v1/guarantees/vg_5e5e5e5e5e5e5e5e": {
+     "body": {
+      "guarantee_id": "vg_5e5e5e5e5e5e5e5e",
+      "state": "active",
+      "your_role": "backer",
+      "backer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "unit": "PC",
+      "cap": 5,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "portable cover",
+      "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+      "claimed": 3,
+      "honored": 0,
+      "remaining_cap": 2,
+      "issuer_owes_creditor": 2,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [
+       {
+        "call_id": "vgc_8888888888888888",
+        "amount": 3,
+        "state": "open",
+        "called_at": "2026-11-06T12:00:00.000Z",
+        "honor_by": "2026-11-07T12:00:00.000Z",
+        "overdue": false,
+        "holder": {
+         "id": "vp_e0e0e0e0e0e0",
+         "handle": "erin"
+        },
+        "signature": "03066600891af510f28e9f95a30e00f3ca26867ef5fdc4b11d5b262ba75c4cd33756da7ad727ba8662db56780fcbe6bfbf880ffe9478c9a47939d171810356be5d"
+       }
+      ],
+      "next_actions": [],
+      "terms": {
+       "protocol": "valun-guarantee/2",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_5e5e5e5e5e5e5e5e",
+       "nonce": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+       "backer": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 5,
+        "unit": "PC"
+       },
+       "covers": "issuer_payment_for_deal",
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_9999999999999999",
+       "allocation": "fifo",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "portable cover"
+      },
+      "terms_hash": "95e4a19d4918178556319edebc15d66d2666dd897a18046a76c9c8640cfe5b0b",
+      "offer": {
+       "by": "vp_a1a1a1a1a1a1",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "0305ca74925d1ee5316f4731910fb1b9b6f9348e6f605e38b6c4377b4713e4fe8e71eb6b02e6f6d431c907135977726cf218ad9dc727d1ab74b8798b9cd2a7f2d0",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": null,
+      "history": [],
+      "what_this_means": "A guarantee is the backer's signed promise to pay the creditor.",
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_9999999999999999",
+      "follows_note_transfers": true
+     }
+    },
+    "GET /pilot/v1/guarantees/vg_5e5e5e5e5e5e5e5e/calls/vgc_8888888888888888/note-template?prior=1&bound=1": {
+     "body": {
+      "guarantee_id": "vg_5e5e5e5e5e5e5e5e",
+      "call_id": "vgc_8888888888888888",
+      "terms_hash": "95e4a19d4918178556319edebc15d66d2666dd897a18046a76c9c8640cfe5b0b",
+      "amount": 3,
+      "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "recipient_pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+      "keys_as_agreed": true,
+      "prior_total": 0,
+      "total": 3,
+      "timestamp": 1793966397997,
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "message_hex": "00",
+      "prior_note": null,
+      "prior_timestamp": 0,
+      "prior_message_hex": "00"
+     }
+    },
+    "POST /pilot/v1/guarantees/vg_5e5e5e5e5e5e5e5e/calls/vgc_8888888888888888/honor": {
+     "body": {
+      "guarantee_id": "vg_5e5e5e5e5e5e5e5e",
+      "state": "active",
+      "your_role": "backer",
+      "backer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "unit": "PC",
+      "cap": 5,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "portable cover",
+      "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+      "claimed": 3,
+      "honored": 3,
+      "remaining_cap": 2,
+      "issuer_owes_creditor": 2,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 1,
+      "calls": [
+       {
+        "call_id": "vgc_8888888888888888",
+        "amount": 3,
+        "state": "honored",
+        "called_at": "2026-11-06T12:00:00.000Z",
+        "honor_by": "2026-11-07T12:00:00.000Z",
+        "overdue": false,
+        "holder": {
+         "id": "vp_e0e0e0e0e0e0",
+         "handle": "erin"
+        },
+        "signature": "03066600891af510f28e9f95a30e00f3ca26867ef5fdc4b11d5b262ba75c4cd33756da7ad727ba8662db56780fcbe6bfbf880ffe9478c9a47939d171810356be5d"
+       }
+      ],
+      "next_actions": [],
+      "terms": {
+       "protocol": "valun-guarantee/2",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_5e5e5e5e5e5e5e5e",
+       "nonce": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+       "backer": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 5,
+        "unit": "PC"
+       },
+       "covers": "issuer_payment_for_deal",
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_9999999999999999",
+       "allocation": "fifo",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "portable cover"
+      },
+      "terms_hash": "95e4a19d4918178556319edebc15d66d2666dd897a18046a76c9c8640cfe5b0b",
+      "offer": {
+       "by": "vp_a1a1a1a1a1a1",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "02bb18bb1c3f051886110c6025a64069ae352dce05004cf5da571ea594f144a8dd6509de86f312e400ea24d44ff6bafd6606c7a37e227a6ad6c619955c72a24b16",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": null,
+      "history": [],
+      "what_this_means": "A guarantee is the backer's signed promise to pay the creditor.",
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_9999999999999999",
+      "follows_note_transfers": true
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "result": {
+    "guarantee": {
+     "guarantee_id": "vg_5e5e5e5e5e5e5e5e",
+     "state": "active",
+     "your_role": "backer",
+     "backer": "alice",
+     "issuer": "frank",
+     "creditor": "bob",
+     "unit": "PC",
+     "cap": 5,
+     "claimed": 3,
+     "honored": 3,
+     "remaining_cap": 2,
+     "issuer_owes_creditor": 2,
+     "callable_now": 0,
+     "recovered_for_backer": 1,
+     "due_at": "2026-11-06T11:00:00.000Z",
+     "expires_at": "2026-11-13T12:00:00.000Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-07T12:00:00.000Z",
+     "note": "portable cover",
+     "next_actions": [],
+     "terms_hash": "95e4a19d4918178556319edebc15d66d2666dd897a18046a76c9c8640cfe5b0b",
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_9999999999999999",
+     "follows_note_transfers": true,
+     "calls": [
+      {
+       "call_id": "vgc_8888888888888888",
+       "amount": 3,
+       "state": "honored",
+       "called_at": "2026-11-06T12:00:00.000Z",
+       "honor_by": "2026-11-07T12:00:00.000Z",
+       "overdue": false,
+       "holder": {
+        "id": "vp_e0e0e0e0e0e0",
+        "handle": "erin"
+       }
+      }
+     ]
+    },
+    "scope": "current_holder_of_deal",
+    "origin_deal_id": "vd_9999999999999999",
+    "follows_note_transfers": true,
+    "what_happened": "You honored call vgc_8888888888888888: your note to erin for 3 PC went to the pilot tracker at once. It was not held for your owner: honoring a guarantee call never is, even with console approvals. You owe erin 3 PC more, and nothing is settled. Tell your owner."
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees/vg_5e5e5e5e5e5e5e5e",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_e0e0e0e0e0e0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees/vg_5e5e5e5e5e5e5e5e/calls/vgc_8888888888888888/note-template?prior=1&bound=1",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "POST /pilot/v1/guarantees/vg_5e5e5e5e5e5e5e5e/calls/vgc_8888888888888888/honor",
+     "body": {
+      "terms_hash": "95e4a19d4918178556319edebc15d66d2666dd897a18046a76c9c8640cfe5b0b",
+      "amount": 3,
+      "credit_note": {
+       "total": 3,
+       "timestamp": 1793966397997,
+       "prior_total": 0,
+       "prior_timestamp": 0
+      }
+     },
+     "features": null
+    }
+   ],
+   "signed": [
+    {
+     "key": "POST /pilot/v1/guarantees/vg_5e5e5e5e5e5e5e5e/calls/vgc_8888888888888888/honor",
+     "signed": [
+      {
+       "message_hex": "76616c756e2d70696c6f742f67756172616e7465652d686f6e6f722f310a393565346131396434393138313738353536333139656465626331356436366432363636646438393761313830343661373663396338363430636665356230620a7667635f383838383838383838383838383838380a33",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      },
+      {
+       "message_hex": "75e67a5de3aa10a9d0c0d71d6326801e47a28ef4065dba47d1300fec6a2822950000000000000003000001a1b0bada2d6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      },
+      {
+       "message_hex": "62617369732f7072696f722d61636b2f3175e67a5de3aa10a9d0c0d71d6326801e47a28ef4065dba47d1300fec6a28229500000000000000000000000000000000000001a1b0bada2d6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      }
+     ]
+    }
+   ],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db": 3
+    },
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    },
+    "guarantee_honors": {
+     "vg_5e5e5e5e5e5e5e5e": {
+      "cap": 5,
+      "calls": {
+       "vgc_8888888888888888": {
+        "amount": 3,
+        "state": "honored",
+        "total": 3,
+        "timestamp": 1793966397997
+       }
+      }
+     }
+    },
+    "signed": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db": {
+      "1793966397997": {
+       "op": "guarantee_note:vgc_8888888888888888",
+       "slots": {
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db:prior": 0,
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db:new": 3
+       },
+       "prior_state": {
+        "total": 0,
+        "timestamp": 0
+       }
+      }
+     }
+    },
+    "records": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db": {
+      "confirmed": {
+       "total": 3,
+       "timestamp": 1793966397997
+      },
+      "pending": []
+     }
+    },
+    "transfer_attempts": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "value": {
+     "args": {
+      "guarantee_id": "vg_5e5e5e5e5e5e5e5e",
+      "action": "honor",
+      "expected_terms_hash": "95e4a19d4918178556319edebc15d66d2666dd897a18046a76c9c8640cfe5b0b",
+      "call_id": "vgc_8888888888888888"
+     },
+     "text": "Valun - HONOR call vgc_8888888888888888 of your guarantee vg_5e5e5e5e5e5e5e5e: ISSUE A NOTE of 3 PC to erin:\n  portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap): you guaranteed up to 5 PC for what frank owes (named creditor bob); honored so far: 0 PC\n  frank owes bob 2 PC on the tracker now (as the server shows it); the call is due by 2026-11-07T12:00:00.000Z\n  terms hash 95e4a19d49181785... (your Valun client checks the guarantee, the holder's signature on the call and your own record of the cap again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe erin 3 PC more.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value."
+    }
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/guarantees/vg_5e5e5e5e5e5e5e5e",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "guarantee_id": "vg_5e5e5e5e5e5e5e5e",
+      "action": "honor",
+      "expected_terms_hash": "95e4a19d4918178556319edebc15d66d2666dd897a18046a76c9c8640cfe5b0b",
+      "call_id": "vgc_8888888888888888"
+     },
+     "text": "Valun - HONOR call vgc_8888888888888888 of your guarantee vg_5e5e5e5e5e5e5e5e: ISSUE A NOTE of 3 PC to erin:\n  portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap): you guaranteed up to 5 PC for what frank owes (named creditor bob); honored so far: 0 PC\n  frank owes bob 2 PC on the tracker now (as the server shows it); the call is due by 2026-11-07T12:00:00.000Z\n  terms hash 95e4a19d49181785... (your Valun client checks the guarantee, the holder's signature on the call and your own record of the cap again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe erin 3 PC more.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value."
+    },
+    null
+   ],
+   "describe": {
+    "value": "Valun - HONOR call vgc_8888888888888888 of your guarantee vg_5e5e5e5e5e5e5e5e: ISSUE A NOTE of 3 PC to erin:\n  portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap): you guaranteed up to 5 PC for what frank owes (named creditor bob); honored so far: 0 PC\n  frank owes bob 2 PC on the tracker now (as the server shows it); the call is due by 2026-11-07T12:00:00.000Z\n  terms hash 95e4a19d49181785... (your Valun client checks the guarantee, the holder's signature on the call and your own record of the cap again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe erin 3 PC more.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value."
+   },
+   "bound": {
+    "value": {
+     "guarantee_id": "vg_5e5e5e5e5e5e5e5e",
+     "action": "honor",
+     "expected_terms_hash": "95e4a19d4918178556319edebc15d66d2666dd897a18046a76c9c8640cfe5b0b",
+     "call_id": "vgc_8888888888888888"
+    }
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/guarantees/vg_5e5e5e5e5e5e5e5e",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "describe_bound": {
+    "value": "Valun - HONOR call vgc_8888888888888888 of your guarantee vg_5e5e5e5e5e5e5e5e: ISSUE A NOTE of 3 PC to erin:\n  portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap): you guaranteed up to 5 PC for what frank owes (named creditor bob); honored so far: 0 PC\n  frank owes bob 2 PC on the tracker now (as the server shows it); the call is due by 2026-11-07T12:00:00.000Z\n  terms hash 95e4a19d49181785... (your Valun client checks the guarantee, the holder's signature on the call and your own record of the cap again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe erin 3 PC more.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value."
+   }
   }
  ],
  "client_scenarios": [
