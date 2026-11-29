@@ -293,7 +293,8 @@ export function guaranteesWaiting(g) {
   return out;
 }
 
-const PORTABLE_GUARANTEE_FIELDS = ['scope', 'origin_deal_id', 'your_covered_units', 'follows_note_transfers', 'portable_backing'];
+const PORTABLE_GUARANTEE_FIELDS = ['scope', 'origin_deal_id', 'your_covered_units', 'follows_note_transfers', 'portable_backing',
+  'visibility', 'covers_you', 'callable_for_you'];
 const GUARANTEE_META_FIELDS = ['backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning', ...PORTABLE_GUARANTEE_FIELDS];
 
 function copyGuaranteeMeta(g, out) {
@@ -3997,12 +3998,22 @@ export class ValunAgent {
         out.terms = get(g, 'terms');
         out.covers = get(g, 'covers');
         out.what_this_means = get(g, 'what_this_means');
-        try {
-          const chk = await c.verifyGuarantee(g);
-          out.checked_by_your_client = {terms_hash_recomputed: chk.terms_hash, backer_signature_valid: true};
-        } catch (e) {
-          if (!isValunError(e)) throw e;
-          out.checked_by_your_client = {problem: e.code, message: e.message};
+        if (get(g, 'visibility') === 'non_party_summary' && !isDict(get(g, 'terms'))) {
+          out.checked_by_your_client = {
+            verified: false, reason: 'non_party_summary',
+            follows_note_transfers: Boolean(get(g, 'follows_note_transfers')),
+            message: 'creditor-bound guarantee terms are visible only to its named parties; '
+              + 'this guarantee stays with its named creditor and does not follow note transfers'};
+        } else {
+          try {
+            const chk = await c.verifyGuarantee(g);
+            const checked = {terms_hash_recomputed: chk.terms_hash, backer_signature_valid: true};
+            if (isDict(get(g, 'acceptance'))) checked.creditor_acceptance_signature_valid = true;
+            out.checked_by_your_client = checked;
+          } catch (e) {
+            if (!isValunError(e)) throw e;
+            out.checked_by_your_client = {problem: e.code, message: e.message};
+          }
         }
       }
       return out;
@@ -4187,6 +4198,16 @@ export class ValunAgent {
     const c = this.client();
     const [did] = required(a, ['deal_id'], false);
     const d = await c.deal(did);
+    if (isDict(d) && get(d, 'visibility') === 'non_party_summary') {
+      const out = {};
+      if (typeof get(d, 'summary') === 'string' && d.summary) out.summary = d.summary;
+      for (const k of ['id', 'visibility', 'exists', 'status', 'your_role', 'payer', 'payee', 'price', 'credit_note',
+        'portable_guarantees', 'what_this_means', 'labels']) {
+        const v = get(d, k);
+        if (v !== null && v !== undefined) out[k] = v;
+      }
+      return out;
+    }
     // A payment of this deal that the server held for the owner and that ended unreleased (rejected in the owner
     // console, or void) is recorded as not applied, so that paying the deal again is not blocked by it (as the Python
     // agent does; the approval probe's D2).

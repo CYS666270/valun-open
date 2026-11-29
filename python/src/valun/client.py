@@ -2363,13 +2363,15 @@ class Client:
         mine = [r for r, x in parties.items() if x['id'] == self.participant_id]
         if not mine and portable and accepted and self.participant_id and g.get('your_role') == 'holder':
             mine = ['holder']
+        elif not mine and portable and accepted and role is None:
+            mine = ['observer']
         allowed = role if isinstance(role, (tuple, list)) else ((role,) if role is not None else None)
         label = allowed[0] if allowed else 'a party'
         matched = [r for r in mine if allowed is None or r in allowed]
         if not matched:
             raise ValunError('not_a_party', f'you are not the {label} of this guarantee')
         r = matched[0]
-        if not self.pubkey:
+        if r != 'observer' and not self.pubkey:
             raise ValunError('wrong_key', f'the guarantee names a different key for you as its {r}; ask your operator')
         if not accepted and parties[r]['pubkey'] != self.pubkey:
             raise ValunError('wrong_key', f'the guarantee names a different key for you as its {r}; ask your operator')

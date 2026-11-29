@@ -316,7 +316,8 @@ def guarantees_waiting(g):
     return out
 
 
-PORTABLE_GUARANTEE_FIELDS = ('scope', 'origin_deal_id', 'your_covered_units', 'follows_note_transfers', 'portable_backing')
+PORTABLE_GUARANTEE_FIELDS = ('scope', 'origin_deal_id', 'your_covered_units', 'follows_note_transfers', 'portable_backing',
+                             'visibility', 'covers_you', 'callable_for_you')
 GUARANTEE_META_FIELDS = ('backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning') + PORTABLE_GUARANTEE_FIELDS
 
 
@@ -3755,11 +3756,21 @@ class ValunAgent:
                 out['terms'] = g.get('terms')
                 out['covers'] = g.get('covers')
                 out['what_this_means'] = g.get('what_this_means')
-                try:
-                    chk = c.verify_guarantee(g)
-                    out['checked_by_your_client'] = {'terms_hash_recomputed': chk['terms_hash'], 'backer_signature_valid': True}
-                except vc.ValunError as e:
-                    out['checked_by_your_client'] = {'problem': e.code, 'message': str(e)}
+                if g.get('visibility') == 'non_party_summary' and not isinstance(g.get('terms'), dict):
+                    out['checked_by_your_client'] = {
+                        'verified': False, 'reason': 'non_party_summary',
+                        'follows_note_transfers': bool(g.get('follows_note_transfers')),
+                        'message': ('creditor-bound guarantee terms are visible only to its named parties; '
+                                    'this guarantee stays with its named creditor and does not follow note transfers')}
+                else:
+                    try:
+                        chk = c.verify_guarantee(g)
+                        checked = {'terms_hash_recomputed': chk['terms_hash'], 'backer_signature_valid': True}
+                        if isinstance(g.get('acceptance'), dict):
+                            checked['creditor_acceptance_signature_valid'] = True
+                        out['checked_by_your_client'] = checked
+                    except vc.ValunError as e:
+                        out['checked_by_your_client'] = {'problem': e.code, 'message': str(e)}
             return out
         gs = c.guarantees()
         return {'guarantees': [guarantee_brief(g) for g in (gs if isinstance(gs, list) else [])],
@@ -3931,6 +3942,13 @@ class ValunAgent:
         c = self.client()
         did, = _required(a, ('deal_id',), signs=False)
         d = c.deal(did)
+        if isinstance(d, dict) and d.get('visibility') == 'non_party_summary':
+            out = {k: d.get(k) for k in ('id', 'visibility', 'exists', 'status', 'your_role', 'payer', 'payee', 'price',
+                                         'credit_note', 'portable_guarantees', 'what_this_means', 'labels')
+                   if d.get(k) is not None}
+            if isinstance(d.get('summary'), str) and d['summary']:
+                out = {'summary': d['summary'], **out}
+            return out
         # A payment of this deal that the server held for the owner and that ended unreleased (rejected in the owner
         # console, or void) is recorded as not applied, so that paying the deal again is not blocked by it (fix: the
         # approval probe's D2).

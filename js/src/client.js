@@ -1772,12 +1772,13 @@ export class Client {
     const portable = proto === GUARANTEE_PROTOCOL_V2 && pyGet(t, 'scope') === 'current_holder_of_deal';
     let mine = roles.filter(r => t[r].id === this.participantId);
     if (!mine.length && portable && accepted && this.participantId && pyGet(g, 'your_role') === 'holder') mine = ['holder'];
+    else if (!mine.length && portable && accepted && (role === null || role === undefined)) mine = ['observer'];
     const allowed = Array.isArray(role) ? role : (role !== null && role !== undefined ? [role] : null);
     const label = allowed && allowed.length ? allowed[0] : 'a party';
     const matched = mine.filter(r => allowed === null || allowed.includes(r));
     if (!matched.length) throw new ValunError('not_a_party', `you are not the ${label} of this guarantee`);
     const r = matched[0];
-    if (!this.pubkey) throw new ValunError('wrong_key', `the guarantee names a different key for you as its ${r}; ask your operator`);
+    if (r !== 'observer' && !this.pubkey) throw new ValunError('wrong_key', `the guarantee names a different key for you as its ${r}; ask your operator`);
     if (!accepted && t[r].pubkey !== this.pubkey) throw new ValunError('wrong_key', `the guarantee names a different key for you as its ${r}; ask your operator`);
     const backerKey = t.backer.pubkey;
     if (!accepted && r !== 'backer' && (await this.#registeredKey(t.backer.id)) !== backerKey) {
