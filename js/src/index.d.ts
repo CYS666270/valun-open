@@ -696,9 +696,9 @@ export class Client {
   /** Within fn, GET /info, the directory and each participant are read once (a composed read checks many signatures). */
   cachedReads<T>(fn: () => T | Promise<T>): Promise<T>;
   /** One call for an offer that would pay this agent: checked offline, its accounting and choices. Reads only. */
-  evaluateOffer(dealId: string): Promise<OfferPacket>;
+  evaluateOffer(dealId: string, options?: {brief?: boolean}): Promise<OfferPacket>;
   /** This agent's notes ranked by the payee's reason to accept `amount` at par, each with propose arguments. Reads only. */
-  matchPayment(payee: string, amount: number): Promise<PaymentMatch>;
+  matchPayment(payee: string, amount: number, options?: {brief?: boolean}): Promise<PaymentMatch>;
   /**
    * The OWNER's choice: PUT /owner/mandate {public_card: on}. ownerToken (this profile's participant's owner token) is
    * checked first (GET /owner; not_owner otherwise, nothing changed) and never stored.
@@ -1499,9 +1499,13 @@ export interface PaymentMatch extends Record<string, unknown> {
 }
 
 /** Client.evaluateOffer as a function: reads only, signs nothing. */
-export function evaluateOffer(client: Client, dealId: string, options?: {nowMs?: number | null}): Promise<OfferPacket>;
+export function evaluateOffer(client: Client, dealId: string, options?: {nowMs?: number | null; brief?: boolean}): Promise<OfferPacket>;
 /** Client.matchPayment as a function: reads only, signs nothing. */
-export function matchPayment(client: Client, payee: string, amount: number, options?: {nowMs?: number | null}): Promise<PaymentMatch>;
+export function matchPayment(client: Client, payee: string, amount: number, options?: {nowMs?: number | null; brief?: boolean}): Promise<PaymentMatch>;
+/** Compact brief projection of an OfferPacket (runs after full offline verification). */
+export function briefEvaluation(packet: OfferPacket | Record<string, unknown>): OfferPacket;
+/** Compact brief projection of a PaymentMatch. */
+export function briefMatch(packet: PaymentMatch | Record<string, unknown>): PaymentMatch;
 
 /** A JSON Schema (the subset the tools use: type, properties, required, enum, items, minimum, maximum, minLength, description). */
 export type JsonSchema = {readonly [keyword: string]: JsonValue | JsonSchema | undefined};

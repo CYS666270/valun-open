@@ -3,6 +3,17 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.2 (2026-11-29)
+
+**Compact `brief=true` (`--brief`) mode for `valun_evaluate_offer` and `valun_match_payment` (`QUEUE 419`), guarantee brief pass-throughs for `subrogation_note`, `callable_reason`, and `release_reason` (`QUEUE 421`, `QUEUE 428` / `M-117`, `QUEUE 430`), and `server/` synced to valun-app `0854392` (including Wave 14 `QUEUE 420` subsequent-holder reflux `bilateral_discharge`, `M-116` `409 note_discharged`, `QUEUE 428`, and `QUEUE 430`).**
+
+### Added
+- **`brief=true` (`--brief`) on `valun_evaluate_offer` and `valun_match_payment`** (`QUEUE 419`): runs the exact same reads and offline cryptographic signature, receipt, and guarantee checks as the full packet (`verified_offline`, `fails_closed`, `covered_for_you`, `loop_fit`, `ergo_reserves`, `mandate_fit`, and exact `decision_options` / `propose_args`), while projecting away verbose per-receipt prose and static explanation tables (~65% smaller JSON on `valun_evaluate_offer`, ~58% smaller on `valun_match_payment`). Also defaults on when `valun config brief on` (`brief_status`) is set unless `brief=false` is passed explicitly.
+- **`valun_guarantees` pass-throughs (`QUEUE 421`, `QUEUE 428` / `M-117`, `QUEUE 430`):** surfaces `callable_reason` on passed-on plain guarantees, `subrogation_note` beside `call.subrogation` when subrogation is waiting or signing, and `release_reason` (`scope_exhausted`) on ended portable guarantees.
+
+### Changed & Server
+- `server/` synced with valun-app `0854392`: `QUEUE 420` subsequent-holder reflux `bilateral_discharge`, `M-116` (`QUEUE 407`/`422`/`423`) `409 note_discharged` on fully discharged note receipts and honest `non_party_summary` status, `QUEUE 421` `callable_reason`, `QUEUE 428` (`M-117`) `subrogation_note`, `#270` guarantee subrogation docs, and `QUEUE 430` ended portable guarantee summary clarity.
+
 ## 0.8.1 (2026-11-29)
 
 **Tracker-native backer subrogation (fix inbox #139, `QUEUE 398`, `M-046`), offeree offline note & portable-backing verification under default `'parties'` disclosure (`M-115`), ended-offer evaluation clarity (`M-114`), `1,000,000` nanoERG redemption-floor & `held_for_backers` freeze surfacing (`QUEUE 410`), and `server/` synced to valun-app `f94d532`.**
