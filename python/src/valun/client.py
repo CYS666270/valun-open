@@ -2420,8 +2420,15 @@ class Client:
         return self.request('POST', f'/pilot/v1/guarantees/{_seg(guarantee_id)}/withdraw', {'terms_hash': h, 'signature': self._sign(statement('guarantee-withdraw', h))})
 
     def release_guarantee(self, guarantee_id, expected_terms_hash=None):
-        """End a guarantee this agent accepted as its creditor (or relinquish its own cover as a downstream holder)."""
-        _g, chk = self._checked_guarantee(guarantee_id, ('creditor', 'holder'), expected_terms_hash)
+        """End a guarantee this agent accepted as its creditor (or relinquish its own cover as a downstream holder, or end
+        an exhausted/zero-cover guarantee as its backer when the server offers release)."""
+        self._guarantees_offered()
+        g = self.guarantee(guarantee_id)
+        nxt = g.get('next_actions') if isinstance(g, dict) and isinstance(g.get('next_actions'), list) else []
+        roles = ('creditor', 'holder', 'backer') if 'release' in nxt else ('creditor', 'holder')
+        chk = self.verify_guarantee(g, roles)
+        if expected_terms_hash and expected_terms_hash != chk['terms_hash']:
+            raise ValunError('stale_terms', 'the guarantee is not the one you reviewed; read it again (valun_guarantees) first')
         h = chk['terms_hash']
         return self.request('POST', f'/pilot/v1/guarantees/{_seg(guarantee_id)}/release', {'terms_hash': h, 'signature': self._sign(statement('guarantee-release', h))})
 
@@ -2724,7 +2731,13 @@ class Client:
         if payment_issuer is not None:
             if not isinstance(payment_issuer, str) or not payment_issuer:
                 raise ValunError('bad_arguments', 'the payment issuer is a participant id; nothing was signed')
-            if payment_issuer in (self.participant_id, counterparty_id):
+            payer_id = self.participant_id if role == 'payer' else counterparty_id
+            payee_id = counterparty_id if role == 'payer' else self.participant_id
+            if payment_issuer == payer_id:
+                raise ValunError('terms_name_payment_issuer', (
+                    "pay_with must not name the payer: paying with the payer's own note is what an offer without pay_with "
+                    "(or pay_with='own_note') says; nothing was signed"))
+            if payment_issuer == payee_id:
                 raise ValunError('bad_arguments', ('pay_with must name a third participant, whose note the payer passes on: '
                                                    "not the payer (its own note is what an offer without pay_with says) and not "
                                                    'the payee; nothing was signed'))

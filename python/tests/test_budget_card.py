@@ -321,6 +321,17 @@ class CheckPayerTool(Card):
         self.assertEqual(a.call('valun_check_payer', {'payer': 'bob', 'amount': 18})['cover'], COVER, 'its own cover, shown to it')
         self.assertEqual([(m, p, t) for m, p, _b, t in self.world.log],
                          [('GET', '/pilot/v1/participants', None), ('GET', f'/pilot/v1/participants/{BOB}/check?amount=18&payee={ME}', AGENT_TOKEN)])
+        # #261: portable cover and other_creditor_guarantees on cover pass through cleanly and appear in summary via payee_side:
+        other_cov = {'covered': 0, 'for_other_deals': 0, 'guarantees': [],
+                     'other_creditor_guarantees': {'active': 2, 'creditor_bound': 2, 'portable': 0, 'remaining_cap': 3000000,
+                                                   'currently_covered_debt': 0, 'covers_you': False,
+                                                   'note': 'No guarantee covers you on bob: 2 active guarantees name other creditors only.'}}
+        self.world.routes[f'GET /pilot/v1/participants/{BOB}/check?amount=18&payee={ME}'] = (
+            200, verdict('accept', cover=other_cov, payer_side={'verdict': 'accept', 'rule': None, 'reasons': ['Within its budget.']},
+                         payee_side={'verdict': 'accept', 'rule': None, 'reasons': ['Your own limits allow it.', other_cov['other_creditor_guarantees']['note']]}))
+        r_261 = a.call('valun_check_payer', {'payer': 'bob', 'amount': 18})
+        self.assertEqual(r_261['cover']['other_creditor_guarantees'], other_cov['other_creditor_guarantees'])
+        self.assertIn('2 active guarantees name other creditors only', r_261['summary'])
 
     def test_the_amount_is_checked_as_valun_propose_checks_its_price(self):
         price = schemas.PROPOSE['parameters']['properties']['price']

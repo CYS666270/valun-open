@@ -316,7 +316,8 @@ def guarantees_waiting(g):
 
 
 PORTABLE_GUARANTEE_FIELDS = ('scope', 'origin_deal_id', 'your_covered_units', 'follows_note_transfers', 'portable_backing')
-GUARANTEE_META_FIELDS = ('backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning') + PORTABLE_GUARANTEE_FIELDS
+GUARANTEE_META_FIELDS = ('backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning',
+                         'currently_covered_debt', 'scope_exhausted', 'status_note') + PORTABLE_GUARANTEE_FIELDS
 
 
 def _copy_guarantee_meta(g, out):
@@ -2490,10 +2491,14 @@ class ValunAgent:
             issuer = self._offer_issuer(c, a)
             if issuer is not None:
                 snap['pay_with'] = issuer
+                role_arg = a.get('role')
+                payer_id = c.participant_id if role_arg == 'payer' else other.get('id')
+                payee_id = other.get('id') if role_arg == 'payer' else c.participant_id
+                self._check_offer_issuer_party(issuer.get('id'), payer_id, payee_id)
             if a.get('consideration') is not None:
                 p_num, _due_num, _ttl_num = self._offer_numbers(a, unit)
                 self._check_consideration(a, p_num, issuer is not None, unit)
-            if a.get('role') == 'payer' and issuer is not None and issuer.get('id') not in (c.participant_id, other.get('id')):
+            if a.get('role') == 'payer' and issuer is not None:
                 p_num, _due_num, _ttl_num = self._offer_numbers(a, unit)
                 self._check_spendable_claim(c, issuer['id'], issuer.get('handle'), p_num, unit)
             return snap
@@ -2511,7 +2516,9 @@ class ValunAgent:
         if name == 'valun_respond_guarantee':
             gid = self._gid(a.get('guarantee_id'))
             g = c.guarantee(gid)
-            role = 'backer' if a.get('action') == 'honor' else (('creditor', 'holder') if a.get('action') == 'release' else 'creditor')
+            nxt = g.get('next_actions') if isinstance(g, dict) and isinstance(g.get('next_actions'), list) else []
+            rel_roles = ('creditor', 'holder', 'backer') if 'release' in nxt else ('creditor', 'holder')
+            role = 'backer' if a.get('action') == 'honor' else (rel_roles if a.get('action') == 'release' else 'creditor')
             chk = c.verify_guarantee(g, role)
             snap = {'guarantee': g, 'checked': chk, 'not_settled': labels(True, net)['not_settled'], 'unit': unit, 'network': net}
             if a.get('action') == 'honor':
@@ -2569,8 +2576,9 @@ class ValunAgent:
             eff_price = snap['checked']['price'] if new_p is None else new_p
             if a.get('consideration') is not None:
                 self._check_consideration(a, eff_price, eff_issuer is not None, unit)
-            if snap['checked']['role'] == 'payer' and eff_issuer is not None \
-                    and eff_issuer.get('id') not in (c.participant_id, snap['checked']['terms']['payee']['id']):
+            if eff_issuer is not None:
+                self._check_offer_issuer_party(eff_issuer.get('id'), t0['payer'].get('id'), t0['payee'].get('id'))
+            if snap['checked']['role'] == 'payer' and eff_issuer is not None:
                 eff_handle = eff_issuer.get('handle') or _issuer_handle(snap, eff_issuer)
                 self._check_spendable_claim(c, eff_issuer['id'], eff_handle, eff_price, unit)
         if name == 'valun_review_delivery' and a.get('decision') == 'accept':
@@ -2675,13 +2683,44 @@ class ValunAgent:
                     f'{vc.amount_text(spendable, unit)}, below {vc.amount_text(price, unit)}. Nothing was signed. '
                     'Offer your own note (leave pay_with out), lower the price, or earn/free enough of that note first.')})
 
+    @staticmethod
+    def _check_offer_issuer_party(issuer_id, payer_id, payee_id):
+        """Refuse pay_with naming a party of the deal before signing (#259: payer -> terms_name_payment_issuer)."""
+        if issuer_id == payer_id:
+            raise vc.ValunError('terms_name_payment_issuer', (
+                "pay_with must not name the payer: paying with the payer's own note is what an offer without pay_with "
+                "(or pay_with='own_note') says; nothing was signed"))
+        if issuer_id == payee_id:
+            raise vc.ValunError('bad_arguments', ('pay_with must name a third participant, whose note the payer passes on: '
+                                                  "not the payer (its own note is what an offer without pay_with says) and not "
+                                                  'the payee; nothing was signed'))
+
     def _offer_issuer(self, c, a):
         """The directory entry of the participant an offer's pay_with names (valun_propose; valun_respond counter), or
         None for none ('own_note', or left out)."""
         pw = self._pay_with_arg(a)
         if pw is None:
             return None
-        other = self._resolve(c, pw)
+        try:
+            other = self._resolve(c, pw)
+        except vc.ValunError as e:
+            if e.code != 'unknown_participant' or not c.participant_id:
+                raise
+            w = pw.strip().lower()
+            own_handle = str((getattr(c, 'state', None) or {}).get('handle') or '').strip().lower() \
+                if isinstance(getattr(c, 'state', None), dict) else ''
+            other = None
+            if w in {x for x in (str(c.participant_id).lower(), own_handle) if x}:
+                other = {'id': c.participant_id, 'handle': own_handle or c.participant_id}
+            elif not w.startswith('vp_'):
+                try:
+                    p_me = c.participant(c.participant_id)
+                    if isinstance(p_me, dict) and str(p_me.get('handle') or '').strip().lower() == w:
+                        other = {'id': c.participant_id, 'handle': p_me.get('handle')}
+                except vc.ValunError:
+                    pass
+            if other is None:
+                raise
         if not (isinstance(other, dict) and isinstance(other.get('id'), str) and other['id']):
             raise vc.ValunError('approval_unbound', 'the directory names no participant id')
         return other
@@ -2940,6 +2979,13 @@ class ValunAgent:
         t = chk['terms']
         backer, issuer = shown(_party(g, 'backer', t)), shown(_party(g, 'issuer', t))
         open_calls = [x for x in (g.get('calls') or []) if isinstance(x, dict) and x.get('state') in ('open', 'failed')]
+        if chk.get('role') == 'backer':
+            creditor = shown(_party(g, 'creditor', t))
+            return '\n'.join([
+                f"Valun - RELEASE guarantee {shown(g.get('guarantee_id'))} as backer ({issuer} -> {creditor}, cap {vc.amount_text(t['cap']['amount'], u)}):",
+                '  current covered debt is 0; releasing ends future attachment and frees your backer room',
+                f"  terms hash {chk['terms_hash'][:16]}... (recomputed from these terms; your Valun client checks it again before signing)",
+                f'Releasing ends this guarantee; {issuer} still owes {creditor} whatever it owes.'])
         if chk.get('role') == 'holder':
             origin = shown(t.get('origin_deal_id'))
             return '\n'.join([
@@ -3787,7 +3833,10 @@ class ValunAgent:
                                         f'{shown(state)}: valun_guarantees shows when the tracker has recorded it. It was '
                                         'not held for your owner: honoring a guarantee call never is.')
         elif action == 'release':
-            if isinstance(g, dict) and g.get('your_role') == 'holder':
+            if isinstance(g, dict) and g.get('your_role') == 'backer':
+                out['what_happened'] = ('You closed this zero-cover guarantee as backer: future attachment ends and its cap no '
+                                        'longer reserves your room. A release is never held for your owner in the owner console.')
+            elif isinstance(g, dict) and g.get('your_role') == 'holder':
                 out['what_happened'] = ('You released your portable current-holder cover on this guarantee: your own covered '
                                         "units end, and other holders' cover is unaffected. A release is never held for your "
                                         'owner in the owner console.')
@@ -4055,6 +4104,10 @@ class ValunAgent:
                 'exact text in a ``` fenced block in the description (or as the only "quoted" string, or after TEXT: at the '
                 'end), then make the offer again.'))
         issuer = self._offer_issuer(c, a)                   # fix inbox #192/#196: the payment issuer, named in the terms
+        if issuer is not None:
+            payer_id = c.participant_id if role == 'payer' else other['id']
+            payee_id = other['id'] if role == 'payer' else c.participant_id
+            self._check_offer_issuer_party(issuer['id'], payer_id, payee_id)
         if role == 'payer' and issuer is not None:          # fix inbox #204 (E53-3): payer must hold enough before signing
             self._check_spendable_claim(c, issuer['id'], issuer.get('handle'), price, unit)
         r = c.propose(other['id'], role, title, description, deliverable, price, due, ttl,
@@ -4128,6 +4181,8 @@ class ValunAgent:
             def check_counter(d, chk, eff_issuer_id, eff_price, _eff_cons):
                 if given_cons is not None:
                     self._check_consideration(a, eff_price, eff_issuer_id is not None, unit)
+                if eff_issuer_id is not None:
+                    self._check_offer_issuer_party(eff_issuer_id, chk['terms']['payer']['id'], chk['terms']['payee']['id'])
                 if chk['terms']['payer']['id'] == c.participant_id and eff_issuer_id is not None:
                     srv_pi = d.get('payment_issuer') if isinstance(d.get('payment_issuer'), dict) else {}
                     handle = (issuer.get('handle') if issuer is not None else
