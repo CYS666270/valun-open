@@ -370,7 +370,8 @@ def guarantee_brief(g):
     # stands (subrogated_amount, subrogation), as the server shows them.
     out.update({k: g.get(k) for k in ('unit', 'cap', 'claimed', 'honored', 'remaining_cap', 'issuer_owes_creditor',
                                       'uncovered_owed_above_cap', 'issuer_owes_you', 'uncovered_owed_to_you_above_cap', 'callable_now',
-                                      'recovered_for_backer', 'subrogated_to_backer', 'due_at', 'expires_at', 'honor_within_hours',
+                                      'callable_reason', 'recovered_for_backer', 'subrogated_to_backer', 'release_reason',
+                                      'due_at', 'expires_at', 'honor_within_hours',
                                       'offer_expires_at', 'note', 'next_actions', 'terms_hash', 'backer_ergo_reserve',
                                       'backer_current_key_ergo_reserve', 'issuer_ergo_reserve') if k in g})
     obs = g.get('observer_summary') if isinstance(g.get('observer_summary'), dict) else None
@@ -381,7 +382,7 @@ def guarantee_brief(g):
     _copy_surety(g, out)
     _copy_guarantee_meta(g, out)
     out['calls'] = [{k: c.get(k) for k in ('call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error',
-                                           'keys_as_agreed', 'warning', 'holder', 'caller', 'subrogated_amount', 'subrogation')
+                                           'keys_as_agreed', 'warning', 'holder', 'caller', 'subrogated_amount', 'subrogation', 'subrogation_note')
                      if c.get(k) is not None} for c in (g.get('calls') or []) if isinstance(c, dict)]
     return out
 
