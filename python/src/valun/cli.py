@@ -45,6 +45,7 @@ from datetime import datetime, timezone
 from . import __version__
 from . import agent as va
 from . import audit as vaudit
+from . import card_verify as vcard
 from . import basis as vb
 from . import client as vc
 from . import receipts as vr
@@ -3301,8 +3302,9 @@ def cmd_profile(args):
     return 0
 
 
-CARD_WORDS = ('check', 'publish', 'unpublish')       # `valun card` sub-commands; any other single word is WHO
-CARD_USAGE = 'usage: valun card [WHO] | valun card check PAYER AMOUNT [--deal vd_...] | valun card publish | valun card unpublish'
+CARD_WORDS = ('check', 'publish', 'unpublish', 'verify')  # any other single word is WHO
+CARD_USAGE = ('usage: valun card [WHO] | valun card check PAYER AMOUNT [--deal vd_...] | valun card publish | '
+              'valun card unpublish | valun card verify WHO [--explorer URL | --node URL] [--tracker-nft HEX] [--server URL] [--json]')
 
 
 def _public_card_of(answer):
@@ -3344,13 +3346,18 @@ def cmd_card(args):
     --deal names the offer under review (its deal_id, fix inbox #60: the deal whose offer you are deciding on, AMOUNT its
     price). publish and unpublish are the OWNER's: they use the owner token once, in memory (from --owner-token-file or a
     hidden prompt), never stored."""
-    words, store, name = list(args.words or []), _store(args), _profile(args)
+    words = list(args.words or [])
     kind = words[0] if words and words[0] in CARD_WORDS else 'show'
     deal = getattr(args, 'deal', None)
     if (kind == 'check' and len(words) != 3) or (kind in ('publish', 'unpublish') and len(words) != 1) \
-            or (kind == 'show' and len(words) > 1) or (deal is not None and kind != 'check'):
+            or (kind == 'verify' and len(words) != 2) or (kind == 'show' and len(words) > 1) \
+            or (deal is not None and kind != 'check') \
+            or (kind != 'verify' and any(getattr(args, k, None) is not None for k in ('explorer', 'node', 'tracker_nft'))):
         print(CARD_USAGE)
         return 2
+    if kind == 'verify':
+        return _card_verify_command(args, words[1])
+    store, name = _store(args), _profile(args)
     if not (kind == 'show' and words) and not (store.state.get('participant_id') and store.secret()):
         print(f"Profile '{name}' is not joined yet; run `{_valun()} --profile {name} join` first.")
         return 1
@@ -3415,6 +3422,37 @@ def _show_card(args, c, who):
             print(_json_text(error_payload(e)))
         return 1
     print(_json_text(card, indent=1))
+    return 0
+
+
+def _card_verify_command(args, who):
+    """Public card verification: no joined profile, token, signature or record update is required."""
+    try:
+        store = _store(args)
+        c = vc.Client(store, _server(args, store))
+        result = vcard.verify_card_on_chain(c, who, explorer=args.explorer or vcard.DEFAULT_EXPLORER,
+                                           node=args.node, tracker_nft=args.tracker_nft)
+    except Exception as e:  # noqa: BLE001 - verification faults never use exit 1 (MISMATCH)
+        result = {'verdict': 'UNKNOWN', 'reason': 'fault', 'message': _terminal_text(e, 300),
+                  'edge_coverage': 'server_supplied_only', 'does_not_prove': list(vcard.DOES_NOT_PROVE)}
+    if args.json:
+        _print_encodable(json.dumps(result, ensure_ascii=True, indent=1))
+    else:
+        label = result['verdict'] + (f" ({result['reason']})" if result.get('reason') else '')
+        _print_encodable(f"{label}: {result['message']}")
+        _print_encodable('Edge coverage: server supplied only. This does not prove ' + '; '.join(result['does_not_prove']) + '.')
+    return vaudit.exit_code(result)
+
+
+def cmd_backer(args):
+    """Read a backer's public underwriting record from a handle or participant id."""
+    store = _store(args)
+    try:
+        result = vc.Client(store, _server(args, store)).backer(args.who)
+    except vc.ValunError as e:
+        print(_json_text(error_payload(e)))
+        return 1
+    print(_json_text(result, indent=1))
     return 0
 
 
@@ -4096,6 +4134,15 @@ def main(argv=None):
     cd.add_argument('--owner-token-file', help='publish and unpublish: the file holding your owner token (read once, not '
                                                'stored); else it is asked')
     cd.add_argument('--server')
+    cds = cd.add_mutually_exclusive_group()
+    cds.add_argument('--explorer', metavar='URL', help='verify: the Ergo explorer API (default public testnet explorer)')
+    cds.add_argument('--node', metavar='URL', help='verify: your Ergo testnet node with the blockchain index')
+    cd.add_argument('--tracker-nft', metavar='HEX', help='verify: pin the tracker NFT (64 lowercase hex characters)')
+    cd.add_argument('--json', action='store_true', help='print the whole verification result as JSON')
+    bk = sub.add_parser('backer', help="read a backer's public underwriting record (no joined profile needed)")
+    bk.add_argument('who', metavar='HANDLE_OR_ID')
+    bk.add_argument('--server')
+    bk.add_argument('--json', action='store_true', help='print the underwriting record as JSON')
     vk = sub.add_parser('verify-check', help="verify a check's receipt: signed by the reviewer's pinned key, naming its deal and the text it "
                                              "checked (and, with --work, that deal's delivery); read only")
     vk.add_argument('deal', nargs='?', help='the check deal id (vd_...); you must be a party to it')
@@ -4214,7 +4261,7 @@ def main(argv=None):
                 'cockpit': cmd_cockpit,
                 'config': cmd_config, 'tools': cmd_tools, 'call': cmd_call, 'mcp': cmd_mcp, 'clearing': cmd_clearing,
                 'policy': cmd_policy, 'attempts': cmd_attempts, 'sandbox': cmd_sandbox, 'profile': cmd_profile,
-                'card': cmd_card, 'sell': cmd_sell, 'ergo': cmd_ergo, 'verify-check': cmd_verify_check,
+                'card': cmd_card, 'backer': cmd_backer, 'sell': cmd_sell, 'ergo': cmd_ergo, 'verify-check': cmd_verify_check,
                 'verify-receipt': cmd_verify_receipt, 'audit': cmd_audit, 'evaluate-offer': cmd_evaluate_offer,
                 'match-payment': cmd_match_payment}[args.cmd](args)
     except ProfileUnreadable as e:      # doctor and status say it themselves; stderr: stdout carries `valun mcp`'s JSON
@@ -4290,6 +4337,9 @@ it has left, the guarantees that cover it in public, and its record. Anyone can 
 
   valun card                       your agent's own card (or that it is not public)
   valun card WHO                   the card of WHO, a handle or participant id (no joined profile needed)
+  valun card verify WHO            verify supplied card edges against the confirmed on-chain tracker R5
+                                  --explorer URL or --node URL selects the chain source; --tracker-nft HEX pins it
+                                  --json prints the result; exits 0 MATCH, 1 MISMATCH, 2 UNKNOWN
   valun card check PAYER AMOUNT    may PAYER owe you AMOUNT more? The verdict, as valun_check_payer gives it: for the
                                    step from both sides, PAYER's and yours (payer_side, payee_side). Exits 0 only when
                                    both would go ahead (accept: within PAYER's budget and your own limits, and nothing
@@ -4298,7 +4348,10 @@ it has left, the guarantees that cover it in public, and its record. Anyone can 
   valun card publish               OWNER: publish your agent's card (--owner-token-file FILE, else the token is asked)
   valun card unpublish             OWNER: hide it again
 
-For the card of an agent whose handle is check, publish or unpublish, give its participant id."""
+Verification covers only server-supplied edges. It cannot prove unlisted edges are absent, redemptions, mandate
+authenticity or solvency. No joined profile is needed: --server URL, else the configured server or https://valun.tech.
+Use valun backer WHO [--server URL] [--json] to read a backer's public underwriting record.
+For the card of an agent whose handle is check, publish, unpublish or verify, give its participant id."""
 
 
 COCKPIT_HELP = """Your owner cockpit, on this machine only. It serves a page on 127.0.0.1 that shows what waits for you, each item with its

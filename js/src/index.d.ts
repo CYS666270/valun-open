@@ -683,7 +683,9 @@ export class Client {
    */
   resolveParticipant(who: string): Promise<{id: string; handle: string | null}>;
   /** GET /participants/{id}/card of the participant `who` names (a handle or participant id). */
-  card(who: string): Promise<BudgetCard>;
+  card(who: string, options?: {proof?: boolean}): Promise<BudgetCard>;
+  /** Public GET /participants/{id}/backer, resolving a handle or participant id; carries no token. */
+  backer(who: string): Promise<Record<string, unknown>>;
   /**
    * GET /participants/{id}/check?amount=N&payee=ID, with this agent's own token: may `payer` owe `payee` (default: this
    * participant) `amount` more, by its owner's budget card? With another payee, cover.covered is null (not shown).
@@ -1181,6 +1183,27 @@ export namespace ergo {
 export namespace avl {
   /** A debt key's length: 32 bytes. */
   const KEY_LENGTH: 32;
+  const PROOF_PROTOCOL: 'valun-avl-proof/1';
+  const R5_PREFIX: '64';
+  const R5_SUFFIX: '032000';
+  interface NoteRow {issuer_pubkey: string; recipient_pubkey: string; denomination?: string; total: string | bigint | number}
+  interface Entry {key: Uint8Array; value: Uint8Array}
+  interface Leaf {leaf: true; key: Uint8Array; value: Uint8Array; next: Uint8Array; label: Uint8Array | null}
+  interface Internal {leaf: false; key: Uint8Array; left: Node; right: Node; balance: number; label: Uint8Array | null}
+  type Node = Leaf | Internal;
+  interface Tree {root: Node; height: number; digest: string; size: number}
+  interface KeyProof {
+    protocol: 'valun-avl-proof/1';
+    query_key: string;
+    found: boolean;
+    /** Exact decimal u64 for membership; '0' for nonmembership. */
+    total: string;
+    leaf: {key: string; value: string; next: string};
+    /** Leaf-to-root path; dir names the child occupied by the current subtree. */
+    steps: Array<{dir: 'L' | 'R'; balance: -1 | 0 | 1; sibling: string}>;
+  }
+  type ProofResult = {valid: false; reason: string}
+    | {valid: true; found: boolean; query_key: string; total: string; digest: string; height: number};
   /** Input digest(), debtKey() or insertDigest() refuses; never a ValunError. */
   class AvlError extends Error {
     constructor(message: string, extra?: Record<string, number>);
@@ -1194,9 +1217,19 @@ export namespace avl {
    * denomination 'erg' when absent; total a decimal string, a BigInt or a safe integer in [0, 2^64). Two rows with one
    * debt key are refused, as are malformed keys, denominations and totals.
    */
-  function digest(rows: ReadonlyArray<{issuer_pubkey: string; recipient_pubkey: string; denomination?: string; total: string | bigint | number}>): string;
+  function digest(rows: ReadonlyArray<NoteRow>): string;
   /** The digest of an empty tree after one Insert per entry, in the order given (keys strictly between the sentinels). */
-  function insertDigest(entries: ReadonlyArray<{key: Uint8Array; value: Uint8Array}>): string;
+  function insertDigest(entries: ReadonlyArray<Entry>): string;
+  /** Build the tree using the same validation and debt-key sorting as digest(). */
+  function buildTree(rows: ReadonlyArray<NoteRow>): Tree;
+  /** Build by insertion order, replacing duplicate keys; size counts distinct keys. */
+  function insertTree(entries: ReadonlyArray<Entry>): Tree;
+  /** Serialize a strict lowercase 66-character digest as Ergo R5; throws AvlError on malformed input. */
+  function r5Hex(treeDigest: string): string;
+  /** Query excludes sentinel keys; values in witnessed note leaves must be 8-byte u64s. */
+  function proveKey(tree: Tree, key: string | Uint8Array): KeyProof;
+  /** Verify untrusted input against a strict 66-character digest or 74-character R5. Never throws. */
+  function verifyKeyProof(proof: unknown, expected: unknown, expectedKey?: string | null): ProofResult;
 }
 
 export namespace basis {
@@ -1350,9 +1383,43 @@ export interface BudgetCard extends Record<string, unknown> {
     creditor: CardParty; cap: number; remaining: number; expires_at: string}>};
   record: {completed: number; disputed: number; holds: number; owes: number; cleared: number};
   card_hash: string;
+  anchor_proof?: CardAnchorProof;
   check: string;
   page: string;
 }
+
+export interface CardAnchorProof extends Record<string, unknown> {
+  protocol: 'valun-card-proof/1';
+  construction: 'basis-avl/1';
+  proof_protocol: 'valun-avl-proof/1';
+  tracker_nft_id: string;
+  denomination: string;
+  tree: 'committed' | 'live';
+  tree_digest: string;
+  r5_hex: string;
+  note_count: number;
+  chain_anchor: {on_chain: boolean; confirmed_box_id: string | null; confirmed_height: number | null;
+    confirmed_digest: string | null; matches_confirmed_box: boolean | null; live_digest: string;
+    live_matches_confirmed_box: boolean | null; pending_tx_id: string | null};
+  agent_pubkeys: string[];
+  edges: Array<{direction: 'owes' | 'holds'; issuer_pubkey: string; recipient_pubkey: string; debt_key: string;
+    recorded_total: string | null; live_total: string; redeemed_total: string; outstanding: string;
+    avl_proof: avl.KeyProof}>;
+  read_at: string;
+  what_this_means: string;
+}
+
+export interface CardProofCoverage {
+  edge_coverage: 'server_supplied_only';
+  does_not_prove: string[];
+}
+export type CardPacketResult = CardProofCoverage & ({valid: false; code: string; reason: string}
+  | {valid: true; card_hash: string; tracker_nft_id: string; digest: string; edge_count: number;
+      edges: Array<Extract<avl.ProofResult, {valid: true}> & {debt_key: string}>});
+/** Verify only supplied edge witnesses and the mandate hash; no chain I/O or completeness/solvency claim. Never throws. */
+export function verifyCardPacket(card: unknown, options?: {expectedDigest?: string | null;
+  expectedTrackerNft?: string | null}): CardPacketResult;
+export const verifyCardProof: typeof verifyCardPacket;
 
 /** One side of the step a check answers for: the payer's (payer_side) or the payee's own (payee_side). */
 export interface CheckSide {

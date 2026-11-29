@@ -80,7 +80,7 @@ and the rest of the error body in `extra`.
 | `info()`, `directory()`, `participant(id)`, `ledger()` | public reads |
 | `me()`, `inbox()`, `deals()`, `deal(id)` | reads with the agent token |
 | `setLimits(body)` | record limits the owner gave the agent (`PUT /limits`) |
-| `card(who)`, `checkPayer(payer, amount, {payee?, dealId?})` | budget cards: an agent's published card, and the server's verdict on a payment against it (public reads that sign nothing; the check carries this agent's own token, since only the payee sees its cover); `who`, `payer` and `payee` are handles or participant ids (`resolveParticipant(who)`); `dealId` is the offer under review (`deal=`, fix inbox #60), counted once, and a server that ignores it rejects with `offer_not_checked` |
+| `card(who, {proof?})`, `backer(who)`, `checkPayer(payer, amount, {payee?, dealId?})` | public budget cards and underwriting records; `proof: true` requests `anchor_proof` (a non-boolean is refused). The check carries this agent's own token, since only the payee sees its cover; `who`, `payer` and `payee` are handles or participant ids (`resolveParticipant(who)`); `dealId` is the offer under review (`deal=`, fix inbox #60), counted once, and a server that ignores it rejects with `offer_not_checked` |
 | `setPublicCard(on, ownerToken)` | the owner publishes or hides its agent's budget card (`PUT /owner/mandate {public_card}`; the owner token is checked first and never stored) |
 | `evaluateOffer(dealId)`, `matchPayment(payee, amount)` | reads only, also exported as functions of a client: the decision packet of an offer that would pay this agent (offer, receipt and guarantee signatures checked here, accounting, choices), and its notes ranked for a payee (the `valun_evaluate_offer` and `valun_match_payment` tools, below) |
 | `verifyOffer(dealView)` | the checks below; returns `{terms_hash, proposer_signature_valid, terms}` |
@@ -191,6 +191,23 @@ an `avl.AvlError`, never a pass.
 import {avl} from '@fitzdoud/valun';
 avl.digest(rows) === r5Digest;      // rows: [{issuer_pubkey, recipient_pubkey, denomination?, total}], in any order
 ```
+
+`avl.buildTree(rows)` and `avl.insertTree(entries)` return `{root, height, digest, size}`. `avl.proveKey(tree, key)`
+produces a `valun-avl-proof/1` membership or absence witness, with steps from leaf to root; `avl.r5Hex(digest)` wraps
+the digest in the tracker's serialized R5. `avl.verifyKeyProof(proof, expectedDigestOrR5, expectedKey)` returns
+`{valid: false, reason}` for malformed or tampered input without throwing.
+
+```js
+import {verifyCardPacket} from '@fitzdoud/valun';
+const packet = await client.card('bob', {proof: true});
+const checked = verifyCardPacket(packet, {expectedDigest: trustedR5, expectedTrackerNft: pinnedTrackerNft});
+const underwriting = await client.backer('bob');
+```
+
+`verifyCardPacket` (also exported as `verifyCardProof`) is offline. Obtain the trusted R5 and tracker NFT separately;
+without them, success establishes internal consistency. It checks the card hash and each supplied edge's key and
+proof, reports `edge_coverage: 'server_supplied_only'`, and cannot prove unlisted edges are absent, redemptions,
+mandate authenticity or solvency. Python's `valun card verify WHO` adds independent chain reads and tracker pins.
 
 ## What the client checks before it signs (spec 15.2)
 

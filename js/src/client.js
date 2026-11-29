@@ -1783,9 +1783,16 @@ export class Client {
    * /participants/{id}/card shows it: {card, network, unit, agent, mandate, room, backing, record, card_hash, check,
    * page}, amounts in the network's unit. card_not_public (404) when its owner has not published it.
    */
-  async card(who) {
+  async card(who, {proof = false} = {}) {
+    if (typeof proof !== 'boolean') throw new ValunError('bad_arguments', 'proof must be a boolean; nothing was read');
     const {id} = await this.resolveParticipant(who);
-    return this.#cardRead(`/pilot/v1/participants/${seg(id)}/card`);
+    return this.#cardRead(`/pilot/v1/participants/${seg(id)}/card${proof ? '?proof=1' : ''}`);
+  }
+
+  /** The participant's public backing profile. This read carries no agent or owner token. */
+  async backer(who) {
+    const {id} = await this.resolveParticipant(who);
+    return this.request('GET', `/pilot/v1/participants/${seg(id)}/backer`, undefined, {auth: false});
   }
 
   /**

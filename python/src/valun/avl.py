@@ -7,7 +7,8 @@ same refusals, checked against the same references (python/tests/test_avl.py).
 
 The construction is the one tracker v4.4 builds its note tree with (TR-19): the crate ergo_avltree_rust 0.1.1 as
 upstream Basis vendors it (temp/vendors/ergo_avltree_rust). This file ports its insert path (batch_node.rs,
-authenticated_tree_ops.rs, batch_avl_prover.rs) and nothing else: no lookup, removal or proof.
+authenticated_tree_ops.rs, batch_avl_prover.rs). The separate valun-avl-proof/1 format below proves a key's leaf and
+authentication path against that same digest; it is not the crate's packed operation-proof format.
   - key: the note's debt key, blake2b256(issuer public key (33 bytes) || recipient public key (33 bytes) || the token id
     (32 bytes) when the denomination is token:<id>, nothing for erg) (upstream basis_core DenomKey::debt_key);
   - value: the note's total (amount_collected), a u64, as 8 big-endian bytes;
@@ -66,9 +67,14 @@ import hashlib
 import re
 
 KEY_LENGTH = 32
+PROOF_PROTOCOL = 'valun-avl-proof/1'
+R5_PREFIX, R5_SUFFIX = '64', '032000'
 _NEGATIVE_INFINITY, _POSITIVE_INFINITY = bytes(KEY_LENGTH), b'\xff' * KEY_LENGTH
 _LEAF_PREFIX, _INTERNAL_PREFIX = b'\x00', b'\x01'
 _MISSING = object()                         # a field a row does not have (JavaScript's undefined)
+_KEY_HEX_RE = re.compile(r'[0-9a-f]{64}')
+_DIGEST_HEX_RE = re.compile(r'[0-9a-f]{66}')
+_VALUE_HEX_RE = re.compile(r'(?:[0-9a-f]{2})*')
 
 
 def _blake2b256(*parts):
@@ -159,7 +165,7 @@ def _label(n):
 
 
 class AvlError(Exception):
-    """Input digest(), debt_key() or insert_digest() refuses (the module docstring says how a caller answers one)."""
+    """Input an AVL builder or proof producer refuses (the module docstring says how a caller answers one)."""
 
     def __init__(self, message, extra=None):
         super().__init__(message)
@@ -181,15 +187,15 @@ def _is_bytes(v):
     return isinstance(v, (bytes, bytearray))
 
 
-def insert_digest(entries):
-    """The digest of an empty tree after one Insert per entry, in the order given: the lower level digest() builds on.
+def insert_tree(entries):
+    """Build an empty tree with one Insert per entry, in the order given: the lower level build_tree() builds on.
     entries: [{'key': ..., 'value': ...}], key 32 bytes (bytes or bytearray) strictly between the sentinel keys 00..00
     and ff..ff, value bytes of any length (hashed as they are). An Insert of a key already in the tree replaces its value
-    (the crate's insert-or-update; digest() never relies on it). Returns 66 lowercase hex characters: root label ||
-    height."""
+    (the crate's insert-or-update; build_tree() never relies on it). Returns a dict with root (an opaque node object),
+    height, digest (66 lowercase hex characters: root label || height) and size (distinct inserted keys)."""
     if not isinstance(entries, (list, tuple)):
         raise AvlError('entries must be an array of {key, value} byte arrays')
-    root, height = _Leaf(_NEGATIVE_INFINITY, b'', _POSITIVE_INFINITY), 0
+    root, height, keys = _Leaf(_NEGATIVE_INFINITY, b'', _POSITIVE_INFINITY), 0, set()
     for i, e in enumerate(entries):
         extra = {'entry': i}
         if not _is_object(e):
@@ -203,11 +209,144 @@ def insert_digest(entries):
         if not _is_bytes(value):
             raise AvlError(f'entries[{i}].value must be bytes', extra)
         root, grew = _insert_at(root, key, bytes(value), [False])
+        keys.add(key)
         if grew:
             height += 1
     if height > 255:
         raise RuntimeError('AVL+ tree height above 255')      # the crate asserts it; it needs some 2^177 leaves
-    return _label(root).hex() + format(height, '02x')
+    return {'root': root, 'height': height, 'digest': _label(root).hex() + format(height, '02x'), 'size': len(keys)}
+
+
+def insert_digest(entries):
+    """The digest after one Insert per entry, in order. See insert_tree() for input validation and update semantics."""
+    return insert_tree(entries)['digest']
+
+
+def r5_hex(digest_hex):
+    """Wrap a strict 33-byte digest in the tracker's serialized R5 AvlTree constant (74 lowercase hex characters)."""
+    if not isinstance(digest_hex, str) or not _DIGEST_HEX_RE.fullmatch(digest_hex):
+        raise AvlError('digest must be 66 lowercase hex characters')
+    return R5_PREFIX + digest_hex + R5_SUFFIX
+
+
+def _query_key(key):
+    if isinstance(key, str) and _KEY_HEX_RE.fullmatch(key):
+        key = bytes.fromhex(key)
+    elif _is_bytes(key) and len(key) == KEY_LENGTH:
+        key = bytes(key)
+    else:
+        raise AvlError('key must be 32 bytes or 64 lowercase hex characters')
+    if not _NEGATIVE_INFINITY < key < _POSITIVE_INFINITY:
+        raise AvlError('key must lie strictly between the sentinel keys 00..00 and ff..ff')
+    return key
+
+
+def prove_key(tree, key):
+    """Produce a valun-avl-proof/1 membership or absence proof for a tracker debt key. Steps run leaf to root.
+
+    tree is a result of build_tree() or insert_tree(); tracker values must be u64s (eight bytes). A present zero total
+    has found=True, while an absent key has found=False and total='0'. The caller supplies the trusted digest to the
+    verifier separately; a proof does not establish which tracker or chain state committed it.
+    """
+    key = _query_key(key)
+    if not isinstance(tree, dict) or not isinstance(tree.get('root'), (_Leaf, _Internal)):
+        raise AvlError('tree must be a result of build_tree() or insert_tree()')
+    node, state, steps = tree['root'], [False], []
+    while not node.leaf:
+        left = _next_is_left(key, node, state)
+        steps.append({'dir': 'L' if left else 'R', 'balance': node.balance,
+                      'sibling': _label(node.right if left else node.left).hex()})
+        node = node.left if left else node.right
+    if (node.key == _NEGATIVE_INFINITY and node.value) or (node.key != _NEGATIVE_INFINITY and len(node.value) != 8):
+        raise AvlError('proof leaf value must be an eight-byte tracker total (empty for the sentinel)')
+    return {'protocol': PROOF_PROTOCOL, 'query_key': key.hex(), 'found': state[0],
+            'total': str(int.from_bytes(node.value, 'big')) if state[0] else '0',
+            'leaf': {'key': node.key.hex(), 'value': node.value.hex(), 'next': node.next.hex()},
+            'steps': list(reversed(steps))}
+
+
+def verify_key_proof(proof, expected, expected_key=None):
+    """Check a key proof against a trusted digest or serialized R5, optionally binding it to the requested key.
+
+    Returns {'valid': False, 'reason': ...} for every invalid input, without raising. Success includes found,
+    query_key, the exact decimal total, digest, and height. This checks the local proof format and commitment;
+    obtaining a trusted tracker R5 and deciding its chain status remain the caller's responsibility.
+    """
+    try:
+        return _verify_key_proof(proof, expected, expected_key)
+    except Exception as error:
+        try:
+            reason = str(error) or 'invalid proof'
+        except Exception:
+            reason = 'invalid proof'
+        return {'valid': False, 'reason': reason}
+
+
+def _verify_key_proof(proof, expected, expected_key):
+    def require(condition, reason):
+        if not condition:
+            raise AvlError(reason)
+
+    require(isinstance(expected, str), 'expected must be a digest or serialized R5')
+    if len(expected) == 74 and expected.startswith(R5_PREFIX) and expected.endswith(R5_SUFFIX):
+        expected = expected[len(R5_PREFIX):-len(R5_SUFFIX)]
+    require(_DIGEST_HEX_RE.fullmatch(expected), 'expected must be 66 lowercase hex characters or a tracker R5')
+    require(type(proof) is dict, 'proof must be an object')
+    require(isinstance(proof.get('protocol'), str) and proof['protocol'] == PROOF_PROTOCOL, 'unsupported proof protocol')
+    query = proof.get('query_key')
+    require(isinstance(query, str) and _KEY_HEX_RE.fullmatch(query), 'query_key must be 64 lowercase hex characters')
+    key = bytes.fromhex(query)
+    require(_NEGATIVE_INFINITY < key < _POSITIVE_INFINITY, 'query_key must exclude the sentinel keys')
+    if expected_key is not None:
+        require(isinstance(expected_key, str) and _KEY_HEX_RE.fullmatch(expected_key),
+                'expected_key must be 64 lowercase hex characters')
+        require(expected_key == query, 'query_key does not match expected_key')
+    found, total, leaf = proof.get('found'), proof.get('total'), proof.get('leaf')
+    require(type(found) is bool, 'found must be a boolean')
+    require(isinstance(total, str), 'total must be a decimal string')
+    require(type(leaf) is dict, 'leaf must be an object')
+    for field in ('key', 'next'):
+        require(isinstance(leaf.get(field), str) and _KEY_HEX_RE.fullmatch(leaf[field]),
+                f'leaf.{field} must be 64 lowercase hex characters')
+    require(isinstance(leaf.get('value'), str) and _VALUE_HEX_RE.fullmatch(leaf['value']),
+            'leaf.value must be even-length lowercase hex')
+    leaf_key, value, next_key = bytes.fromhex(leaf['key']), bytes.fromhex(leaf['value']), bytes.fromhex(leaf['next'])
+    require(leaf_key < next_key, 'leaf.key must be less than leaf.next')
+    require((leaf_key == _NEGATIVE_INFINITY and len(value) == 0) or
+            (leaf_key != _NEGATIVE_INFINITY and len(value) == 8),
+            'leaf.value must be an eight-byte total (empty for the sentinel)')
+    if found:
+        require(leaf_key == key, 'found proof leaf does not match query_key')
+        require(total == str(int.from_bytes(value, 'big')), 'total does not match leaf.value')
+    else:
+        require(leaf_key < key < next_key, 'absence proof does not bracket query_key')
+        require(total == '0', 'absent total must be 0')
+    steps = proof.get('steps')
+    require(isinstance(steps, list) and len(steps) <= 255, 'steps must be an array of at most 255 steps')
+    label, height, all_left, all_right = _blake2b256(_LEAF_PREFIX, leaf_key, value, next_key), 0, True, True
+    for step in steps:
+        require(type(step) is dict, 'each step must be an object')
+        direction, balance, sibling = step.get('dir'), step.get('balance'), step.get('sibling')
+        require(isinstance(direction, str) and direction in ('L', 'R'), 'step.dir must be L or R')
+        require(type(balance) is int and balance in (-1, 0, 1), 'step.balance must be an integer from -1 to 1')
+        require(isinstance(sibling, str) and _KEY_HEX_RE.fullmatch(sibling), 'step.sibling must be 64 lowercase hex characters')
+        sibling = bytes.fromhex(sibling)
+        if direction == 'L':
+            left_height, right_height = height, height + balance
+            left_label, right_label = label, sibling
+            all_right = False
+        else:
+            left_height, right_height = height - balance, height
+            left_label, right_label = sibling, label
+            all_left = False
+        require(left_height >= 0 and right_height >= 0, 'step balance implies a negative subtree height')
+        height = 1 + max(left_height, right_height)
+        label = _blake2b256(_INTERNAL_PREFIX, bytes((balance & 0xff,)), left_label, right_label)
+    require(all_left == (leaf_key == _NEGATIVE_INFINITY), 'sentinel leaf must have an entirely left path')
+    require(all_right == (next_key == _POSITIVE_INFINITY), 'final leaf must have an entirely right path')
+    require(label.hex() == expected[:64], 'proof root does not match expected digest')
+    require(height == int(expected[64:], 16), 'proof height does not match expected digest')
+    return {'valid': True, 'found': found, 'query_key': query, 'total': total, 'digest': expected, 'height': height}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -261,14 +400,13 @@ def debt_key(issuer_hex, recipient_hex, denomination='erg'):
     return _note_key(issuer_hex, recipient_hex, denomination, '', {})
 
 
-def digest(rows):
-    """The digest a tracker anchors for these notes: rows [{issuer_pubkey, recipient_pubkey, denomination?, total}],
+def build_tree(rows):
+    """Build the tree a tracker anchors for these notes: rows [{issuer_pubkey, recipient_pubkey, denomination?, total}],
     denomination 'erg' when absent, total a decimal string, an int or a float that is a safe integer, in [0, 2^64). A
     total is taken as given, so it must be exact: the digits the tracker wrote (the module docstring). The rows are
     sorted by debt key here, whatever order they come in; two rows with one debt key (one issuer, recipient and
     denomination) are refused, as are malformed public keys, denominations and totals (AvlError). Other fields of a row
-    are ignored, and the rows are not changed. Returns 66 lowercase hex characters, the 33 bytes R5 of the tracker box
-    commits."""
+    are ignored, and the rows are not changed. Returns a dict with root, height, digest and size, as insert_tree()."""
     if not isinstance(rows, (list, tuple)):
         raise AvlError('rows must be an array of notes {issuer_pubkey, recipient_pubkey, denomination, total}')
     entries = []
@@ -285,4 +423,9 @@ def digest(rows):
             first, again = entries[i - 1]['row'], entries[i]['row']
             raise AvlError(f'rows[{again}] has the debt key of rows[{first}]: a tracker holds one note per issuer, recipient '
                            'and denomination', {'row': again, 'duplicate_of': first})
-    return insert_digest(entries)
+    return insert_tree(entries)
+
+
+def digest(rows):
+    """The 66-character digest a tracker anchors for notes. See build_tree() for validation and debt-key sorting."""
+    return build_tree(rows)['digest']
