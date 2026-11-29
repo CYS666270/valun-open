@@ -249,6 +249,13 @@ class OneCall(Case):
         self.assertIs(a['decision_options']['accept']['available'], True)
         self.assertIn('not everything could be verified', out['summary'])
 
+    def test_an_older_server_withholding_the_note_is_never_verified_offline(self):
+        out, _ = self.evaluate(world(disclose=False).payee_routes())
+        proof = out['cryptographic_proof']
+        self.assertEqual((proof['verified_offline'], proof['instrument_verified_offline'], proof['origin_agreement_disclosed']),
+                         (False, False, False))
+        self.assertIs(proof['receipts'][0]['instrument_verified'], False)
+
     def test_a_receipt_that_cannot_be_read_counts_for_nothing(self):
         w = world()
         routes = w.payee_routes(**{f'GET /pilot/v1/deals/{D1}/receipt?holder={IDS[HOLDER]}':
@@ -337,6 +344,117 @@ class OneCall(Case):
         self.assertEqual(out['cryptographic_proof']['offer'], {'checked': 'offer', 'ok': True, 'expired': True})
         self.assertIs(out['cryptographic_proof']['failed'], False)
         self.assertEqual(out['accounting']['decision_options']['accept']['why_not'], 'the offer has expired')
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+class DefaultDisclosure(Case):
+    """M-115: under every party's default receipt disclosure a stranger gets the note and the portable proof, never the
+    origin agreement, and reaches verified_offline on what it can check."""
+
+    def test_the_queue_388_offer_verifies_offline_without_the_origin_agreement(self):
+        w = world(disclose='parties')
+        out, _ = self.evaluate(w.payee_routes())
+        proof, a = out['cryptographic_proof'], out['accounting']
+        self.assertEqual((proof['verified_offline'], proof['instrument_verified_offline'], proof['origin_agreement_disclosed'],
+                          proof['failed'], proof['problems']), (True, True, False, False, []))
+        self.assertEqual(proof['checks_passed'] + 1, proof['checks_total'], 'the one check left is the withheld agreement')
+        [item] = proof['receipts']
+        self.assertEqual((item['status'], item['instrument_verified'], item['origin_agreement_disclosed'], item['unavailable'],
+                          item['matches_this_offer']), ('incomplete', True, False, ['origin.agreement'], True))
+        said = ' | '.join(proof['limitations'])
+        self.assertIn(f'receipt {D1}: origin.agreement is not disclosed by the original deal parties (private deal terms); the '
+                      'Basis note signature and the portable guarantee signatures were verified offline', said)
+        self.assertIn(records.NOTE_RECEIPT_NO_AGREEMENT, proof['limitations'])
+        self.assertEqual((a['covered_for_you'], a['cover_sources'][0]['proof']), (q.PORTABLE_CAP, 'note_receipt'))
+        self.assertIs(a['decision_options']['accept']['available'], True)
+        self.assertIn("checks passed offline; the origin deal's agreement was not disclosed by its parties, and every other "
+                      'check passed.', out['summary'])
+        self.assertNotIn(vc.terms_hash(w.d1_terms), json.dumps(out), "nothing of the origin deal's terms")
+
+    def test_a_tampered_note_fails_closed_without_the_agreement(self):
+        w = world(disclose='parties')
+        routes = w.payee_routes()
+        i = routes[f'GET /pilot/v1/deals/{D1}/receipt?holder={IDS[HOLDER]}']['body']['origin']['issuance']
+        i['tracker_nft_id'] = 'ee' * 32
+        out, _ = self.evaluate(routes)
+        self.assert_failed_closed(out, f'receipt {D1}: origin.issuance.signature', 'backing.parties_and_units')
+        self.assertIs(out['cryptographic_proof']['instrument_verified_offline'], False)
+
+    def test_a_note_on_another_tracker_than_the_offer_fails_closed(self):
+        w = world(disclose='parties')
+        other = '5e' * 32
+        routes = w.payee_routes()
+        receipt = routes[f'GET /pilot/v1/deals/{D1}/receipt?holder={IDS[HOLDER]}']['body']
+        # A genuine note of the issuer's, signed on another tracker: it checks, but it is not one this payment moves.
+        receipt['origin']['issuance'] = Queue388(KEYS, IDS, w.now, other).issuance(ISSUER, HOLDER, q.FACE1, w.now - 48 * q.HOUR_MS)
+        out, _ = self.evaluate(routes)
+        self.assert_failed_closed(out, "its note is on another tracker than this deal's")
+        self.assertTrue(any(c['check'] == 'origin.issuance.signature' and c['ok'] is True
+                            for c in records.verify_note_receipt(receipt)['signature_checks']))
+
+
+class EndedDeals(Case):
+    """M-114: an offer that ended has no live receipt pointers; the packet says so, and evaluates no cover."""
+
+    def check_ended(self, status):
+        w = world()
+        out, server = self.evaluate(w.payee_routes(**{f'GET /pilot/v1/deals/{D2}': w.ended_offer(status)}))
+        proof, a = out['cryptographic_proof'], out['accounting']
+        self.assertEqual((out['phase'], out['payment_kind']), ('ended', 'second_hand_note'))
+        self.assertEqual(proof['problems'][0], f'this deal has already ended (status {status}), so the server no longer attaches '
+                                               "live offer receipt pointers; use valun_deal or valun verify-receipt on the "
+                                               "holder's current slice")
+        self.assertNotIn('the server names no note receipt for the offered units', proof['problems'])
+        self.assertEqual((a['covered_for_you'], a['uncovered_after_cover'], a['uncovered_consideration_after_cover'],
+                          a['cover_not_evaluated_reason'], a['cover_sources'], a['cover_not_counted']),
+                         (None, None, None, 'deal_ended', [], []))
+        self.assertEqual((proof['verified_offline'], proof['units_without_receipt'], proof['receipts']), (False, None, []))
+        self.assertIn(f'Cover not evaluated: this deal has already ended (status {status}).', out['summary'])
+        self.assertNotIn('Covered for you', out['summary'])
+        self.assertFalse(any('/receipt?' in k for k in server.log), 'no receipt is read')
+        for option in ('accept', 'counter', 'ask_for_cover', 'decline'):
+            self.assertIs(a['decision_options'][option]['available'], False, option)
+        self.assertIsNone(a['decision_options']['ask_for_cover']['args'])
+        return out
+
+    def test_a_deal_paid_by_transfer(self):
+        out = self.check_ended('paid_by_transfer')
+        self.assertEqual(out['cryptographic_proof']['offer'], {'checked': 'agreement', 'ok': True})
+
+    def test_a_declined_offer(self):
+        self.assertEqual(self.check_ended('declined')['cryptographic_proof']['offer'], {'checked': None, 'ok': None})
+
+
+class RedemptionFloor(Case):
+    """QUEUE 410: a new note below the 1,000,000 nanoERG on-chain redemption minimum is flagged, and warned of where a
+    reserve may stand behind it."""
+
+    def test_a_passed_on_note_below_the_floor_with_a_reserve_behind_it(self):
+        w = world()
+        out, _ = self.evaluate(w.payee_routes(**{f'GET /pilot/v1/deals/{D2}': w.small_offer(),
+                                                 w.check_key(D2, q.SMALL): w.check(D2)}))
+        reserves = out['accounting']['ergo_reserves']
+        self.assertEqual((reserves['min_redemption_nanoerg'], reserves['below_min_redemption']), (1_000_000, True))
+        self.assertEqual(reserves['issuer_ergo_reserve']['status'], 'locked')
+        self.assertIn(offers.REDEMPTION_FLOOR_WARNING, out['warnings'])
+        self.assertEqual(out['accounting']['face_amount'], q.SMALL)
+
+    def test_an_own_note_below_the_floor_with_no_reserve_is_flagged_without_a_warning(self):
+        w = world()
+        out, _ = self.evaluate(w.payee_routes(**{f'GET /pilot/v1/deals/{D3}': w.small_offer(own=True),
+                                                 w.check_key(D3, q.SMALL): w.check(D3)}), D3)
+        reserves = out['accounting']['ergo_reserves']
+        self.assertEqual((reserves['below_min_redemption'], reserves['issuer_ergo_reserve']['status']), (True, 'none'))
+        self.assertNotIn(offers.REDEMPTION_FLOOR_WARNING, out['warnings'])
+        out, _ = self.evaluate(w.payee_routes(**{f'GET /pilot/v1/deals/{D3}': dict(w.small_offer(own=True), below_min_redemption=True),
+                                                 w.check_key(D3, q.SMALL): w.check(D3)}), D3)
+        self.assertIn(offers.REDEMPTION_FLOOR_WARNING, out['warnings'], "the server's own floor fields")
+
+    def test_at_or_above_the_floor_nothing_changes(self):
+        out, _ = self.evaluate(world().payee_routes())
+        reserves = out['accounting']['ergo_reserves']
+        self.assertNotIn('below_min_redemption', reserves)
+        self.assertNotIn(offers.REDEMPTION_FLOOR_WARNING, out['warnings'])
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -656,6 +774,36 @@ class Match(Case):
         out, _ = self.match(world().payer_routes(), amount=40_000_000)
         self.assertEqual(self.by(out, 'frank')['why_not'], ['insufficient_claim'])
         self.assertIs(self.by(out, 'frank')['enough'], False)
+        self.assertNotIn('held_for_backers', self.by(out, 'frank'))
+
+    def test_a_note_held_for_backers_is_listed_with_why(self):
+        # QUEUE 410: backers paid bob all of what frank owes him, so frank's note spends as nothing; it was not listed.
+        w = world()
+        out, _ = self.match(w.payer_routes(**{'GET /pilot/v1/me': w.held_for_backers_me()}))
+        frank = self.by(out, 'frank')
+        self.assertEqual((frank['available'], frank['spendable'], frank['held_for_backers'], frank['why_not']),
+                         (False, 0, q.FACE1, ['insufficient_claim', 'held_for_backers']))
+        self.assertEqual(out['candidates'][0]['pay_with'], 'own_note')
+        self.assertIn('with why_not held_for_backers', out['means'])
+        # Part of it held: what is left can pay a smaller amount, and the hold is named only where it is why not.
+        out, _ = self.match(w.payer_routes(**{'GET /pilot/v1/me': w.held_for_backers_me(held=10_000_000)}), amount=q.PRICE)
+        frank = self.by(out, 'frank')
+        self.assertEqual((frank['spendable'], frank['why_not'], frank['held_for_backers']),
+                         (20_000_000, ['insufficient_claim', 'held_for_backers'], 10_000_000))
+        out, _ = self.match(w.payer_routes(**{'GET /pilot/v1/me': w.held_for_backers_me(held=10_000_000)}), amount=15_000_000)
+        self.assertEqual((self.by(out, 'frank')['why_not'], self.by(out, 'frank')['available']), ([], True))
+
+    def test_propose_names_the_hold_when_held_for_backers_leaves_too_little(self):
+        w = world()
+        server = self.serve(w.payer_routes(**{'GET /pilot/v1/me': w.held_for_backers_me()}))
+        got = self.agent(HOLDER).call_safe('valun_propose', {'counterparty': 'alice', 'role': 'payer', 'price': q.PRICE,
+                                                             'pay_with': 'frank', 'title': 'Brief', 'description': 'A brief.',
+                                                             'deliverable': 'Text.'})
+        self.assertEqual(got['error'], 'insufficient_claim')
+        self.assertIn("you have 0 nanoERG (0 tERG) spendable of frank's notes (30000000 nanoERG (0.03 tERG) more is held_for_backers: "
+                      'backers paid you that much of what frank owes you when they honored a guarantee, so that part is held '
+                      "for them), less than the deal's price", got['message'])
+        self.assertEqual(server.posts, [], 'nothing was signed')
 
     def test_a_guarantee_naming_the_payee_covers_your_own_note(self):
         w = world()
@@ -755,13 +903,23 @@ except ImportError:                                 # pragma: no cover - the har
     Harness = None
 
 
+def server_gives_offerees_the_note(d):
+    """Whether the server checkout at `d` gives an offeree the note and its portable proof under default disclosure (fix
+    inbox M-115). valun-open's own server/ copy follows valun-app a sync behind."""
+    try:
+        with open(os.path.join(d, 'lib', 'pilot', 'receipts.mjs'), encoding='utf-8') as f:
+            return 'M-115' in f.read()
+    except (OSError, TypeError):
+        return False
+
+
 @unittest.skipUnless(Harness and NODE and server_dir(RESERVE_MODULES),
                      'needs node and a server checkout with #265 and QUEUE 388 (set VALUN_PILOT_DIR)')
 class RealServer(unittest.TestCase):
     """QUEUE 388 on the server's own code: I paid H with its own note; G backs that note portably; H offers C work paid
     with I's note. C owes G, who owes I, so holding I's note closes a loop for C. Receipt disclosure is the default
-    (parties), so the receipt withholds its proofs and the cover is verified from the guarantee's own signatures. Every
-    call a packet suggests is made exactly as it gives it."""
+    (parties), so the receipt withholds the origin agreement alone (M-115): the note and its cover verify offline from the
+    receipt itself, and nothing of I and H's terms reaches C. Every call a packet suggests is made exactly as it gives it."""
 
     def setUp(self):
         h = Harness(['r-issuer', 'r-holder', 'r-backer', 'r-payee'], network='valun-testnet-1', needs=RESERVE_MODULES)
@@ -799,8 +957,18 @@ class RealServer(unittest.TestCase):
         did = self.offer(best['propose_args'])
         out = self.evaluate(did)
         proof, a = out['cryptographic_proof'], out['accounting']
-        self.assertEqual((proof['verified_offline'], proof['receipts'][0]['status'], a['cover_sources'][0]['proof']),
-                         (False, 'incomplete', 'guarantee_signatures'))
+        receipt = C.client().deal_receipt(self.D1r, holder=self.H.client().participant_id)
+        self.assertIsNone(receipt['origin']['agreement'])
+        self.assertNotIn('Do it.', json.dumps(receipt), "nothing of I and H's deal reaches C")
+        if server_gives_offerees_the_note(server_dir(RESERVE_MODULES)):
+            self.assertEqual((proof['verified_offline'], proof['receipts'][0]['status'], a['cover_sources'][0]['proof']),
+                             (True, 'incomplete', 'note_receipt'), proof['problems'])
+            self.assertEqual((proof['instrument_verified_offline'], proof['origin_agreement_disclosed'], proof['problems'],
+                              proof['receipts'][0]['unavailable']), (True, False, [], ['origin.agreement']))
+            self.assertEqual(receipt['server_attestation']['undisclosed'], ['origin.agreement'])
+        else:                                           # an older server withholds the note too
+            self.assertEqual((proof['verified_offline'], proof['receipts'][0]['status'], a['cover_sources'][0]['proof']),
+                             (False, 'incomplete', 'guarantee_signatures'))
         self.assertEqual((a['face_amount'], a['covered_for_you'], a['backing_level']), (TERG * 25 // 1000, TERG * 2 // 100,
                                                                                          'promise_only'))
         self.assertEqual((a['loop_fit']['hop_count'], a['loop_fit']['clears_your_debt_up_to']), (3, TERG * 8 // 1000))

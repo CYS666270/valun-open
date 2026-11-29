@@ -2108,6 +2108,40 @@ def offer_scenarios():
     add('match_payment: you as payee', world().payer_routes(), {'payee': 'bob', 'amount': q.PRICE}, **match)
     add('match_payment: an amount of 0', {}, {'payee': 'alice', 'amount': 0}, **match)
     add('match_payment: no amount', {}, {'payee': 'alice'}, **match)
+
+    # M-115, M-114 and QUEUE 410, after every scenario above (their worlds sign: the nonces before them stay the same).
+    add('evaluate_offer: under default disclosure, verified offline without the origin agreement (M-115)',
+        world(disclose='parties').payee_routes(), {'deal_id': q.D2})
+    r = world(disclose='parties').payee_routes()
+    r[receipt_key]['body']['origin']['issuance']['tracker_nft_id'] = 'ee' * 32
+    add('evaluate_offer: under default disclosure, a note over another tracker fails closed (M-115)', r, {'deal_id': q.D2})
+    w = world()
+    add('evaluate_offer: an ended deal paid by transfer (M-114)', w.payee_routes(**{deal_key: w.ended_offer('paid_by_transfer')}),
+        {'deal_id': q.D2})
+    w = world()
+    add('evaluate_offer: a declined offer (M-114)', w.payee_routes(**{deal_key: w.ended_offer('declined')}), {'deal_id': q.D2})
+    w = world()
+    add('evaluate_offer: a passed-on note below the redemption floor (QUEUE 410)',
+        w.payee_routes(**{deal_key: w.small_offer(), w.check_key(q.D2, q.SMALL): w.check(q.D2)}), {'deal_id': q.D2})
+    own_key = f'GET /pilot/v1/deals/{q.D3}'
+    w = world()
+    add('evaluate_offer: an own note below the redemption floor, no reserve shown (QUEUE 410)',
+        w.payee_routes(**{own_key: w.small_offer(own=True), w.check_key(q.D3, q.SMALL): w.check(q.D3)}), {'deal_id': q.D3})
+    w = world()
+    add("evaluate_offer: an own note below the redemption floor, the server's floor fields (QUEUE 410)",
+        w.payee_routes(**{own_key: dict(w.small_offer(own=True), below_min_redemption=True),
+                          w.check_key(q.D3, q.SMALL): w.check(q.D3)}), {'deal_id': q.D3})
+    w = world()
+    add('match_payment: a note held for backers (QUEUE 410)', w.payer_routes(**{'GET /pilot/v1/me': w.held_for_backers_me()}),
+        {'payee': 'alice', 'amount': q.PRICE}, **match)
+    w = world()
+    add('match_payment: a note partly held for backers (QUEUE 410)',
+        w.payer_routes(**{'GET /pilot/v1/me': w.held_for_backers_me(held=10_000_000)}), {'payee': 'alice', 'amount': q.PRICE}, **match)
+    w = world()
+    add('propose: pay_with a note held for backers names the hold (QUEUE 410)',
+        w.payer_routes(**{'GET /pilot/v1/me': w.held_for_backers_me()}),
+        {'counterparty': 'alice', 'role': 'payer', 'price': q.PRICE, 'pay_with': 'frank', 'title': 'Brief', 'description': 'A brief.',
+         'deliverable': 'Text.'}, tool='valun_propose', store='bob')
     return S
 
 

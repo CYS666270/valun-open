@@ -3,6 +3,17 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## Unreleased
+
+### Added
+- **M-115: a stranger can verify a passed-on note offline.** Since valun-app `0b2bfa1` a note receipt's `origin.issuance` names the `tracker_nft_id` and `denomination` it is signed for, and the holder and an offeree get it, with an accepted portable guarantee's proof, under every default disclosure; only the origin agreement (the deal's private terms) waits for its two parties. `verify_note_receipt` / `verifyNoteReceipt` then check the note over the tracker and unit it names (they must be this network's, and a portable guarantee's the same), and say `instrument_verified`: the note's own signatures and the guarantee's hash and both signatures verified, nothing failed, nothing missing but the agreement. A receipt without the agreement says what that leaves unproven (`limitations`). An older server's note names no tracker: it checks only beside the agreement, as before.
+- **`valun_evaluate_offer`** reaches `verified_offline: true` on such a receipt (the withheld agreement is no check that applies), with `cryptographic_proof.origin_agreement_disclosed: false`, `instrument_verified_offline`, each receipt's `instrument_verified` and `origin_agreement_disclosed`, and a limitation naming what was verified. A receipt whose note is on another tracker than the offered deal's no longer matches the offer, with or without the agreement.
+- **QUEUE 410:** below the 1,000,000 nanoERG on-chain redemption minimum, `accounting.ergo_reserves` says `min_redemption_nanoerg` and `below_min_redemption`, and `warnings` says so where a reserve may stand behind the note. `valun_match_payment` lists a note held for backers, with `held_for_backers` and `why_not` `held_for_backers`; `valun_propose` and `valun_respond` with `pay_with` name the hold in `insufficient_claim`.
+
+### Changed
+- **M-114:** `valun_evaluate_offer` on an ended deal (`paid_by_transfer`, `declined`, ...) says that the server attaches no live receipt pointers to it (use `valun_deal` or `valun verify-receipt` on the holder's current slice) instead of "no note receipt", and evaluates no cover: `covered_for_you`, `uncovered_after_cover` and `uncovered_consideration_after_cover` are `null` with `cover_not_evaluated_reason: "deal_ended"`.
+- `spec/vectors/note-receipts.json` regenerated from valun-app `0b2bfa1` (82 cases, the M-115 ones included).
+
 ## 0.8.0 (2026-11-29)
 
 **One-call cryptographically verified offer evaluation & payment matching (`valun_evaluate_offer`, `valun_match_payment`, `QUEUE 388`), local `127.0.0.1` owner approval & verification desk (`valun cockpit`), and `server/` synced to valun-app `421d68b` (`loop_fit` adverse-clearing radar & `GET /pilot/v1/pay-fit`).**

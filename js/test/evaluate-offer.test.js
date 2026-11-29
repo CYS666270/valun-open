@@ -6,6 +6,8 @@
 // code.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {spawn} from 'node:child_process';
 import readline from 'node:readline';
 import {fileURLToPath} from 'node:url';
@@ -19,6 +21,7 @@ const PG = 'vg_9999999999999999', SG = 'vg_5555555555555555', DG = 'vg_333333333
 const RECEIPT = `GET /pilot/v1/deals/${D1}/receipt?holder=${ID.bob}`;
 const QUEUE388 = 'evaluate_offer: the QUEUE 388 second-hand offer';
 const UNDISCLOSED = 'evaluate_offer: receipt proofs not disclosed, cover verified from the guarantee';
+const DEFAULT_DISCLOSURE = 'evaluate_offer: under default disclosure, verified offline without the origin agreement (M-115)';
 const flip = s => s.slice(0, -1) + (s.at(-1) === '0' ? '1' : '0');
 
 /** The recorded scenario's world, its routes edited first. */
@@ -120,6 +123,52 @@ test('every signed piece of the evidence, altered, fails closed', async () => {
   assertFailedClosed(twice, `receipt ${D1}: the server lists it twice`, 'name fewer units than the price');
 });
 
+test('M-115: under default disclosure the offer verifies offline, all but the origin agreement its parties keep private', async () => {
+  const out = await evaluate(DEFAULT_DISCLOSURE), proof = out.cryptographic_proof;
+  assert.deepEqual([proof.verified_offline, proof.instrument_verified_offline, proof.origin_agreement_disclosed, proof.failed, proof.problems],
+    [true, true, false, false, []]);
+  assert.equal(proof.checks_passed + 1, proof.checks_total, 'the one check left is the withheld agreement');
+  const [item] = proof.receipts;
+  assert.deepEqual([item.status, item.instrument_verified, item.origin_agreement_disclosed, item.unavailable], ['incomplete', true, false, ['origin.agreement']]);
+  assert.ok(proof.limitations.some(l => l.startsWith(`receipt ${D1}: origin.agreement is not disclosed by the original deal parties`)));
+  assert.equal(out.accounting.cover_sources[0].proof, 'note_receipt');
+  assert.match(out.summary, /checks passed offline; the origin deal's agreement was not disclosed by its parties, and every other check passed\./);
+  // An older server withholds the note too: nothing about the instrument is verified offline.
+  const older = (await evaluate(UNDISCLOSED)).cryptographic_proof;
+  assert.deepEqual([older.verified_offline, older.instrument_verified_offline, older.origin_agreement_disclosed], [false, false, false]);
+  assertFailedClosed(await evaluate('evaluate_offer: under default disclosure, a note over another tracker fails closed (M-115)'),
+    `receipt ${D1}: origin.issuance.signature`);
+});
+
+test('M-114: an ended deal says it has no live receipts, and evaluates no cover', async () => {
+  for (const [name, status] of [['evaluate_offer: an ended deal paid by transfer (M-114)', 'paid_by_transfer'], ['evaluate_offer: a declined offer (M-114)', 'declined']]) {
+    const out = await evaluate(name), a = out.accounting;
+    assert.equal(out.cryptographic_proof.problems[0], `this deal has already ended (status ${status}), so the server no longer attaches live offer `
+      + "receipt pointers; use valun_deal or valun verify-receipt on the holder's current slice");
+    assert.deepEqual([a.covered_for_you, a.uncovered_after_cover, a.cover_not_evaluated_reason, out.cryptographic_proof.units_without_receipt],
+      [null, null, 'deal_ended', null]);
+    assert.ok(out.summary.includes(`Cover not evaluated: this deal has already ended (status ${status}).`), out.summary);
+  }
+});
+
+test('QUEUE 410: the redemption floor, and a note held for backers named where it is why not', async () => {
+  const small = await evaluate('evaluate_offer: a passed-on note below the redemption floor (QUEUE 410)');
+  assert.deepEqual([small.accounting.ergo_reserves.min_redemption_nanoerg, small.accounting.ergo_reserves.below_min_redemption], [1_000_000, true]);
+  assert.ok(small.warnings.some(x => x.startsWith('Face amount is below the 1,000,000 nanoERG (0.001 tERG) Ergo on-chain redemption minimum')));
+  const quiet = await evaluate('evaluate_offer: an own note below the redemption floor, no reserve shown (QUEUE 410)');
+  assert.equal(quiet.accounting.ergo_reserves.below_min_redemption, true);
+  assert.ok(!quiet.warnings.some(x => x.startsWith('Face amount is below')));
+  assert.ok(!('below_min_redemption' in (await evaluate(QUEUE388)).accounting.ergo_reserves));
+  const held = await evaluate('match_payment: a note held for backers (QUEUE 410)');
+  const frank = held.candidates.find(c => c.pay_with === 'frank');
+  assert.deepEqual([frank.available, frank.spendable, frank.held_for_backers, frank.why_not], [false, 0, 30_000_000, ['insufficient_claim', 'held_for_backers']]);
+  const w = edited('propose: pay_with a note held for backers names the hold (QUEUE 410)');
+  const refused = await w.agent.callSafe(w.sc.tool, w.sc.args);
+  assert.deepEqual(posts(w.fetch), [], 'nothing was signed');
+  assert.equal(refused.error, 'insufficient_claim');
+  assert.match(refused.message, /spendable of frank's notes \(30000000 nanoERG \(0\.03 tERG\) more is held_for_backers: backers paid you/);
+});
+
 test('the server\'s figures never add cover beyond the signed terms and acceptance', async () => {
   const capped = await evaluate('evaluate_offer: server figures above the signed cap');
   assert.deepEqual([capped.accounting.covered_for_you, capped.cryptographic_proof.failed], [20_000_000, false]);
@@ -143,6 +192,15 @@ const HARNESS = fileURLToPath(new URL('../../scripts/rollover_pilot_harness.mjs'
 const NEEDS = ['rollover.mjs', 'reserves-view.mjs'];
 const skip = serverDir(undefined, NEEDS) && Number(process.versions.node.split('.')[0]) >= 20 ? false
   : 'needs Node 20+ and a server checkout with #265 and QUEUE 388 (set VALUN_PILOT_DIR)';
+/** Whether the server under test gives an offeree the note and its portable proof under default disclosure (fix inbox
+ *  M-115). valun-open's own server/ copy follows valun-app a sync behind. */
+const givesOffereesTheNote = () => {
+  try {
+    return fs.readFileSync(path.join(serverDir(undefined, NEEDS), 'lib', 'pilot', 'receipts.mjs'), 'utf8').includes('M-115');
+  } catch {
+    return false;
+  }
+};
 const TERG = 1_000_000_000;
 const HANDLES = ['r-issuer', 'r-holder', 'r-backer', 'r-payee'];
 const keyOf = h => testKey(`test/evaluate-offer-js/${h}`);
@@ -165,16 +223,18 @@ async function realServer(t) {
   const {value, done} = await lines.next();
   assert.ok(!done, `the harness ended: ${errors.slice(-3000)}`);
   const pilot = JSON.parse(value);
-  return HANDLES.map(h => {
+  const clients = HANDLES.map(h => {
     const p = pilot.participants.find(x => x.handle === h);
-    return new ValunAgent(new Client({server: pilot.base, store: new MemoryStore({
+    return new Client({server: pilot.base, store: new MemoryStore({
       state: {server: pilot.base, participant_id: p.id, pubkey: bytesToHex(basis.publicKey(keyOf(h))), handle: h, network: pilot.network},
-      secret: bytesToHex(keyOf(h)), token: p.token})}), {checkLinkHosts: false});
+      secret: bytesToHex(keyOf(h)), token: p.token})});
   });
+  // The agents, in HANDLES order; .clients: their clients, for reads no tool makes.
+  return Object.assign(clients.map(c => new ValunAgent(c, {checkLinkHosts: false})), {clients});
 }
 
 test('QUEUE 388 on the server\'s own code: match, evaluate, and every suggested call is accepted', {skip}, async t => {
-  const [I, H, G, C] = await realServer(t);
+  const agents = await realServer(t), [I, H, G, C] = agents;
   const issue = async (payer, payee, handle, price) => {
     const d = (await payer.call('valun_propose', {counterparty: handle, role: 'payer', title: 'research', description: 'Do it.',
       deliverable: 'text', price})).deal_id;
@@ -200,9 +260,22 @@ test('QUEUE 388 on the server\'s own code: match, evaluate, and every suggested 
     return out;
   };
   const first = await packet();
-  // default receipt disclosure (parties) withholds the receipt's proofs: the cover is verified from the guarantee itself
-  assert.deepEqual([first.cryptographic_proof.receipts[0].status, first.accounting.cover_sources[0].proof],
-    ['incomplete', 'guarantee_signatures']);
+  const proof = first.cryptographic_proof;
+  const receipt = await agents.clients[3].dealReceipt(d1, {holder: agents.clients[1].participantId});
+  assert.equal(receipt.origin.agreement, null);
+  assert.equal(JSON.stringify(receipt).includes('Do it.'), false, 'nothing of the deal I and H agreed');
+  if (givesOffereesTheNote()) {
+    // M-115: default receipt disclosure (parties) withholds only the origin agreement, so the note and its cover verify
+    // offline from the receipt itself
+    assert.deepEqual([proof.verified_offline, proof.instrument_verified_offline, proof.origin_agreement_disclosed, proof.problems,
+      proof.receipts[0].status, proof.receipts[0].unavailable, first.accounting.cover_sources[0].proof],
+    [true, true, false, [], 'incomplete', ['origin.agreement'], 'note_receipt']);
+    assert.deepEqual(receipt.server_attestation.undisclosed, ['origin.agreement']);
+  } else {
+    // an older server withholds the note too: the cover is verified from the guarantee itself
+    assert.deepEqual([proof.verified_offline, proof.receipts[0].status, first.accounting.cover_sources[0].proof],
+      [false, 'incomplete', 'guarantee_signatures']);
+  }
   assert.deepEqual([first.accounting.covered_for_you, first.accounting.loop_fit.clears_your_debt_up_to], [2 * TERG / 100, 8 * TERG / 1000]);
   const ask = first.accounting.decision_options.ask_for_cover;
   assert.equal((await G.call(ask.tool, ask.args)).guarantee.state, 'offered');

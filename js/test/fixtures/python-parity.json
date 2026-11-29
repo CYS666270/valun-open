@@ -2,7 +2,7 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
-  "agent.py": "41279fdfc705d770b9330b7f829eff67ecbaf08fc0a2f493ba643ece18d996ff",
+  "agent.py": "3fe40fc53ea7b3804e123f1ad6792add8a5d685aea8c599c88091e85d1461caf",
   "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
   "client.py": "f234d626beb4615ef0c5ef81eff4698e8b1c429e688996da2b7be8d5b6a7d45b",
@@ -10,8 +10,8 @@
   "mcp_server.py": "9f0d749ba407b5eae3b8f1d52a1aa32c8500b0b27f283559f2e36b23185dcb2c",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "f4d99834f657f4c5f19429f45c2ddac505ed95c4b2867188c66898e47d4c4683",
-  "offers.py": "6795c285e76ade7a53a9a25f31ba7e3462de6c53c703aa10387bc96defcaa6a4",
-  "records.py": "3abbb839aacf7cb5620f0cf8d99e0fdc204ddc7d9bbf0177379fb02bf1018b07",
+  "offers.py": "c9751c933db060644dd08693298f830ef8764e8e140e2d8576061ec81984b8a3",
+  "records.py": "4f99fe9e64ac829efa49bd6327a4daa763b79fabc41a6531d7ac4fe9f03d6d67",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
   "schemas.py": "92742b4531375dd6a8fee6bd04d38f96369f014881ab668e3598f2680ea99743"
  },

@@ -2750,7 +2750,7 @@ slice of it, `GET /pilot/v1/deals/{vd}/receipt?holder={vp}` (circulating credit)
  issuer: {id, handle, pubkey}, holder: {id, handle, pubkey},
  slice: {lot_id, origin_deal_id, amount, unit},
  origin: {agreement: {terms, terms_hash, proposer_signature, acceptor_signature} | null,
-          issuance: {issuer_pubkey, recipient_pubkey, total, timestamp, signature} | null},
+          issuance: {issuer_pubkey, recipient_pubkey, total, timestamp, tracker_nft_id, denomination, signature} | null},
  transfer_chain: [<a transfer in the tracker's POST /notes/transfer form>],
  backing: {type: "none"} | {type: "creditor_bound_not_portable"}
         | {type: "portable_guarantee_v2", terms, terms_hash, offer_signature, accept_signature, covered_units}
@@ -2762,10 +2762,16 @@ slice of it, `GET /pilot/v1/deals/{vd}/receipt?holder={vp}` (circulating credit)
 **Disclosure.** The holder gets its receipt; so does the payee of a live offer of the holder that pays with the
 issuer's note (a deal naming `payment_issuer` whose terms the holder signed, or a payment by transfer collecting
 signatures), for the lots that offer moves; anyone does when the holder's owner set `receipt_disclosure: "public"`.
-Every other request is the same `404`. A signed proof (the agreement with the note; the guarantee) is in it only when the
-asker sees it already, or every other participant it names chose `receipt_disclosure` `offerees` or `public` (default
-`parties`). Otherwise its fields are `null` and the receipt is incomplete. Delivery content, owner decisions, mandates
-and other holders' slices or calls are never in a receipt.
+Every other request is the same `404`. A signed proof (the agreement; the guarantee) is in it only when the asker sees
+it already, or every other participant it names chose `receipt_disclosure` `offerees` or `public` (default `parties`).
+Otherwise its fields are `null` and the receipt is incomplete. The issuer's note says nothing of the deal (two keys, the
+pair's total and time, the tracker and denomination it is signed for, the issuer's signature), so the holder and an
+offeree always get it; and they read an accepted portable guarantee in `GET /pilot/v1/guarantees/{vg}` already, so it is
+in their receipt too (with no collateral observation when that is the only reason: the summary's observation names no
+box). Under every default an offeree's receipt then lacks the agreement alone (fix inbox M-115); a public receipt has
+the note only with the agreement. A note without `tracker_nft_id` and `denomination` is an older server's: it checks
+only beside the agreement. Delivery content, owner decisions, mandates and other holders' slices or calls are never in a
+receipt.
 
 **Verifying** (`verify_note_receipt`, `verifyNoteReceipt`; no network). Rejected: another protocol or an unknown network
 or backing type; keys not on secp256k1; amounts that are not positive safe integers; a unit, network, issuer, deal or
@@ -2774,11 +2780,15 @@ with a non-ASCII key, a lone surrogate or a number that is not a safe integer; s
 receipt (more movable or covered than held, cover under a guarantee not `active` or past its signed expiry). Checked,
 each over a message rebuilt from the receipt's own fields: `terms_hash = SHA-256(canonical(terms))`; the
 `valun-pilot/propose/1` and `accept/1` statements by the payer and payee (`terms.proposer` says who proposed); the
-issuer's Basis note `M(issuer, recipient, total, timestamp)` with the terms' tracker and denomination; for portable
+issuer's Basis note `M(issuer, recipient, total, timestamp)` with the terms' tracker and denomination (without the
+agreement: the ones the note names, which must be the network's, and a portable guarantee's must be the same; the note's
+total then also bounds the slice); for portable
 cover, `protocol valun-guarantee/2`, `scope current_holder_of_deal`, the same issuer and origin deal, the deal's payee as
 creditor, and `valun-pilot/guarantee-offer/1` by the backer and `guarantee-accept/1` by the creditor; every slot of a
 supplied transfer by its signer (prior slots `PA`, new slots `M`). The outcome is `verified`, `incomplete` (a proof is
-absent: unavailable, never valid) or `invalid`, with the server's claims apart and its limits: a signature proves what a
+absent: unavailable, never valid) or `invalid`, and `instrument_verified` (the note's own signatures, and a portable
+guarantee's hash and both signatures, verified, nothing failed, nothing missing but the agreement its two parties may keep
+private), with the server's claims apart and its limits: a signature proves what a
 key signed, never that the key is the participant's (a self-consistent forgery under other keys verifies: compare the
 keys with ones you trust, such as the `payment_issuer` key of the offered terms); holding, movability, cover, calls,
 releases and FIFO allocation are the server's word; no receipt prevents a double spend. A `portable_guarantee_v3` is

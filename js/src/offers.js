@@ -53,7 +53,22 @@ const PROOF_MEANS = 'Checked by your own client, offline: the signatures and has
   + 'guarantee it relies on. A signature shows what a key signed; it does not show that the units are still held, '
   + 'that a note will be paid or that any collateral exists (live_collateral_proven_offline is false). '
   + 'verified_offline is true only when every check that applies passed and, for a note passed on to you, every '
-  + 'offered unit has a verified receipt.';
+  + 'offered unit has a receipt whose note and cover signatures verified. The agreement of the deal that issued '
+  + 'a passed-on note is its two parties\' to show: when they keep it private it is no check that applies, '
+  + 'origin_agreement_disclosed is false and limitations say what that leaves unproven. '
+  + 'instrument_verified_offline: the signatures of the offer, of each offered note and of every guarantee '
+  + 'relied on verified, whatever else is missing.';
+// M-115: a passed-on note's receipt whose only gap is the origin agreement (its two parties' private terms).
+const agreementPrivate = (origin, portable) => `receipt ${origin}: origin.agreement is not disclosed by the original deal parties (private deal terms); `
+  + `the Basis note signature${portable ? ' and the portable guarantee signatures were' : ' was'} verified offline`;
+// M-114: an ended deal's offer is no longer live, so the server attaches no receipt pointers to it.
+const endedNoReceipts = status => `this deal has already ended (status ${status}), so the server no longer attaches live offer receipt `
+  + "pointers; use valun_deal or valun verify-receipt on the holder's current slice";
+// QUEUE 410 (QUEUE 400's floor on the client's side): the smallest redemption on chain, of one holder's claim on one key.
+export const REDEMPTION_MIN_NANOERG = 1_000_000;
+export const REDEMPTION_FLOOR_WARNING = 'Face amount is below the 1,000,000 nanoERG (0.001 tERG) Ergo on-chain redemption minimum (the miner '
+  + 'fee): it cannot be redeemed on chain alone until your claim on that key reaches 1,000,000 nanoERG '
+  + '(transfers and set-offs work at any amount).';
 const COVER_MEANS = 'covered_for_you counts only cover whose signatures your client verified: portable cover of the units the offered '
   + 'payment would move (which units move is the server\'s unsigned FIFO statement), and guarantees naming you, '
   + 'above what the note issuer already owes you. Cover is a backer\'s promise to pay with its own note, not money '
@@ -75,7 +90,8 @@ const MATCH_MEANS = 'Ranked by the reason each note gives the payee to accept it
   + 'owes), portable_cover_and_reserve, portable_cover (cover certain to move with it), issuer_reserve, then '
   + 'unbacked_discount_needed. payee_accepts reads only the payee\'s published credit policy (null: not '
   + 'published); the payee decides. Nothing was signed: add the service fields (you_add) to a candidate\'s '
-  + 'propose_args and call valun_propose.';
+  + 'propose_args and call valun_propose. A note whose units are held for the backers who paid you for its '
+  + 'issuer is listed too, with why_not held_for_backers.';
 
 // ---------- small helpers (the Python module's) ----------
 const d_ = v => (isDict(v) ? v : {});
@@ -420,12 +436,21 @@ class Offer {
     this.views = new Map(this.mineG.map(g => [g.guarantee_id, g]));
   }
 
-  /** For a note passed on to you: each offered origin lot's receipt, checked offline, and its origin deal. */
+  /**
+   * For a note passed on to you: each offered origin lot's receipt, checked offline, and its origin deal. receiptsWhole:
+   * every offered unit is in a receipt read here.
+   */
   async readReceipts() {
     this.receipts = []; this.origins = new Map(); this.without = 0; this.offeredUnits = null; this.limitations = [];
+    this.notEvaluated = null; this.receiptsWhole = false;
     if (this.kind !== 'second_hand_note') return;
     const pointer = noteReceiptPointer(this.d);
     if (pointer === null) {
+      if (this.phase === 'ended') {
+        this.notEvaluated = 'deal_ended'; this.without = null;
+        this.problems.push(endedNoReceipts(shown(this.status)));
+        return;
+      }
       this.problems.push('the server names no note receipt for the offered units');
       this.without = this.face;
       return;
@@ -433,18 +458,20 @@ class Offer {
     this.without = n_(g_(pointer, 'units_without_receipt')) ?? 0;
     this.offeredUnits = n_(g_(pointer, 'offered_units'));
     const entries = l_(g_(pointer, 'receipts'));
-    if (entries.length > RECEIPTS_READ_MAX) {
+    let whole = entries.length <= RECEIPTS_READ_MAX;
+    if (!whole) {
       this.problems.push(`${entries.length - RECEIPTS_READ_MAX} receipts were not read (at most ${RECEIPTS_READ_MAX})`);
     }
     for (const raw of entries.slice(0, RECEIPTS_READ_MAX)) {
       const entry = d_(raw);
       const origin = dealIdOf(g_(entry, 'origin_deal_id')), units = n_(g_(entry, 'units'));
       if (!(origin && units)) {
+        whole = false;
         this.problems.push('a note receipt pointer names no deal or units');
         continue;
       }
       if (this.origins.has(origin)) {          // the server lists each origin lot once: again would count its cover twice
-        this.failed = true;
+        this.failed = true; whole = false;
         this.problems.push(`receipt ${origin}: the server lists it twice`);
         continue;
       }
@@ -454,6 +481,7 @@ class Offer {
     if (this.without) this.problems.push(`${amountText(this.without, this.unit)} of the offered units have no note receipt`);
     const listedUnits = sum(this.receipts.map(x => x.units));
     if (listedUnits + this.without < this.face) this.problems.push('the note receipts name fewer units than the price');
+    this.receiptsWhole = whole && !this.without && listedUnits >= this.face;
   }
 
   async readReceipt(origin, units) {
@@ -478,16 +506,20 @@ class Offer {
       }
     }
     const failed = v.status === 'invalid' || other.length > 0;
+    const missing = v.signature_checks.filter(x => x.ok === null).map(x => x.check);
+    // M-115: the origin deal's two parties keep their terms private, and everything else of the note verified.
+    const isPrivate = !failed && v.instrument_verified === true && missing.length === 1 && missing[0] === 'origin.agreement';
     if (failed) {
       this.failed = true;
       this.problems.push(...[...v.errors, ...other].map(x => `receipt ${origin}: ${x}`));
-    } else if (v.status === 'incomplete') {
-      const missing = v.signature_checks.filter(x => x.ok === null).map(x => x.check).join(', ');
-      this.problems.push(`receipt ${origin}: not disclosed: ${missing}`);
+    } else if (v.status === 'incomplete' && !isPrivate) {
+      this.problems.push(`receipt ${origin}: not disclosed: ${missing.join(', ')}`);
     }
     for (const x of v.limitations) if (!this.limitations.includes(x)) this.limitations.push(x);
+    if (isPrivate) this.limitations.push(agreementPrivate(origin, PORTABLE.includes(g_(d_(g_(d_(r), 'backing')), 'type'))));
     const passed = v.signature_checks.filter(x => x.ok === true).length + (claims && !other.length ? 1 : 0);
-    const full = {...noteReceiptItem(v, item, other), checks_passed: passed, checks_total: v.signature_checks.length + 1};
+    const full = {...noteReceiptItem(v, item, other), checks_passed: passed, checks_total: v.signature_checks.length + 1,
+      instrument_verified: v.instrument_verified, origin_agreement_disclosed: g_(d_(g_(d_(r), 'origin')), 'agreement') !== null};
     return {...entry, item: full, receipt: isDict(r) ? r : null, v, failed};
   }
 
@@ -602,6 +634,8 @@ class Offer {
 
   async countCover() {
     this.sources = []; this.notCounted = []; this.offeredToMe = [];
+    this.covered = 0;
+    if (this.notEvaluated) return;       // an ended deal: no live receipts to count cover from (accounting says so)
     let portable = 0;
     for (const x of this.receipts) portable += await this.coverOfReceipt(x);
     // Other live offers of this payer to you share the lots the server counts: assume they take covered units first.
@@ -734,9 +768,18 @@ class Offer {
         observations.push({guarantee_id: gid, ...claims.collateral_observation, signed: false});
       }
     }
+    // QUEUE 410: a new note below the redemption floor. Warned of where a reserve may stand behind it (one shown locked,
+    // being refunded or unreadable, a counted shared reserve, or the server's own floor fields), as the server does.
+    const below = this.unit === 'nanoERG' && this.kind !== 'rollover' && this.face < REDEMPTION_MIN_NANOERG;
+    const held = [issuer, ...backers.map(b => g_(b, 'backer_ergo_reserve'))];
+    this.floorWarned = below && (
+      held.some(x => isDict(x) && ['locked', 'refund_pending', 'unavailable'].includes(g_(x, 'status')))
+      || this.backingLevel() === 'shared_reserve' || g_(this.d, 'below_min_redemption') === true
+      || g_(this.piView, 'below_min_redemption') === true || s_(g_(d_(g_(this.d, 'labels')), 'redemption_floor')) !== null);
     return {issuer_ergo_reserve: issuer, backer_ergo_reserves: backers, collateral_observations: observations,
       live_collateral_proven_offline: false,
       ...(truthy(issuer) ? {} : {issuer_reserve_note: 'the server showed no reserve figure here: unknown, not none'}),
+      ...(below ? {min_redemption_nanoerg: REDEMPTION_MIN_NANOERG, below_min_redemption: true} : {}),
       shared_pool_caveat: SHARED_POOL_CAVEAT};
   }
 
@@ -881,7 +924,7 @@ class Offer {
   }
 
   coverOption() {
-    const uncovered = this.kind === 'rollover' ? 0 : this.face - this.covered;
+    const uncovered = this.kind === 'rollover' || this.notEvaluated ? 0 : this.face - this.covered;
     const issuer = refOf(this.issuerHandle, this.issuerId);
     const me = refOf(g_(d_(g_(this.me, 'participant')), 'handle'), this.c.participantId);
     let why = null;
@@ -930,10 +973,18 @@ class Offer {
     const passed = (this.offerCheck.ok === true ? 1 : 0) + sum(receipts.map(x => x.checks_passed)) + guarantees.filter(x => x.verified).length;
     const total = (this.offerCheck.checked === null ? 0 : 1) + sum(receipts.map(x => x.checks_total)) + guarantees.length;
     const problems = [...this.problems, ...this.checks.problems];
-    const verified = !failed && !problems.length && total > 0 && passed === total
-      && (this.kind !== 'second_hand_note'
-        || (receipts.length > 0 && receipts.every(x => x.status === 'verified' && x.matches_this_offer === true)));
-    return {verified_offline: verified, checks_passed: passed, checks_total: total, live_collateral_proven_offline: false,
+    const second = this.kind === 'second_hand_note';
+    // Every signature of the instrument: the offer, each offered note and its cover, each guarantee relied on.
+    const instruments = !failed && (this.offerCheck.checked === null || this.offerCheck.ok === true) && guarantees.every(x => x.verified)
+      && (!second || (this.receiptsWhole && receipts.length > 0
+        && receipts.every(x => x.instrument_verified === true && truthy(x.matches_this_offer))));
+    // M-115: an origin agreement its two parties keep private is no check that applies. When nothing else is left, it
+    // is the one unavailable check of its receipt (a receipt with any other gap is a problem).
+    const withheld = receipts.filter(x => x.origin_agreement_disclosed === false).length;
+    const verified = instruments && !problems.length && total > 0 && passed + withheld === total;
+    return {verified_offline: verified, instrument_verified_offline: instruments,
+      origin_agreement_disclosed: !second || (receipts.length > 0 && receipts.every(x => x.origin_agreement_disclosed === true)),
+      checks_passed: passed, checks_total: total, live_collateral_proven_offline: false,
       failed, problems, offer: without(this.offerCheck, 'terms_hash'), receipts, units_without_receipt: this.without,
       guarantees: guarantees.map(x => without(x, 'terms_hash')), means: PROOF_MEANS, limitations: this.limitations};
   }
@@ -944,6 +995,7 @@ class Offer {
       out.push('A CHECK FAILED (cryptographic_proof.problems): do not sign these terms. No cover is counted.');
     }
     out.push(...l_(g_(this.d, 'warnings')).filter(x => typeof x === 'string'));
+    if (this.floorWarned) out.push(REDEMPTION_FLOOR_WARNING);
     const move = d_(g_(this.d, 'movability'));
     if (g_(move, 'movable') === false) {
       out.push(`The server says the offered note cannot move to you now (why_not: ${shown(g_(move, 'why_not'))}).`);
@@ -966,7 +1018,9 @@ class Offer {
     } else {
       out.push(`${payer} offers to pay you ${face} with its own note, issued when it accepts your delivery.`);
     }
-    if (this.kind !== 'rollover') {
+    if (this.notEvaluated) {
+      out.push(`Cover not evaluated: this deal has already ended (status ${shown(this.status)}).`);
+    } else if (this.kind !== 'rollover') {
       out.push(`Covered for you: ${amountText(this.covered, this.unit)} (${this.backingLevel()}); not covered: `
         + `${amountText(this.face - this.covered, this.unit)}.`);
     }
@@ -977,7 +1031,10 @@ class Offer {
       out.push('No loop on the public ledger.');
     }
     out.push(`Proof: ${proof.checks_passed} of ${proof.checks_total} checks passed offline`
-      + (proof.failed ? '; A CHECK FAILED: do not sign these terms.' : proof.verified_offline ? '.' : '; not everything could be verified.'));
+      + (proof.failed ? '; A CHECK FAILED: do not sign these terms.'
+        : proof.verified_offline && proof.origin_agreement_disclosed ? '.'
+          : proof.verified_offline ? "; the origin deal's agreement was not disclosed by its parties, and every other check passed."
+            : '; not everything could be verified.'));
     out.push(fit.fits === true ? 'Your limits: fit.' : fit.fits === false ? `Your limits refuse it (${fit.blocking.join(', ')}).`
       : 'Your limits: not fully checked by your client.');
     out.push(this.phase === 'offer_to_you' ? 'Nothing was signed: you decide (accounting.decision_options).'
@@ -994,12 +1051,15 @@ class Offer {
     const proof = this.proof();
     const face = this.face, cons = this.consideration, covered = this.covered;
     const fresh = this.kind !== 'rollover';
+    // M-114: an ended deal's cover is not evaluated (null), never shown as 0.
+    const counted = this.notEvaluated === null;
     const accounting = {unit: this.unit, face_amount: face, consideration_amount: cons, discount_spread: face - cons,
       implied_pct_of_face: pctOfFace(cons, face),
       ...(belowPctFloor(cons, face) ? {implied_pct_display: pctDisplay(cons, face)} : {}),
-      covered_for_you: covered, backing_level: this.backingLevel(),
-      uncovered_after_cover: fresh ? face - covered : 0,
-      uncovered_consideration_after_cover: fresh ? Math.max(0, cons - covered) : 0,
+      covered_for_you: counted ? covered : null, backing_level: this.backingLevel(),
+      uncovered_after_cover: !counted ? null : fresh ? face - covered : 0,
+      uncovered_consideration_after_cover: !counted ? null : fresh ? Math.max(0, cons - covered) : 0,
+      ...(counted ? {} : {cover_not_evaluated_reason: this.notEvaluated}),
       cover_sources: this.sources, cover_not_counted: this.notCounted,
       cover_means: COVER_MEANS, loop_fit: loop, ergo_reserves: reserves, mandate_fit: fit,
       decision_options: this.options(fit), means: ACCOUNTING_MEANS};
@@ -1104,9 +1164,10 @@ class Match {
     let rows = g_(this.position, 'spendable_notes');
     if (!Array.isArray(rows)) {
       rows = l_(g_(this.position, 'claims')).filter(isDict).map(x => ({issuer_id: g_(x, 'issuer_id'), issuer_handle: g_(x, 'from'),
-        issuer_pubkey: g_(x, 'issuer_pubkey'), spendable: g_(x, 'amount')}));
+        issuer_pubkey: g_(x, 'issuer_pubkey'), spendable: g_(x, 'amount'), held_for_backers: g_(x, 'held_for_backers')}));
     }
-    return rows.filter(x => isDict(x) && pid(g_(x, 'issuer_id')) && (n_(g_(x, 'spendable')) ?? 0) > 0 && x.issuer_id !== this.c.participantId);
+    return rows.filter(x => isDict(x) && pid(g_(x, 'issuer_id'))
+      && ((n_(g_(x, 'spendable')) ?? 0) > 0 || (n_(g_(x, 'held_for_backers')) ?? 0) > 0) && x.issuer_id !== this.c.participantId);
   }
 
   handleOf(id, dflt = null) { return s_(g_(d_(this.people.get(id)), 'handle')) ?? or(dflt, id); }
@@ -1269,15 +1330,20 @@ class Match {
   async held(row) {
     const m = this.mandate, issuer = row.issuer_id, why = [];
     if (!s_(g_(m, 'pay_with_held_notes')) || g_(m, 'pay_with_held_notes') === 'never') why.push('pay_with_held_notes');
-    const spendable = row.spendable;
-    if (spendable < this.amount) why.push('insufficient_claim');
+    const spendable = n_(g_(row, 'spendable')) || 0, forBackers = n_(g_(row, 'held_for_backers')) || 0;
+    if (spendable < this.amount) {
+      why.push('insufficient_claim');
+      if (forBackers) why.push('held_for_backers');     // what backers paid you of this issuer's debt is held for them
+    }
     if (g_(row, 'issuer_consents') === 'unavailable') why.push('issuer_cannot_consent');
     const parties = g_(m, 'counterparties');
     if (Array.isArray(parties) && !parties.includes(this.payeeId)) why.push('counterparties');
     if (issuer === this.payeeId) why.push('pay_with_is_payee');
     const handle = s_(g_(row, 'issuer_handle')) ?? this.handleOf(issuer);
     const pubkey = s_(g_(row, 'issuer_pubkey')) ?? g_(d_(this.people.get(issuer)), 'pubkey');
-    return this.candidate(issuer, handle, pubkey, spendable, why, false);
+    const out = await this.candidate(issuer, handle, pubkey, spendable, why, false);
+    if (forBackers) out.held_for_backers = forBackers;
+    return out;
   }
 
   /** The Python rank_key's order: available first, then tier, what it clears, certain cover, possible cover, ... */

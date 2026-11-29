@@ -60,6 +60,8 @@ class Vectors(unittest.TestCase):
                 self.assertEqual(r['reserve_proof'], want['reserve_proof'])
                 if 'cover' in want:
                     self.assertEqual(r['server_claims']['cover_by_signed_dates'], want['cover'])
+                if 'instrument_verified' in want:
+                    self.assertIs(r['instrument_verified'], want['instrument_verified'])
 
     def test_the_genuine_receipts_check_every_signature(self):
         checks = {name: names(records.verify_note_receipt(r, now_ms=NOW), True) for name, r in RECEIPTS.items()}
@@ -73,8 +75,9 @@ class Vectors(unittest.TestCase):
 
     def test_the_outcome_keeps_server_claims_apart_and_says_its_limits(self):
         r = records.verify_note_receipt(RECEIPTS['holder_by_transfer'], now_ms=NOW)
-        self.assertEqual(set(r), {'valid', 'status', 'signature_checks', 'errors', 'server_claims', 'reserve_proof',
-                                  'live_collateral_proven_offline', 'limitations'})
+        self.assertEqual(set(r), {'valid', 'status', 'instrument_verified', 'signature_checks', 'errors', 'server_claims',
+                                  'reserve_proof', 'live_collateral_proven_offline', 'limitations'})
+        self.assertIs(r['instrument_verified'], True)
         self.assertIs(r['live_collateral_proven_offline'], False)
         claims = r['server_claims']
         self.assertIs(claims['signed'], False)
@@ -89,6 +92,22 @@ class Vectors(unittest.TestCase):
         expired = records.verify_note_receipt(RECEIPTS['creditor_portable'], now_ms=NOW + 10 * 86_400_000)
         self.assertIn('expires_at has passed', expired['limitations'][0])
         self.assertTrue(expired['server_claims']['stale'])
+
+    def test_an_offeree_checks_the_note_and_cover_without_the_agreement(self):
+        # M-115: under every default the offeree gets the note (naming its tracker and unit) and the portable proof.
+        r = records.verify_note_receipt(RECEIPTS['offeree_incomplete'], now_ms=NOW)
+        self.assertEqual((r['status'], r['valid'], r['instrument_verified'], r['errors']), ('incomplete', False, True, []))
+        self.assertEqual(names(r, None), ['origin.agreement'])
+        for check in ('origin.issuance.signature', 'origin.issuance.parties_and_units', 'backing.terms_hash',
+                      'backing.offer_signature', 'backing.accept_signature'):
+            self.assertIn(check, names(r, True))
+        self.assertIn(records.NOTE_RECEIPT_NO_AGREEMENT, r['limitations'])
+        mine = records.verify_note_receipt(RECEIPTS['creditor_portable'], now_ms=NOW)
+        self.assertNotIn(records.NOTE_RECEIPT_NO_AGREEMENT, mine['limitations'])
+        # The note checks over the tracker and unit it names only when the agreement is not there to name them.
+        forged = copy.deepcopy(RECEIPTS['creditor_portable'])
+        forged['origin']['issuance']['tracker_nft_id'] = 'ee' * 32
+        self.assertIn('origin.issuance.parties_and_units', names(records.verify_note_receipt(forged, now_ms=NOW), False))
 
     def test_exported_on_the_package(self):
         self.assertIs(valun.verify_note_receipt, records.verify_note_receipt)

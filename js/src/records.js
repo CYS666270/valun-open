@@ -263,6 +263,9 @@ export const NOTE_RECEIPT_LIMITS = Object.freeze([
   "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server "
     + "yourself.",
 ]);
+/** A receipt without the origin agreement (its two parties keep their deal private: M-115). */
+export const NOTE_RECEIPT_NO_AGREEMENT = "The origin deal's agreement is not in this receipt: its two parties keep their deal's terms private, so nothing "
+  + "here shows that deal's price or payee, or that the issuer agreed to it.";
 
 const isNull = v => v === null || v === undefined;
 const field = (o, k) => (isDict(o) && Object.hasOwn(o, k) ? o[k] : null);
@@ -301,6 +304,7 @@ class Receipt {
     this.errors = [];
     this.missing = [];
     this.surety = null;                 // a valun-guarantee/3 proof's terms, once its /3 fields check
+    this.noteNet = null;                // without the agreement: the tracker and unit the note names (M-115)
   }
 
   check(name, ok, detail) {
@@ -416,7 +420,9 @@ class Receipt {
     return {terms, payer, payee, amount};
   }
 
-  // The issuer's Basis note for the deal, over the message rebuilt with the agreement's tracker and unit.
+  // The issuer's Basis note for the deal, over the message rebuilt with the agreement's tracker and unit; without the
+  // agreement, with the tracker and unit the note names (servers name them since M-115; they must be this network's). An
+  // older server's note names neither, and cannot be checked without the agreement.
   issuance(issuance, agreement) {
     if (isNull(issuance)) {
       this.check('origin.issuance', null, 'not in this receipt (not disclosed)');
@@ -432,25 +438,33 @@ class Receipt {
       this.check('origin.issuance.fields', false, 'two keys, a positive total and a timestamp');
       return;
     }
+    const named = Object.hasOwn(issuance, 'tracker_nft_id') || Object.hasOwn(issuance, 'denomination');
+    const net = named ? {tracker_nft_id: field(issuance, 'tracker_nft_id'), denomination: field(issuance, 'denomination')} : null;
     const problems = [];
     if (i !== this.issuer.pubkey) problems.push("the note is not under the issuer's key");
+    if (net && !this.networkTerms(net, this.network)) problems.push("the tracker or denomination the note names is not this network's");
     if (agreement) {
       if (i !== agreement.payer.pubkey || r !== agreement.payee.pubkey) problems.push("the note's keys are not the agreement's payer and payee");
       if (agreement.amount !== null && total < agreement.amount) problems.push("the pair's total is less than the deal's price");
+      if (net && Object.keys(net).some(k => net[k] !== field(agreement.terms, k))) problems.push('the note names another tracker or unit than the agreement');
+    } else if (this.slice.amount > total) {
+      problems.push("the slice is larger than the pair's total the note signs");
     }
-    this.check('origin.issuance.parties_and_units', problems.length === 0, problems.join('; ') || "the note of the agreement's payer to its payee");
-    if (!agreement) {
+    this.check('origin.issuance.parties_and_units', problems.length === 0, problems.join('; ')
+      || (agreement ? "the note of the agreement's payer to its payee" : "the note of the receipt's issuer, at least the slice"));
+    const terms = agreement ? agreement.terms : net;
+    if (terms === null) {
       this.check('origin.issuance.signature', null, 'the agreement that names its tracker and unit is missing');
       return;
     }
-    const terms = agreement.terms;
     if (!this.networkTerms(terms, this.network)) {
       this.check('origin.issuance.signature', false, 'no tracker and unit to rebuild the note message with');
       return;
     }
+    if (!agreement) this.noteNet = {tracker_nft_id: terms.tracker_nft_id, denomination: terms.denomination};
     const message = noteMessage(hexToBytes(i), hexToBytes(r), total, ts, hexToBytes(terms.tracker_nft_id), terms.denomination);
     this.signature('origin.issuance.signature', field(issuance, 'signature'), message, i,
-      "the issuer's Basis note over (issuer, recipient, total, timestamp)");
+      "the issuer's Basis note over (issuer, recipient, total, timestamp)" + (agreement ? '' : ', on the tracker and unit the note names'));
   }
 
   // A portable guarantee: that it backs this deal's note, its hash and both signatures, and for valun-guarantee/3 its
@@ -492,6 +506,8 @@ class Receipt {
     if (due === null || expires === null || !(due < expires)) problems.push('due_at and expires_at must be ISO 8601 UTC times, due before expiry');
     if (agreement) {
       if (['tracker_nft_id', 'denomination'].some(k => field(terms, k) !== field(agreement.terms, k))) problems.push("another tracker or unit than the deal's");
+    } else if (this.noteNet) {
+      if (Object.entries(this.noteNet).some(([k, v]) => field(terms, k) !== v)) problems.push("another tracker or unit than the note's");
     } else if (!this.networkTerms(terms, this.network)) {
       problems.push("the tracker or denomination is not this network's");
     }
@@ -526,13 +542,13 @@ class Receipt {
       this.check(`${name}.fields`, false, "not a well-formed transfer of this issuer's note");
       return;
     }
-    if (!agreement || !this.networkTerms(agreement.terms, this.network)) {
+    const terms = agreement && this.networkTerms(agreement.terms, this.network) ? agreement.terms : this.noteNet;
+    if (!terms) {
       this.check(`${name}.signatures`, null, 'the agreement that names the tracker and unit is missing');
       return;
     }
-    const terms = agreement.terms;
     if (field(t, 'denomination') !== terms.denomination) {
-      this.check(`${name}.fields`, false, "another unit than the deal's");
+      this.check(`${name}.fields`, false, agreement ? "another unit than the deal's" : "another unit than the note's");
       return;
     }
     const nft = hexToBytes(terms.tracker_nft_id), denomination = terms.denomination;
@@ -660,6 +676,7 @@ class Receipt {
     if (this.surety) limits.push('The surety fee is a signed term: nothing here shows it was paid.');
     if (kind === 'creditor_bound_not_portable') limits.push('Its backing stays with one creditor: it does not follow a transfer to you.');
     if (kind === 'ergo_reserve' || kind === 'sats_htlc_lock') limits.push('Reserve evidence has no verifier yet: it is unverified. Do not treat the note as funded.');
+    if (isNull(field(origin, 'agreement'))) limits.push(NOTE_RECEIPT_NO_AGREEMENT);
     if (agreement && holder.id !== agreement.payee.id && chain.length === 0) {
       limits.push("No signature in this receipt shows how the units reached this holder (it is not the deal's payee).");
     }
@@ -679,15 +696,17 @@ class Receipt {
 
 /**
  * Check a valun-note-receipt/1 offline (the Python records.verify_note_receipt). Returns
- * {valid, status, signature_checks, errors, server_claims, reserve_proof, live_collateral_proven_offline, limitations}.
- * live_collateral_proven_offline is always false: signatures never show a box's state. status: 'verified' (every piece
- * of evidence it claims is there and checks), 'incomplete' (some is not there: an absent proof is unavailable, never
- * valid) or 'invalid'; valid is status === 'verified'. signature_checks: [{check, ok (true, false, or null:
- * unavailable), detail}]. server_claims: what only the server says (null when the receipt cannot be read).
- * reserve_proof: 'unavailable' (none in the receipt) or 'unverified' (reserve or HTLC evidence, or a signed shared
- * reserve reference: no offline verifier). nowMs:
- * the time the signed dates are judged at (default: this computer's clock). It reads no network and does not throw for a
- * malformed receipt.
+ * {valid, status, instrument_verified, signature_checks, errors, server_claims, reserve_proof,
+ * live_collateral_proven_offline, limitations}. live_collateral_proven_offline is always false: signatures never show a
+ * box's state. status: 'verified' (every piece of evidence it claims is there and checks), 'incomplete' (some is not
+ * there: an absent proof is unavailable, never valid) or 'invalid'; valid is status === 'verified'.
+ * instrument_verified (M-115): the signatures of the note itself verified, nothing failed, and nothing is missing but
+ * the origin agreement (its two parties may keep their deal private): the issuer's note and, for portable cover, the
+ * guarantee's hash and both signatures. signature_checks: [{check, ok (true, false, or null: unavailable), detail}].
+ * server_claims: what only the server says (null when the receipt cannot be read). reserve_proof: 'unavailable' (none
+ * in the receipt) or 'unverified' (reserve or HTLC evidence, or a signed shared reserve reference: no offline
+ * verifier). nowMs: the time the signed dates are judged at (default: this computer's clock). It reads no network and
+ * does not throw for a malformed receipt.
  */
 export function verifyNoteReceipt(receipt, {nowMs = null} = {}) {
   const now = nowMs === null || nowMs === undefined ? Date.now() : nowMs;
@@ -703,9 +722,15 @@ export function verifyNoteReceipt(receipt, {nowMs = null} = {}) {
   const terms = isDict(field(backing, 'terms')) ? backing.terms : {};
   const referenced = ['ergo_reserve', 'sats_htlc_lock'].includes(field(backing, 'type'))
     || (field(backing, 'type') === 'portable_guarantee_v3' && field(terms, 'backing_level') === 'shared_reserve');
+  const passed = new Set(report.checks.filter(c => c.ok === true).map(c => c.check));
+  const portable = typeof field(backing, 'type') === 'string' && Object.hasOwn(PORTABLE_BACKING, backing.type);
+  const instrument = !report.errors.length && report.missing.every(m => m.startsWith('origin.agreement'))
+    && passed.has('origin.issuance.signature')
+    && (!portable || ['terms_hash', 'offer_signature', 'accept_signature'].every(k => passed.has(`backing.${k}`)));
   return {
     valid: status === 'verified',
     status,
+    instrument_verified: instrument,
     signature_checks: report.checks,
     errors: report.errors,
     server_claims: claims,

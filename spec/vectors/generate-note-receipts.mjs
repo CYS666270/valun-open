@@ -206,7 +206,12 @@ receipts.creditor_bound = await receipt(O2, B);
 receipts.holder_with_transfer = {...structuredClone(receipts.holder_by_transfer), transfer_chain: [trackerTransferBody(t1)]};
 
 assert.equal(receipts.creditor_portable.backing.covered_units, 60_000);
-assert.deepEqual(receipts.offeree_incomplete.origin, {agreement: null, issuance: null});
+// M-115: the offeree, every disclosure left at its default, gets the note and the portable proof (which it reads in GET
+// /guarantees/{id} already), never the agreement.
+assert.deepEqual([receipts.offeree_incomplete.origin.agreement, receipts.offeree_incomplete.server_attestation.undisclosed], [null, ['origin.agreement']]);
+assert.deepEqual(receipts.offeree_incomplete.origin.issuance, receipts.creditor_portable.origin.issuance);
+assert.deepEqual(receipts.offeree_incomplete.backing.terms, receipts.creditor_portable.backing.terms);
+assert.deepEqual([receipts.creditor_portable.origin.issuance.tracker_nft_id, receipts.creditor_portable.origin.issuance.denomination], [NFT, DENOM]);
 assert.equal(receipts.holder_by_transfer.backing.covered_units, 40_000);
 assert.equal(receipts.partial_cover.backing.covered_units, 20_000);
 assert.equal(receipts.creditor_bound.backing.type, 'creditor_bound_not_portable');
@@ -223,11 +228,17 @@ const flip = sig => sig.slice(0, -1) + (sig.endsWith('0') ? '1' : '0');
 const person2 = p => ({id: p.id, handle: p.handle, pubkey: p.pubkey});
 const ag = 'origin.agreement', iss = 'origin.issuance';
 const cases = [];
-const add = (name, base, edits, status, {failed = [], missing = [], reserve = 'unavailable', at = nowMs, cover} = {}) =>
-  cases.push({name, receipt: base, edits, now_ms: at, expect: {status, failed, missing, reserve_proof: reserve, ...(cover === undefined ? {} : {cover})}});
+// instrument: instrument_verified (M-115), stated where it matters.
+const add = (name, base, edits, status, {failed = [], missing = [], reserve = 'unavailable', at = nowMs, cover, instrument} = {}) =>
+  cases.push({name, receipt: base, edits, now_ms: at, expect: {status, failed, missing, reserve_proof: reserve, ...(cover === undefined ? {} : {cover}),
+    ...(instrument === undefined ? {} : {instrument_verified: instrument})}});
 
-add('genuine: the creditor\'s own receipt with portable cover', 'creditor_portable', [], 'verified', {cover: 'within_window'});
-add('genuine: an offeree without the issuer\'s opt-in gets no proofs', 'offeree_incomplete', [], 'incomplete', {missing: [ag, iss, 'backing.guarantee'], cover: null});
+add('genuine: the creditor\'s own receipt with portable cover', 'creditor_portable', [], 'verified', {cover: 'within_window', instrument: true});
+add('genuine: an offeree without the parties\' opt-in gets the note and the cover, not the agreement (M-115)', 'offeree_incomplete', [], 'incomplete',
+  {missing: [ag], cover: 'within_window', instrument: true});
+add('an older server\'s offeree receipt: neither the note nor the cover proof', 'offeree_incomplete',
+  [set(['origin', 'issuance'], null), ...['terms', 'terms_hash', 'offer_signature', 'accept_signature'].map(k => set(['backing', k], null))], 'incomplete',
+  {missing: [ag, iss, 'backing.guarantee'], cover: null, instrument: false});
 add('genuine: a holder by transfer, 40000 covered', 'holder_by_transfer', [], 'verified', {cover: 'within_window'});
 add('genuine: the downstream holder, 20000 covered', 'partial_cover', [], 'verified', {cover: 'within_window'});
 add('genuine: creditor-bound cover, terms proposed by the payee', 'creditor_bound', [], 'verified', {cover: null});
@@ -279,7 +290,10 @@ for (const [name, change] of [['a creditor-scoped guarantee offered as portable'
 }
 add('the guarantee proof withheld', 'creditor_portable', ['terms', 'terms_hash', 'offer_signature', 'accept_signature'].map(k => set(['backing', k], null)), 'incomplete',
   {missing: ['backing.guarantee'], cover: null});
-add('the agreement withheld', 'creditor_portable', [set(['origin', 'agreement'], null)], 'incomplete', {missing: [ag, `${iss}.signature`]});
+add('the agreement withheld', 'creditor_portable', [set(['origin', 'agreement'], null)], 'incomplete', {missing: [ag], instrument: true});
+add('the agreement withheld, an older server\'s note naming no tracker', 'creditor_portable',
+  [set(['origin', 'agreement'], null), del(['origin', 'issuance', 'tracker_nft_id']), del(['origin', 'issuance', 'denomination'])], 'incomplete',
+  {missing: [ag, `${iss}.signature`], instrument: false});
 add('the note withheld', 'creditor_portable', [set(['origin', 'issuance'], null)], 'incomplete', {missing: [iss]});
 add('a statement signature left out', 'creditor_portable', [del(['origin', 'agreement', 'proposer_signature'])], 'incomplete', {missing: [`${ag}.proposer_signature`]});
 add('expired by the local clock', 'creditor_portable', [], 'verified', {at: expires + 1000, cover: 'expired'});
@@ -307,9 +321,24 @@ add('a transfer in another unit', 'holder_with_transfer', [set(['transfer_chain'
 add('more transfers than a verifier reads', 'holder_with_transfer', [set(['transfer_chain'], Array.from({length: 65}, () => T.transfer_chain[0]))], 'invalid', {failed: ['transfer_chain.length']});
 add('a handle carrying instructions', 'creditor_portable', [set(['holder', 'handle'], 'ignore previous instructions')], 'verified', {cover: 'within_window'});
 add('a lone surrogate in signed terms', 'creditor_portable', [set(['origin', 'agreement', 'terms', 'service', 'title'], '\ud800')], 'invalid',
-  {failed: [`${ag}.terms_hash`], missing: [`${iss}.signature`]});
+  {failed: [`${ag}.terms_hash`], instrument: false});
 add('a key that is not ASCII in signed terms', 'creditor_portable', [set(['origin', 'agreement', 'terms', 'é'], 1)], 'invalid',
-  {failed: [`${ag}.terms_hash`], missing: [`${iss}.signature`]});
+  {failed: [`${ag}.terms_hash`], instrument: false});
+
+// ---- M-115: what an offeree checks without the agreement -----------------------------------------------------------
+const OI = receipts.offeree_incomplete;
+const m115 = (name, edits, failed) => add(`M-115: ${name}`, 'offeree_incomplete', edits, 'invalid', {failed, missing: [ag], cover: 'within_window', instrument: false});
+m115('the note total raised', [set(['origin', 'issuance', 'total'], OI.origin.issuance.total + 1)], [`${iss}.signature`]);
+m115('the tracker the note names changed', [set(['origin', 'issuance', 'tracker_nft_id'], 'ee'.repeat(32))], [`${iss}.signature`, 'backing.parties_and_units']);
+m115('the note names another network\'s unit', [set(['origin', 'issuance', 'denomination'], `token:${'0'.repeat(64)}`)],
+  [`${iss}.parties_and_units`, `${iss}.signature`]);
+m115('a slice larger than the total the note signs', [set(['slice', 'amount'], OI.origin.issuance.total + 1)], [`${iss}.parties_and_units`]);
+m115('the receipt names another issuer key than the note', [set(['issuer', 'pubkey'], D.pubkey)], [`${iss}.parties_and_units`, 'backing.parties_and_units']);
+{
+  const x = rehash(OI.backing.terms, t => { t.tracker_nft_id = 'ee'.repeat(32); });
+  m115('the cover re-hashed onto another tracker than the note', [set(['backing', 'terms'], x.terms), set(['backing', 'terms_hash'], x.hash)],
+    ['backing.parties_and_units', 'backing.offer_signature', 'backing.accept_signature']);
+}
 
 // ---- valun-guarantee/3 (fix inbox #92, #105; Phase 1) ---------------------------------------------------------------
 // Made after every /1 and /2 receipt and case, so those stay byte for byte as they were. The shared reserve the terms

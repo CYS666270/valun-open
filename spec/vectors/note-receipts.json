@@ -1,11 +1,11 @@
 {
  "about": "valun-note-receipt/1 vectors (#231) from the server code, with public test keys; see generate-note-receipts.mjs",
  "server": {
-  "commit": "23c70aec26f2c86502fb0c51e7eb11fb2a1f2f93",
+  "commit": "0b2bfa18ab9663e3563ed5017bd4a454e28e3247",
   "sources": {
-   "lib/pilot/receipts.mjs": "238a40a4252d34c81a6f89af5e8f47f6866b3d4485271920a3d935fd9743ce95",
-   "lib/pilot/core.mjs": "049d5dfe654965583b8c6d14ccfa72835692cd9495b6d416112520f929a8e99c",
-   "lib/pilot/guarantees.mjs": "1c5efa89654dd2165096472fcb543de3dee552af378d7a4d950a7830e36715ca",
+   "lib/pilot/receipts.mjs": "8f7bceaed44e330cc71e30c9bb3d38577503af26e66584b985eb752630b0f3b1",
+   "lib/pilot/core.mjs": "d2a57d2310b2521c339632a892393ad7081a8a0582bf60cb8f31b158415aa916",
+   "lib/pilot/guarantees.mjs": "5680de289434c8cbd452e03a2d4f1e990e663fdc1a8efd3efaaf630585f005e6",
    "lib/pilot/lots.mjs": "36f492fd51fb292c058bdc6254f9776dd43798d16306a58ec213ec1a317cbac3",
    "lib/pilot/novation.mjs": "57808ef18ba9fe8847fd5f797549f3a0d1ded8c41a916dc49e341ab92d7098bd",
    "lib/pilot/surety.mjs": "5c2688517eaffb66ffa8a5ad8f7c816077af3c4764e5f5b7d2c3d51fe887c0bf"
@@ -76,6 +76,8 @@
      "recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
      "total": 100000,
      "timestamp": 1795867213997,
+     "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "denomination": "erg",
      "signature": "0287337dde2f58f0f903701792eed936d0717306a1e6b990145c0c271ba469c8250057543ceac01be48bb8d7cf79915b0103d3392e41ec767c23bb5adc2a26c942"
     }
    },
@@ -159,15 +161,55 @@
    },
    "origin": {
     "agreement": null,
-    "issuance": null
+    "issuance": {
+     "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+     "recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+     "total": 100000,
+     "timestamp": 1795867213997,
+     "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "denomination": "erg",
+     "signature": "0287337dde2f58f0f903701792eed936d0717306a1e6b990145c0c271ba469c8250057543ceac01be48bb8d7cf79915b0103d3392e41ec767c23bb5adc2a26c942"
+    }
    },
    "transfer_chain": [],
    "backing": {
     "type": "portable_guarantee_v2",
-    "terms": null,
-    "terms_hash": null,
-    "offer_signature": null,
-    "accept_signature": null,
+    "terms": {
+     "protocol": "valun-guarantee/2",
+     "network": "valun-testnet-1",
+     "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "denomination": "erg",
+     "guarantee_id": "vg_bf5c51c6634310fd",
+     "nonce": "9071093adaf5757ff1c9c1bd568a557d",
+     "backer": {
+      "id": "vp_a8e93b333e7a",
+      "pubkey": "02427a920622fde3533e4c1544e4f385b53fa1052112f26e0013cccd6617b83235"
+     },
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "creditor": {
+      "id": "vp_2d2e299c191e",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "cap": {
+      "amount": 60000,
+      "unit": "nanoERG"
+     },
+     "due_at": "2026-11-28T11:59:15.600Z",
+     "expires_at": "2026-12-03T12:00:15.600Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-29T12:00:15.600Z",
+     "note": "vector guarantee",
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_5a0cc345275478d0",
+     "covers": "issuer_payment_for_deal",
+     "allocation": "fifo"
+    },
+    "terms_hash": "3923c0e8d82ead5f0c7d9b3e36022237405755a585adf5add46ccef944b18a47",
+    "offer_signature": "03c0cb072bbb957bf31cabe72b0ced25f6891940e6ef629d6574c09e0bf8de5aa952e5f9826e6e23604b794185aa74271ec768aedda9f2483db3132b276fdde2df",
+    "accept_signature": "0210585b98324e615d61503525fb76bfa45d1fee1cc18fed4badce8c637398b1bc55cef7aa5bfb4f6009fe0be4454f47f7a20128303eaf9b1974b8d695a49c5c00",
     "covered_units": 60000
    },
    "server_attestation": {
@@ -185,9 +227,7 @@
     "ledger_confirmation": "confirmed",
     "access": "offeree",
     "undisclosed": [
-     "origin.agreement",
-     "origin.issuance",
-     "backing"
+     "origin.agreement"
     ]
    }
   },
@@ -253,6 +293,8 @@
      "recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
      "total": 100000,
      "timestamp": 1795867213997,
+     "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "denomination": "erg",
      "signature": "0287337dde2f58f0f903701792eed936d0717306a1e6b990145c0c271ba469c8250057543ceac01be48bb8d7cf79915b0103d3392e41ec767c23bb5adc2a26c942"
     }
    },
@@ -376,6 +418,8 @@
      "recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
      "total": 100000,
      "timestamp": 1795867213997,
+     "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "denomination": "erg",
      "signature": "0287337dde2f58f0f903701792eed936d0717306a1e6b990145c0c271ba469c8250057543ceac01be48bb8d7cf79915b0103d3392e41ec767c23bb5adc2a26c942"
     }
    },
@@ -499,6 +543,8 @@
      "recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
      "total": 25000,
      "timestamp": 1795867248997,
+     "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "denomination": "erg",
      "signature": "0231ba84b9410935673624f2dd823b0a1e0c23ee72da9274f7cec54d0144f629e920bd6f8615dbe8298f8f9940689be67364387bf2bf3fdbe426ed1e46e062bf15"
     }
    },
@@ -585,6 +631,8 @@
      "recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
      "total": 100000,
      "timestamp": 1795867213997,
+     "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "denomination": "erg",
      "signature": "0287337dde2f58f0f903701792eed936d0717306a1e6b990145c0c271ba469c8250057543ceac01be48bb8d7cf79915b0103d3392e41ec767c23bb5adc2a26c942"
     }
    },
@@ -728,6 +776,8 @@
      "recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
      "total": 35000,
      "timestamp": 1795867258997,
+     "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "denomination": "erg",
      "signature": "0233ec09c6ee7ca228d225052136412a92d04281a458bdc06dfe91dc0bd7e502bd36d0fd9761aecdd3fc16a920c3b15aeeb85b84a5d4c36c35340cd1c613cfdcda"
     }
    },
@@ -877,6 +927,8 @@
      "recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
      "total": 44000,
      "timestamp": 1795867268997,
+     "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "denomination": "erg",
      "signature": "03ea5e64be89d374b5928a9f3abf34543cc257d526c2ad593c245a3a3d9667a3802f32075d4822fa97162e80e78b29cbf3520cd1229785d40c139eb79930da6192"
     }
    },
@@ -961,13 +1013,66 @@
     "failed": [],
     "missing": [],
     "reserve_proof": "unavailable",
-    "cover": "within_window"
+    "cover": "within_window",
+    "instrument_verified": true
    }
   },
   {
-   "name": "genuine: an offeree without the issuer's opt-in gets no proofs",
+   "name": "genuine: an offeree without the parties' opt-in gets the note and the cover, not the agreement (M-115)",
    "receipt": "offeree_incomplete",
    "edits": [],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "incomplete",
+    "failed": [],
+    "missing": [
+     "origin.agreement"
+    ],
+    "reserve_proof": "unavailable",
+    "cover": "within_window",
+    "instrument_verified": true
+   }
+  },
+  {
+   "name": "an older server's offeree receipt: neither the note nor the cover proof",
+   "receipt": "offeree_incomplete",
+   "edits": [
+    {
+     "path": [
+      "origin",
+      "issuance"
+     ],
+     "value": null
+    },
+    {
+     "path": [
+      "backing",
+      "terms"
+     ],
+     "value": null
+    },
+    {
+     "path": [
+      "backing",
+      "terms_hash"
+     ],
+     "value": null
+    },
+    {
+     "path": [
+      "backing",
+      "offer_signature"
+     ],
+     "value": null
+    },
+    {
+     "path": [
+      "backing",
+      "accept_signature"
+     ],
+     "value": null
+    }
+   ],
    "now_ms": 1795867216600,
    "expect": {
     "status": "incomplete",
@@ -978,7 +1083,8 @@
      "backing.guarantee"
     ],
     "reserve_proof": "unavailable",
-    "cover": null
+    "cover": null,
+    "instrument_verified": false
    }
   },
   {
@@ -1907,10 +2013,50 @@
     "status": "incomplete",
     "failed": [],
     "missing": [
+     "origin.agreement"
+    ],
+    "reserve_proof": "unavailable",
+    "instrument_verified": true
+   }
+  },
+  {
+   "name": "the agreement withheld, an older server's note naming no tracker",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "origin",
+      "agreement"
+     ],
+     "value": null
+    },
+    {
+     "path": [
+      "origin",
+      "issuance",
+      "tracker_nft_id"
+     ],
+     "delete": true
+    },
+    {
+     "path": [
+      "origin",
+      "issuance",
+      "denomination"
+     ],
+     "delete": true
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "incomplete",
+    "failed": [],
+    "missing": [
      "origin.agreement",
      "origin.issuance.signature"
     ],
-    "reserve_proof": "unavailable"
+    "reserve_proof": "unavailable",
+    "instrument_verified": false
    }
   },
   {
@@ -3646,10 +3792,9 @@
     "failed": [
      "origin.agreement.terms_hash"
     ],
-    "missing": [
-     "origin.issuance.signature"
-    ],
-    "reserve_proof": "unavailable"
+    "missing": [],
+    "reserve_proof": "unavailable",
+    "instrument_verified": false
    }
   },
   {
@@ -3672,10 +3817,212 @@
     "failed": [
      "origin.agreement.terms_hash"
     ],
-    "missing": [
+    "missing": [],
+    "reserve_proof": "unavailable",
+    "instrument_verified": false
+   }
+  },
+  {
+   "name": "M-115: the note total raised",
+   "receipt": "offeree_incomplete",
+   "edits": [
+    {
+     "path": [
+      "origin",
+      "issuance",
+      "total"
+     ],
+     "value": 100001
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
      "origin.issuance.signature"
     ],
-    "reserve_proof": "unavailable"
+    "missing": [
+     "origin.agreement"
+    ],
+    "reserve_proof": "unavailable",
+    "cover": "within_window",
+    "instrument_verified": false
+   }
+  },
+  {
+   "name": "M-115: the tracker the note names changed",
+   "receipt": "offeree_incomplete",
+   "edits": [
+    {
+     "path": [
+      "origin",
+      "issuance",
+      "tracker_nft_id"
+     ],
+     "value": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "origin.issuance.signature",
+     "backing.parties_and_units"
+    ],
+    "missing": [
+     "origin.agreement"
+    ],
+    "reserve_proof": "unavailable",
+    "cover": "within_window",
+    "instrument_verified": false
+   }
+  },
+  {
+   "name": "M-115: the note names another network's unit",
+   "receipt": "offeree_incomplete",
+   "edits": [
+    {
+     "path": [
+      "origin",
+      "issuance",
+      "denomination"
+     ],
+     "value": "token:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "origin.issuance.parties_and_units",
+     "origin.issuance.signature"
+    ],
+    "missing": [
+     "origin.agreement"
+    ],
+    "reserve_proof": "unavailable",
+    "cover": "within_window",
+    "instrument_verified": false
+   }
+  },
+  {
+   "name": "M-115: a slice larger than the total the note signs",
+   "receipt": "offeree_incomplete",
+   "edits": [
+    {
+     "path": [
+      "slice",
+      "amount"
+     ],
+     "value": 100001
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "origin.issuance.parties_and_units"
+    ],
+    "missing": [
+     "origin.agreement"
+    ],
+    "reserve_proof": "unavailable",
+    "cover": "within_window",
+    "instrument_verified": false
+   }
+  },
+  {
+   "name": "M-115: the receipt names another issuer key than the note",
+   "receipt": "offeree_incomplete",
+   "edits": [
+    {
+     "path": [
+      "issuer",
+      "pubkey"
+     ],
+     "value": "0359359e3ff35b4363ff2678769d2b4c2132aa08eaafe9a0d826a90a460e7d590c"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "origin.issuance.parties_and_units",
+     "backing.parties_and_units"
+    ],
+    "missing": [
+     "origin.agreement"
+    ],
+    "reserve_proof": "unavailable",
+    "cover": "within_window",
+    "instrument_verified": false
+   }
+  },
+  {
+   "name": "M-115: the cover re-hashed onto another tracker than the note",
+   "receipt": "offeree_incomplete",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "terms"
+     ],
+     "value": {
+      "protocol": "valun-guarantee/2",
+      "network": "valun-testnet-1",
+      "tracker_nft_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "denomination": "erg",
+      "guarantee_id": "vg_bf5c51c6634310fd",
+      "nonce": "9071093adaf5757ff1c9c1bd568a557d",
+      "backer": {
+       "id": "vp_a8e93b333e7a",
+       "pubkey": "02427a920622fde3533e4c1544e4f385b53fa1052112f26e0013cccd6617b83235"
+      },
+      "issuer": {
+       "id": "vp_2722c208a456",
+       "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+      },
+      "creditor": {
+       "id": "vp_2d2e299c191e",
+       "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+      },
+      "cap": {
+       "amount": 60000,
+       "unit": "nanoERG"
+      },
+      "due_at": "2026-11-28T11:59:15.600Z",
+      "expires_at": "2026-12-03T12:00:15.600Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-29T12:00:15.600Z",
+      "note": "vector guarantee",
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_5a0cc345275478d0",
+      "covers": "issuer_payment_for_deal",
+      "allocation": "fifo"
+     }
+    },
+    {
+     "path": [
+      "backing",
+      "terms_hash"
+     ],
+     "value": "9a992813b21baf4354f4aaeba0af8c35d854abb0cb621a90291c984902df94f1"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "backing.parties_and_units",
+     "backing.offer_signature",
+     "backing.accept_signature"
+    ],
+    "missing": [
+     "origin.agreement"
+    ],
+    "reserve_proof": "unavailable",
+    "cover": "within_window",
+    "instrument_verified": false
    }
   },
   {
