@@ -22,7 +22,7 @@ permissions:
   contents: read
 env:
   # Hermes plugin 0.7.11: the commit the conformance checks run against. Must equal the plugin pin in ci.yml.
-  PLUGIN_SHA: cb2f834c6c122287ea93395bbd96fd5f4fcfdda9
+  PLUGIN_SHA: 005543b6aec0a129d561f142196f7490a214d62e
 jobs:
   verify:
     runs-on: ubuntu-latest
