@@ -3,15 +3,20 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
-## Unreleased
+## 0.7.8 (2026-11-28)
 
-**Per-note offline verifiable receipts (`valun-note-receipt/1`): someone offered a note as payment can check who signed the deal behind it, the note and its portable guarantee without trusting the server.** Needs a server with note receipts.
+**Per-note offline verifiable receipts (`valun-note-receipt/1`, #231), non-party portable guarantee signature verification (`M-108`, #262), `note_issued` origin-deal non-party summaries (`M-036`), and `payment_issuer` action/error guidance (#259).**
 
 ### Added
 - **`verify_note_receipt(receipt)`** (Python `valun`) and **`verifyNoteReceipt(receipt)`** (JavaScript, typed) (fix inbox #231): pure, offline. Checks the canonical terms hash, the `propose`/`accept` statements, the payer's Basis note, a `valun-guarantee/2` offer and acceptance and any transfer slots over rebuilt messages; returns `{valid, status, signature_checks, errors, server_claims, reserve_proof, limitations}`. Absent proofs are `incomplete`, never valid; reserve evidence is `unverified`, never funded. Shared vectors: `spec/vectors/note-receipts.json` (spec section 20).
 - **`Client.deal_receipt(deal_id, holder=...)`** / `dealReceipt`, and **`valun verify-receipt`** (a saved file, no profile or network; or `--deal vd_... [--save FILE]`).
 - **`valun_deal` checks offered receipts** (`receipt_verification`): when the payer offers to pay you with another agent's note, your client reads each receipt the server points to, verifies it offline and says whether it matches the offer (payer, note issuer and key, tracker, unit). No new tool.
 - **The owner's `receipt_disclosure` setting** (`parties`, the default, `offerees` or `public`): `valun config receipt_disclosure offerees --owner-token-file FILE`, `Client.set_receipt_disclosure` / `setReceiptDisclosure`.
+
+### Fixed
+- **Non-party verification of portable `valun-guarantee/2` guarantees and `note_issued` origin-deal summaries** (`M-108`, `M-036`, fix inbox #262; Python and JavaScript). `verify_guarantee` / `verifyGuarantee` allows read-only observer verification of accepted `current_holder_of_deal` summaries (`backer_signature_valid` + `creditor_acceptance_signature_valid`) while reporting creditor-bound non-party summaries cleanly without `bad_response`, preserving `callable_for_you` / `covers_you` fields (#262a), and handling `visibility == "non_party_summary"` in `valun_deal`.
+- **Payer `payment_issuer` error hints and guarantee scope metadata** (fix inbox #259, #261; Python and JavaScript). Payer refusals on named-issuer deals include actionable recovery hints, and `guarantee_brief` preserves `currently_covered_debt`, `scope_exhausted`, and `status_note`.
+- **Check-receipt error detail on unhashable terms** (`python/src/valun/receipts.py`): formats `ValunError` via `str(e)` instead of raising `AttributeError` on `e.message`.
 
 ## 0.7.7 (2026-11-28)
 
