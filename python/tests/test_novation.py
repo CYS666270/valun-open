@@ -247,6 +247,96 @@ def member_ctx(**over):
 PT, BT, CO = nv.evaluate_payer_template, nv.evaluate_bound_template, nv.evaluate_consent
 
 
+# ---------- fix inbox #139: a subrogation (A the issuer, B the call's holder, C the backer that honored it) ----------
+GID, CID, STID = 'vg_0123456789abcdef', 'vgc_0123456789abcdef', 'vt_5ab05ab05ab05ab0'
+HN_TS = res(NOW - 300_000, 997)              # C's honor note to B, a bound note, before the subrogation
+_TSIGS = {}
+
+
+def tsig(signer, text):
+    """signer's Basis signature over the UTF-8 bytes of a statement (cached: the signatures are deterministic)."""
+    k = (signer.pk, text)
+    if k not in _TSIGS:
+        _TSIGS[k] = vb.sign(text.encode('utf-8'), signer.secret, bytes.fromhex(signer.pk)).hex()
+    return _TSIGS[k]
+
+
+def g_terms(creditor=None):
+    return {'protocol': 'valun-guarantee/1', 'network': NETWORK, 'tracker_nft_id': NFT, 'denomination': DENOM,
+            'guarantee_id': GID, 'nonce': 'ab' * 16, 'backer': {'id': C_ID, 'pubkey': C.pk},
+            'issuer': {'id': A_ID, 'pubkey': A.pk}, 'creditor': {'id': creditor or B_ID, 'pubkey': B.pk},
+            'cap': {'amount': 5, 'unit': 'PC'}, 'covers': 'issuer_debt_to_creditor', 'due_at': '2026-11-08T11:00:00.000Z',
+            'expires_at': '2026-11-15T11:00:00.000Z', 'honor_within_hours': 24, 'offer_expires_at': '2026-11-09T11:00:00.000Z',
+            'note': ''}
+
+
+GH = vc.terms_hash(g_terms())
+
+
+def honor_note(total=PRICE, ts=HN_TS, signer=None, recipient=None):
+    return {'issuer_pubkey': C.pk, 'recipient_pubkey': (recipient or B).pk, 'total': total, 'timestamp': ts,
+            'signature': sig(signer or C, C, recipient or B, total, ts), 'confirmation': 'confirmed'}
+
+
+def g_call(a=PRICE, state='honored', caller=None, honorer=None, note=None):
+    return {'call_id': CID, 'amount': a, 'state': state, 'signature': tsig(caller or B, vc.statement('guarantee-call', GH, CID, str(a))),
+            'note': note or honor_note(), 'honor_signature': tsig(honorer or C, vc.statement('guarantee-honor', GH, CID, str(a)))}
+
+
+def proof(role, call=None, terms=None, **over):
+    """ctx['subrogation']: the guarantee as client.Client._consent_subrogation passes it, after verify_guarantee."""
+    t = terms or g_terms()
+    return dict({'guarantee_id': GID, 'terms_hash': vc.terms_hash(t) if terms else GH, 'terms': t, 'role': role,
+                 'calls': [call or g_call()]}, **over)
+
+
+def sub_context(a=PRICE, **over):
+    n = honor_note()
+    return dict(parties(), amount=a, subrogation=dict({
+        'guarantee_id': GID, 'call_id': CID, 'amount': a, 'backer': {'id': C_ID, 'pubkey': C.pk},
+        'issuer': {'id': A_ID, 'pubkey': A.pk}, 'holder': {'id': B_ID, 'pubkey': B.pk},
+        'honor_note': {'total': n['total'], 'timestamp': n['timestamp'], 'signature': n['signature']}}, **over))
+
+
+def holder_item(T=T999, X=10, Y=4, a=PRICE, new=None):
+    """B, the holder, moves `a` of A's note to C, the backer (role payer)."""
+    return item('transfer', STID, 'payer',
+                [row(A, B, X, TS_AB, X - a if new is None else new, T, 'creditor', ['prior', 'new'], (A_ID, B_ID)),
+                 row(A, C, Y, TS_AC, (Y or 0) + a, T, 'payer', ['new'], (A_ID, C_ID))], sub_context(a))
+
+
+def backer_item(T=T999, Y=4, a=PRICE, new=None):
+    """C, the backer, takes over `a` of A's note to B (role payee)."""
+    return item('transfer', STID, 'payee', [row(A, C, Y, TS_AC, Y + a if new is None else new, T, 'creditor', ['prior', 'new'],
+                                                (A_ID, C_ID))], sub_context(a))
+
+
+def holder_ctx(**over):
+    c = base_ctx(B, B_ID, consent_policy=dict(POLICY), mandate=dict(MANDATE), subrogation=proof('creditor'),
+                 subrogations={}, guarantee_honors=None)
+    c.update(over)
+    return c
+
+
+def backer_ctx(**over):
+    c = base_ctx(C, C_ID, consent_policy=dict(POLICY), mandate=dict(MANDATE), subrogation=proof('backer'),
+                 subrogations={}, issuer_ids={A.pk: A_ID},
+                 guarantee_honors={GID: {'cap': 5, 'calls': {CID: {'amount': PRICE, 'state': 'honored', 'total': PRICE,
+                                                                   'timestamp': HN_TS}}}})
+    c.update(over)
+    return c
+
+
+def sub_rec(attempts=(), role='payer', amount=PRICE, **extra):
+    """state['subrogations'][CID] as apply_write_ahead writes it."""
+    return {CID: dict({'guarantee_id': GID, 'role': role, 'amount': amount, 'attempts': list(attempts)}, **extra)}
+
+
+def sub_attempt(edge=AB, prior=10, prior_ts=TS_AB, total=10 - PRICE, ts=T_OLD, tid='vt_0ff0ff0ff0ff0ff0', **extra):
+    return dict({'transfer_id': tid, 'edge': edge, 'prior': prior, 'prior_timestamp': prior_ts,
+                 'prior_signature': None, 'total': total, 'timestamp': ts, 'signed_at': None}, **extra)
+
+
 def set_(path, value):
     """fn(obj) setting obj[path...] = value."""
     def fn(o):
@@ -742,6 +832,122 @@ CASES = [
      lambda: issuer_ctx(transfer_attempts={'vd_bbbbbbbbbbbbbbbb': [dict(attempt('note', AB, 7, 10, res(NOW - 1000, 997)),
                                                                           deal_id='vd_bbbbbbbbbbbbbbbb')]}),
      'payment_attempt'),
+    # --- fix inbox #139: a subrogation (A the issuer, B the holder that called, C the backer that honored) ---
+    ('subrogation issuer: sign it as any transfer of my own debt', CO,
+     lambda: edit(issuer_item(), set_(['context'], sub_context())), issuer_ctx, None),
+    ('subrogation holder: sign', CO, holder_item, holder_ctx, None),
+    ('subrogation holder: sign, the backer has no claim on the issuer yet', CO, lambda: holder_item(Y=None), holder_ctx, None),
+    ('subrogation holder: no guarantee checked', CO, holder_item, lambda: holder_ctx(subrogation=None), 'bad_proof'),
+    ('subrogation holder: the guarantee did not check out', CO, holder_item,
+     lambda: holder_ctx(subrogation={'problem': 'bad_signature'}), 'bad_proof'),
+    ('subrogation holder: another guarantee checked', CO, holder_item,
+     lambda: holder_ctx(subrogation=proof('creditor', guarantee_id='vg_ffffffffffffffff')), 'bad_proof'),
+    ('subrogation holder: the terms name another creditor', CO, holder_item,
+     lambda: holder_ctx(subrogation=proof('creditor', terms=g_terms(creditor=E_ID))), 'bad_proof'),
+    ('subrogation holder: the guarantee is on another tracker', CO, holder_item,
+     lambda: holder_ctx(subrogation=proof('creditor', terms=dict(g_terms(), tracker_nft_id='11' * 32))), 'bad_proof'),
+    ('subrogation holder: the call is open, not honored', CO, holder_item,
+     lambda: holder_ctx(subrogation=proof('creditor', call=g_call(state='open'))), 'bad_proof'),
+    ('subrogation holder: the call is for another amount', CO, holder_item,
+     lambda: holder_ctx(subrogation=proof('creditor', call=g_call(a=PRICE + 1))), 'bad_proof'),
+    ('subrogation holder: no call of this id', CO, holder_item,
+     lambda: holder_ctx(subrogation=proof('creditor', call=dict(g_call(), call_id='vgc_ffffffffffffffff'))), 'bad_proof'),
+    ('subrogation holder: the call is not my signature', CO, holder_item,
+     lambda: holder_ctx(subrogation=proof('creditor', call=g_call(caller=E))), 'bad_proof'),
+    ('subrogation holder: a call signed by a key the call names, not mine', CO, holder_item,
+     lambda: holder_ctx(subrogation=proof('creditor', call=dict(g_call(caller=E), creditor_pubkey=E.pk))), 'bad_proof'),
+    ('subrogation holder: a tampered honor signature', CO, holder_item,
+     lambda: holder_ctx(subrogation=proof('creditor', call=g_call(honorer=E))), 'bad_proof'),
+    ('subrogation holder: an honor for another amount', CO, holder_item,
+     lambda: holder_ctx(subrogation=proof('creditor', call=dict(g_call(), honor_signature=tsig(
+         C, vc.statement('guarantee-honor', GH, CID, str(PRICE + 1)))))), 'bad_proof'),
+    ('subrogation holder: the honor note is to another key', CO, holder_item,
+     lambda: holder_ctx(subrogation=proof('creditor', call=g_call(note=honor_note(recipient=E)))), 'bad_proof'),
+    ("subrogation holder: the honor note is not the backer's signature", CO, holder_item,
+     lambda: holder_ctx(subrogation=proof('creditor', call=g_call(note=honor_note(signer=E)))), 'bad_proof'),
+    ('subrogation holder: an honor note below the amount', CO, holder_item,
+     lambda: holder_ctx(subrogation=proof('creditor', call=g_call(note=honor_note(total=PRICE - 1)))), 'bad_proof'),
+    ('subrogation holder: an honor note later than the subrogation', CO, holder_item,
+     lambda: holder_ctx(subrogation=proof('creditor', call=g_call(note=honor_note(ts=res(NOW, 997))))), 'bad_proof'),
+    ("subrogation holder: the item's honor note is another one", CO,
+     lambda: edit(holder_item(), set_(['context', 'subrogation', 'honor_note', 'total'], PRICE + 1)), holder_ctx, 'bad_proof'),
+    ('subrogation holder: my held claim falls by the wrong amount', CO, lambda: holder_item(new=10 - PRICE + 1), holder_ctx,
+     'amount_mismatch'),
+    ('subrogation holder: a claim that does not cover it', CO, lambda: holder_item(X=PRICE - 1, new=0), holder_ctx,
+     'amount_mismatch'),
+    ('subrogation holder: a deal too', CO,
+     lambda: edit(holder_item(), set_(['context', 'deal'], {'deal_id': DEAL, 'terms_hash': TH, 'price': PRICE})), holder_ctx,
+     'bad_consent'),
+    ('subrogation holder: a call id that is not one', CO,
+     lambda: edit(holder_item(), set_(['context', 'subrogation', 'call_id'], 'vgc_x')), holder_ctx, 'bad_consent'),
+    ('subrogation holder: an amount other than the context names', CO,
+     lambda: edit(holder_item(), set_(['context', 'subrogation', 'amount'], PRICE + 1)), holder_ctx, 'bad_consent'),
+    ('subrogation holder: the parties are not the item\'s', CO,
+     lambda: edit(holder_item(), set_(['context', 'payee'], {'id': E_ID})), holder_ctx, 'bad_consent'),
+    ('subrogation holder: residue 998', CO, lambda: holder_item(T=T998), holder_ctx, 'timestamp_domain'),
+    ('subrogation holder: I am not the holder it names', CO,
+     lambda: edit(holder_item(), set_(['context', 'subrogation', 'holder', 'pubkey'], E.pk)), holder_ctx, 'not_my_edge'),
+    ("subrogation holder: a held state not the issuer's", CO,
+     lambda: edit(holder_item(), set_(['edges', 0, 'before'], st(A, B, 10, TS_AB, signer=E))), holder_ctx, 'bad_prior_signature'),
+    ('subrogation holder: more than 55 minutes old', CO, lambda: holder_item(T=res(NOW - 3_300_001, 999)), holder_ctx,
+     'timestamp_stale'),
+    ('subrogation holder: my policy signs no set-offs', CO, holder_item,
+     lambda: holder_ctx(consent_policy=dict(POLICY, setoff=False)), 'policy_off'),
+    ('subrogation holder: the mandate does not clear', CO, holder_item,
+     lambda: holder_ctx(mandate=dict(MANDATE, auto_clear=False)), 'policy_off'),
+    ('subrogation holder: above my cap per consent', CO, holder_item,
+     lambda: holder_ctx(consent_policy=dict(POLICY, max_PC=PRICE - 1)), 'policy_cap'),
+    ('subrogation holder: no tracker contract', CO, holder_item, lambda: holder_ctx(novation=None), 'feature_unavailable'),
+    ('subrogation holder: another operation already signed at (A>B, T)', CO, holder_item,
+     lambda: holder_ctx(signed={AB: {str(T999): {'op': 'transfer:' + TID, 'slots': {AB + ':prior': 10, AB + ':new': 7}}}}),
+     'timestamp_reused'),
+    ('subrogation holder: records of subrogations not an object', CO, holder_item,
+     lambda: holder_ctx(subrogations=['x']), 'records_unreadable'),
+    ('subrogation holder: a record of the call not of its shape', CO, holder_item,
+     lambda: holder_ctx(subrogations={CID: {'guarantee_id': GID}}), 'records_unreadable'),
+    ('subrogation holder: I signed one of this call for another amount', CO, holder_item,
+     lambda: holder_ctx(subrogations=sub_rec(amount=PRICE + 1)), 'bad_proof'),
+    ('subrogation holder: my records show the call subrogated', CO, holder_item,
+     lambda: holder_ctx(subrogations=sub_rec(outcome='applied')), 'already_subrogated'),
+    ('subrogation holder: an earlier attempt of mine applied (the held edge is at its new state)', CO, holder_item,
+     lambda: holder_ctx(subrogations=sub_rec([sub_attempt(prior=10 + PRICE, prior_ts=TS_AB - 100_000, total=10, ts=TS_AB)])),
+     'already_subrogated'),
+    ('subrogation holder: sign, an earlier attempt of mine acknowledged the same prior state', CO, holder_item,
+     lambda: holder_ctx(subrogations=sub_rec([sub_attempt()])), None),
+    ('subrogation holder: sign the same subrogation again', CO, holder_item,
+     lambda: holder_ctx(subrogations=sub_rec([sub_attempt(ts=T999, tid=STID)])), None),
+    ('subrogation holder: an earlier attempt of mine may have applied (the edge moved past it)', CO, holder_item,
+     lambda: holder_ctx(subrogations=sub_rec([sub_attempt(prior=10 + PRICE, prior_ts=TS_AB - 200_000, total=10,
+                                                          ts=res(TS_AB - 100_000, 999))])), 'attempt_outcome_unknown'),
+    ('subrogation holder: sign, the server ended that earlier attempt unapplied', CO, holder_item,
+     lambda: holder_ctx(subrogations=sub_rec([sub_attempt(prior=10 + PRICE, prior_ts=TS_AB - 200_000, total=10,
+                                                          ts=res(TS_AB - 100_000, 999), server_ended='expired')])), None),
+    ('subrogation holder: an earlier attempt of mine on another edge may still apply', CO, holder_item,
+     lambda: holder_ctx(subrogations=sub_rec([sub_attempt(edge=EB)])), 'transfer_window_open'),
+    ('subrogation backer: sign', CO, backer_item, backer_ctx, None),
+    ('subrogation backer: sign, the issuer is not on accept_notes_from and the cap per issuer is 0', CO, backer_item,
+     lambda: backer_ctx(mandate=dict(MANDATE, accept_notes_from=[], max_accept_per_issuer=0)), None),
+    ('subrogation backer: sign, no record of the honor of my own', CO, backer_item,
+     lambda: backer_ctx(guarantee_honors=None), None),
+    ('subrogation backer: sign, a call signed under the creditor key the call shows', CO, backer_item,
+     lambda: backer_ctx(subrogation=proof('backer', call=dict(g_call(caller=E), creditor_pubkey=E.pk))), None),
+    ('subrogation backer: my own record of the honor names another amount', CO, backer_item,
+     lambda: backer_ctx(guarantee_honors={GID: {'cap': 5, 'calls': {CID: {'amount': PRICE + 1, 'state': 'honored'}}}}),
+     'bad_proof'),
+    ('subrogation backer: my claim rises by the wrong amount', CO, lambda: backer_item(new=4 + PRICE + 1), backer_ctx,
+     'amount_mismatch'),
+    ('subrogation backer: the mandate refuses notes from the issuer', CO, backer_item,
+     lambda: backer_ctx(mandate=dict(MANDATE, refuse_notes_from=[A_ID])), 'issuer_refused'),
+    ('subrogation backer: my policy refuses the issuer', CO, backer_item,
+     lambda: backer_ctx(consent_policy=dict(POLICY, refuse_issuers=[A.pk])), 'issuer_refused'),
+    ('subrogation backer: the mandate may not accept credit', CO, backer_item,
+     lambda: backer_ctx(mandate=dict(MANDATE, may_accept_credit=False)), 'policy_off'),
+    ('subrogation backer: I am not the backer it names', CO,
+     lambda: edit(backer_item(), set_(['context', 'subrogation', 'backer', 'pubkey'], E.pk)), backer_ctx, 'not_my_edge'),
+    ('subrogation backer: an earlier attempt of mine may have applied', CO, backer_item,
+     lambda: backer_ctx(subrogations=sub_rec([sub_attempt(edge=AC, prior=4 - PRICE, prior_ts=TS_AC - 200_000, total=4,
+                                                          ts=res(TS_AC - 100_000, 999))], role='payee')),
+     'attempt_outcome_unknown'),
 ]
 
 
@@ -1727,6 +1933,127 @@ class QuoteDigest(unittest.TestCase):
         for args in ((DEAL, 'ab'), ('', '00' * 32), (DEAL, 'AB' * 32)):
             with self.assertRaises(ValueError):
                 nv.pay_statement(*args)
+
+
+class Subrogation139(unittest.TestCase):
+    """Fix inbox #139: what the holder and the backer of a subrogation sign (a transfer's slots, rebuilt here: R1), what
+    they record before they sign (state['subrogations']), and how those records keep one subrogation per call."""
+    PRIOR_SIG = st(A, B, 10, TS_AB)['signature']
+
+    def test_the_holder_signs_the_payers_three_slots_and_records_its_attempt_first(self):
+        r = CO(holder_item(), holder_ctx())
+        self.assertTrue(r['ok'], r['summary']['reason'])
+        T = T999
+        self.assertEqual(r['to_sign'], [(AB + ':prior', A.pk, B.pk, 10, T, TS_AB), (AB + ':new', A.pk, B.pk, 10 - PRICE, T),
+                                        (AC + ':new', A.pk, C.pk, 4 + PRICE, T)])
+        msgs = nv.slot_messages(r['to_sign'], NFT, DENOM)
+        self.assertEqual(msgs[AB + ':prior'], vb.prior_ack_message(bytes.fromhex(A.pk), bytes.fromhex(B.pk), 10, TS_AB, T,
+                                                                   bytes.fromhex(NFT), DENOM))
+        self.assertEqual(msgs[AC + ':new'], vb.note_message(bytes.fromhex(A.pk), bytes.fromhex(C.pk), 4 + PRICE, T, bytes.fromhex(NFT), DENOM))
+        s = r['summary']
+        self.assertEqual((s['role'], s['kind'], s['id'], s['deal_id'], s['amount'], s['your_net_change_PC'],
+                          s['your_total_owed_change_PC']), ('payer', 'transfer', STID, None, PRICE, -PRICE, 0))
+        self.assertEqual(s['subrogation'], {'guarantee_id': GID, 'call_id': CID, 'amount': PRICE, 'applied': None})
+        wa = r['write_ahead']
+        attempt = {'transfer_id': STID, 'edge': AB, 'prior': 10, 'prior_timestamp': TS_AB, 'prior_signature': self.PRIOR_SIG,
+                   'total': 10 - PRICE, 'timestamp': T}
+        self.assertEqual((wa['op'], wa['attempt'], wa['attempts_seen']), ('subrogation:' + STID, None, []))
+        self.assertEqual(wa['pending'], [{'pair': AB, 'total': 10 - PRICE, 'timestamp': T, 'kind': 'transfer', 'ref': STID,
+                                          'direction': 'in'}])
+        self.assertEqual(wa['subrogation'], {'call_id': CID, 'guarantee_id': GID, 'role': 'payer', 'amount': PRICE,
+                                             'attempt': attempt, 'seen': []})
+        state = {}
+        nv.apply_write_ahead(state, wa, 'at')
+        nv.apply_write_ahead(state, wa, 'at')            # idempotent
+        self.assertEqual(state['subrogations'], {CID: {'guarantee_id': GID, 'role': 'payer', 'amount': PRICE,
+                                                       'attempts': [dict(attempt, signed_at='at')]}})
+        again = CO(holder_item(), holder_ctx(subrogations=state['subrogations'], signed=state['signed'], records=state['records']))
+        self.assertTrue(again['ok'], again['summary']['reason'])
+        self.assertEqual(again['write_ahead']['subrogation']['seen'], [STID])
+        for slot, msg in nv.slot_messages(r['to_sign'], NFT, DENOM).items():
+            signed = vb.sign(msg, B.secret, bytes.fromhex(B.pk))
+            self.assertTrue(vb.verify(signed, msg, bytes.fromhex(B.pk)), slot)
+
+    def test_the_backer_signs_the_payees_two_slots(self):
+        r = CO(backer_item(), backer_ctx())
+        self.assertTrue(r['ok'], r['summary']['reason'])
+        self.assertEqual(r['to_sign'], [(AC + ':prior', A.pk, C.pk, 4, T999, TS_AC), (AC + ':new', A.pk, C.pk, 4 + PRICE, T999)])
+        self.assertEqual((r['summary']['role'], r['summary']['your_net_change_PC'], r['summary']['edges'][0]['your_role']),
+                         ('payee', PRICE, 'creditor'))
+        self.assertEqual(r['write_ahead']['subrogation']['attempt']['edge'], AC)
+        self.assertEqual(r['write_ahead']['pending'][0]['direction'], 'in')
+        # a backer with no claim on the issuer yet acknowledges an absent edge: (0, 0)
+        fresh = CO(edit(backer_item(), set_(['edges', 0], row(A, C, None, 0, PRICE, T999, 'creditor', ['prior', 'new'], (A_ID, C_ID)))),
+                   backer_ctx())
+        self.assertTrue(fresh['ok'], fresh['summary']['reason'])
+        self.assertEqual(fresh['to_sign'][0], (AC + ':prior', A.pk, C.pk, 0, T999, 0))
+
+    def test_another_subrogation_of_the_call_recorded_meanwhile_is_a_conflict(self):
+        r = CO(holder_item(), holder_ctx())
+        for recorded, code in ((sub_rec([sub_attempt()]), 'transfer_window_open'), (sub_rec(outcome='applied'), 'already_subrogated')):
+            state = {'subrogations': copy.deepcopy(recorded)}
+            with self.assertRaises(nv.WriteAheadConflict) as e:
+                nv.apply_write_ahead(state, r['write_ahead'], 'at')
+            self.assertEqual(e.exception.code, code)
+            self.assertEqual(state, {'subrogations': recorded, 'signed': {}, 'records': {}, 'transfer_attempts': {}})
+        with self.assertRaises(ValueError):
+            nv.apply_write_ahead({'subrogations': {CID: 'junk'}}, r['write_ahead'], 'at')
+
+    def test_an_attempt_found_applied_marks_the_call_subrogated(self):
+        ctx = holder_ctx(subrogations=sub_rec([sub_attempt(prior=10 + PRICE, prior_ts=TS_AB - 100_000, total=10, ts=TS_AB)]))
+        r = CO(holder_item(), ctx)
+        self.assertEqual((r['code'], r['summary']['subrogation']['applied']), ('already_subrogated', 'vt_0ff0ff0ff0ff0ff0'))
+        state = {'subrogations': copy.deepcopy(ctx['subrogations'])}
+        nv.apply_findings(state, r['summary'])
+        self.assertEqual((state['subrogations'][CID]['outcome'], state['subrogations'][CID]['applied_transfer_id']),
+                         ('applied', 'vt_0ff0ff0ff0ff0ff0'))
+        self.assertEqual(CO(holder_item(), holder_ctx(subrogations=state['subrogations']))['code'], 'already_subrogated')
+
+    def test_the_servers_word_and_the_edges_read_mark_the_records(self):
+        state = {'subrogations': sub_rec([sub_attempt()])}
+        self.assertEqual(nv.subrogation_ended(state, {'vt_0ff0ff0ff0ff0ff0': 'expired', 'vt_ffffffffffffffff': 'applied'}), [CID])
+        self.assertEqual(state['subrogations'][CID]['attempts'][0]['server_ended'], 'expired')
+        self.assertEqual(nv.subrogation_ended(state, {'vt_0ff0ff0ff0ff0ff0': 'expired'}), [])
+        self.assertEqual(nv.subrogations_seen(state, {AB: {(10, T_OLD)}}), [])
+        self.assertEqual(nv.subrogations_seen(state, {AB: {(10 - PRICE, T_OLD)}}), [CID])
+        self.assertEqual(state['subrogations'][CID]['outcome'], 'applied')
+        self.assertEqual(nv.subrogations_seen(state, {AB: {(10 - PRICE, T_OLD)}}), [])
+        self.assertFalse(nv.mark_subrogated(state, CID))
+        self.assertFalse(nv.mark_subrogated({}, CID))
+        state = {'subrogations': sub_rec([sub_attempt()])}
+        self.assertEqual(nv.subrogation_ended(state, {'vt_0ff0ff0ff0ff0ff0': 'applied'}), [CID])
+        self.assertEqual(state['subrogations'][CID]['outcome'], 'applied')
+        for junk in ({'subrogations': {CID: 'x'}}, {'subrogations': 'x'}, {}):
+            self.assertEqual(nv.subrogation_ended(copy.deepcopy(junk), {'vt_0ff0ff0ff0ff0ff0': 'applied'}), [])
+            self.assertEqual(nv.subrogations_seen(copy.deepcopy(junk), {AB: {(10 - PRICE, T_OLD)}}), [])
+        with self.assertRaises(ValueError):
+            nv.mark_subrogated({'subrogations': {CID: {'guarantee_id': GID}}}, CID)
+
+    def test_an_earlier_attempt_on_another_edge_once_its_window_has_passed(self):
+        T = res(LATE - 1500, 999)
+        x = sub_attempt(edge=EB, prior=5, prior_ts=TS_AB, total=2, ts=T_OLD)
+        ctx = holder_ctx(now_ms=LATE, subrogations=sub_rec([x]))
+        r = CO(holder_item(T=T), ctx)
+        self.assertEqual((r['code'], r['summary']['needs_read_back']), ('transfer_window_open', [EB]))
+        for shown, code in ((st(E, B, 5, TS_AB), None), (st(E, B, 2, T_OLD), 'already_subrogated'),
+                            (st(E, B, 9, T_OLD + 1000), 'attempt_outcome_unknown'), (st(E, B, 5, TS_AB - 1), 'attempt_outcome_unknown'),
+                            (st(E, B, 5, TS_AB, signer=B), 'bad_prior_signature')):
+            with self.subTest(shown=shown['timestamp']):
+                self.assertEqual(CO(holder_item(T=T), dict(ctx, edges={EB: shown}))['code'], code)
+        # while its window is open, it waits whatever its edge shows (it could still apply there)
+        open_ = holder_ctx(subrogations=sub_rec([x]), edges={EB: st(E, B, 5, TS_AB)})
+        r = CO(holder_item(), open_)
+        self.assertEqual(r['code'], 'transfer_window_open')
+        self.assertEqual(r['summary']['retry_after_ms'], T_OLD + nv.MAX_AGE_MS + nv.FALLBACK_MARGIN_MS + 1 - NOW)
+
+    def test_the_header_roles_and_the_wait_codes(self):
+        self.assertEqual(vc.consent_roles({'setoff': True}), ['setoff', 'subrogation'])
+        self.assertEqual(vc.consent_roles({'setoff': True, 'as_issuer': True, 'as_new_creditor': True}),
+                         ['setoff', 'issuer', 'creditor', 'subrogation'])
+        self.assertEqual(vc.consent_roles({'as_issuer': True}), ['issuer'])
+        self.assertEqual(nv.SUBROGATION_WAIT_CODES, ('attempt_outcome_unknown', 'transfer_window_open'))
+        self.assertLessEqual(set(nv.SUBROGATION_WAIT_CODES) | set(nv.SERVER_UNAPPLIED) - set(nv.SERVER_UNAPPLIED), set(nv.REFUSAL_CODES))
+        self.assertIn('subrogations', vc.CORE_STATE_KEYS)
 
 
 class ModuleContract(unittest.TestCase):

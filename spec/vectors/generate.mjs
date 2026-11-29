@@ -1635,7 +1635,9 @@ async function transcriptVectors() {
     pilot.circulation = 'on'; tracker.v3 = true; circ.on = true;
     assert.equal(pilot.mode, 'on', `the in-memory Pilot did not take mode on: ${JSON.stringify(pilot.circulationStatus())}`);
     circulation.first_step = steps.length + 1;
-    const FEAT = 'consents/1;roles=setoff,issuer,creditor';
+    // valun 0.8.1 (fix inbox #139): the set-off flag also declares the role subrogation; release v16 ignores a role it
+    // does not know, so it takes the three roles it has (asserted below).
+    const FEAT = 'consents/1;roles=setoff,issuer,creditor,subrogation';
     const PINS = {tracker_nft_id: FIXTURE_NFT, denomination: PILOT_DENOMINATION};
     const POLICY_ALL = {setoff: true, as_issuer: true, as_new_creditor: true, max_PC: 50, accept_issuers: 'any', refuse_issuers: []};
     const MANDATE_ON = {auto_clear: true, novate_own_debt: true, accept_transfers: true, accept_notes_from: 'any', pay_with_held_notes: 'when_asked'};

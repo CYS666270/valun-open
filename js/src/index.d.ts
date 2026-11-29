@@ -379,6 +379,8 @@ export interface ConsentEntry {
   rejected?: Array<{slot: string | null; code: string | null; revision: number | null}>;
   /** an entry whose request failed */
   error?: string | null;
+  /** a subrogation (fix inbox #139): the guarantee and the call whose honored part moves to the backer */
+  subrogation?: {guarantee_id: string; call_id: string};
 }
 
 export interface ConsentReport {
@@ -840,8 +842,8 @@ export interface RedeemResult {
   reserve_box_id: string; address: string; explorer: string | null; signed?: Record<string, unknown>;
 }
 
-/** The consent roles a local consent policy signs by itself, as the capability header names them. */
-export function consentRoles(policy: unknown): Array<'setoff' | 'issuer' | 'creditor'>;
+/** The consent roles a local consent policy signs by itself, as the capability header names them (setoff also subrogation). */
+export function consentRoles(policy: unknown): Array<'setoff' | 'issuer' | 'creditor' | 'subrogation'>;
 /** [route, edge, total, timestamp] of a payment attempt (resolveAttempt expectedAttempt), or null. */
 export function attemptKey(attempt: unknown): [unknown, unknown, unknown, unknown] | null;
 export const FEATURES_HEADER: 'X-Valun-Features';
@@ -907,6 +909,14 @@ export namespace novation {
   const REFUSAL_CODES: readonly string[];
   const ID_RE: RegExp;
   const RECORDS_KEEP_MS: number;
+  /** Fix inbox #139: the codes a subrogation consent waits with (neither signed nor refused). */
+  const SUBROGATION_WAIT_CODES: readonly ['attempt_outcome_unknown', 'transfer_window_open'];
+  /** state[SUBROGATIONS_KEY][call_id]: this client's subrogation of each guarantee call. */
+  const SUBROGATIONS_KEY: 'subrogations';
+  /** The states in which the server ends a transfer it did not apply. */
+  const SERVER_UNAPPLIED: readonly string[];
+  const GUARANTEE_ID_RE: RegExp;
+  const CALL_ID_RE: RegExp;
   /** The evaluators' context (snake_case keys, as the Python client's): see novation.js. */
   type Context = Record<string, unknown> & {verify: (pubkeyHex: string, msg: Uint8Array, sigHex: string) => boolean};
   function evaluateBoundTemplate(template: unknown, ctx: Context): Evaluation;
@@ -922,6 +932,12 @@ export namespace novation {
   function applyWriteAhead(state: ClientState, writeAhead: unknown, signedAt?: string | null): void;
   function applyFindings(state: ClientState, summary: unknown, mePk?: string | null): void;
   function markPaid(state: ClientState, dealId: string, route: 'note' | 'transfer', edge: unknown, total: unknown, timestamp: unknown): boolean;
+  /** Fix inbox #139: record this client's subrogation of a call as applied; true when it was new. */
+  function markSubrogated(state: ClientState, callId: string, transferId?: string | null): boolean;
+  /** Fix inbox #139: the server's end states ({transfer id: state}) of this client's subrogation attempts; the call ids changed. */
+  function subrogationEnded(state: ClientState, ended: Record<string, string>): string[];
+  /** Fix inbox #139: the edge states a read showed (edge -> Set of JSON [total, timestamp]); the call ids newly marked applied. */
+  function subrogationsSeen(state: ClientState, seen: Map<string, Set<string>>): string[];
   function dealContext(terms: unknown, termsHash: string, deliverableSha256?: string | null, delivered?: boolean,
     transferId?: string | null): Record<string, unknown>;
   function quoteDigest(fields: Record<string, unknown>): string;

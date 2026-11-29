@@ -1106,7 +1106,12 @@ The normative refusal codes, all of them: `bad_prior_signature`, `timestamp_doma
 `pending_unbound_note`, `tracker_mismatch`; since decision D-1, `attempt_outcome_unknown` and `already_paid`; since
 D-2 c, `payment_attempt`; since tracker v3.2, `feature_unavailable`; and three for items that cannot be signed as they are:
 `stale_quote` (a payment that is not the quote the owner approved), `bad_template` and `bad_consent` (a template or
-consent item that is not well formed). Each case in the vectors breaks one rule, and the vectors give the code of that
+consent item that is not well formed); since valun 0.8.1 (fix inbox #139), for a subrogation's holder and backer,
+`bad_proof` (the guarantee, the call, the backer's honor or its honor note does not check out offline) and
+`already_subrogated` (the client's own record shows the call subrogated). A subrogation consent the client cannot
+decide now (an earlier attempt of its own for the same call that may have applied or may still apply:
+`attempt_outcome_unknown`, `transfer_window_open`) waits; it is neither signed nor refused (python/src/valun/novation.py
+has the rules). Each case in the vectors breaks one rule, and the vectors give the code of that
 rule. The checks run in this order, and the first that fails gives the code: R9 (records), well-formedness
 (`bad_template`, `bad_consent`), `already_paid` (records), R13, the party checks of R6/R7, R3, the amounts of R6/R7, R2,
 R5, R11 (D-1), `stale_quote`, R8, R12, the tracker contract, R4. Well-formedness includes, since tracker v3.2, a prior
@@ -1433,10 +1438,15 @@ A client MUST treat a feature as present only when `features` lists it; a server
 `off`) has none.
 
 **Capability header.** A client that can sign consents sends `X-Valun-Features: consents/1;roles=<roles>` on its
-requests, `<roles>` being a comma-separated subset of `setoff`, `issuer` and `creditor` that lists only the roles its
-local policy will sign (the local policy's `setoff`, `as_issuer` and `as_new_creditor`, not intersected with the
-mandate), in that order: the server reads the roles in any order and ignores names it does not know, but the
-conformance replay compares the header exactly as recorded (section 17), so a conforming client keeps the order.
+requests, `<roles>` being a comma-separated subset of `setoff`, `issuer`, `creditor` and `subrogation` that lists only
+the roles its local policy will sign (the local policy's `setoff`, `as_issuer` and `as_new_creditor`, not intersected
+with the mandate; since valun 0.8.1, fix inbox #139, `setoff` also declares `subrogation`: the holder's and the
+backer's consents to move a guarantee call's honored part of the issuer's note to the backer, which like a set-off
+move only what was paid for already), in that order: the server reads the roles in any order and ignores names it
+does not know (a server before #139 takes `subrogation` for nothing), but the conformance replay compares the header
+exactly as recorded (section 17), so a conforming client keeps the order. A server lists a subrogation's payer and
+payee items only to a client that declared `subrogation` (a client without it refuses a payer or payee item that names
+no deal), and its issuer item to every client.
 It sends the header on every request once the last `GET /info` it read listed `circulation/1`. The server
 takes the header from an agent request it authenticates; each header replaces the roles the one before declared, and
 each role counts for 7 days from that header (server-run sandbox agents always can sign), and the server never

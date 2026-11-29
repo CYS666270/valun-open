@@ -26,12 +26,18 @@
 //                anything is sent (R9); a signed group with a prior slot carries prior_state {total, timestamp} (the
 //                state its PA acknowledges, R4), and the attempt carries ack 'basis/prior-ack/1' (PRIOR_ACK: its
 //                prior slot is PA; R11's same-prior exemption needs it on both attempts)
+// Fix inbox #139 (QUEUE 398, M-046): a subrogation consent (a payer or payee item whose context names subrogation
+// and no deal: the holder of an honored guarantee call, and its backer) is checked by subrogation() against the
+// guarantee the client read and verified (ctx.subrogation), offline (the call, the backer's honor and honor note), and
+// against this client's record of the call (ctx.subrogations; one subrogation per call); one refused with one of
+// SUBROGATION_WAIT_CODES waits. Its summary adds subrogation {guarantee_id, call_id, amount, applied}, its write_ahead
+// subrogation {call_id, guarantee_id, role, amount, attempt, seen}. The Python module's docstring has the rules.
 // Known JavaScript differences (malformed input only, as in the rest of this package): numbers are safe integers (a
 // u64 above 2^53 - 1 is not read), an integer-valued float counts as whole, and the reason of an item that could not
 // be read names the JavaScript error type (TypeError where Python may say KeyError or AttributeError).
 
 import * as basis from './basis.js';
-import {hexToBytes} from './bytes.js';
+import {hexToBytes, utf8} from './bytes.js';
 import {canonical, sha256Hex, statement} from './protocol.js';
 import {PyError, digitsInt, get, isDict, item, iterate, or, pyEq, repr, truthy} from './py.js';
 import * as records from './records.js';
@@ -86,14 +92,31 @@ export const REFUSAL_CODES = Object.freeze([
   'payment_issuer_mismatch',
   // tracker v3.2: the server does not report the contract this client signs prior acknowledgments for
   'feature_unavailable',
+  // fix inbox #139, a subrogation: its guarantee, call, honor or honor note does not check out; the call is
+  // subrogated already
+  'bad_proof', 'already_subrogated',
 ]);
 /** A deal, transfer or set-off id, the only ids a summary carries. */
 export const ID_RE = /^v[dts]_[0-9a-f]{16}$/;
 /** = Client RECORDS_KEEP_MS: R4 records are kept this long (provenDead). */
 export const RECORDS_KEEP_MS = 604_800_000;
+/**
+ * Fix inbox #139: what a subrogation consent refused with waits (neither signed nor refused at the server): an earlier
+ * attempt of mine for the same call may have applied, or may still apply.
+ */
+export const SUBROGATION_WAIT_CODES = Object.freeze(['attempt_outcome_unknown', 'transfer_window_open']);
+/** state[SUBROGATIONS_KEY][call_id]: this client's subrogation of each call. */
+export const SUBROGATIONS_KEY = 'subrogations';
+/** The states in which the server ends a transfer it did not apply (recently_resolved; subrogationEnded). */
+export const SERVER_UNAPPLIED = Object.freeze(['expired', 'refused', 'failed', 'cancelled', 'void_key_revoked', 'void_rejected', 'void_stale']);
+export const GUARANTEE_ID_RE = /^vg_[0-9a-f]{16}$/;
+export const CALL_ID_RE = /^vgc_[0-9a-f]{16}$/;
 
 const PUBKEY_RE = /^0[23][0-9a-f]{64}$/;
 const HEX64_RE = /^[0-9a-f]{64}$/;
+const SIG_RE = /^0[23][0-9a-f]{128}$/;
+const TRANSFER_ID_RE = /^vt_[0-9a-f]{16}$/;
+const PROTOCOL_V1 = 'valun-guarantee/1';            // = Client GUARANTEE_PROTOCOL: a creditor-scoped guarantee, never portable
 const ABSENT = Object.freeze({total: 0, timestamp: 0});   // the state of an edge that does not exist yet
 const UNREADABLE = "this profile's records cannot be read; nothing was signed";
 
@@ -186,6 +209,16 @@ function attemptRecord(dealId, route, edge, prior, priorTimestamp, priorSignatur
 function attemptOk(a) {
   return isDict(a) && ROUTES.includes(get(a, 'route')) && parseEdge(get(a, 'edge')) !== null && u64(get(a, 'prior'))
     && u64(get(a, 'total')) && u64(get(a, 'timestamp'));
+}
+
+/** A record of state.subrogations of the shape the evaluators write (applyWriteAhead); else R9 refuses. */
+function subrogationOk(rec) {
+  if (!(isDict(rec) && typeof get(rec, 'guarantee_id') === 'string' && ['payer', 'payee'].includes(get(rec, 'role'))
+      && nat(get(rec, 'amount')) && [null, 'applied'].includes(get(rec, 'outcome')) && Array.isArray(get(rec, 'attempts')))) {
+    return false;
+  }
+  return rec.attempts.every(x => isDict(x) && typeof get(x, 'transfer_id') === 'string' && parseEdge(get(x, 'edge')) !== null
+    && u64(get(x, 'prior')) && u64(get(x, 'prior_timestamp')) && u64(get(x, 'total')) && u64(get(x, 'timestamp')));
 }
 
 /** An R4 record's prior_state: {total, timestamp}, the prior state a PA at its (edge, timestamp) acknowledged. */
@@ -985,6 +1018,172 @@ class Run {
       this.bad("the item's prior timestamp is not the timestamp of the prior state it shows");
     }
   }
+
+  // ----- fix inbox #139: subrogation -----
+  /** Is `sig` a Basis signature by `pubkey` over the UTF-8 bytes of `txt` (a Valun statement)? False for anything malformed. */
+  textSigned(pubkey, txt, sig) {
+    if (!(isPk(pubkey) && typeof sig === 'string' && SIG_RE.test(sig))) return false;
+    try {
+      return this.verifyFn(pubkey, utf8(txt), sig) === true;
+    } catch {
+      return false;                               // a verifier that fails accepts nothing
+    }
+  }
+
+  /**
+   * bad_proof unless the guarantee the client read and checked (ctx.subrogation) backs this subrogation, offline: its
+   * terms name this issuer, backer and holder (the creditor; on a portable guarantee, the call's holder) on the pinned
+   * tracker and unit; it shows exactly one call `cid`, honored, for exactly `a`, signed by the holder over statement
+   * guarantee-call (its key now, or the creditor key the terms name; for the backer also the creditor_pubkey the call
+   * shows); the backer's honor (statement guarantee-honor) verifies under the backer's key; the honor note is the
+   * backer's signed note from its key to the holder's, of at least `a` in total, earlier than T, and the item's
+   * honor_note, when shown, is that note; for the backer, its own record of the honor (guarantee_honors), when it has one,
+   * names `a`.
+   */
+  subrogationProof(role, gid, cid, a, T, parties, honorNote) {
+    const pr = get(this.ctx, 'subrogation');
+    if (!(isDict(pr) && get(pr, 'problem') === null && get(pr, 'guarantee_id') === gid && isDict(get(pr, 'terms'))
+        && text(get(pr, 'terms_hash')) && Array.isArray(get(pr, 'calls')))) {
+      this.refuse('bad_proof', 'the guarantee this subrogation names could not be read and verified; nothing was signed');
+    }
+    const t = pr.terms, h = pr.terms_hash;
+    const I = parties.issuer, C = parties.holder, G = parties.backer;
+    const pins = item(this.ctx, 'pins');
+    const [tIssuer, tCreditor, tBacker] = ['issuer', 'creditor', 'backer'].map(k => (isDict(get(t, k)) ? t[k] : {}));
+    const portable = get(t, 'protocol') !== PROTOCOL_V1 && get(t, 'scope') === 'current_holder_of_deal';
+    if (get(t, 'guarantee_id') !== gid || get(t, 'tracker_nft_id') !== pins.tracker_nft_id
+        || get(t, 'denomination') !== pins.denomination || get(tIssuer, 'id') !== I.id
+        || get(tBacker, 'id') !== G.id || (!portable && get(tCreditor, 'id') !== C.id)) {
+      this.refuse('bad_proof', "the guarantee's terms do not name this subrogation's issuer, backer and holder on "
+        + "this profile's tracker and unit");
+    }
+    const calls = pr.calls.filter(c => isDict(c) && get(c, 'call_id') === cid);
+    if (calls.length !== 1 || get(calls[0], 'state') !== 'honored' || !pyEq(get(calls[0], 'amount'), a)) {
+      this.refuse('bad_proof', `the guarantee shows no call of this id honored for exactly ${a} ${this.unit}`);
+    }
+    const c = calls[0];
+    const holder = get(c, 'holder');
+    if (portable && holder !== null && !sameId(holder, C.id)) {
+      this.refuse('bad_proof', 'the call was made by another holder than this subrogation names');
+    }
+    const keys = [C.pubkey];
+    if (get(tCreditor, 'id') === C.id && isPk(get(tCreditor, 'pubkey'))) keys.push(tCreditor.pubkey);
+    if (role === 'payee' && isPk(get(c, 'creditor_pubkey'))) keys.push(c.creditor_pubkey);
+    const callText = statement('guarantee-call', h, cid, String(a));
+    if (!keys.some(k => this.textSigned(k, callText, get(c, 'signature')))) {
+      this.refuse('bad_proof', "the call is not the holder's signature over this guarantee, call and amount");
+    }
+    const n = get(c, 'note');
+    if (!(isDict(n) && get(n, 'issuer_pubkey') === G.pubkey && get(n, 'recipient_pubkey') === C.pubkey
+        && nat(get(n, 'total')) && n.total >= a && nat(get(n, 'timestamp')) && n.timestamp < T
+        && typeof get(n, 'signature') === 'string')) {
+      this.refuse('bad_proof', "the call's honor note is not a note from the backer's key to the holder's of at "
+        + `least ${a} ${this.unit}, earlier than this subrogation`);
+    }
+    if (!this.textSigned(G.pubkey, statement('guarantee-honor', h, cid, String(a)), get(c, 'honor_signature'))) {
+      this.refuse('bad_proof', "the honor of this call is not the backer's signature");
+    }
+    const note = {total: n.total, timestamp: n.timestamp, signature: n.signature};
+    if (!this.verified(G.pubkey, C.pubkey, note)) this.refuse('bad_proof', "the call's honor note is not the backer's signature");
+    if (honorNote !== null && !(isDict(honorNote) && pyEq(get(honorNote, 'total'), n.total)
+        && pyEq(get(honorNote, 'timestamp'), n.timestamp) && pyEq(get(honorNote, 'signature'), n.signature))) {
+      this.refuse('bad_proof', "the item's honor note is not the one the guarantee shows");
+    }
+    if (role === 'payee') {
+      const hon = get(this.ctx, 'guarantee_honors');
+      const rec = isDict(hon) ? get(hon, gid) : null;
+      const callsRec = isDict(rec) ? get(rec, 'calls') : null;
+      const mine = isDict(callsRec) ? get(callsRec, cid) : null;
+      if (isDict(mine) && !pyEq(get(mine, 'amount'), a)) this.refuse('bad_proof', 'your own record of this honor names another amount');
+    }
+  }
+
+  /**
+   * One subrogation per call (ctx.subrogations[cid]): already_subrogated when my record shows the call subrogated or an
+   * earlier attempt of mine applied (summary subrogation.applied); bad_proof when I signed one for another guarantee,
+   * role or amount; an earlier attempt that this one does not exclude at the tracker (same edge, this one's prior older
+   * than its T and its prior older than this T) is dead only on the server's word (server_ended) or, on another edge,
+   * once past its window and read back older than its T: else attempt_outcome_unknown or transfer_window_open (both
+   * wait). Returns the transfer ids of the attempts weighed (write_ahead subrogation.seen). The Python one_subrogation.
+   */
+  oneSubrogation(cid, gid, role, a, edge, before, T, tid) {
+    let subs = get(this.ctx, SUBROGATIONS_KEY);
+    subs = subs === null ? {} : subs;
+    if (!isDict(subs)) this.unreadable();
+    const rec = get(subs, cid);
+    if (rec === null) return [];
+    if (!subrogationOk(rec)) this.unreadable();
+    if (rec.guarantee_id !== gid || rec.role !== role || rec.amount !== a) {
+      this.refuse('bad_proof', 'you signed a subrogation of this call before, for another guarantee, role or amount');
+    }
+    if (get(rec, 'outcome') === 'applied') {
+      this.refuse('already_subrogated', 'your records show this call subrogated already; refusing to sign it again');
+    }
+    const S = before !== null ? before : ABSENT;
+    const seen = [];
+    for (const x of rec.attempts) {
+      seen.push(x.transfer_id);
+      if (x.transfer_id === tid) continue;
+      const here = x.edge === edge;
+      const sx = here ? S : this.stateOf(x.edge);
+      if (sx !== null && sx.total === x.total && sx.timestamp === x.timestamp) {
+        this.summary.subrogation.applied = x.transfer_id;
+        this.refuse('already_subrogated', 'an earlier subrogation of this call that you signed applied; refusing '
+          + 'to sign another');
+      }
+      if (here && S.timestamp < x.timestamp && x.prior_timestamp < T) continue;
+      if (!here) {
+        const until = x.timestamp + MAX_AGE_MS + FALLBACK_MARGIN_MS;
+        if (this.now <= until) {
+          this.summary.retry_after_ms = Math.max(or(this.summary.retry_after_ms, 0), until + 1 - this.now);
+          this.refuse('transfer_window_open', 'an earlier subrogation of this call that you signed on another '
+            + 'edge can still apply; this one waits until its timestamp + 1 h + 2 min');
+        }
+        const conf = this.pair(x.edge)[0];
+        const floor = Math.max(x.prior_timestamp, conf !== null ? conf.timestamp : 0);
+        if (sx === null) {
+          this.summary.needs_read_back = [...new Set([...this.summary.needs_read_back, x.edge])].sort();
+          this.refuse('transfer_window_open', 'an earlier subrogation of this call that you signed on another '
+            + 'edge is not known to be dead yet: its edge is read first');
+        }
+        if (floor <= sx.timestamp && sx.timestamp < x.timestamp) continue;
+      }
+      if (SERVER_UNAPPLIED.includes(get(x, 'server_ended'))) continue;
+      this.refuse('attempt_outcome_unknown', 'an earlier subrogation of this call that you signed may have applied; '
+        + 'this one is signed once the server shows that one ended without applying');
+    }
+    return seen;
+  }
+
+  /**
+   * Fix inbox #139, the backer of a subrogation: R8's refusal lists only (the local refuse_issuers, participant ids or
+   * public keys; the mandate's refuse_notes_from, participant ids), checked as issuerAccepted checks them; issuer_refused.
+   */
+  refusedIssuer(p, m, issuerPk, itemIssuerId) {
+    const ids = get(this.ctx, 'issuer_ids');
+    let resolved = isDict(ids) ? get(ids, issuerPk) : null;
+    resolved = text(resolved) ? resolved : null;
+    itemIssuerId ??= null;
+    if (itemIssuerId !== null && resolved !== null && itemIssuerId !== resolved) {
+      this.refuse('issuer_refused', 'the item names another participant as the issuer than the directory lists for '
+        + "the issuer's key");
+    }
+    const names = new Set([issuerPk, ...(resolved ? [resolved] : [])]);
+    const refused = get(p, 'refuse_issuers'), mRefused = get(m, 'refuse_notes_from');
+    let ok = true;
+    if (refused !== null) {
+      const s = strSet(refused);
+      ok = ok && s !== null && !intersects(s, names) && (resolved !== null || [...s].every(isPk));
+    }
+    if (mRefused !== null) {
+      const s = strSet(mRefused);
+      ok = ok && s !== null && (s.size === 0 || (resolved !== null && !s.has(resolved)));
+    }
+    if (!ok) {
+      this.refuse('issuer_refused', 'your policy or your owner refuses notes from this issuer (as the directory '
+        + 'names it)');
+    }
+  }
 }
 
 // ---------- bound credit notes ----------
@@ -1196,6 +1395,9 @@ function consentRun(run, it) {
   if (!(text(nft) && text(denom) && isDict(context))) run.bad('the consent item is missing its tracker, unit or context');
   const edges = consentEdges(run, it);
   run.pins(nft, denom);
+  if ((role === 'payer' || role === 'payee') && get(context, 'subrogation') !== null) {   // fix inbox #139: it pays no deal
+    return subrogation(run, it, edges, context, role);
+  }
   return {member, issuer, payee, payer: payerConsent}[role](run, it, edges, context);
 }
 
@@ -1391,6 +1593,98 @@ function payerConsent(run, it, edges, context) {
   return payer(run, v, true);
 }
 
+/** Fix inbox #139: the holder (role payer) or the backer (role payee) of a subrogation (the Python _subrogation). */
+function subrogation(run, it, edges, context, role) {
+  const me = run.me, s = run.summary;
+  const sc = context.subrogation, a = get(context, 'amount');
+  if (Object.hasOwn(context, 'deal') || !isDict(sc)) run.bad('a subrogation names its guarantee and call, and no deal');
+  const gid = get(sc, 'guarantee_id'), cid = get(sc, 'call_id');
+  const parties = {issuer: get(sc, 'issuer'), holder: get(sc, 'holder'), backer: get(sc, 'backer')};
+  if (!(typeof gid === 'string' && GUARANTEE_ID_RE.test(gid) && typeof cid === 'string' && CALL_ID_RE.test(cid)
+      && TRANSFER_ID_RE.test(it.id) && nat(a) && a > 0 && pyEq(get(sc, 'amount'), a)
+      && Object.values(parties).every(x => isDict(x) && text(get(x, 'id')) && isPk(get(x, 'pubkey'))))) {
+    run.bad('a subrogation names its guarantee, its call, its amount and its three parties with their keys');
+  }
+  const I = parties.issuer, C = parties.holder, G = parties.backer;
+  if (new Set([I.id, C.id, G.id]).size !== 3 || new Set([I.pubkey, C.pubkey, G.pubkey]).size !== 3) {
+    run.bad('a subrogation is between three different participants and keys');
+  }
+  if (!(sameId(get(context, 'issuer'), I.id) && sameId(get(context, 'payer'), C.id) && sameId(get(context, 'payee'), G.id))) {
+    run.bad('the item names other parties than its subrogation');
+  }
+  s.subrogation = {guarantee_id: gid, call_id: cid, amount: a, applied: null};
+  const meId = get(run.ctx, 'me_id');
+  let mine, other;
+  if (role === 'payer') {
+    const held = edges.filter(e => e.R === me);
+    if (edges.length !== 2 || held.length !== 1) {
+      run.refuse('not_my_edge', 'the item does not show exactly one held edge to your key and the edge to the backer');
+    }
+    const fe = held[0];
+    const te = edges[0] === fe ? edges[1] : edges[0];
+    if (fe.your_role !== 'creditor' || !arrEq([...fe.slots].sort(), ['new', 'prior']) || te.your_role !== 'payer'
+        || !arrEq(te.slots, ['new']) || te.I !== fe.I || te.ts !== fe.ts) {
+      run.bad('a holder signs prior and new on its held edge and new on the edge to the backer, one issuer, one timestamp');
+    }
+    [mine, other] = [fe, te];
+    if (C.pubkey !== me || (meId !== null && C.id !== meId)) run.refuse('not_my_edge', 'you are not the holder this subrogation names');
+    if (te.R !== G.pubkey || (te.recipient_id !== null && te.recipient_id !== G.id)) run.bad("the edge to the backer is not to the backer's key");
+  } else {
+    if (edges.length !== 1 || edges[0].your_role !== 'creditor' || !arrEq([...edges[0].slots].sort(), ['new', 'prior'])) {
+      run.bad('a backer signs prior and new on its one edge');
+    }
+    [mine, other] = [edges[0], null];
+    if (G.pubkey !== me || mine.R !== me || (meId !== null && G.id !== meId)) run.refuse('not_my_edge', 'you are not the backer this subrogation names');
+  }
+  if (mine.I !== I.pubkey || (mine.issuer_id !== null && mine.issuer_id !== I.id)) run.bad("the edges are not the issuer's notes this subrogation names");
+  if (mine.I === me) run.refuse('self_edge', 'a transfer edge from your key to itself');
+  const T = mine.ts;
+  s.timestamp = T;
+  s.amount = a;
+  if (T % 1000 !== TRANSFER_MS) run.refuse('timestamp_domain', `a transfer has a timestamp ending in 999 ms, not ${T % 1000}`);
+  const before = mine.before;
+  if (role === 'payer') {
+    if (before === null || before.total < a || mine.new !== before.total - a) {
+      run.refuse('amount_mismatch', `your held claim must fall by exactly ${a} ${run.unit} (and cover it)`);
+    }
+    if (other.new !== beforeTotal(other) + a) run.refuse('amount_mismatch', `the backer's claim must rise by exactly ${a} ${run.unit}`);
+  } else if (mine.new !== beforeTotal(mine) + a) {
+    run.refuse('amount_mismatch', `your claim must rise by exactly ${a} ${run.unit}`);
+  }
+  if ((before !== null && !run.verified(I.pubkey, me, before))
+      || (other !== null && other.before !== null && !run.verified(I.pubkey, G.pubkey, other.before))) {
+    run.refuse('bad_prior_signature', "an edge state shown is not the issuer's signature");
+  }
+  run.fresh(T, [mine, other].filter(e => e !== null && e.before !== null).map(e => e.before.timestamp));
+  run.show(mine.edge, before, true);
+  run.addEdge(mine.edge, 'creditor', beforeTotal(mine), mine.new, T);
+  if (other !== null) {
+    run.show(other.edge, other.before, false);
+    run.addEdge(other.edge, 'payer', beforeTotal(other), other.new, T);
+  }
+  run.subrogationProof(role, gid, cid, a, T, parties, get(sc, 'honor_note'));
+  const seen = run.oneSubrogation(cid, gid, role, a, mine.edge, before, T, it.id);
+  const [p, m] = run.policy('setoff', 'auto_clear');
+  if (role === 'payee') {
+    if (get(m, 'may_accept_credit') === false) run.refuse('policy_off', "your owner's mandate does not allow accepting credit");
+    run.refusedIssuer(p, m, I.pubkey, or(mine.issuer_id, idOf(get(context, 'issuer'))));
+  }
+  run.cap(p, a);
+  run.contract();
+  const op = 'subrogation:' + it.id;
+  const P = beforeTotal(mine), pt = before !== null ? before.timestamp : 0;
+  const slots = [[slotKey(mine.edge, 'prior'), I.pubkey, me, P, T, pt], [slotKey(mine.edge, 'new'), I.pubkey, me, mine.new, T]];
+  if (other !== null) slots.push([slotKey(other.edge, 'new'), I.pubkey, G.pubkey, other.new, T]);
+  const signed = run.noReuse(op, slots);
+  const done = doneSlots([mine, other].filter(e => e !== null));
+  const attempt = {transfer_id: it.id, edge: mine.edge, prior: P, prior_timestamp: pt,
+    prior_signature: before !== null ? before.signature : null, total: mine.new, timestamp: T};
+  return [slots.filter(x => !done.has(x[0])), {
+    op, signed, pending: [pendingEntry(mine.edge, mine.new, T, 'transfer', it.id, 'in')], attempt: null, attempts_seen: [],
+    subrogation: {call_id: cid, guarantee_id: gid, role, amount: a, attempt, seen},
+  }];
+}
+
 // ---------- helpers for the caller's records (no clock: signedAt is passed in) ----------
 function sub(state, k) {
   let v = get(state, k);
@@ -1436,6 +1730,21 @@ export function applyWriteAhead(state, writeAhead, signedAt = null) {
       }
     }
   }
+  const sw = get(writeAhead, 'subrogation');      // fix inbox #139: this client's attempt at the call's subrogation
+  let subs = null;
+  if (truthy(sw)) {
+    subs = sub(state, SUBROGATIONS_KEY);
+    const rec = get(subs, sw.call_id);
+    if (rec !== null && !subrogationOk(rec)) throw valueError("records_unreadable: state['subrogations'] holds a call that is not of its shape");
+    if (rec !== null && get(rec, 'outcome') === 'applied') {
+      throw new WriteAheadConflict('already_subrogated', 'this call is recorded as subrogated; nothing was signed');
+    }
+    const seen = new Set(iterate(or(get(sw, 'seen'), [])));
+    if (rec !== null && rec.attempts.some(x => !seen.has(x.transfer_id) && x.transfer_id !== sw.attempt.transfer_id)) {
+      throw new WriteAheadConflict('transfer_window_open', 'another subrogation of this call was recorded meanwhile; '
+        + 'evaluate it again; nothing was signed');
+    }
+  }
   for (const g of writeAhead.signed) {
     const per = isDict(get(signed, g.edge)) ? signed[g.edge] : put(signed, g.edge, {});
     const ps = get(g, 'prior_state');
@@ -1449,6 +1758,71 @@ export function applyWriteAhead(state, writeAhead, signedAt = null) {
     const keys = ['route', 'edge', 'prior', 'total', 'timestamp'];
     if (!lst.some(x => isDict(x) && keys.every(k => pyEq(get(x, k), a[k])))) lst.push({...a, signed_at: signedAt});
   }
+  if (truthy(sw)) {
+    let rec = get(subs, sw.call_id);
+    if (rec === null) rec = put(subs, sw.call_id, {guarantee_id: sw.guarantee_id, role: sw.role, amount: sw.amount, attempts: []});
+    if (!rec.attempts.some(x => x.transfer_id === sw.attempt.transfer_id)) rec.attempts.push({...sw.attempt, signed_at: signedAt});
+  }
+}
+
+/**
+ * Fix inbox #139: record that this client's subrogation of call `callId` applied (outcome 'applied', with the transfer
+ * that applied when known): every later subrogation of the call is refused (already_subrogated). A call with no record
+ * of mine gets none. True when it was new.
+ */
+export function markSubrogated(state, callId, transferId = null) {
+  const subs = get(state, SUBROGATIONS_KEY);
+  if (subs === null) return false;
+  if (!isDict(subs)) throw valueError(`records_unreadable: state[${repr(SUBROGATIONS_KEY)}] is not a JSON object`);
+  const rec = get(subs, callId);
+  if (rec === null) return false;
+  if (!subrogationOk(rec)) throw valueError("records_unreadable: state['subrogations'] holds a call that is not of its shape");
+  if (get(rec, 'outcome') === 'applied') return false;
+  rec.outcome = 'applied';
+  if (typeof transferId === 'string' && TRANSFER_ID_RE.test(transferId)) rec.applied_transfer_id = transferId;
+  return true;
+}
+
+/**
+ * Fix inbox #139: what the server says of transfers of my subrogation attempts that ended (`ended` {transfer id:
+ * state}, from GET /consents recently_resolved): 'applied' marks the call subrogated; another state is kept on the
+ * attempt as server_ended. Records that are not of their shape are left alone. Returns the call ids changed.
+ */
+export function subrogationEnded(state, ended) {
+  const subs = get(state, SUBROGATIONS_KEY);
+  const changed = [];
+  for (const [cid, rec] of isDict(subs) ? Object.entries(subs) : []) {
+    if (!subrogationOk(rec) || get(rec, 'outcome') === 'applied') continue;
+    for (const x of rec.attempts) {
+      const st = get(ended, x.transfer_id);
+      if (st === 'applied') {
+        markSubrogated(state, cid, x.transfer_id);
+        changed.push(cid);
+        break;
+      }
+      if (typeof st === 'string' && st !== get(x, 'server_ended')) {
+        put(x, 'server_ended', st);
+        if (!changed.includes(cid)) changed.push(cid);
+      }
+    }
+  }
+  return changed;
+}
+
+/**
+ * Fix inbox #139: the edge states a read showed (`seen`: Map edge -> Set of JSON [total, timestamp], Client.syncEdges):
+ * a subrogation attempt of mine whose new state is among them applied (markSubrogated). Records that are not of their
+ * shape are left alone. Returns the call ids newly marked.
+ */
+export function subrogationsSeen(state, seen) {
+  const subs = get(state, SUBROGATIONS_KEY);
+  const out = [];
+  for (const [cid, rec] of isDict(subs) ? Object.entries(subs) : []) {
+    if (!subrogationOk(rec) || get(rec, 'outcome') === 'applied') continue;
+    const x = rec.attempts.find(y => seen.get(y.edge)?.has(JSON.stringify([y.total, y.timestamp])) ?? false);
+    if (x !== undefined && markSubrogated(state, cid, x.transfer_id)) out.push(cid);
+  }
+  return out;
 }
 
 /**
@@ -1466,6 +1840,8 @@ export function applyFindings(state, summary, mePk = null) {
   for (const [dealId, info] of Object.entries(or(get(summary, 'paid_deals'), {}))) {
     if (markPaid(state, dealId, info.route, info.edge, info.total, info.timestamp)) fresh.push(dealId);
   }
+  const sb = get(summary, 'subrogation');        // fix inbox #139: an earlier attempt of mine for the call applied
+  if (isDict(sb) && truthy(get(sb, 'applied'))) markSubrogated(state, sb.call_id, sb.applied);
   return fresh;
 }
 

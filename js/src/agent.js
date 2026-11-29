@@ -340,9 +340,12 @@ export function guaranteeBrief(g) {
   // unknown), a portable cover's later holder also against what it is owed; and the Ergo testnet reserves of the backer
   // and the issuer, when the server shows them (after the backer's key rotated, also those of its current key, which
   // would sign an honor note: QUEUE 388).
+  // Fix inbox #139: what moved to the backer as the issuer's note (subrogated_to_backer), and per call how that move
+  // stands (subrogated_amount, subrogation), as the server shows them.
   for (const k of ['unit', 'cap', 'claimed', 'honored', 'remaining_cap', 'issuer_owes_creditor', 'uncovered_owed_above_cap', 'issuer_owes_you',
-    'uncovered_owed_to_you_above_cap', 'callable_now', 'recovered_for_backer', 'due_at', 'expires_at', 'honor_within_hours', 'offer_expires_at',
-    'note', 'next_actions', 'terms_hash', 'backer_ergo_reserve', 'backer_current_key_ergo_reserve', 'issuer_ergo_reserve']) {
+    'uncovered_owed_to_you_above_cap', 'callable_now', 'recovered_for_backer', 'subrogated_to_backer', 'due_at', 'expires_at',
+    'honor_within_hours', 'offer_expires_at', 'note', 'next_actions', 'terms_hash', 'backer_ergo_reserve', 'backer_current_key_ergo_reserve',
+    'issuer_ergo_reserve']) {
     if (Object.hasOwn(g, k)) out[k] = g[k];
   }
   const obs = isDict(get(g, 'observer_summary')) ? g.observer_summary : null;
@@ -354,7 +357,8 @@ export function guaranteeBrief(g) {
   copySurety(g, out);
   copyGuaranteeMeta(g, out);
   out.calls = iterate(or(get(g, 'calls'), [])).filter(isDict).map(c => Object.fromEntries(
-    ['call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error', 'keys_as_agreed', 'warning', 'holder', 'caller']
+    ['call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error', 'keys_as_agreed', 'warning', 'holder', 'caller',
+      'subrogated_amount', 'subrogation']
       .filter(k => get(c, k) !== null).map(k => [k, c[k]])));
   return out;
 }
@@ -2609,8 +2613,10 @@ export class ValunAgent {
     const report = CONSENTS_ON_READ_TOOLS.includes(name) ? await this.#consentsOnRead() : null;
     const out = await this.handlers[name](a);
     if (report !== null && isDict(out)) {
+      // fix inbox #139: a subrogation (no deal) also names its guarantee and call
       out.consents_signed_now = iterate(or(get(report, 'signed'), [])).filter(isDict)
-        .map(e => Object.fromEntries(SIGNED_NOW_KEYS.map(k => [k, get(e, k)])));
+        .map(e => ({...Object.fromEntries(SIGNED_NOW_KEYS.map(k => [k, get(e, k)])),
+          ...(isDict(get(e, 'subrogation')) ? {subrogation: e.subrogation} : {})}));
     }
     return withUnitNeutralNames(out);
   }

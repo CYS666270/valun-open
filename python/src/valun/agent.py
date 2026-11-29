@@ -366,11 +366,13 @@ def guarantee_brief(g):
     # unknown), a portable cover's later holder also against what it is owed; and the Ergo testnet reserves of the backer
     # and the issuer, when the server shows them (after the backer's key rotated, also those of its current key, which
     # would sign an honor note: QUEUE 388).
+    # Fix inbox #139: what moved to the backer as the issuer's note (subrogated_to_backer), and per call how that move
+    # stands (subrogated_amount, subrogation), as the server shows them.
     out.update({k: g.get(k) for k in ('unit', 'cap', 'claimed', 'honored', 'remaining_cap', 'issuer_owes_creditor',
                                       'uncovered_owed_above_cap', 'issuer_owes_you', 'uncovered_owed_to_you_above_cap', 'callable_now',
-                                      'recovered_for_backer', 'due_at', 'expires_at', 'honor_within_hours', 'offer_expires_at', 'note',
-                                      'next_actions', 'terms_hash', 'backer_ergo_reserve', 'backer_current_key_ergo_reserve',
-                                      'issuer_ergo_reserve') if k in g})
+                                      'recovered_for_backer', 'subrogated_to_backer', 'due_at', 'expires_at', 'honor_within_hours',
+                                      'offer_expires_at', 'note', 'next_actions', 'terms_hash', 'backer_ergo_reserve',
+                                      'backer_current_key_ergo_reserve', 'issuer_ergo_reserve') if k in g})
     obs = g.get('observer_summary') if isinstance(g.get('observer_summary'), dict) else None
     if obs:
         for k in ('backer_ergo_reserve', 'backer_current_key_ergo_reserve', 'issuer_ergo_reserve'):
@@ -379,7 +381,7 @@ def guarantee_brief(g):
     _copy_surety(g, out)
     _copy_guarantee_meta(g, out)
     out['calls'] = [{k: c.get(k) for k in ('call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error',
-                                           'keys_as_agreed', 'warning', 'holder', 'caller')
+                                           'keys_as_agreed', 'warning', 'holder', 'caller', 'subrogated_amount', 'subrogation')
                      if c.get(k) is not None} for c in (g.get('calls') or []) if isinstance(c, dict)]
     return out
 
@@ -2451,8 +2453,10 @@ class ValunAgent:
         report = self.consents_on_read() if name in CONSENTS_ON_READ_TOOLS else None
         out = self.handlers[name](a)
         if report is not None and isinstance(out, dict):
-            out['consents_signed_now'] = [{k: e.get(k) for k in SIGNED_NOW_KEYS} for e in report.get('signed') or []
-                                          if isinstance(e, dict)]
+            # fix inbox #139: a subrogation (no deal) also names its guarantee and call
+            out['consents_signed_now'] = [dict({k: e.get(k) for k in SIGNED_NOW_KEYS},
+                                               **({'subrogation': e['subrogation']} if isinstance(e.get('subrogation'), dict) else {}))
+                                          for e in report.get('signed') or [] if isinstance(e, dict)]
         return with_unit_neutral_names(out)
 
     def consents_if_due(self, now_ms=None):

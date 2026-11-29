@@ -23829,7 +23829,7 @@
   },
   {
    "n": 159,
-   "label": "alice's agent: who am I, with the capability header consents/1;roles=setoff,issuer,creditor (the roles its client signs by itself; since v16)",
+   "label": "alice's agent: who am I, with the capability header consents/1;roles=setoff,issuer,creditor,subrogation (the roles its client signs by itself; since v16)",
    "actor": "alice.agent",
    "at": "2026-11-15T14:38:00.000Z",
    "request": {
@@ -23837,7 +23837,7 @@
     "path": "/pilot/v1/me",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -23983,7 +23983,7 @@
   },
   {
    "n": 160,
-   "label": "bob's agent: who am I, with the capability header consents/1;roles=setoff,issuer,creditor (the roles its client signs by itself; since v16)",
+   "label": "bob's agent: who am I, with the capability header consents/1;roles=setoff,issuer,creditor,subrogation (the roles its client signs by itself; since v16)",
    "actor": "bob.agent",
    "at": "2026-11-15T14:39:00.000Z",
    "request": {
@@ -23991,7 +23991,7 @@
     "path": "/pilot/v1/me",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -24142,7 +24142,7 @@
   },
   {
    "n": 161,
-   "label": "nina's agent: who am I, with the capability header consents/1;roles=setoff,issuer,creditor (the roles its client signs by itself; since v16)",
+   "label": "nina's agent: who am I, with the capability header consents/1;roles=setoff,issuer,creditor,subrogation (the roles its client signs by itself; since v16)",
    "actor": "nina.agent",
    "at": "2026-11-15T14:40:00.000Z",
    "request": {
@@ -24150,7 +24150,7 @@
     "path": "/pilot/v1/me",
     "headers": {
      "authorization": "Bearer <nina.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -24289,7 +24289,7 @@
     "path": "/pilot/v1/deals",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms": {
@@ -24455,7 +24455,7 @@
     "path": "/pilot/v1/deals/vd_579a5ae4799dcf2e/accept",
     "headers": {
      "authorization": "Bearer <nina.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "b8929fd00a47902cc7f052d0fbb5d987b279a94a09010388c70a1102a5bcc779",
@@ -24618,7 +24618,7 @@
     "path": "/pilot/v1/deals/vd_579a5ae4799dcf2e/deliver",
     "headers": {
      "authorization": "Bearer <nina.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "b8929fd00a47902cc7f052d0fbb5d987b279a94a09010388c70a1102a5bcc779",
@@ -24799,7 +24799,7 @@
     "path": "/pilot/v1/deals/vd_579a5ae4799dcf2e/payment-options",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -24850,7 +24850,7 @@
     "path": "/pilot/v1/deals/vd_579a5ae4799dcf2e/transfer-template?issuer=vp_461ce015dd98",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -24921,7 +24921,7 @@
     "path": "/pilot/v1/deals/vd_579a5ae4799dcf2e/pay-by-transfer",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "issuer_id": "vp_461ce015dd98",
@@ -25888,7 +25888,7 @@
     "path": "/pilot/v1/consents",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -25993,7 +25993,7 @@
     "path": "/pilot/v1/consents/vt_283b3ca1c2582819",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "signatures": {
@@ -26435,7 +26435,7 @@
     "path": "/pilot/v1/consents",
     "headers": {
      "authorization": "Bearer <nina.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -26521,7 +26521,7 @@
     "path": "/pilot/v1/consents/vt_283b3ca1c2582819",
     "headers": {
      "authorization": "Bearer <nina.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "signatures": {
@@ -27244,7 +27244,7 @@
     "path": "/pilot/v1/deals/vd_579a5ae4799dcf2e",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -27446,7 +27446,7 @@
     "path": "/pilot/v1/transfers/vt_283b3ca1c2582819",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -27553,7 +27553,7 @@
     "path": "/pilot/v1/deals",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms": {
@@ -27719,7 +27719,7 @@
     "path": "/pilot/v1/deals/vd_c38186c14578954b/accept",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "070f3fa6e2b1f909bca41d39ff76678bfa849befcf4fe8f6ece5d09ea872a7ba",
@@ -27882,7 +27882,7 @@
     "path": "/pilot/v1/deals/vd_c38186c14578954b/deliver",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "070f3fa6e2b1f909bca41d39ff76678bfa849befcf4fe8f6ece5d09ea872a7ba",
@@ -28063,7 +28063,7 @@
     "path": "/pilot/v1/deals/vd_c38186c14578954b/complete",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "070f3fa6e2b1f909bca41d39ff76678bfa849befcf4fe8f6ece5d09ea872a7ba",
@@ -28767,7 +28767,7 @@
     "path": "/pilot/v1/deals",
     "headers": {
      "authorization": "Bearer <nina.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms": {
@@ -28933,7 +28933,7 @@
     "path": "/pilot/v1/deals/vd_39a42b65205a23d6/accept",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "4c756be7a00e0adda6e2a12f6fac4be5217bf5224a6d94a85b0554da30efa8ee",
@@ -29096,7 +29096,7 @@
     "path": "/pilot/v1/deals/vd_39a42b65205a23d6/deliver",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "4c756be7a00e0adda6e2a12f6fac4be5217bf5224a6d94a85b0554da30efa8ee",
@@ -29277,7 +29277,7 @@
     "path": "/pilot/v1/deals/vd_39a42b65205a23d6/complete",
     "headers": {
      "authorization": "Bearer <nina.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "4c756be7a00e0adda6e2a12f6fac4be5217bf5224a6d94a85b0554da30efa8ee",
@@ -29982,7 +29982,7 @@
     "path": "/pilot/v1/consents",
     "headers": {
      "authorization": "Bearer <nina.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -30084,7 +30084,7 @@
     "path": "/pilot/v1/consents",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -30186,7 +30186,7 @@
     "path": "/pilot/v1/consents/vs_55d7acc605573dcf",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "signatures": {
@@ -30666,7 +30666,7 @@
     "path": "/pilot/v1/deals",
     "headers": {
      "authorization": "Bearer <nina.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms": {
@@ -30832,7 +30832,7 @@
     "path": "/pilot/v1/deals/vd_4bf540edd1b6355e/accept",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "1bf11d1b261180739f693b34a14464d9ba79e41d78b754bce235cf5bd2be93a4",
@@ -30995,7 +30995,7 @@
     "path": "/pilot/v1/deals/vd_4bf540edd1b6355e/deliver",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "1bf11d1b261180739f693b34a14464d9ba79e41d78b754bce235cf5bd2be93a4",
@@ -31176,7 +31176,7 @@
     "path": "/pilot/v1/deals/vd_4bf540edd1b6355e/complete",
     "headers": {
      "authorization": "Bearer <nina.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "1bf11d1b261180739f693b34a14464d9ba79e41d78b754bce235cf5bd2be93a4",
@@ -31763,7 +31763,7 @@
     "path": "/pilot/v1/consents",
     "headers": {
      "authorization": "Bearer <nina.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -31798,7 +31798,7 @@
     "path": "/pilot/v1/setoffs/vs_55d7acc605573dcf",
     "headers": {
      "authorization": "Bearer <nina.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -32208,7 +32208,7 @@
     "path": "/pilot/v1/consents",
     "headers": {
      "authorization": "Bearer <nina.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -32316,7 +32316,7 @@
     "path": "/pilot/v1/consents/vs_b65ec2b02b5fd68f",
     "headers": {
      "authorization": "Bearer <nina.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "signatures": {
@@ -32787,7 +32787,7 @@
     "path": "/pilot/v1/consents/vs_b65ec2b02b5fd68f",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "signatures": {
@@ -32916,7 +32916,7 @@
     "path": "/pilot/v1/setoffs/vs_b65ec2b02b5fd68f",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -33116,7 +33116,7 @@
     "path": "/pilot/v1/deals",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms": {
@@ -33282,7 +33282,7 @@
     "path": "/pilot/v1/deals/vd_b18b521ba166e5ec/accept",
     "headers": {
      "authorization": "Bearer <nina.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "81803a106555f91633e79bf02d9f4a4c1194ed26aeee2d9f48cfd14d0666b442",
@@ -33445,7 +33445,7 @@
     "path": "/pilot/v1/deals/vd_b18b521ba166e5ec/deliver",
     "headers": {
      "authorization": "Bearer <nina.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "81803a106555f91633e79bf02d9f4a4c1194ed26aeee2d9f48cfd14d0666b442",
@@ -33626,7 +33626,7 @@
     "path": "/pilot/v1/deals/vd_b18b521ba166e5ec/pay-by-transfer",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "issuer_id": "vp_461ce015dd98",
@@ -33746,7 +33746,7 @@
     "path": "/pilot/v1/deals/vd_b18b521ba166e5ec/credit-note-template?prior=1&bound=1",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -34038,7 +34038,7 @@
     "path": "/pilot/v1/deals/vd_b18b521ba166e5ec",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -34206,7 +34206,7 @@
     "path": "/pilot/v1/deals/vd_b18b521ba166e5ec/complete",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "81803a106555f91633e79bf02d9f4a4c1194ed26aeee2d9f48cfd14d0666b442",
@@ -35033,7 +35033,7 @@
     "path": "/pilot/v1/deals",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms": {
@@ -35199,7 +35199,7 @@
     "path": "/pilot/v1/deals/vd_0aebe0b4e284b883/accept",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "d57a68b3d5c0ab5fd89fdf9c502e15cc24b80803a77160bf737c2a9c3bef7b6e",
@@ -35362,7 +35362,7 @@
     "path": "/pilot/v1/deals/vd_0aebe0b4e284b883/deliver",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "d57a68b3d5c0ab5fd89fdf9c502e15cc24b80803a77160bf737c2a9c3bef7b6e",
@@ -35543,7 +35543,7 @@
     "path": "/pilot/v1/deals/vd_0aebe0b4e284b883/complete",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "d57a68b3d5c0ab5fd89fdf9c502e15cc24b80803a77160bf737c2a9c3bef7b6e",
@@ -36376,7 +36376,7 @@
     "path": "/pilot/v1/deals/vd_0aebe0b4e284b883",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -36613,7 +36613,7 @@
     "path": "/pilot/v1/deals/vd_0aebe0b4e284b883/complete",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "d57a68b3d5c0ab5fd89fdf9c502e15cc24b80803a77160bf737c2a9c3bef7b6e",
@@ -37754,7 +37754,7 @@
     "path": "/pilot/v1/deals",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms": {
@@ -37921,7 +37921,7 @@
     "path": "/pilot/v1/deals/vd_d8730986ba6c26f5/accept",
     "headers": {
      "authorization": "Bearer <sam.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "771cdd5606aa044f6b20ce465802b6145f8fa60f328af437c0ee200c3eedbfbf",
@@ -38084,7 +38084,7 @@
     "path": "/pilot/v1/deals/vd_d8730986ba6c26f5/deliver",
     "headers": {
      "authorization": "Bearer <sam.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms_hash": "771cdd5606aa044f6b20ce465802b6145f8fa60f328af437c0ee200c3eedbfbf",
@@ -38265,7 +38265,7 @@
     "path": "/pilot/v1/deals/vd_d8730986ba6c26f5/pay-by-transfer",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "issuer_id": "vp_461ce015dd98",
@@ -38378,7 +38378,7 @@
     "path": "/pilot/v1/deals/vd_d8730986ba6c26f5/pay-by-transfer",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "issuer_id": "vp_461ce015dd98",
@@ -38473,7 +38473,7 @@
     "path": "/pilot/v1/deals/vd_d8730986ba6c26f5/pay-by-transfer",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "issuer_id": "vp_461ce015dd98",
@@ -39534,7 +39534,7 @@
     "path": "/pilot/v1/consents/vt_0ee5d74a26677e50",
     "headers": {
      "authorization": "Bearer <alice.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "signatures": {
@@ -39680,7 +39680,7 @@
     "path": "/pilot/v1/deals/vd_d8730986ba6c26f5",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -39883,7 +39883,7 @@
     "path": "/pilot/v1/deals/vd_d8730986ba6c26f5/payment-options",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -39934,7 +39934,7 @@
     "path": "/pilot/v1/deals/vd_d8730986ba6c26f5/credit-note-template?prior=1&bound=1",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -39956,7 +39956,7 @@
     "path": "/pilot/v1/deals/vd_d8730986ba6c26f5/transfer-template?issuer=vp_461ce015dd98",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {
@@ -44264,7 +44264,7 @@
     "path": "/pilot/v1/deals",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     },
     "body": {
      "terms": {
@@ -44772,7 +44772,7 @@
     "path": "/pilot/v1/deals/vd_149011c864696774/payment-options",
     "headers": {
      "authorization": "Bearer <bob.agent>",
-     "x-valun-features": "consents/1;roles=setoff,issuer,creditor"
+     "x-valun-features": "consents/1;roles=setoff,issuer,creditor,subrogation"
     }
    },
    "response": {

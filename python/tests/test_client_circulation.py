@@ -1480,11 +1480,15 @@ class CapabilityHeader(unittest.TestCase):
         return sent
 
     def test_sent_only_when_advertised_and_a_role_is_on(self):
+        # fix inbox #139: setoff also declares subrogation (the holder's and the backer's consents to a subrogation)
         invite = {'setoff': True, 'as_issuer': True, 'as_new_creditor': False}
         self.assertEqual(self.wire(['bound_notes/1', 'circulation/1'], invite),
-                         [('/pilot/v1/me', None), ('/pilot/v1/info', None), ('/pilot/v1/me', 'consents/1;roles=setoff,issuer')])
+                         [('/pilot/v1/me', None), ('/pilot/v1/info', None),
+                          ('/pilot/v1/me', 'consents/1;roles=setoff,issuer,subrogation')])
         self.assertEqual(self.wire(['bound_notes/1', 'circulation/1'], dict(POLICY))[-1],
-                         ('/pilot/v1/me', 'consents/1;roles=setoff,issuer,creditor'))
+                         ('/pilot/v1/me', 'consents/1;roles=setoff,issuer,creditor,subrogation'))
+        self.assertEqual(self.wire(['bound_notes/1', 'circulation/1'], {'as_issuer': True})[-1],
+                         ('/pilot/v1/me', 'consents/1;roles=issuer'))
         for features, policy in ((['bound_notes/1'], dict(POLICY)), (None, dict(POLICY)),
                                  (['bound_notes/1', 'circulation/1'], None),
                                  (['bound_notes/1', 'circulation/1'], {'setoff': False, 'as_issuer': 'yes'})):
@@ -1492,7 +1496,8 @@ class CapabilityHeader(unittest.TestCase):
 
     def test_consent_roles(self):
         self.assertEqual(vc.consent_roles(None), [])
-        self.assertEqual(vc.consent_roles({'as_new_creditor': True, 'setoff': True}), ['setoff', 'creditor'])
+        self.assertEqual(vc.consent_roles({'as_new_creditor': True, 'setoff': True}), ['setoff', 'creditor', 'subrogation'])
+        self.assertEqual(vc.consent_roles({'as_new_creditor': True}), ['creditor'])
 
 
 class ValueSafeRun(Base):
@@ -1635,14 +1640,14 @@ class RolesWithdrawn(unittest.TestCase):
 
     def test_roles_turned_off_are_withdrawn_once(self):
         c = self.client({'setoff': True, 'as_issuer': True, 'as_new_creditor': False})
-        self.assertEqual(self.wire(c, vc.Client.info, vc.Client.me), [None, 'consents/1;roles=setoff,issuer'])
-        self.assertEqual(self.store.state['consent_roles_declared'], 'setoff,issuer')
+        self.assertEqual(self.wire(c, vc.Client.info, vc.Client.me), [None, 'consents/1;roles=setoff,issuer,subrogation'])
+        self.assertEqual(self.store.state['consent_roles_declared'], 'setoff,issuer,subrogation')
         c.state['consent_policy'] = {'setoff': False, 'as_issuer': False, 'as_new_creditor': False}
         self.assertEqual(self.wire(c, vc.Client.me, vc.Client.me, vc.Client.inbox), [self.R, None, None])
         self.assertEqual(self.store.state['consent_roles_declared'], '')
         c.state['consent_policy'] = {'setoff': True}                       # a role on again is declared again
-        self.assertEqual(self.wire(c, vc.Client.me), ['consents/1;roles=setoff'])
-        self.assertEqual(self.store.state['consent_roles_declared'], 'setoff')
+        self.assertEqual(self.wire(c, vc.Client.me), ['consents/1;roles=setoff,subrogation'])
+        self.assertEqual(self.store.state['consent_roles_declared'], 'setoff,subrogation')
 
     def test_with_process_consents_off_the_roles_declared_before_are_withdrawn(self):
         c = self.client(dict(POLICY), declare_roles=False, consent_roles_declared='setoff,issuer,creditor')
@@ -1681,7 +1686,7 @@ class RolesWithdrawn(unittest.TestCase):
                 json.dump({'server': SERVER, 'participant_id': B_ID, 'pubkey': B['pubkey'], 'pins': dict(PINS),
                            'secret': B['secret'].hex(), 'agent_token': AGENT_TOKEN, 'consent_policy': dict(POLICY)}, f)
             self.assertEqual(self.wire(vc.Client(vc.FileStore(path)), vc.Client.info, vc.Client.me),
-                             [None, 'consents/1;roles=setoff,issuer,creditor'])
+                             [None, 'consents/1;roles=setoff,issuer,creditor,subrogation'])
             for heads in ([None, self.R, None], [None, None, None]):        # process_consents off, in two processes
                 self.assertEqual(self.wire(vc.Client(vc.FileStore(path), declare_roles=False), vc.Client.info,
                                            vc.Client.me, vc.Client.me), heads)
