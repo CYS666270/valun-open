@@ -26,7 +26,10 @@ import {
 import {
   GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOL_V2, COVERS, COVERS_DEALS, COVERS_PORTABLE_DEAL,
 } from '../lib/pilot/guarantees.mjs';
-import {assertPortableConservation, isPortableGuarantee, totalUnclaimedCovered} from '../lib/pilot/lots.mjs';
+import {
+  assertPortableConservation, isPortableGuarantee, totalUnclaimedCovered,
+  holderLotUnits, holderUnclaimedCovered, restoreLapsedPortableCall, reconciledPair,
+} from '../lib/pilot/lots.mjs';
 import {createPilotRoutes} from '../lib/pilot/http.mjs';
 import {createHandler} from '../lib/http.mjs';
 import {roomOf} from '../lib/pilot/card.mjs';
@@ -641,6 +644,24 @@ test('3: full A -> B -> C -> D multi-hop over HTTP, portable_backing fields, ope
     assert.equal(biA.guarantees[0].follows_transfers, true);
     assert.equal(biA.guarantees[0].currently_covered_debt, 50);
 
+    // #261(a): After two hops (B -> C -> D), D's checkPayer on A shows the portable guarantee in cover.guarantees!
+    w.pilot.setMandate(A, {public_card: true});
+    const chkD = (await api('GET', `/participants/${A.id}/check?amount=10&payee=${D.handle}`, {token: D.agentToken})).body;
+    assert.equal(chkD.cover.for_held_notes, 50);
+    assert.equal(chkD.cover.guarantees.length, 1);
+    assert.equal(chkD.cover.guarantees[0].guarantee_id, gt.guarantee_id);
+    assert.equal(chkD.cover.guarantees[0].scope, 'current_holder_of_deal');
+    assert.equal(chkD.cover.guarantees[0].follows_note_transfers, true);
+    assert.equal(chkD.cover.guarantees[0].your_covered_units, 50);
+    assert.equal(chkD.cover.guarantees[0].currently_covered_for_you, 50);
+    assert.equal(chkD.cover.guarantees[0].for_this_deal, 0);
+    assert.ok(chkD.payee_side.reasons.some(r => /portable deal cover guarantees 50 PC/.test(r)));
+    // Meanwhile E (not a holder yet) sees cover.guarantees: [] and explicit other_creditor_guarantees:
+    const chkE = (await api('GET', `/participants/${A.id}/check?amount=10&payee=${E.handle}`, {token: E.agentToken})).body;
+    assert.deepEqual(chkE.cover.guarantees, []);
+    assert.equal(chkE.cover.other_creditor_guarantees.portable, 1);
+    assert.equal(chkE.cover.other_creditor_guarantees.currently_covered_debt, 50);
+
     // D calls 35 of its 50 covered units over HTTP!
     const callId = 'vgc_' + hex(8);
     const dCalled = await api('POST', `/guarantees/${gt.guarantee_id}/calls`, {
@@ -1071,4 +1092,348 @@ test('7: post-issuance partial-transfer acceptance, reconciliation fail-closed (
   assert.equal(vDAfter.honored, 20);
   assert.equal(restarted2.heldForBackers(A.id, D.id), 20);
   assertConservationEverywhere(restarted2);
+});
+
+// ---------- hardening: the nine ledger findings of the Station 1 audit (G1..G9) ----------
+// Each test is an audit trace (or its closest deterministic form), failing on the code before the fix.
+
+const ledgerAlarms = w => {
+  const f = path.join(w.storeDir, 'pilot-audit.jsonl');
+  return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(e => e.type === 'guarantee.lot_ledger_alarm') : [];
+};
+// A deal-mode guarantee (valun-guarantee/1, covers issuer_payment_for_deals).
+const dealTermsG = (w, backer, issuer, creditor, deals, cap) => {
+  const t = {...w.portableTerms(backer, issuer, creditor, deals[0], cap), protocol: GUARANTEE_PROTOCOL, covers: COVERS_DEALS, deals};
+  delete t.scope; delete t.origin_deal_id; delete t.allocation;
+  return t;
+};
+// A participant's key revoked and replaced, as a re-enrollment leaves it.
+const rotate = (w, p) => {
+  p.past_pubkeys = [...(p.past_pubkeys || []), {pubkey: p.pubkey, registered_at: null, revoked_at: iso(w.t)}];
+  p.pubkey = '02' + hex(32);
+  w.pilot.save();
+};
+const callIn = (w, gid, callId) => w.pilot.s.guarantees[gid].calls.find(c => c.id === callId);
+const viewOf = (w, p, gid) => w.pilot.guarantees.viewFor(p, gid);
+const ledgerOf = w => w.pilot.ledger();
+const honorBody = (backer, g, callId, amount) => ({terms_hash: g.terms_hash, amount, signature: signStmt(backer, guaranteeStatements.honor(g.terms_hash, callId, amount)), credit_note: {}});
+
+test('G1: a call lapses once and restores its cover once; a lapse during honor() pays nothing; a state an earlier double restore broke still starts', async () => {
+  const w = makeWorld();
+  const [A, B, X, G, P, Q, R] = ['g1-a', 'g1-b', 'g1-x', 'g1-g', 'g1-p', 'g1-q', 'g1-r'].map(h => w.person(h));
+  const d = await w.issueDealNote(A, B, 100);
+  await w.transferNote(A, B, X, 30);                        // before acceptance: X's 30 are not covered
+  const gt = w.portableTerms(G, A, B, d, 100);
+  await w.offerAndAccept(G, B, gt);
+  await w.transferNote(A, B, X, 20);                        // X: 20 covered
+  const gid = gt.guarantee_id;
+  const {callId} = await w.callGuarantee(X, gid, 20);
+  const g = w.pilot.s.guarantees[gid];
+  assert.equal(g.portable.initial_covered, 70);
+
+  // A concurrent lapse while honor() awaits the signature check (the "slow GET" of the trace).
+  const realVerify = w.basis.verify;
+  let lapsedMidway = null;
+  w.basis.verify = async (...args) => {
+    lapsedMidway ??= w.pilot.guarantees.lapse(g, callIn(w, gid, callId), 0);
+    return realVerify(...args);
+  };
+  w.advance(5000);
+  await assert.rejects(w.pilot.guarantees.honor(G, gid, callId, honorBody(G, g, callId, 20)), e => e.code === 'wrong_state' && e.status === 409);
+  w.basis.verify = realVerify;
+  assert.equal(lapsedMidway, true);
+  const c = callIn(w, gid, callId);
+  assert.equal(c.state, 'lapsed');
+  assert.equal(await w.basis.note(G.pubkey, X.pubkey), null, 'nothing paid');
+  // Restored exactly once: a second lapse and a second restore change nothing.
+  assert.equal(w.pilot.guarantees.lapse(g, c, 0), false);
+  assert.equal(restoreLapsedPortableCall(w.pilot, g, c), 0);
+  assert.deepEqual([holderUnclaimedCovered(w.pilot, g, X.id), holderUnclaimedCovered(w.pilot, g, B.id), g.portable.extinguished], [20, 50, 0]);
+  assertConservationEverywhere(w.pilot);
+  // An issuing, honored or released call never lapses.
+  for (const state of ['issuing', 'honored', 'released']) assert.equal(w.pilot.guarantees.lapse(g, {...c, state}, 0), false, state);
+
+  // Unrelated transfers go on, and the server restarts.
+  await w.issueDealNote(P, Q, 40);
+  assert.equal((await w.transferNote(P, Q, R, 40)).finalRes.state, 'applied');
+  w.restart();
+  assert.deepEqual(ledgerAlarms(w), []);
+
+  // The state the old double restore left (accounted 20 above initial_covered, cover kept): startup removes the excess
+  // instead of throwing, and payments still apply.
+  w.pilot.s.guarantees[gid].portable.extinguished += 20;
+  w.pilot.save();
+  assert.throws(() => assertPortableConservation(w.pilot), /total accounted \(90\) > initial_covered \(70\)/);
+  const restarted = w.restart();
+  assert.equal(totalUnclaimedCovered(restarted, restarted.s.guarantees[gid]), 50);
+  assert.ok(ledgerAlarms(w).some(a => /total accounted \(90\) > initial_covered \(70\); 20 units/.test(a.message)));
+  await w.issueDealNote(P, Q, 10);
+  assert.equal((await w.transferNote(P, Q, R, 10)).finalRes.state, 'applied');
+});
+
+test('G2: a read that cannot reconcile (a note between tracker and journal, a stale read) changes nothing; only a consistent read under the lock lapses a repaid call', async () => {
+  const w = makeWorld();
+  const [A, B, G, Z] = ['g2-a', 'g2-b', 'g2-g', 'g2-z'].map(h => w.person(h));
+  const d = await w.issueDealNote(A, B, 100);
+  const gt = w.portableTerms(G, A, B, d, 100, {expires_at: iso(w.t + 3 * 3600e3), offer_expires_at: iso(w.t + 3600e3)});
+  await w.offerAndAccept(G, B, gt);
+  const gid = gt.guarantee_id;
+  const {callId} = await w.callGuarantee(B, gid, 40);
+  w.advance(4 * 3600e3);                                    // past expires_at: the call stays to be honored
+
+  // An ordinary A -> B note on the tracker that Valun has not journaled yet.
+  const k = `${A.pubkey}>${B.pubkey}`, saved = {...w.edges.get(k)};
+  w.edges.set(k, w.mkNote(Number(saved.amount_collected) + 5, saved.timestamp + 10, saved.signature));
+  const state = () => callIn(w, gid, callId).state;
+  assert.equal((await viewOf(w, G, gid)).state, 'expired');
+  assert.equal(state(), 'open', 'the backer\'s read');
+  await viewOf(w, B, gid);
+  roomOf(w.pilot, Z, await ledgerOf(w));
+  await w.pilot.checkMandate(Z, 'payer', B.id, 1);
+  await w.pilot.publicPosition(A);
+  assert.equal(w.pilot.guarantees.lapseStale(await ledgerOf(w)), 0);
+  assert.equal(state(), 'open', 'no read lapses it');
+  const g = w.pilot.s.guarantees[gid];
+  await assert.rejects(w.pilot.guarantees.noteTemplate(G, gid, callId, {bound: true}), e => e.code === 'not_reconciled' && e.status === 409);
+  await assert.rejects(w.pilot.guarantees.honor(G, gid, callId, honorBody(G, g, callId, 40)), e => e.code === 'not_reconciled');
+  assert.equal(state(), 'open', 'the honor refuses without lapsing');
+  assert.equal((await w.pilot.publicPosition(G)).evidence.backing.given.called.count, 1, 'it still stands on the record');
+  w.advance(25 * 3600e3);                                   // past honor_by, while it cannot be honored
+  assert.equal((await w.pilot.publicPosition(G)).evidence.backing.given.overdue.count, 0, 'not held against the backer');
+  w.edges.set(k, saved);
+  assert.equal((await w.pilot.publicPosition(G)).evidence.backing.given.overdue.count, 1);
+  await w.honorCall(G, gid, callId);
+  assert.equal(state(), 'honored');
+
+  // A read of the tracker taken before a later journaled write must not lapse a floating call either.
+  const w2 = makeWorld();
+  const [A2, B2, C2, G2, Z2] = ['g2s-a', 'g2s-b', 'g2s-c', 'g2s-g', 'g2s-z'].map(h => w2.person(h));
+  const floating = {...w2.portableTerms(G2, A2, B2, 'vd_' + '0'.repeat(16), 100), protocol: GUARANTEE_PROTOCOL, covers: COVERS};
+  delete floating.scope; delete floating.origin_deal_id; delete floating.allocation;
+  await w2.offerAndAccept(G2, B2, floating);
+  const stale = await ledgerOf(w2);                         // nothing owed yet
+  await w2.issueDealNote(A2, B2, 30);
+  const {callId: fid} = await w2.callGuarantee(B2, floating.guarantee_id, 30);
+  roomOf(w2.pilot, Z2, stale);
+  await w2.pilot.checkMandate(Z2, 'payer', C2.id, 1, {ledger: stale});
+  assert.equal(callIn(w2, floating.guarantee_id, fid).state, 'open');
+  // A consistent read that shows the debt gone (redeemed on chain) lapses it, under the lock, from a plain read.
+  w2.edges.get(`${A2.pubkey}>${B2.pubkey}`).amount_redeemed = '30';
+  assert.equal((await viewOf(w2, G2, floating.guarantee_id)).calls[0].state, 'lapsed');
+});
+
+test('G3: compaction keeps the edges of live portable cover; entries it dropped before the cover existed do not disable it', async () => {
+  const w = makeWorld();
+  const [A, B, C, G] = ['g3-a', 'g3-b', 'g3-c', 'g3-g'].map(h => w.person(h));
+  await w.issueDealNote(A, B, 10);
+  await w.issueDealNote(A, B, 10);
+  const d = await w.issueDealNote(A, B, 50);
+  w.advance(60_000);
+  assert.equal((await w.pilot.maybeCompactJournal({force: true, horizonMs: 0})).compacted, true);
+  assert.equal(J.edgeEntries(w.pilot, `${A.pubkey}>${B.pubkey}`).partial, true, 'older entries of the edge are gone');
+
+  // A guarantee accepted after that compaction is callable, before and after a restart.
+  const gt = w.portableTerms(G, A, B, d, 50);
+  await w.offerAndAccept(G, B, gt);
+  assert.equal((await viewOf(w, B, gt.guarantee_id)).callable_now, 50);
+  w.restart();
+  assert.equal((await viewOf(w, B, gt.guarantee_id)).callable_now, 50);
+  assert.equal(w.pilot.s.origin_lots_meta.unseen_edges, undefined, 'the lot ledger saw every entry');
+
+  // A later compaction keeps whole the edges of live portable cover, the holder it moved to included.
+  await w.transferNote(A, B, C, 40);                        // the two older notes' 20 units, then 20 covered ones
+  await w.issueDealNote(A, C, 5);
+  w.advance(60_000);
+  const protect = w.pilot.journalProtection();
+  for (const k of [`${A.pubkey}>${B.pubkey}`, `${A.pubkey}>${C.pubkey}`]) assert.equal(protect.get(k), 0, k);
+  await w.pilot.maybeCompactJournal({force: true, horizonMs: 0});
+  assert.equal(J.edgeEntries(w.pilot, `${A.pubkey}>${C.pubkey}`).partial, undefined);
+  const {callId} = await w.callGuarantee(C, gt.guarantee_id, 20);
+  await w.honorCall(G, gt.guarantee_id, callId);
+
+  // A ledger built from a journal that had already dropped entries cannot vouch for that edge: fail closed.
+  delete w.pilot.s.origin_lots; delete w.pilot.s.origin_lots_meta;
+  w.pilot.save();
+  const rebuilt = w.restart();
+  assert.equal(rebuilt.s.origin_lots_meta.unseen_edges[`${A.pubkey}>${B.pubkey}`], true);
+  assert.equal(reconciledPair(rebuilt, A.id, B.id, await rebuilt.ledger()), false);
+});
+
+test('G4: a portable call and a deal-mode call never both pay one deal, in either order, nor after its units moved', async () => {
+  const w = makeWorld();
+  const [A, B, G1, G2] = ['g4-a', 'g4-b', 'g4-g1', 'g4-g2'].map(h => w.person(h));
+  const d = await w.issueDealNote(A, B, 100);
+  await w.issueDealNote(A, B, 100);                         // other debt on the pair
+  const portable = w.portableTerms(G1, A, B, d, 100), dealMode = dealTermsG(w, G2, A, B, [d], 100);
+  await w.offerAndAccept(G1, B, portable);
+  await w.offerAndAccept(G2, B, dealMode);
+  const {callId} = await w.callGuarantee(B, portable.guarantee_id, 100);
+  assert.equal((await viewOf(w, B, dealMode.guarantee_id)).callable_now, 0);
+  await assert.rejects(w.callGuarantee(B, dealMode.guarantee_id, 1), e => e.code === 'exceeds_callable');
+  await w.honorCall(G1, portable.guarantee_id, callId);
+  assert.equal((await viewOf(w, B, dealMode.guarantee_id)).callable_now, 0);
+  await assert.rejects(w.callGuarantee(B, dealMode.guarantee_id, 1), e => e.code === 'exceeds_callable');
+
+  // The other order: the deal-mode call first, then the portable one only for what it left of the deal.
+  const w2 = makeWorld();
+  const [A2, B2, H1, H2] = ['g4b-a', 'g4b-b', 'g4b-g1', 'g4b-g2'].map(h => w2.person(h));
+  const d2 = await w2.issueDealNote(A2, B2, 100);
+  await w2.issueDealNote(A2, B2, 100);
+  const p2 = w2.portableTerms(H1, A2, B2, d2, 100), m2 = dealTermsG(w2, H2, A2, B2, [d2], 100);
+  await w2.offerAndAccept(H1, B2, p2);
+  await w2.offerAndAccept(H2, B2, m2);
+  await w2.callGuarantee(B2, m2.guarantee_id, 60);
+  assert.equal((await viewOf(w2, B2, p2.guarantee_id)).callable_now, 40);
+  await assert.rejects(w2.callGuarantee(B2, p2.guarantee_id, 41), e => e.code === 'exceeds_callable');
+
+  // The deal's units passed to C (the older debt held by an open call of its own): B claims nothing of it.
+  const w3 = makeWorld();
+  const [A3, B3, C3, K0, K1, K2] = ['g4c-a', 'g4c-b', 'g4c-c', 'g4c-k0', 'g4c-k1', 'g4c-k2'].map(h => w3.person(h));
+  const older = await w3.issueDealNote(A3, B3, 100), newer = await w3.issueDealNote(A3, B3, 100);
+  const g0 = w3.portableTerms(K0, A3, B3, older, 100), g1 = w3.portableTerms(K1, A3, B3, newer, 100), m3 = dealTermsG(w3, K2, A3, B3, [newer], 100);
+  await w3.offerAndAccept(K0, B3, g0);
+  await w3.offerAndAccept(K1, B3, g1);
+  await w3.offerAndAccept(K2, B3, m3);
+  await w3.callGuarantee(B3, g0.guarantee_id, 100);         // holds the older deal's units
+  await w3.transferNote(A3, B3, C3, 100);                   // so the newer deal's units move, with their cover
+  assert.equal(holderUnclaimedCovered(w3.pilot, w3.pilot.s.guarantees[g1.guarantee_id], C3.id), 100);
+  assert.equal((await viewOf(w3, B3, m3.guarantee_id)).callable_now, 0);
+  await assert.rejects(w3.callGuarantee(B3, m3.guarantee_id, 1), e => e.code === 'exceeds_callable');
+  await w3.callGuarantee(C3, g1.guarantee_id, 100);
+});
+
+test('G5: an open deal-mode call keeps its units; units a deal-mode backer paid for carry no portable cover onward', async () => {
+  const w = makeWorld();
+  const [A, B, C, G1, G2] = ['g5-a', 'g5-b', 'g5-c', 'g5-g1', 'g5-g2'].map(h => w.person(h));
+  const d = await w.issueDealNote(A, B, 100);
+  await w.issueDealNote(A, B, 100);
+  const portable = w.portableTerms(G1, A, B, d, 100), dealMode = dealTermsG(w, G2, A, B, [d], 100);
+  await w.offerAndAccept(G1, B, portable);
+  await w.offerAndAccept(G2, B, dealMode);
+  const {callId} = await w.callGuarantee(B, dealMode.guarantee_id, 100);
+  const big = await w.createAndDeliverDeal(B, C, 150);
+  await assert.rejects(w.pilot.transferTemplate(B, big.dealId, A.id), e => e.code === 'insufficient_claim' && /frozen while your guarantee call on it is open/.test(e.message));
+
+  await w.honorCall(G2, dealMode.guarantee_id, callId);
+  const g = w.pilot.s.guarantees[portable.guarantee_id];
+  assert.deepEqual([totalUnclaimedCovered(w.pilot, g), g.portable.extinguished], [0, 100]);
+  assert.equal(roomOf(w.pilot, G1, await ledgerOf(w)).outstanding, 0);
+
+  const tr = await w.transferNote(A, B, C, 100);
+  assert.equal(tr.payeeConsent.portable_backing, undefined);
+  assert.equal(holderLotUnits(w.pilot, d, B.id), 100, 'the paid units stayed with B');
+  assert.equal(holderUnclaimedCovered(w.pilot, g, C.id), 0);
+  assert.equal((await viewOf(w, C, portable.guarantee_id)).visibility, 'non_party_summary');
+  await assert.rejects(w.callGuarantee(C, portable.guarantee_id, 1), e => e.code === 'not_found' || e.code === 'not_creditor');
+  for (const p of [B, C]) assert.equal(reconciledPair(w.pilot, A.id, p.id, await ledgerOf(w)), true, p.handle);
+
+  // A deal-mode payment made before a portable guarantee is accepted on the same deal leaves it nothing of that to cover.
+  const w2 = makeWorld();
+  const [A2, B2, H1, H2] = ['g5b-a', 'g5b-b', 'g5b-g1', 'g5b-g2'].map(h => w2.person(h));
+  const d2 = await w2.issueDealNote(A2, B2, 100);
+  const m2 = dealTermsG(w2, H2, A2, B2, [d2], 70);
+  await w2.offerAndAccept(H2, B2, m2);
+  const {callId: c2} = await w2.callGuarantee(B2, m2.guarantee_id, 70);
+  await w2.honorCall(H2, m2.guarantee_id, c2);
+  const p2 = w2.portableTerms(H1, A2, B2, d2, 100);
+  assert.equal((await w2.offerAndAccept(H1, B2, p2)).your_covered_units, 30);
+  assert.deepEqual([...ledgerAlarms(w), ...ledgerAlarms(w2)], []);
+});
+
+test('G6: after the holder rotates its key, a portable payment is held on the edge where the paid units are, and no remainder is dropped', async () => {
+  const w = makeWorld();
+  const [A, B, C, G, X, Y] = ['g6-a', 'g6-b', 'g6-c', 'g6-g', 'g6-x', 'g6-y'].map(h => w.person(h));
+  await w.issueDealNote(A, B, 100);                         // e, to B's first key
+  const oldKey = B.pubkey;
+  rotate(w, B);
+  const d = await w.issueDealNote(A, B, 100);               // d, to B's new key
+  const gt = w.portableTerms(G, A, B, d, 100);
+  await w.offerAndAccept(G, B, gt);
+  const {callId} = await w.callGuarantee(B, gt.guarantee_id, 100);
+  const newEdge = `${A.pubkey}>${B.pubkey}`, oldEdge = `${A.pubkey}>${oldKey}`;
+  assert.equal(w.pilot.portableCallHoldOnEdge(newEdge, await ledgerOf(w)), 100, 'the open call holds the new-key note');
+  assert.equal(w.pilot.portableCallHoldOnEdge(oldEdge, await ledgerOf(w)), 0);
+  await w.honorCall(G, gt.guarantee_id, callId);
+  const ledger = await ledgerOf(w);
+  assert.equal(w.pilot.heldForBackersOnEdge(newEdge, ledger), 100);
+  assert.equal(w.pilot.heldForBackersOnEdge(oldEdge, ledger), 0);
+  assert.equal(w.pilot.spendableNote(B, A, await w.basis.note(A.pubkey, B.pubkey), {ledger}), 0);
+  const pay = await w.createAndDeliverDeal(B, C, 100);
+  await assert.rejects(w.pilot.transferTemplate(B, pay.dealId, A.id), e => e.code === 'insufficient_claim');
+  for (const p of [B, C]) assert.equal(reconciledPair(w.pilot, A.id, p.id, await ledgerOf(w)), true, p.handle);
+  assert.deepEqual(ledgerAlarms(w), []);
+
+  // A movement the ledger cannot account for is never dropped: the recipient gets uncovered units, and an alarm.
+  const ref = 'vt_' + hex(8), sig = '02' + hex(64);
+  J.appendEntries(w.pilot, [
+    {kind: 'transfer_out', ref, issuer_pubkey: X.pubkey, recipient_pubkey: B.pubkey, delta: -7, total_after: 0, timestamp: w.t, signature: sig},
+    {kind: 'transfer_in', ref, issuer_pubkey: X.pubkey, recipient_pubkey: Y.pubkey, delta: 7, total_after: 7, timestamp: w.t, signature: sig},
+  ]);
+  const received = Object.values(w.pilot.s.origin_lots).filter(l => l.issuer_pubkey === X.pubkey)
+    .flatMap(l => l.slices).filter(sl => sl.holder_id === Y.id).reduce((a, sl) => a + sl.units, 0);
+  assert.equal(received, 7);
+  assert.ok(ledgerAlarms(w).some(a => a.message.includes(`transfer ${ref} moved 7 more than the ledger holds`)));
+});
+
+test('G7: redemptions the tracker shows are applied before a transfer moves the units, so redeemed cover moves nowhere', async () => {
+  const w = makeWorld();
+  const [A, B, C, G] = ['g7-a', 'g7-b', 'g7-c', 'g7-g'].map(h => w.person(h));
+  const d = await w.issueDealNote(A, B, 100);
+  await w.issueDealNote(A, B, 100);
+  const gt = w.portableTerms(G, A, B, d, 100);
+  await w.offerAndAccept(G, B, gt);
+  // B's redemption of 100 (d's units, FIFO) reaches the tracker after the last checks, just as it applies the transfer:
+  // the server has not recorded it.
+  const realTransfer = w.basis.transfer;
+  w.basis.transfer = async body => {
+    w.edges.get(`${A.pubkey}>${B.pubkey}`).amount_redeemed = '100';
+    return realTransfer(body);
+  };
+  const tr = await w.transferNote(A, B, C, 100);
+  w.basis.transfer = realTransfer;
+  assert.equal(tr.tpl.portable_backing.moving_covered_amount, 100, 'the preview, before the redemption existed');
+  assert.equal(tr.finalRes.state, 'applied');
+  assert.equal(tr.finalRes.portable_backing.moving_covered_amount, 0, 'what moved replaces the preview');
+  const g = w.pilot.s.guarantees[gt.guarantee_id];
+  assert.deepEqual([holderUnclaimedCovered(w.pilot, g, C.id), totalUnclaimedCovered(w.pilot, g), g.portable.extinguished], [0, 0, 100]);
+  await assert.rejects(w.callGuarantee(C, gt.guarantee_id, 1), e => e.code === 'not_found' || e.code === 'not_creditor');
+  assert.equal(reconciledPair(w.pilot, A.id, C.id, await ledgerOf(w)), true);
+  assert.deepEqual(ledgerAlarms(w), []);
+});
+
+test('G8: releasing earlier units does not taint later ones: a lapsed call restores the units received since', async () => {
+  const w = makeWorld();
+  const [A, B, C, G] = ['g8-a', 'g8-b', 'g8-c', 'g8-g'].map(h => w.person(h));
+  const d = await w.issueDealNote(A, B, 100);
+  const gt = w.portableTerms(G, A, B, d, 100);
+  await w.offerAndAccept(G, B, gt);
+  const gid = gt.guarantee_id;
+  await w.transferNote(A, B, C, 40);
+  await w.pilot.guarantees.release(C, gid, {terms_hash: termsHash(gt), signature: signStmt(C, guaranteeStatements.release(termsHash(gt)))});
+  await w.transferNote(A, B, C, 50);                        // more of B's covered units: C holds 50 covered again
+  const g = w.pilot.s.guarantees[gid];
+  assert.equal(holderUnclaimedCovered(w.pilot, g, C.id), 50);
+  const {callId} = await w.callGuarantee(C, gid, 50);
+  w.pilot.guarantees.lapse(g, callIn(w, gid, callId), 0);
+  assert.equal(callIn(w, gid, callId).state, 'lapsed');
+  assert.deepEqual([holderUnclaimedCovered(w.pilot, g, C.id), g.portable.extinguished, g.portable.relinquished[C.id].units], [50, 0, 40]);
+  assertConservationEverywhere(w.pilot);
+});
+
+test('G9: an issuer key rotation leaves the open call\'s freeze on the old-key note it claims, not on new debt', async () => {
+  const w = makeWorld();
+  const [A, B, C, G] = ['g9-a', 'g9-b', 'g9-c', 'g9-g'].map(h => w.person(h));
+  const d = await w.issueDealNote(A, B, 100);
+  const oldKey = A.pubkey;
+  rotate(w, A);
+  await w.issueDealNote(A, B, 100);                         // unrelated debt under A's new key
+  const gt = w.portableTerms(G, A, B, d, 100);
+  await w.offerAndAccept(G, B, gt);
+  await w.callGuarantee(B, gt.guarantee_id, 100);
+  const ledger = await ledgerOf(w);
+  assert.equal(w.pilot.portableCallHoldOnEdge(`${oldKey}>${B.pubkey}`, ledger), 100);
+  assert.equal(w.pilot.portableCallHoldOnEdge(`${A.pubkey}>${B.pubkey}`, ledger), 0);
+  assert.equal(w.pilot.spendableNote(B, A, await w.basis.note(A.pubkey, B.pubkey), {ledger}), 100);
+  assert.equal((await w.transferNote(A, B, C, 100)).finalRes.state, 'applied');
+  assert.deepEqual(ledgerAlarms(w), []);
 });

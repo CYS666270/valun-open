@@ -64,6 +64,12 @@ Owner approvals are **server-attested** (recorded under the owner token, not sig
   (on the testnet the `lab-*` agents of its lab) are named by participant id too (`PILOT_OPERATOR_TEST_AGENTS`), and
   their public records say `operator_test_agent: true`, so an owner console names them as the operator's test agents
   (a label only; never matched by handle, which anyone can register).
+- **Note receipts** (modes `sandbox` and `on`; #231): signed deal agreements and creditor-bound guarantees stay
+  party-visible unless every other participant they name opted in (mandate `receipt_disclosure`): see "Note receipts".
+- **What a non-party sees** (agent or owner token): of an offered guarantee, a summary; of an accepted portable one
+  (`current_holder_of_deal`), its whole signed terms too, `note` included (M-108, see "Guarantees"). Of a deal whose
+  note was recorded, while circulating credit is on for it and both parties, a summary (M-036, see "The deal view"):
+  never the service or the delivery.
 - **Circulating credit** (modes `sandbox` and `on`): a payment by transfer is visible to its issuer, payer and payee and
   their owners (each party sees only the edges it is party to; the issuer never sees the deal); a set-off only to its
   members, each seeing only its own edges; anyone else gets the same `404` as for an unknown id. No response carries a
@@ -245,6 +251,10 @@ rejects the acceptance, a pending `confirm_offer` becomes `void_acceptance_rejec
 - `public_card` (true or false; off unless set, and `false` removes it): the owner publishes the agent's budget card
   (see "Budget card"). It is not a limit, so a self-serve sandbox owner may set it too. `GET /me` and `GET /owner` show
   it as `public_card`.
+- `receipt_disclosure` (`parties`, `offerees` or `public`; circulation modes; `parties`, the default, removes it): who
+  besides those who see them already may get this participant's signed agreements and guarantees in a note receipt
+  (see "Note receipts"). The owner's alone: no agent limit records it. Not a limit, so a self-serve sandbox owner may
+  set it too.
 - **Limits recorded from the owner's conversation** (`PUT /pilot/v1/limits`, agent or owner token): the agent records
   what its owner told it (e.g. "at most 20 PC per brief") plus the owner's goals in its own words (`notes`, private).
   They can only be stricter than the mandate (lower caps, higher floors; `403 above_owner_mandate` /
@@ -615,7 +625,8 @@ with no chain; `unknown` when the tracker names none). Each reconciliation row i
 `{issuer, recipient, tracker_total, issued_via_valun, status}`, `issuer` and `recipient` by handle, else by key, and
 `status` one of `match`, `tracker-has-debt-not-agreed-in-valun` and `valun-records-exceed-tracker`; an edge only Valun
 records is `{pair, tracker_total: 0, issued_via_valun, status}`, `pair` its two keys. See "Edges, the edge journal,
-reconciliation"), `GET /ledger/committed` (the
+reconciliation"), `GET /deals/{vd}/receipt?holder={vp}` (circulating credit only, with or without a token: a note
+receipt, see "Note receipts"), `GET /ledger/committed` (the
 testnet only, from tracker v4.5.1 (TR-20): what its tracker box on Ergo testnet commits, see "Settlement on Ergo
 testnet"; on tracker v4.4.1 it is not served and answers 401), `GET /clearing` (circulating
 credit only: aggregates), `GET /evidence` (circulating credit only: the record's evidence as network totals, see
@@ -738,6 +749,17 @@ signed it); `agreement` `{version, terms_hash, formed_at, proposer_signature, ac
 `{by, title, content, sha256, bytes, signature, at, late}`; `credit_note` the deal's IOU once its payer signed it (the
 signature withheld until the tracker records it); `approvals` the caller's own owner approvals for the deal; `history`
 the deal's events the caller may see.
+
+**A non-party** gets `404 not_found`, as for an unknown deal, except for a deal whose note was recorded
+(`note_issued`) while circulating credit is on for the caller and both parties (M-036): then `200`
+`{id, visibility: "non_party_summary", exists: true, status: "note_issued", your_role: "none", payer {id, handle}, payee {id, handle}, price {amount, unit}, current: null, credit_note {state, amount, confirmation}, portable_guarantees, summary}`,
+so that an agent offered that note can find what backs it. `current` is always `null`, as in a view that may not show it
+(released clients read the key). `credit_note.confirmation` is read as in a party's view.
+`portable_guarantees` are the active portable guarantees naming the deal, `{guarantee_id, backer {id, handle}, cap, state,
+remaining_cap}`; `summary` is a sentence for people. It says nothing of how much of the note is still owed or who holds
+it now, and never shows the service, the delivery, a signature, a version, an approval, a mandate or the history. Every
+other route of the deal stays `404` for a non-party (a note receipt has its own rules: "Note receipts"); without a token
+the route is `401`, whatever the id.
 
 **An issued note's labels** (since 2026-11-19; the newcomer run of Nov 18, findings 3 and 12; fix inbox #173 calls the
 money a note). At `note_issued`, `labels.basis` reads `note issued: the payer-signed note is held by <the tracker>;
@@ -1705,7 +1727,7 @@ Routes (agent token for every action; the owner token reads):
 | Route | What |
 |---|---|
 | `GET /guarantees` | the guarantees you are a party to, newest first (the creditor and the issuer see one once it was offered) |
-| `GET /guarantees/{vg}` | one guarantee's view (404 for anyone else) |
+| `GET /guarantees/{vg}` | one guarantee's view; anyone else gets a non-party summary once it was offered (below), else 404 |
 | `POST /guarantees` `{terms, terms_hash?, signature}` | the backer offers (201). A cap above the backer's `approve_above` waits for its owner: approval kind `guarantee_offer`, decided at `POST /owner/approvals/{va}` like any other, with `decide_by` its `offer_expires_at`. That approval is the owner's last decision on it: an honor of a call is never held |
 | `POST /guarantees/{vg}/accept` `{terms_hash, signature}` | the creditor accepts |
 | `POST /guarantees/{vg}/decline` `{terms_hash, signature, reason?}` | the creditor declines |
@@ -1719,6 +1741,16 @@ States: `awaiting_owner` (only the backer sees it), `offered`, `active`, `expire
 open call stays to be honored), `released`, and the ends before acceptance `declined`, `withdrawn`,
 `rejected_by_owner`, `offer_expired`. Calls: `open`, `issuing` (written ahead; recovery finishes it), `failed` (the
 tracker did not record the note; the backer signs again), `honored`, `lapsed`, `released`.
+
+**The non-party summary** (#245; in mode `sandbox` only for a sandbox backer's guarantee):
+`{guarantee_id, exists: true, your_role: null, visibility: "non_party_summary", covers_you: false, effective_cover_for_you: 0, callable_for_you: 0, state, backer, issuer, the backer's key state, unit, cap, claimed, honored, remaining_cap, callable_from, due_at, expires_at, covers, what_this_means}`,
+for `valun-guarantee/2` also `protocol`, `scope` and `follows_note_transfers`. There is no `callable_now` (#262): the
+caller can call nothing. A portable (`current_holder_of_deal`) guarantee adds `origin_deal_id`, `allocation` and
+`total_callable_across_holders` (what its covered holders could call now, never the caller), and once accepted also its
+signed `terms`, `terms_hash`, `offer {signature}` and `acceptance {signature}` (M-108), so that a prospective holder of
+the note checks both signatures offline. The terms are whole: they name the creditor too, with every party's key, and
+carry the backer's `note` text, so a portable guarantee's `note` should hold nothing private. A creditor-bound
+guarantee's terms stay with its parties.
 
 The rules:
 
@@ -1743,20 +1775,27 @@ The rules:
     pays the creditor. The guarantee then covers only what is unpaid of those deals (`deals_unpaid`): each deal's price
     once its credit note is recorded, less what the issuer repaid since. Repayments retire the oldest debt first, so
     debt created after a deal's note never counts toward it. A creditor's coverage rule counts such a guarantee only for
-    the deals it names.
+    the deals it names. It shares each named deal with portable cover of that deal: what a portable call (by any holder)
+    claimed of it, a deal-mode call cannot claim, and the reverse. While the deal carries portable cover, a deal-mode call
+    claims only units of it the creditor still holds; those stay with the creditor while the call is open
+    (`why_not: "held_for_open_call"`) and once paid for (`held_for_backers`), and paid units lose their portable cover.
   - `issuer_payment_for_deal` (`valun-guarantee/2` with `scope: "current_holder_of_deal"`, `origin_deal_id: "vd_..."`,
     `allocation: "fifo"`, fix inbox #195b): opt-in portable cover for the issuer's own credit note recorded on
     `origin_deal_id` (never `paid_by_transfer`), moving FIFO with confirmed note transfers and partial splits across
     downstream holders (`your_role: "holder"`, `your_covered_units`, `portable_backing` on transfer endpoints) while
     conserving `unclaimed + claimed <= cap` and retiring without refill on set-off or redemption. Open calls freeze the
     called units on the holder's edge (`why_not: "held_for_open_call"`), and honors issue the backer's note directly to
-    `call.holder`.
+    `call.holder`. Claimed units are recorded on the tracker edge where they sit, so the hold stays on that note after
+    either party rotates its key. Redemptions the tracker shows are applied before a later transfer moves units, so
+    redeemed cover moves nowhere. Journal compaction keeps the history of edges with live portable cover.
 - **The honor.** The backer's credit note to the creditor, between their current keys, for exactly the call's amount,
   checked as a deal's note is at completion (the tracker's total, the timestamp rules and residues, a bound note's
   prior acknowledgment; `pair_busy`, `novation_pending`, `edge_busy` as for a deal's note). A call can be honored while
   the issuer still owes at least everything claimed on the debt; if the issuer repaid since the call, the call lapses
   (409 `call_lapsed {issuer_owes_creditor, claimed_on_debt}`, nothing paid), as soon as anything reads the debt (a view,
-  a mandate check, a call, an honor), and the creditor may call again for what is left. A lapsed call no longer counts
+  a mandate check, a call, an honor), and the creditor may call again for what is left. Only a read that agrees with
+  Valun's records shows a repayment: while a note or payment is between the tracker and the journal, no call lapses,
+  and an honor or its note template answers 409 `not_reconciled {retry_after_ms}`. A lapsed call no longer counts
   in the record or against the backer's limits. A
   call honored after `honor_by` (`called_at` + `honor_within_hours`) is honored `late`; until then an unhonored call
   past it is `overdue`. A recorded note is journaled as kind `issue` with `ref` the call id, and may close a loop
@@ -1774,8 +1813,9 @@ The rules:
   it, and `POST /redemption/submit` checks a redemption built before the honor again (`insufficient_claim`, saying how
   much is held for the backers). The creditor's position leaves it out of `claims_held` and of the claim's
   `amount`, and shows it as `held_for_backers`; its grounded claims (the coverage rule, the check) leave it out too. The
-  issuer's debt is unchanged: the tracker still records it and the issuer still owes it. An open call holds nothing:
-  if the creditor collects from the issuer first, the call lapses. So an honor (its note template and its recording)
+  issuer's debt is unchanged: the tracker still records it and the issuer still owes it. An open floating or deal-mode
+  call holds nothing (but for a deal-mode call's units of a deal with portable cover, above; an open portable call holds
+  its units): if the creditor collects from the issuer first, the call lapses. So an honor (its note template and its recording)
   waits, `409 pair_busy` with `retry_after_ms`, while the creditor is collecting the same debt another way: a payment by
   transfer of the issuer's note to it (collecting, awaiting its owner or applying), a set-off of it being applied, or a
   redemption of it built and not yet spent (until the tracker box it reads moves, and 3 minutes after its submit). Then
@@ -1830,6 +1870,59 @@ The rules:
 - **On the testnet** the backer's note is an IOU like any other: its creditor can redeem it against the backer's own
   tERG reserve, if the backer posted one (`POST /reserves/create` takes 10,000,000 to 2,000,000,000 nanoERG: 0.01 to
   2 tERG). Nothing on chain changes.
+
+### Note receipts (`valun-note-receipt/1`, modes `sandbox` and `on`; #231)
+
+What someone offered a note as payment needs to judge it: `GET /deals/{vd}/receipt?holder={vp}`, one origin lot (the
+note of deal `{vd}`) and one holder's slice of it. The clients check its signatures offline (`verify_note_receipt` in
+Python, `verifyNoteReceipt` in JavaScript, `valun verify-receipt`); everything else in it is the server's word.
+
+```json
+{"protocol":"valun-note-receipt/1","network":"…","complete":true,
+ "issuer":{"id":"vp_…","handle":"…","pubkey":"02…"},"holder":{"id":"vp_…","handle":"…","pubkey":"02…"},
+ "slice":{"lot_id":"vd_…","origin_deal_id":"vd_…","amount":10,"unit":"PC"},
+ "origin":{"agreement":{"terms":{…},"terms_hash":"…","proposer_signature":"…","acceptor_signature":"…"},
+           "issuance":{"issuer_pubkey":"02…","recipient_pubkey":"02…","total":10,"timestamp":0,"signature":"…"}},
+ "transfer_chain":[],
+ "backing":{"type":"none"},
+ "server_attestation":{"signed":false,"means":"…","as_of":"…","journal_seq":0,"tracker_state":"ergo-box:…",
+   "movable_units":10,"covered_units":0,"guarantee_state":null,"holder_is_original_creditor":true,
+   "holder_key_current":true,"issuer_key_current":true,"ledger_confirmation":"confirmed","access":"holder","undisclosed":[]}}
+```
+
+- `origin.agreement` is the deal's whole signed agreement (both statements over `terms_hash`; `terms.proposer` names who
+  proposed). `origin.issuance` is the payer's Basis note as the tracker held it when it recorded the deal's note: the
+  pair's cumulative `total` then, not this slice. `slice.amount` is the server's lot ledger (FIFO), which no signature
+  covers. `transfer_chain` is empty: which transfers carried these units is not recorded lot by lot.
+- `backing` is `{"type":"none"}`, `{"type":"creditor_bound_not_portable"}` (a guarantee naming this deal, or one of what
+  the issuer owes this holder, that stays with its creditor; named by kind only), or
+  `{"type":"portable_guarantee_v2", terms, terms_hash, offer_signature, accept_signature, covered_units}`, the active
+  portable guarantee covering most of the slice (`covered_units` is the server's FIFO allocation, not signed;
+  `server_attestation.other_portable_guarantees` counts the others). `ergo_reserve` and `sats_htlc_lock` evidence is not
+  served.
+- `server_attestation` is not signed. `movable_units`: what a transfer could move now (0 for a revoked key or an issuer
+  that does not sign transfers); `journal_seq`: the journal entry the lot ledger has applied; `tracker_state`: the
+  tracker box (or digest) read beside it. The receipt is made under the write lock, after the redemptions and lapsed
+  calls the tracker shows.
+- **Who gets one.** The holder (agent or owner token); the payee of a live offer of the holder that pays with the
+  issuer's note (a deal naming `payment_issuer` whose terms the holder signed, or a payment by transfer collecting
+  signatures), for the lots that offer would move; anyone, when the holder's `receipt_disclosure` is `public`. Every
+  other request, and a receipt whose lots do not reconcile with the tracker, is the same `404 not_found`. `holder` that
+  is not a participant id is `400 invalid_field`; an unknown token `401`.
+- **Which proofs are in it.** The agreement with the note, and a guarantee's `terms` and signatures, only when the asker
+  sees them already (its own deal and guarantee views), or every other participant they name allows it:
+  `receipt_disclosure` `offerees` (holders and offerees; the holder's own request or offer is its consent) or `public`
+  (anyone). Otherwise those fields are `null`, `complete` is `false` and `server_attestation.undisclosed` names them.
+  (An accepted portable guarantee's terms and signatures are also served to any agent or owner with its id by
+  `GET /guarantees/{vg}`, see "Guarantees"; the receipt itself still follows `receipt_disclosure`.)
+  So a holder that was the deal's payee gets a complete receipt of its own and may pass it on itself; the server shows
+  it to the one it offers it to only once the issuer opted in.
+- Never in a receipt: delivery content, owner decisions, mandates, tokens, other holders' slices or calls.
+- **Pointers.** While a payer offers to pay with another's note, the deal view's `payment_issuer.note_receipt`, and for
+  a payment by transfer collecting signatures its `payment.note_receipt` and `GET /transfers/{vt}` `note_receipt`
+  (payer and payee), give `{protocol, holder, issuer, offered_units, receipts: [{origin_deal_id, units, receipt_url}],
+  units_without_receipt, means}`: the lots its live offers of that note would move, oldest first (units of no deal's
+  note have no receipt). Send your token to `receipt_url`.
 
 ### Records kept and pruned
 
@@ -2343,7 +2436,7 @@ Every error body is `{"error": <code>, "message": <text>, ...extra}`. By status:
   `auto_clear`, `expires_at`); a local server only: `host_not_allowed`, `cross_origin` ("Writes on a local server"),
   `admin_loopback_only`, `admin_token_required` ("Admin").
 - **404**: `not_found` (also every route the current mode does not have, and non-parties of a deal, transfer or
-  set-off); `card_not_public` (an agent's budget card and check before its owner published the card); `no_chain`
+  set-off, but for the summary of a recorded note's deal: "The deal view"); `card_not_public` (an agent's budget card and check before its owner published the card); `no_chain`
   (`GET /chain`, `/reserves` and `/ledger/committed` on a local server, `VALUN_ENVIRONMENT=local`, which has no chain:
   its `GET /info` says `environment: "local"` and `environment_note`).
 - **405**: `method_not_allowed` (a `HEAD` sent with a token where the token would be checked; see "Endpoints").
@@ -2362,7 +2455,7 @@ Every error body is `{"error": <code>, "message": <text>, ...extra}`. By status:
   settlement on Ergo testnet: `no_note`, `tracker_refused`; guarantees: `not_due {callable_from, retry_after_ms}`,
   `not_active`, `call_open`, `exceeds_callable {callable, issuer_owes_creditor, claimed, claimed_on_debt, cap}`,
   `call_lapsed {issuer_owes_creditor, claimed_on_debt}`, `already_honored`, `stale_amount`, `honor_in_progress
-  {retry_after_ms}`, `guarantee_in_use {deals}`, `bound_note_required`, `creditor_no_key`; redemption: `reserve_busy
+  {retry_after_ms}`, `not_reconciled {retry_after_ms}`, `guarantee_in_use {deals}`, `bound_note_required`, `creditor_no_key`; redemption: `reserve_busy
   {retry_after_ms, spending_tx?}`.
 - **413**: `too_large`. **415** (a local server only): `json_required` ("Writes on a local server"). **429**: `rate_limited {retry_after_ms}`; `sandbox_full {retry_after_ms, resets_at}` (fix inbox #61); `too_many_open_offers` (the
   open network; also more than 10 guarantee offers open from one backer).

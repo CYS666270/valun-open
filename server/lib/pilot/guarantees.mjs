@@ -44,10 +44,10 @@ import {BOUND_NOTE_MS, PRIOR_ACK} from './caps.mjs';
 import {MAX_AGE_MS} from './novation.mjs';
 import {appendEntries, edgeKey, edgeEntries} from './journal.mjs';
 import {
-  isPortableGuarantee, syncOriginLotRedemptions, seedPortableGuarantee,
+  isPortableGuarantee, syncOriginLotRedemptions, redemptionsPending, seedPortableGuarantee,
   holderLotUnits, holderUnclaimedCovered, totalUnclaimedCovered, activeCoveredHolders,
-  lotClaimedUnitsForHolder, reservePortableCall, restoreLapsedPortableCall,
-  relinquishHolderCover, reconciledLotForHolder, assertPortableConservation,
+  lotClaimedUnitsForHolder, lotCarriesCover, claimSlices, reservePortableCall, restoreLapsedPortableCall,
+  extinguishPaidCover, relinquishHolderCover, reconciledPair, reconciledLotForHolder, portableViolations,
 } from './lots.mjs';
 import {NETWORK, ON_TESTNET, amt} from './units.mjs';
 import {statusClass} from './status.mjs';
@@ -86,6 +86,7 @@ const CLAIMING = new Set(['open', 'issuing', 'failed', 'honored']);
 const UNHONORED = new Set(['open', 'failed']);
 const OPEN_OFFER = new Set(['awaiting_owner', 'offered']);
 const ENDED_UNACCEPTED = new Set(['declined', 'withdrawn', 'rejected_by_owner', 'offer_expired', 'void_key_revoked']);
+const LIVE_TRANSFER = new Set(['awaiting_owner', 'collecting', 'applying']);
 const NOTE_CLOCK_WAIT_MS = 3000;
 
 // The statements each party signs (GET /info guarantee_statements). The call and the honor name the amount, so a
@@ -237,23 +238,31 @@ export class GuaranteeBook {
   // Fails closed: when the journal cannot show every change on the pair since a deal's note (edgeEntries partial: the
   // index has a gap, or a compaction dropped entries the deal predates), debt added after it may be missing from `after`,
   // which would overstate what is unpaid; such a deal then counts 0 (it is not callable until the journal is whole).
-  dealsUnpaid(g, ledger) {
-    if (g.terms.covers !== COVERS_DEALS) return null;
-    const owed = this.owedOnTracker(g, ledger), iq = this.P.s.participants[g.issuer], cq = this.P.s.participants[g.creditor];
-    if (!iq || !cq) return 0;
+  pairEntries(g) {
+    const iq = this.P.s.participants[g.issuer], cq = this.P.s.participants[g.creditor];
+    if (!iq || !cq) return null;
     const edges = [];
     for (const i of this.P.keysOf(iq)) for (const r of this.P.keysOf(cq)) edges.push(edgeKey(i, r));
     const lists = edges.map(k => edgeEntries(this.P, k));
-    if (lists.some(l => l.partial)) return 0;
-    const entries = lists.flat();
-    let total = 0;
+    return lists.some(l => l.partial) ? null : lists.flat();
+  }
+  // What is unpaid of each named deal (Map deal id -> amount), or null for a guarantee not in the deal mode.
+  unpaidByDeal(g, ledger) {
+    if (g.terms.covers !== COVERS_DEALS) return null;
+    const out = new Map(g.terms.deals.map(id => [id, 0]));
+    const owed = this.owedOnTracker(g, ledger), entries = this.pairEntries(g);
+    if (entries === null) return out;
     for (const id of g.terms.deals) {
       const d = this.P.s.deals[id], n = d?.credit_note;
       if (!d || d.status !== 'note_issued' || n?.state !== 'recorded' || !Number.isSafeInteger(n.note?.timestamp)) continue;
       const after = entries.filter(e => e.timestamp > n.note.timestamp && e.delta > 0).reduce((a, e) => a + e.delta, 0);
-      total += Math.min(n.amount, Math.max(0, owed - after));
+      out.set(id, Math.min(n.amount, Math.max(0, owed - after)));
     }
-    return total;
+    return out;
+  }
+  dealsUnpaid(g, ledger) {
+    const m = this.unpaidByDeal(g, ledger);
+    return m === null ? null : [...m.values()].reduce((a, v) => a + v, 0);
   }
   // The debt a guarantee covers: what the issuer owes the creditor on the tracker, less what it owes it as a backer.
   // A guarantee of a backer's debts therefore never pays the creditor again for a default another guarantee already
@@ -263,14 +272,65 @@ export class GuaranteeBook {
   owed(g, ledger) { return Math.max(0, this.owedOnTracker(g, ledger) - this.honorDebt(g)); }
   due(g) { return this.now() >= Date.parse(g.terms.due_at); }
   // The deal mode's claims on its deals (fix inbox #19's rule, per deal): the calls on this guarantee and on every other
-  // deal-mode guarantee of the same debt that names any of the same deals. Several backers of one named deal pay what is
-  // unpaid of it once between them; without this, each paid the deal's price again whenever the pair carried other debt
-  // (dealsUnpaid reads the tracker, which no backer's payment changes). Conservative for partly overlapping lists: the
-  // other guarantee's calls count in full against this one's deals.
-  dealsClaimed(g) {
+  // deal-mode guarantee of the same debt that names any of the same deals, and the portable calls on any of them. Several
+  // backers of one named deal pay what is unpaid of it once between them; without this, each paid the deal's price again
+  // whenever the pair carried other debt (dealsUnpaid reads the tracker, which no backer's payment changes), and a
+  // portable call and a deal-mode one each paid it (G4). Conservative for partly overlapping lists: the other
+  // guarantee's calls count in full against this one's deals.
+  dealModeClaimed(g) {
     const mine = new Set(g.terms.deals || []);
     return this.ofDebt(g).filter(x => x.terms.covers === COVERS_DEALS && (x.id === g.id || (x.terms.deals || []).some(id => mine.has(id))))
       .reduce((a, x) => a + this.claimed(x), 0);
+  }
+  // Portable calls on any of the deals g names (by `holderId`, or anyone).
+  portableClaimsOn(g, holderId = null) {
+    const mine = new Set(g.terms.deals || []);
+    return this.list().filter(x => this.isPortable(x) && x.issuer === g.issuer && mine.has(x.terms.origin_deal_id))
+      .reduce((a, x) => a + sum(x.calls.filter(c => CLAIMING.has(c.state) && (holderId === null || this.callHolder(x, c) === holderId))), 0);
+  }
+  dealsClaimed(g) { return this.dealModeClaimed(g) + this.portableClaimsOn(g); }
+  // What the creditor itself claimed of them: what its own holdings of the deals no longer back for it.
+  dealsClaimedByCreditor(g) { return this.dealModeClaimed(g) + this.portableClaimsOn(g, g.creditor); }
+  // The face of a named deal (its recorded note), 0 with none.
+  dealFace(id) {
+    const d = this.P.s.deals[id];
+    return d?.status === 'note_issued' && d.credit_note?.state === 'recorded' ? d.credit_note.amount : 0;
+  }
+  dealsFace(g) { return (g.terms.deals || []).reduce((a, id) => a + this.dealFace(id), 0); }
+  // What claiming calls took of deal `dealId`: portable calls on it, and deal-mode calls naming it (what each recorded on
+  // it; all of one that recorded nothing). By `holderId`, or anyone.
+  claimedOnDeal(dealId, {holderId = null} = {}) {
+    let total = 0;
+    for (const g of this.list()) {
+      const portable = this.isPortable(g);
+      if (portable ? g.terms.origin_deal_id !== dealId : !(g.terms.covers === COVERS_DEALS && (g.terms.deals || []).includes(dealId))) continue;
+      for (const c of g.calls) {
+        if (!CLAIMING.has(c.state) || (holderId !== null && this.callHolder(g, c) !== holderId)) continue;
+        total += !portable && c.deal_units ? c.deal_units[dealId] ?? 0 : c.amount;
+      }
+    }
+    return total;
+  }
+  // What a deal-mode guarantee may still claim of one named deal: what is unpaid of it less what the creditor claimed of
+  // it, within its face less every claim on it, and, when portable cover could move with its units, no more than the
+  // creditor still holds of it unclaimed (G5: units it passed on are no longer its debt).
+  dealRoomFor(g, dealId, unpaid, ledger) {
+    let room = Math.min((unpaid ?? 0) - this.claimedOnDeal(dealId, {holderId: g.creditor}), this.dealFace(dealId) - this.claimedOnDeal(dealId));
+    const lot = this.P.s.origin_lots?.[dealId];
+    if (room > 0 && lot && lotCarriesCover(this.P, lot)) {
+      if (!reconciledPair(this.P, g.issuer, g.creditor, ledger)) return 0;
+      room = Math.min(room, holderLotUnits(this.P, dealId, g.creditor) - lotClaimedUnitsForHolder(this.P, lot, g.creditor));
+    }
+    return Math.max(0, room);
+  }
+  // What a deal-mode guarantee may still claim of its deals in all.
+  dealsRoom(g, ledger) {
+    const unpaid = this.unpaidByDeal(g, ledger);
+    if (unpaid === null || !ledger) return 0;
+    const byUnpaid = [...unpaid.values()].reduce((a, v) => a + v, 0) - this.dealsClaimedByCreditor(g);
+    const byFace = this.dealsFace(g) - this.dealsClaimed(g);
+    const byDeal = g.terms.deals.reduce((a, id) => a + this.dealRoomFor(g, id, unpaid.get(id), ledger), 0);
+    return Math.max(0, Math.min(byUnpaid, byFace, byDeal));
   }
   // Whether g backs the debt a deal adds (dealId: that deal; null for a new deal, which has no id a guarantee could name
   // yet): one in the floating mode backs any debt of its issuer to its creditor, one in the deal mode (fix inbox #29) or
@@ -307,16 +367,12 @@ export class GuaranteeBook {
     const dealId = g.terms.origin_deal_id;
     const lot = this.P.s.origin_lots?.[dealId];
     if (!lot) return 0;
-    const lotUnits = holderLotUnits(this.P, dealId, holderId);
-    let lotClaimed = lotClaimedUnitsForHolder(this.P, lot, holderId);
-    if (holderId === g.creditor) {
-      // Also subtract claims on v1/v2 creditor-scoped deal guarantees naming this same origin deal for the original creditor.
-      lotClaimed += this.list().filter(x => x.issuer === g.issuer && x.creditor === holderId && x.terms.covers === COVERS_DEALS && (x.terms.deals || []).includes(dealId))
-        .reduce((a, x) => a + this.claimed(x), 0);
-    }
-    const lotAvailable = Math.max(0, lotUnits - lotClaimed);
+    // The holder's units of the deal less what it claimed of them, portable or deal-mode (G4, G5); and no more than what is
+    // left of the deal's face after every claim on it.
+    const lotAvailable = Math.max(0, holderLotUnits(this.P, dealId, holderId) - lotClaimedUnitsForHolder(this.P, lot, holderId));
+    const dealAvailable = Math.max(0, lot.face - this.claimedOnDeal(dealId));
     const pairAvailable = Math.max(0, this.owedBetween(g.issuer, holderId, ledger) - this.debtClaimedBetween(g.issuer, holderId));
-    return Math.min(lotAvailable, pairAvailable);
+    return Math.min(lotAvailable, dealAvailable, pairAvailable);
   }
   callableForHolder(g, holderId, ledger) {
     if (!this.isPortable(g)) return holderId === g.creditor ? this.callable(g, ledger ? this.owed(g, ledger) : null, ledger ? this.dealsUnpaid(g, ledger) : null, ledger) : 0;
@@ -336,24 +392,64 @@ export class GuaranteeBook {
       return Math.min(remainingCap, sumCallable);
     }
     if (g.state !== 'active' || !this.due(g) || this.now() >= Date.parse(g.terms.expires_at) || this.openCall(g) || owed === null) return 0;
-    const deals = g.terms.covers === COVERS_DEALS ? (unpaid ?? 0) - this.dealsClaimed(g) : Infinity;
+    const deals = g.terms.covers === COVERS_DEALS ? this.dealsRoom(g, ledger) : Infinity;
     return Math.max(0, Math.min(g.terms.cap.amount - this.claimed(g), owed - this.debtClaimed(g), deals));
   }
   honorable(g, c, owed, unpaid = null, ledger = null) {
+    if (!UNHONORED.has(c.state)) return false;
+    if (!ledger) return this.isPortable(g) || (owed >= this.debtClaimed(g) && (g.terms.covers !== COVERS_DEALS || unpaid === null || unpaid >= this.dealsClaimedByCreditor(g)));
+    return this.callStanding(g, c, ledger, {owed, unpaid}) === 'standing';
+  }
+  // What a read of the tracker shows of an unhonored call (G2): 'standing' (the debt it claims is there), 'repaid' (a
+  // read that agrees with Valun's records shows it is gone; only this may lapse a call), or 'unknown' (the read does not
+  // agree with them, as while a note or payment is between the tracker and the journal: nothing changes on it).
+  callStanding(g, c, ledger, {owed = null, unpaid = null} = {}) {
+    if (!ledger) return 'unknown';
+    const holderId = this.callHolder(g, c);
     if (this.isPortable(g)) {
-      if (!UNHONORED.has(c.state)) return false;
-      if (!ledger) return true;
-      const holderId = this.callHolder(g, c);
-      if (!reconciledLotForHolder(this.P, g, holderId, ledger)) return false;
+      if (!reconciledLotForHolder(this.P, g, holderId, ledger)) return 'unknown';
       const dealId = g.terms.origin_deal_id, lot = this.P.s.origin_lots?.[dealId];
-      if (!lot) return false;
-      const lotUnits = holderLotUnits(this.P, dealId, holderId);
-      const lotClaimed = lotClaimedUnitsForHolder(this.P, lot, holderId);
-      const pairOwed = this.owedBetween(g.issuer, holderId, ledger);
-      const pairClaimed = this.debtClaimedBetween(g.issuer, holderId);
-      return lotUnits >= lotClaimed && pairOwed >= pairClaimed;
+      if (!lot) return 'unknown';
+      // A portable call's units are held, so the pair debt must cover the claims that hold units (paid ones and open
+      // held calls). A call that holds nothing (floating, or deal-mode with no portable cover) is junior: one the debt
+      // moved from under must lapse itself, not the held portable call.
+      const there = holderLotUnits(this.P, dealId, holderId) >= lotClaimedUnitsForHolder(this.P, lot, holderId)
+        && this.owedBetween(g.issuer, holderId, ledger) >= this.P.heldForBackers(g.issuer, holderId) + this.P.portableCallHold(g.issuer, holderId)
+        && this.claimedOnDeal(dealId) <= lot.face;
+      return there ? 'standing' : 'repaid';
     }
-    return UNHONORED.has(c.state) && owed >= this.debtClaimed(g) && (g.terms.covers !== COVERS_DEALS || unpaid === null || unpaid >= this.dealsClaimed(g));
+    owed ??= this.owed(g, ledger);
+    // A read showing less than the journal expects on the pair (stale, or a note not read back) proves no repayment.
+    const behind = () => this.trackerBehindJournal(g.issuer, g.creditor, ledger);
+    if (g.terms.covers !== COVERS_DEALS) {
+      if (owed >= this.debtClaimed(g)) return 'standing';
+      return behind() ? 'unknown' : 'repaid';
+    }
+    unpaid ??= this.dealsUnpaid(g, ledger);
+    if (owed >= this.debtClaimed(g) && unpaid >= this.dealsClaimedByCreditor(g) && this.dealsFace(g) >= this.dealsClaimed(g)) {
+      // The units it claimed of a deal whose portable cover could move with them must still be the creditor's (G5).
+      const moved = g.terms.deals.some(id => {
+        const lot = this.P.s.origin_lots?.[id];
+        return !!lot && lotCarriesCover(this.P, lot) && holderLotUnits(this.P, id, g.creditor) < lotClaimedUnitsForHolder(this.P, lot, g.creditor);
+      });
+      if (!moved) return 'standing';
+      return reconciledPair(this.P, g.issuer, g.creditor, ledger) ? 'repaid' : 'unknown';
+    }
+    return this.pairEntries(g) === null || behind() ? 'unknown' : 'repaid';
+  }
+  // Whether the tracker's notes from issuer to holder (on any of their keys) total less than Valun's journal expects.
+  trackerBehindJournal(issuerId, holderId, ledger) {
+    const i = this.P.s.participants[issuerId], h = this.P.s.participants[holderId];
+    if (!i || !h) return true;
+    const totals = new Map(ledger.map(l => [edgeKey(l.issuer_pubkey, l.recipient_pubkey), l.total]));
+    for (const ik of this.P.keysOf(i)) for (const hk of this.P.keysOf(h)) {
+      const k = edgeKey(ik, hk);
+      if ((totals.get(k) ?? 0) < (this.P.s.edges?.[k]?.expected_total ?? 0)) return true;
+    }
+    return false;
+  }
+  notReconciled() {
+    return new PilotError('not_reconciled', 'the tracker and Valun\'s records of what the issuer owes do not agree right now (a note or payment between them may still be on its way): nothing changed; try again in 60 s', 409, {retry_after_ms: 60000});
   }
 
   // Lazy expiry (as deals are swept): an offer past offer_expires_at, an active guarantee past expires_at. Saves when
@@ -534,13 +630,15 @@ export class GuaranteeBook {
       if (g.backer !== p.id) throw new PilotError('not_backer', 'only the backer withdraws its offer', 403);
       const ledger = await this.P.ledger();
       const exhausted = g.state === 'active' && this.dealScopeExhausted(g, ledger);
-      if (!OPEN_OFFER.has(g.state) && !exhausted) throw new PilotError('not_open', `guarantee is ${g.state}; only an offer not yet accepted (or an active deal-scoped guarantee with 0 remaining scoped debt) can be withdrawn`, 409);
+      const zeroCoverClosable = !exhausted && g.state === 'active' && this.unscopedZeroCoverClosable(g, ledger);
+      if (!OPEN_OFFER.has(g.state) && !exhausted && !zeroCoverClosable) throw new PilotError('not_open', `guarantee is ${g.state}; only an offer not yet accepted (or an active deal-scoped guarantee with 0 remaining scoped debt, or an active unscoped guarantee currently covering 0 debt with no committed deal in progress) can be withdrawn`, 409);
       if (terms_hash !== g.terms_hash) throw new PilotError('stale_terms', `terms_hash does not match this guarantee (${g.terms_hash})`, 409);
       await this.P.verifySig(p, guaranteeStatements.withdraw(g.terms_hash), signature, 'withdrawal');
-      if (exhausted) {
-        g.state = 'released'; g.release = {by: p.id, role: 'backer', reason: 'scope_exhausted', signature, at: iso(this.now())};
-        this.event(g, p.id, 'released', {by_role: 'backer', reason: 'scope_exhausted'});
-        this.P.save(); this.P.store.audit({type: 'guarantee.released', guarantee: g.id, by: p.id, reason: 'scope_exhausted'});
+      if (exhausted || zeroCoverClosable) {
+        const reason = exhausted ? 'scope_exhausted' : 'zero_covered_debt';
+        g.state = 'released'; g.release = {by: p.id, role: 'backer', reason, signature, at: iso(this.now())};
+        this.event(g, p.id, 'released', {by_role: 'backer', reason});
+        this.P.save(); this.P.store.audit({type: 'guarantee.released', guarantee: g.id, by: p.id, reason});
         return this.view(g, p, ledger);
       }
       const was = g.state;
@@ -599,8 +697,8 @@ export class GuaranteeBook {
       g.state = 'active';
       if (this.isPortable(g)) {
         syncOriginLotRedemptions(P, ledger);
+        // Covers at most the cap of units the creditor holds and no backer paid for: conservation holds by construction.
         seedPortableGuarantee(P, g, {nowIso: at});
-        assertPortableConservation(P, g);
       }
       this.event(g, p.id, 'accepted', {terms_hash: g.terms_hash});
       P.save(); P.store.audit({type: 'guarantee.accepted', guarantee: g.id, by: p.id});
@@ -628,12 +726,15 @@ export class GuaranteeBook {
       const ledger = await this.P.ledger();
       if (this.isPortable(g)) syncOriginLotRedemptions(this.P, ledger);
       const backerExhausted = g.backer === p.id && g.state === 'active' && this.dealScopeExhausted(g, ledger);
+      const backerZeroCover = !backerExhausted && g.backer === p.id && g.state === 'active' && this.unscopedZeroCoverClosable(g, ledger);
+      const backerClosing = backerExhausted || backerZeroCover;
+      const backerReason = backerExhausted ? 'scope_exhausted' : 'zero_covered_debt';
       const isHolder = this.isPortable(g) && (g.creditor === p.id || this.isRecognizedHolder(g, p.id));
-      if (g.creditor !== p.id && !isHolder && !backerExhausted) {
-        throw new PilotError('not_creditor', 'only a current covered holder (or the backer once a deal-scoped guarantee has 0 remaining scoped debt) releases a guarantee', 403);
+      if (g.creditor !== p.id && !isHolder && !backerClosing) {
+        throw new PilotError('not_creditor', 'only a current covered holder (or the backer once a deal-scoped guarantee has 0 remaining scoped debt, or an unscoped guarantee currently covers 0 debt with no committed deal in progress) releases a guarantee', 403);
       }
       if (g.state !== 'active' && g.state !== 'expired') throw new PilotError('not_active', `guarantee is ${g.state}; only an accepted guarantee can be released`, 409);
-      if (this.isPortable(g) && !backerExhausted) {
+      if (this.isPortable(g) && !backerClosing) {
         if (g.calls.some(c => this.callHolder(g, c) === p.id && c.state === 'issuing')) {
           throw new PilotError('honor_in_progress', 'the backer\'s note for your call is being recorded; try again in a minute', 409, {retry_after_ms: 60000});
         }
@@ -648,7 +749,7 @@ export class GuaranteeBook {
         if (relied.length) throw new PilotError('guarantee_in_use', `${relied.join(', ')} ${relied.length === 1 ? 'was' : 'were'} agreed because this guarantee covered ${relied.length === 1 ? 'it' : 'them'} (your owner's coverage rule); it can be released once ${relied.length === 1 ? 'that deal is' : 'those deals are'} paid or ended`, 409, {deals: relied});
       }
       await this.P.verifySig(p, guaranteeStatements.release(g.terms_hash), signature, 'release');
-      if (this.isPortable(g) && !backerExhausted) {
+      if (this.isPortable(g) && !backerClosing) {
         const at = iso(this.now()), role = this.roleOf(g, p.id);
         const voided = g.calls.filter(c => this.callHolder(g, c) === p.id && UNHONORED.has(c.state));
         const voidedAmt = sum(voided);
@@ -659,7 +760,8 @@ export class GuaranteeBook {
         if (curUnclaimed === 0 && voided.length === 0 && !unseededCreditor && totalOthers > 0) {
           throw new PilotError('nothing_to_release', 'you hold 0 unclaimed covered units and have no open call on this guarantee; other holders\' cover cannot be released by you', 409);
         }
-        for (const c of voided) c.state = 'released';
+        // The voided calls' units are relinquished with the holder's unclaimed cover: never restored (G1).
+        for (const c of voided) { c.state = 'released'; c.cover_settled = {restored: 0, relinquished: c.amount}; }
         const relinquishedUnits = relinquishHolderCover(this.P, g, p.id, {signature, at, voidedCalls: voided.map(c => c.id), voidedAmount: voidedAmt});
         const remainingUnclaimed = this.totalUnclaimedCovered(g);
         const remainingOpenCalls = g.calls.some(c => UNHONORED.has(c.state) || c.state === 'issuing');
@@ -678,16 +780,35 @@ export class GuaranteeBook {
           this.event(g, p.id, 'holder_released', {by_role: role, relinquished_units: relinquishedUnits, ...(voided.length ? {calls_released: voided.map(c => c.id)} : {})});
           this.P.save(); this.P.store.audit({type: 'guarantee.holder_released', guarantee: g.id, by: p.id, relinquished_units: relinquishedUnits});
         }
-        assertPortableConservation(this.P, g);
         return this.view(g, p, ledger);
       }
       const voided = g.calls.filter(c => UNHONORED.has(c.state));
       for (const c of voided) c.state = 'released';
-      g.state = 'released'; g.release = {by: p.id, ...(backerExhausted ? {role: 'backer', reason: 'scope_exhausted'} : {}), signature, at: iso(this.now())};
-      this.event(g, p.id, 'released', {...(voided.length ? {calls_released: voided.map(c => c.id)} : {}), ...(backerExhausted ? {by_role: 'backer', reason: 'scope_exhausted'} : {})});
-      this.P.save(); this.P.store.audit({type: 'guarantee.released', guarantee: g.id, ...(backerExhausted ? {by: p.id, reason: 'scope_exhausted'} : {})});
+      g.state = 'released'; g.release = {by: p.id, ...(backerClosing ? {role: 'backer', reason: backerReason} : {}), signature, at: iso(this.now())};
+      this.event(g, p.id, 'released', {...(voided.length ? {calls_released: voided.map(c => c.id)} : {}), ...(backerClosing ? {by_role: 'backer', reason: backerReason} : {})});
+      this.P.save(); this.P.store.audit({type: 'guarantee.released', guarantee: g.id, ...(backerClosing ? {by: p.id, reason: backerReason} : {})});
       return this.view(g, p, ledger);
     });
+  }
+  // Which named deals a deal-mode call takes from, and the units of their lots that are then claimed (G4, G5): deals with
+  // no portable cover first, then oldest first, each up to what the guarantee may still claim of it.
+  attributeDealCall(g, ledger, amount) {
+    const unpaid = this.unpaidByDeal(g, ledger);
+    const order = g.terms.deals.map(id => {
+      const lot = this.P.s.origin_lots?.[id] ?? null;
+      return {id, lot, covered: lot && lotCarriesCover(this.P, lot) ? 1 : 0, seq: lot?.created_seq ?? Number.MAX_SAFE_INTEGER};
+    }).sort((a, b) => a.covered - b.covered || a.seq - b.seq || a.id.localeCompare(b.id));
+    const rooms = new Map(order.map(({id}) => [id, this.dealRoomFor(g, id, unpaid.get(id), ledger)]));
+    const dealUnits = {}, lotUnits = [];
+    let left = amount;
+    for (const {id, lot} of order) {
+      const n = Math.min(left, rooms.get(id));
+      if (!(n > 0)) continue;
+      dealUnits[id] = n; left -= n;
+      if (lot) lotUnits.push(...claimSlices(this.P, lot, g.creditor, n));
+    }
+    if (left > 0) throw this.notReconciled();          // never: callable is within what the deals can still be claimed for
+    return {deal_units: dealUnits, lot_units: lotUnits};
   }
   call(p, id, {call_id: callId, amount, terms_hash, signature} = {}) {
     return this.P.serial(async () => {
@@ -707,11 +828,14 @@ export class GuaranteeBook {
       await P.verifySig(p, guaranteeStatements.call(g.terms_hash, callId, amount), signature, 'call');
       if (this.list().some(x => x.calls.some(c => c.id === callId))) throw new PilotError('duplicate', 'that call id already exists', 409);
       const ledger = await P.ledger();
+      // A read outside the lock may have swept it to expired meanwhile.
+      this.sweep(g);
+      if (g.state !== 'active') throw new PilotError('not_active', `guarantee is ${g.state}; it can be called only while it is active (accepted, before expires_at ${g.terms.expires_at})`, 409);
+      syncOriginLotRedemptions(P, ledger, {onlyIfPortable: true});
       if (portable) {
-        syncOriginLotRedemptions(P, ledger);
         const owedHolder = this.owedBetween(g.issuer, p.id, ledger);
         const openH = this.openCallForHolder(g, p.id);
-        if (openH && openH.state !== 'issuing' && !this.honorable(g, openH, owedHolder, null, ledger)) this.lapse(g, openH, owedHolder);
+        if (openH && openH.state !== 'issuing' && this.callStanding(g, openH, ledger) === 'repaid') this.lapse(g, openH, owedHolder);
         if (this.openCallForHolder(g, p.id)) {
           throw new PilotError('call_open', `call ${this.openCallForHolder(g, p.id).id} is still open; it must be honored (or lapse) before another call`, 409);
         }
@@ -725,16 +849,19 @@ export class GuaranteeBook {
             {callable, your_covered_units: yourCovered, issuer_owes_creditor: owedHolder, claimed, claimed_on_debt: onDebt, cap: g.terms.cap.amount});
         }
         const claimedBefore = this.claimed(g), claimedOnDebtBefore = this.debtClaimedBetween(g.issuer, p.id);
+        // The slices the call takes, and conservation, are checked before anything changes; reserving then moves units
+        // from unclaimed to claimed, which conserves.
+        const lotUnits = claimSlices(P, P.s.origin_lots?.[g.terms.origin_deal_id], p.id, amount);
+        if (lotUnits.reduce((a, x) => a + x.units, 0) !== amount || portableViolations(P, g).length) throw this.notReconciled();
         reservePortableCall(P, g, p.id, amount);
         const now = this.now();
         const c = {
-          id: callId, holder: p.id, amount, reserved_units: amount, origin_deal_id: g.terms.origin_deal_id,
+          id: callId, holder: p.id, amount, reserved_units: amount, origin_deal_id: g.terms.origin_deal_id, lot_units: lotUnits,
           signature, creditor_pubkey: p.pubkey, called_at: iso(now),
           honor_by: iso(now + g.terms.honor_within_hours * HOUR), state: 'open',
           owed_at_call: owedHolder, claimed_before: claimedBefore, claimed_on_debt_before: claimedOnDebtBefore,
         };
         g.calls.push(c);
-        assertPortableConservation(P, g);
         this.event(g, p.id, 'called', {call_id: callId, holder: p.id, amount, issuer_owes_creditor: owedHolder});
         P.save(); P.store.audit({type: 'guarantee.called', guarantee: g.id, call: callId, holder: p.id, amount});
         return this.view(g, p, ledger);
@@ -742,7 +869,7 @@ export class GuaranteeBook {
       const owed = this.owed(g, ledger), unpaid = this.dealsUnpaid(g, ledger);
       // A call left open that the issuer's repayment made unpayable lapses now (it claimed more than is owed).
       const open = this.openCall(g);
-      if (open && open.state !== 'issuing' && !this.honorable(g, open, owed, unpaid, ledger)) this.lapse(g, open, owed);
+      if (open && open.state !== 'issuing' && this.callStanding(g, open, ledger, {owed, unpaid}) === 'repaid') this.lapse(g, open, owed);
       if (this.openCall(g)) throw new PilotError('call_open', `call ${this.openCall(g).id} is still open; it must be honored (or lapse) before another call`, 409);
       const callable = this.callable(g, owed, unpaid, ledger);
       if (amount > callable) {
@@ -757,7 +884,7 @@ export class GuaranteeBook {
       }
       const now = this.now();
       const c = {id: callId, amount, signature, creditor_pubkey: p.pubkey, called_at: iso(now), honor_by: iso(now + g.terms.honor_within_hours * HOUR), state: 'open', owed_at_call: owed, claimed_before: this.claimed(g),
-        claimed_on_debt_before: this.debtClaimed(g)};
+        claimed_on_debt_before: this.debtClaimed(g), ...(g.terms.covers === COVERS_DEALS ? this.attributeDealCall(g, ledger, amount) : {})};
       g.calls.push(c);
       this.event(g, p.id, 'called', {call_id: callId, amount, issuer_owes_creditor: owed});
       P.save(); P.store.audit({type: 'guarantee.called', guarantee: g.id, call: callId, amount});
@@ -767,24 +894,29 @@ export class GuaranteeBook {
   // Calls the issuer's repayment made unpayable lapse as soon as anything reads the debt (review F2, F7): a view, a mandate
   // check. Before, only the creditor's next call or the backer's own honor made them lapse, so colluders could leave them
   // "against" an issuer that owes nothing, and the backer's limits and record held them. A call being issued stays.
+  // Only under the pilot lock, and only on a read that proves the repayment (G2): this changes nothing elsewhere, nor for
+  // a call the read cannot reconcile. Reads outside the lock go through settle().
   lapseStale(ledger, gs = this.list()) {
-    let redSynced = syncOriginLotRedemptions(this.P, ledger, {onlyIfPortable: true});
+    if (!this.P.holdsLock() || !ledger) return 0;
+    const redSynced = syncOriginLotRedemptions(this.P, ledger, {onlyIfPortable: true});
     let n = 0;
     for (const g of gs) {
-      if (!g.calls.some(c => UNHONORED.has(c.state))) continue;
-      if (this.isPortable(g)) {
-        for (const c of g.calls) {
-          if (!UNHONORED.has(c.state)) continue;
-          const owedH = this.owedBetween(g.issuer, this.callHolder(g, c), ledger);
-          if (!this.honorable(g, c, owedH, null, ledger)) { this.lapse(g, c, owedH); n++; }
-        }
-        continue;
+      for (const c of g.calls) {
+        if (!UNHONORED.has(c.state) || this.callStanding(g, c, ledger) !== 'repaid') continue;
+        if (this.lapse(g, c, this.isPortable(g) ? this.owedBetween(g.issuer, this.callHolder(g, c), ledger) : this.owed(g, ledger))) n++;
       }
-      const owed = this.owed(g, ledger), unpaid = this.dealsUnpaid(g, ledger);
-      for (const c of g.calls) if (UNHONORED.has(c.state) && !this.honorable(g, c, owed, unpaid, ledger)) { this.lapse(g, c, owed); n++; }
     }
     if (n || redSynced) this.P.save();
     return n;
+  }
+  // Before a read shows guarantees, or the limits they count against: redemptions the tracker shows are applied to the
+  // lots, and calls a consistent read shows repaid lapse, both under the pilot lock and on a tracker read made while it
+  // is held. A read with nothing to do never waits for the lock. Returns whether it took (or held) it and changed state.
+  async settle(ledger, gs = this.list()) {
+    if (this.P.holdsLock()) return this.lapseStale(ledger, gs) > 0;
+    if (!ledger || !(redemptionsPending(this.P, ledger) || gs.some(g => g.calls.some(c => UNHONORED.has(c.state) && this.callStanding(g, c, ledger) === 'repaid')))) return false;
+    await this.P.serial(async () => this.lapseStale(await this.P.ledger(), gs));
+    return true;
   }
   // The committed deals (not yet paid or ended) between this guarantee's issuer and creditor whose acceptance counted it
   // as cover (the min_payer_coverage_pct entry of the acceptance's mandate check names it).
@@ -816,11 +948,15 @@ export class GuaranteeBook {
     const remainingCap = active.reduce((a, g) => a + this.obligation(g), 0);
     return {count: active.length, remaining_cap: remainingCap, ids: active.map(g => g.id), unhonored_calls: unhonored};
   }
+  // Ends an open or failed call the issuer's repayment made unpayable, restoring its portable cover once; a no-op for
+  // any other state (G1: a call lapses at most once, and one being issued or paid never). Returns whether it lapsed.
   lapse(g, c, owed) {
+    if (c.state !== 'open' && c.state !== 'failed') return false;
     c.state = 'lapsed'; c.lapsed_at = iso(this.now()); c.issuer_owed_at_lapse = owed;
     if (this.isPortable(g)) restoreLapsedPortableCall(this.P, g, c);
     this.event(g, 'valun', 'call_lapsed', {call_id: c.id, amount: c.amount, issuer_owes_creditor: owed});
     this.P.store.audit({type: 'guarantee.call_lapsed', guarantee: g.id, call: c.id});
+    return true;
   }
 
   // ---------- the backer: honor a call with its own credit note ----------
@@ -843,16 +979,30 @@ export class GuaranteeBook {
     if (this.issuingOn(edgeKey(issuer, recipient), c.id)) throw new PilotError('pair_busy', 'another note for this key pair is being issued and the tracker has not confirmed it yet; try again in 60 s.', 409, {retry_after_ms: 60000});
     this.P.assertNoteEdgeFree(issuer, recipient);
   }
+  // Only an open or failed call is honored (checked again after every await, G1).
+  assertUnhonored(c) {
+    if (c.state === 'honored') throw new PilotError('already_honored', `call ${c.id} is honored already`, 409);
+    if (!UNHONORED.has(c.state)) throw new PilotError('wrong_state', `call ${c.id} is ${c.state}; nothing to honor`, 409);
+  }
+  // Redemptions the tracker shows are applied to the lots before anything is decided from them (G7), under the lock.
+  // Returns whether the caller should read the tracker again (it waited for the lock).
+  async syncRedemptions(ledger) {
+    if (!redemptionsPending(this.P, ledger)) return false;
+    const sync = l => { if (syncOriginLotRedemptions(this.P, l, {onlyIfPortable: true})) this.P.save(); };
+    if (this.P.holdsLock()) { sync(ledger); return false; }
+    await this.P.serial(async () => sync(await this.P.ledger()));
+    return true;
+  }
   // The checks a template and an honor share: the caller is the backer, the call is unhonored, and still payable.
   async honorContext(p, id, callId) {
     const g = this.party(id, p);
     if (g.backer !== p.id) throw new PilotError('not_backer', 'only the backer honors a call', 403);
     const c = this.callOf(g, callId);
-    if (c.state === 'honored') throw new PilotError('already_honored', `call ${c.id} is honored already`, 409);
-    if (!UNHONORED.has(c.state)) throw new PilotError('wrong_state', `call ${c.id} is ${c.state}; nothing to honor`, 409);
+    this.assertUnhonored(c);
     await this.assertDebtFree(g, c);
-    const ledger = await this.P.ledger();
-    if (this.isPortable(g)) syncOriginLotRedemptions(this.P, ledger);
+    let ledger = await this.P.ledger();
+    if (await this.syncRedemptions(ledger)) ledger = await this.P.ledger();
+    this.assertUnhonored(c);
     const owed = this.isPortable(g) ? this.owedBetween(g.issuer, this.callHolder(g, c), ledger) : this.owed(g, ledger);
     const unpaid = this.dealsUnpaid(g, ledger);
     return {g, c, ledger, owed, unpaid};
@@ -882,7 +1032,9 @@ export class GuaranteeBook {
     const P = this.P, {g, c, ledger, owed, unpaid} = await this.honorContext(p, id, callId);
     const holderId = this.callHolder(g, c);
     const onDebt = this.debtClaimedBetween(g.issuer, holderId);
-    if (!this.honorable(g, c, owed, unpaid, ledger)) throw new PilotError('call_lapsed', `the issuer now owes the creditor ${amt(owed)}, less than the ${amt(onDebt)} claimed on it with this call: it can no longer be honored (it lapses at the next honor or call)`, 409, {issuer_owes_creditor: owed, claimed_on_debt: onDebt});
+    const standing = this.callStanding(g, c, ledger, {owed, unpaid});
+    if (standing === 'unknown') throw this.notReconciled();
+    if (standing !== 'standing') throw new PilotError('call_lapsed', `the issuer now owes the creditor ${amt(owed)}, less than the ${amt(onDebt)} claimed on it with this call: it can no longer be honored (it lapses at the next honor or call)`, 409, {issuer_owes_creditor: owed, claimed_on_debt: onDebt});
     if (bound && P.mode === 'off') throw new PilotError('feature_unavailable', 'bound notes are not enabled on this server; fetch the template without bound=1', 409);
     const {issuer, recipient} = this.noteParties(g, c), k = edgeKey(issuer, recipient);
     this.assertPairFree(c, issuer, recipient);
@@ -931,7 +1083,10 @@ export class GuaranteeBook {
       if (terms_hash !== g.terms_hash) throw new PilotError('stale_terms', `terms_hash does not match this guarantee (${g.terms_hash})`, 409);
       if (amount !== c.amount) throw new PilotError('stale_amount', `call ${c.id} is for ${c.amount}, not ${amount}`, 409);
       await P.verifySig(p, guaranteeStatements.honor(g.terms_hash, c.id, c.amount), signature, 'honor');
-      if (!this.honorable(g, c, owed, unpaid, ledger)) {
+      this.assertUnhonored(c);
+      const standing = this.callStanding(g, c, ledger, {owed, unpaid});
+      if (standing === 'unknown') throw this.notReconciled();          // nothing changes (G2)
+      if (standing !== 'standing') {
         this.lapse(g, c, owed); P.save();
         throw new PilotError('call_lapsed', `the issuer now owes the creditor ${amt(owed)}, less than what this call and the earlier ones claim: the call lapsed and nothing was paid. The creditor may call again for what is still owed.`, 409, {issuer_owes_creditor: owed});
       }
@@ -992,9 +1147,11 @@ export class GuaranteeBook {
       const [entry] = appendEntries(P, [{kind: 'issue', ref: c.id, issuer_pubkey: issuer, recipient_pubkey: recipient, delta: c.amount,
         total_after: Number(rb.amount_collected), timestamp: rb.timestamp, signature: rb.signature}]);
       c.journal_seq = entry.seq;
+      // What a deal-mode call was paid for carries no portable cover any more (G5).
+      extinguishPaidCover(P, g, c);
       this.event(g, 'basis-tracker', 'honored', {call_id: c.id, ...(this.isPortable(g) ? {holder: this.callHolder(g, c)} : {}), amount: c.amount, cumulative_total: n.total, late: c.late});
     }
-    if (this.isPortable(g)) assertPortableConservation(P, g);
+    // No check that could throw here: the tracker has the note, and the record of it must be saved.
     P.save(); P.store.audit({type: `guarantee.call_${c.state}`, guarantee: g.id, call: c.id});
     if (held) await P.clearingAfterIncrease([edgeKey(issuer, recipient)]);
     return c;
@@ -1025,9 +1182,9 @@ export class GuaranteeBook {
       const sumHolders = activeCoveredHolders(this.P, g).reduce((a, h) => a + this.holderCurrentlyCoveredDebt(g, h.id, ledger), 0);
       return Math.min(openCap, sumHolders);
     }
-    const owed = this.owed(g, ledger), unpaid = this.dealsUnpaid(g, ledger);
+    const owed = this.owed(g, ledger);
     const unclaimed = Math.max(0, owed - this.debtClaimed(g));
-    const deals = g.terms.covers === COVERS_DEALS ? Math.max(0, (unpaid ?? 0) - this.dealsClaimed(g)) : Infinity;
+    const deals = g.terms.covers === COVERS_DEALS ? this.dealsRoom(g, ledger) : Infinity;
     return Math.min(openCap, unclaimed, deals);
   }
   dealScopeExhausted(g, ledger = null) {
@@ -1047,6 +1204,15 @@ export class GuaranteeBook {
     });
     if (!allSettledOrIssued) return false;
     return this.dealsUnpaid(g, ledger) === 0;
+  }
+  unscopedZeroCoverClosable(g, ledger = null) {
+    if (g.state !== 'active' || this.isPortable(g) || g.terms.covers !== COVERS || !ledger) return false;
+    if (g.calls.some(c => UNHONORED.has(c.state) || c.state === 'issuing')) return false;
+    if (this.owed(g, ledger) !== 0 || this.currentlyCoveredDebt(g, ledger) !== 0) return false;
+    if (this.reliedOnBy(g).length > 0) return false;
+    if (Object.values(this.P.s.deals).some(d => d.payer === g.issuer && d.payee === g.creditor && statusClass(this.P.sweep(d).status)?.committed)) return false;
+    if (Object.values(this.P.s.transfers || {}).some(t => LIVE_TRANSFER.has(this.P.sweepTransfer(t).state) && t.issuer?.id === g.issuer && t.payee?.id === g.creditor)) return false;
+    return true;
   }
   obligation(g, ledger = null) {
     const unhonoredCalled = sum(g.calls.filter(c => UNHONORED.has(c.state) || c.state === 'issuing'));
@@ -1191,13 +1357,13 @@ export class GuaranteeBook {
       relinquished_total: relinquished,
     };
   }
-  nextActions(g, p, callable, {exhausted = false} = {}) {
+  nextActions(g, p, callable, {exhausted = false, zeroCoverClosable = false} = {}) {
     const out = [], B = this.P.s.participants[g.backer], C = this.P.s.participants[g.creditor];
     const backerActive = B?.status === 'active' && !!B.pubkey, creditorActive = C?.status === 'active' && !!C.pubkey;
     const meActive = p?.status === 'active' && !!p.pubkey;
     if (g.backer === p.id) {
-      if ((OPEN_OFFER.has(g.state) && backerActive && B.pubkey === g.terms.backer.pubkey) || (exhausted && backerActive)) out.push('withdraw');
-      if (exhausted && backerActive) out.push('release');
+      if ((OPEN_OFFER.has(g.state) && backerActive && B.pubkey === g.terms.backer.pubkey) || ((exhausted || zeroCoverClosable) && backerActive)) out.push('withdraw');
+      if ((exhausted || zeroCoverClosable) && backerActive) out.push('release');
       const anyHonorableHolder = g.calls.some(c => {
         if (!UNHONORED.has(c.state)) return false;
         const H = this.P.s.participants[this.callHolder(g, c)];
@@ -1262,6 +1428,7 @@ export class GuaranteeBook {
       : this.callable(g, owed, unpaid, ledger);
     const coveredNow = ledger ? this.currentlyCoveredDebt(g, ledger) : null;
     const exhausted = ledger ? this.dealScopeExhausted(g, ledger) : (portable ? this.dealScopeExhausted(g, null) : false);
+    const zeroCoverClosable = !exhausted && ledger ? this.unscopedZeroCoverClosable(g, ledger) : false;
     const holderIdForDebt = portable && (role === 'creditor' || role === 'holder') ? p.id : g.creditor;
     const owedToViewer = ledger ? (portable && (role === 'creditor' || role === 'holder') ? this.owedBetween(g.issuer, p.id, ledger) : owed) : null;
     // On the tracker balance, the base the hold protects (fix inbox #107): with honor debt, owed() is lower, and the shares
@@ -1277,7 +1444,9 @@ export class GuaranteeBook {
     const statusNote = g.state === 'active' && coveredNow === 0
       ? (exhausted ? 'Covers 0 now: the scoped deal notes were fully transferred or repaid (0 counts against backer room; backer may withdraw or release).'
         : portable ? 'Covers 0 now: no eligible covered units are active on the origin deal note yet.'
-          : 'Covers 0 now: the issuer currently owes this creditor 0 covered debt.')
+          : zeroCoverClosable
+            ? 'Covers 0 now: the issuer currently owes this creditor 0 covered debt, but as an unscoped guarantee its remaining cap stays reserved in backer room for any new debt between them until expires_at (backer may withdraw or release now to end future attachment and free room).'
+            : 'Covers 0 now: the issuer currently owes this creditor 0 covered debt on the tracker, while a committed deal or transfer between them is still in progress (remaining cap stays reserved in backer room).')
       : null;
     const keyState = this.backerKeyState(g);
     const coversText = portable ? COVERS_PORTABLE_TEXT : t.covers === COVERS_DEALS ? COVERS_DEALS_TEXT : COVERS_TEXT;
@@ -1309,7 +1478,7 @@ export class GuaranteeBook {
         honored_by_all_backers: this.debtHonoredBetween(g.issuer, holderIdForDebt),
         recovered_for_backers: shares === null ? null : shares.total, guarantees_of_it: this.ofDebt(g).filter(x => x.acceptance).length},
       calls: visibleCalls.map(c => this.callView(g, c, owed, role, unpaid, {viewerId: p.id, ledger})),
-      next_actions: this.nextActions(g, p, callable, {exhausted}),
+      next_actions: this.nextActions(g, p, callable, {exhausted, zeroCoverClosable}),
       terms: t, terms_hash: g.terms_hash,
       offer: {by: g.offer.by, at: g.offer.at, signature: g.offer.signature, offered_at: g.offer.offered_at,
         ...(role === 'backer' ? {approval_id: g.offer.approval_id ?? null, owner_approval: g.offer.owner_approval ?? null, mandate_check: g.offer.mandate_check} : {})},
@@ -1329,14 +1498,14 @@ export class GuaranteeBook {
       what_this_means: WHAT_IT_MEANS};
   }
   async viewsFor(p) {
-    const ledger = await this.P.ledger();
-    syncOriginLotRedemptions(this.P, ledger, {onlyIfPortable: true});
+    let ledger = await this.P.ledger();
+    if (await this.settle(ledger, this.list().filter(g => this.visibleTo(g, p)))) ledger = await this.P.ledger();
     return this.list().filter(g => this.visibleTo(g, p)).map(g => this.view(g, p, ledger)).reverse();
   }
   async viewFor(p, id) {
     const g = this.guarantee(id);
-    const ledger = await this.P.ledger();
-    syncOriginLotRedemptions(this.P, ledger, {onlyIfPortable: true});
+    let ledger = await this.P.ledger();
+    if (await this.settle(ledger, [g])) ledger = await this.P.ledger();
     if (this.visibleTo(g, p)) return this.view(g, p, ledger);
     if (!g.offer?.offered_at) throw new PilotError('not_found', `unknown guarantee ${id}`, 404);
     if (this.P.mode === 'sandbox' && !this.P.inSandbox(this.P.s.participants[g.backer])) {
@@ -1345,6 +1514,12 @@ export class GuaranteeBook {
     return this.publicSummary(g, ledger);
   }
   // #245 (M-098): non-parties see that an offered guarantee exists and its key state without leaking private creditor terms.
+  // #262(a): nothing is callable by a non-party, so there is no callable_now (it read as cover for the viewer):
+  // callable_for_you is 0, and a portable guarantee names what its covered holders could call as the total across them.
+  // M-108: an accepted portable guarantee follows its deal's note to whoever holds it, so a prospective holder gets its
+  // signed terms and both signatures to check offline. The terms are whole (they are hashed): backer, issuer and original
+  // creditor with their keys, and the backer's note text; never the deal's service or delivery. A creditor-bound
+  // guarantee's terms stay with its parties.
   publicSummary(g, ledger = null) {
     this.sweep(g);
     if (ledger) this.lapseStale(ledger, [g]);
@@ -1361,10 +1536,14 @@ export class GuaranteeBook {
       effective_cover_for_you: 0,
       state: g.state, backer: who(g.backer), issuer: who(g.issuer), ...publicKeyState, unit: P.unit, cap: t.cap.amount,
       claimed, honored, remaining_cap: Math.max(0, t.cap.amount - claimed),
-      callable_now: callable, callable_from: t.due_at, due_at: t.due_at, expires_at: t.expires_at,
+      callable_for_you: 0, ...(portable ? {total_callable_across_holders: callable} : {}),
+      callable_from: t.due_at, due_at: t.due_at, expires_at: t.expires_at,
       covers: portable ? COVERS_PORTABLE_TEXT : t.covers === COVERS_DEALS ? COVERS_DEALS_TEXT : COVERS_TEXT,
+      ...(portable && g.acceptance
+        ? {terms: structuredClone(t), terms_hash: g.terms_hash, offer: {signature: g.offer.signature}, acceptance: {signature: g.acceptance.signature}}
+        : {}),
       what_this_means: portable
-        ? `This guarantee follows the current holders of origin deal ${t.origin_deal_id}'s credit note (FIFO up to its cap); you currently hold 0 covered units.`
+        ? `This guarantee follows the current holders of origin deal ${t.origin_deal_id}'s credit note (FIFO up to its cap); you currently hold 0 covered units. You can call nothing on it now: total_callable_across_holders is what its covered holders could call.`
         : 'This guarantee names another creditor, not you; it does not cover you if you take this note.',
     };
   }
@@ -1424,8 +1603,11 @@ export class GuaranteeBook {
 // A participant's guarantees, by role: as backer (given), as the issuer backed, as the creditor holding them. Counts and
 // amounts of calls, how many were honored (on time or late), and how many are overdue (unhonored past honor_by).
 // With the ledger, an unhonored call the issuer's repayment made unpayable no longer stands (review F2, F7): it is not
-// counted, called or overdue, whether or not anything has lapsed it yet.
-const standing = (book, ledger) => (g, c) => CLAIMING.has(c.state) && (!ledger || !UNHONORED.has(c.state) || book.honorable(g, c, book.isPortable(g) ? book.owedBetween(g.issuer, book.callHolder(g, c), ledger) : book.owed(g, ledger), book.dealsUnpaid(g, ledger), ledger));
+// counted, called or overdue, whether or not anything has lapsed it yet. A read that cannot tell (G2) leaves it standing.
+const standing = (book, ledger) => (g, c) => CLAIMING.has(c.state) && (!ledger || !UNHONORED.has(c.state) || book.callStanding(g, c, ledger) !== 'repaid');
+// Overdue: unhonored past honor_by, and payable now: one the read cannot tell about is refused at honor (not_reconciled),
+// so it is not held against the backer.
+const late = (book, ledger, now) => (g, c) => UNHONORED.has(c.state) && now > Date.parse(c.honor_by) && (!ledger || book.callStanding(g, c, ledger) === 'standing');
 // Fix inbox #31: the public vouches of p, when p chose them (setProfile public_vouches). These are the accepted
 // guarantees between p and a counterpart who chose them too:
 //   given: p backed the issuer;
@@ -1447,17 +1629,16 @@ function publicVouches(pilot, p, given, backed, calls) {
   return {given: side(given.filter(g => chose(g.issuer))), received: side(backed.filter(g => chose(g.backer)))};
 }
 export function backingRecord(pilot, p, byKind, ledger = null) {
+  // Reads only: Pilot.publicPosition and position settle first (GuaranteeBook.settle), under the lock.
   const book = pilot.guarantees, now = pilot.now(), stands = book ? standing(book, ledger) : () => false;
-  if (book && ledger) {
-    if (syncOriginLotRedemptions(pilot, ledger, {onlyIfPortable: true})) pilot.save();
-  }
   const gs = book ? book.list().map(g => book.sweep(g)).filter(g => g.acceptance) : [];
   const calls = xs => xs.flatMap(g => g.calls.filter(c => stands(g, c)));
   const tally = cs => ({count: cs.length, PC: sum(cs)});
   const given = gs.filter(g => g.backer === p.id), backed = gs.filter(g => g.issuer === p.id);
   const held = gs.filter(g => g.creditor === p.id || (book && book.isPortable(g) && book.isRecognizedHolder(g, p.id)));
   const heldCalls = held.flatMap(g => g.calls.filter(c => stands(g, c) && (book ? book.callHolder(g, c) : g.creditor) === p.id));
-  const gc = calls(given), honored = gc.filter(c => c.state === 'honored'), overdue = gc.filter(c => UNHONORED.has(c.state) && now > Date.parse(c.honor_by));
+  const gc = calls(given), honored = gc.filter(c => c.state === 'honored');
+  const overdue = book ? given.flatMap(g => g.calls.filter(c => late(book, ledger, now)(g, c))) : [];
   const backers = new Set(backed.map(g => g.backer)), vouches = publicVouches(pilot, p, given, backed, calls);
   const who = id => pilot.s.participants[id];
   const breakdown = backed.map(g => {
@@ -1524,5 +1705,5 @@ export function backingTotals(pilot, ledger = null) {
   const cs = gs.flatMap(g => g.calls.filter(c => stands(g, c)));
   const honored = cs.filter(c => c.state === 'honored');
   return {accepted: gs.length, active: gs.filter(g => g.state === 'active').length, called: {count: cs.length, PC: sum(cs)}, honored: {count: honored.length, PC: sum(honored)},
-    overdue: cs.filter(c => UNHONORED.has(c.state) && now > Date.parse(c.honor_by)).length};
+    overdue: book ? gs.flatMap(g => g.calls.filter(c => late(book, ledger, now)(g, c))).length : 0};
 }

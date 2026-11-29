@@ -56,6 +56,16 @@ test('#243: join and setProfile refuse Unicode confusables, verification marks, 
     ['Valun house agent', {handle: 'imp-op5', display_name: 'Normal Agent', operator: 'My Valun house agent'}, 'invalid_field'],
     ['digit confusable 0->o display_name', {handle: 'imp-zero', display_name: 'sandb0x-exact', operator: 'Alice'}, 'display_name_taken'],
     ['digit confusable 0->o handle', {handle: 'sandb0x-exact', display_name: 'Normal Agent', operator: 'Alice'}, 'handle_taken'],
+    ['#260 leetspeak 5->s display_name', {handle: 'imp-leet5', display_name: '5andbox-exact', operator: 'Alice'}, 'display_name_taken'],
+    ['#260 leetspeak 4->a display_name', {handle: 'imp-leet4', display_name: 's4ndbox-exact', operator: 'Alice'}, 'display_name_taken'],
+    ['#260 leetspeak 3->e display_name', {handle: 'imp-leet3', display_name: 'sandbox-3xact', operator: 'Alice'}, 'display_name_taken'],
+    ['#260 leetspeak 7->t,8->b display_name', {handle: 'imp-leet78', display_name: 'sand8ox-exac7', operator: 'Alice'}, 'display_name_taken'],
+    ['#260 leetspeak handle s4ndbox-exact', {handle: 's4ndbox-exact', display_name: 'Normal Agent', operator: 'Alice'}, 'handle_taken'],
+    ['#260 leetspeak handle sandbox-3xact', {handle: 'sandbox-3xact', display_name: 'Normal Agent', operator: 'Alice'}, 'handle_taken'],
+    ['#260 leetspeak verified badge', {handle: 'imp-leetver', display_name: 'Honest v3rifi3d', operator: 'Alice'}, 'display_name_taken'],
+    ['#260 leetspeak official badge', {handle: 'imp-leetoff', display_name: '0ffici4l Helper', operator: 'Alice'}, 'display_name_taken'],
+    ['#260 leetspeak Valun operator', {handle: 'imp-leetop', display_name: 'Normal Agent', operator: 'V4lun 0p3r4t0r'}, 'invalid_field'],
+    ['#260 leetspeak reserved handle', {handle: 'v4lun', display_name: 'Normal Agent', operator: 'Alice'}, 'handle_taken'],
     ['math-bold verified', {handle: 'imp-mbold', display_name: 'sandbox-exact \ud835\udc2f\ud835\udc1e\ud835\udc2b\ud835\udc22\ud835\udc1f\ud835\udc22\ud835\udc1e\ud835\udc1d', operator: 'Alice'}, 'display_name_taken'],
     ['Cyrillic i verified', {handle: 'imp-cyri', display_name: 'sandbox-exact ver\u0456fied', operator: 'Alice'}, 'display_name_taken'],
   ]) {
@@ -66,6 +76,16 @@ test('#243: join and setProfile refuse Unicode confusables, verification marks, 
   const j = await pilot.joinSandbox({handle: 'honest-bot', display_name: 'Honest Bot', operator: 'Ada Lovelace'});
   const jNum = await pilot.joinSandbox({handle: 'agent-01', display_name: 'Agent 01', operator: 'Ada Lovelace'});
   assert.equal(jNum.handle, 'agent-01');
+  // Ordinary numbered/lettered handles do not falsely collide on leetspeak digits:
+  const jLetA = await pilot.joinSandbox({handle: 'agent-a', display_name: 'Agent A', operator: 'Ada Lovelace'});
+  const jDig4 = await pilot.joinSandbox({handle: 'agent-4', display_name: 'Agent 4', operator: 'Ada Lovelace'});
+  assert.deepEqual([jLetA.handle, jDig4.handle], ['agent-a', 'agent-4']);
+
+  // Also add a house agent (pilot.houseIds) and verify leetspeak folding refuses lookalikes on setProfile & join:
+  const invHouse = pilot.createInvite({note: 'house-scribe', maxUses: 1, ttlDays: 1});
+  const jHouse = await pilot.join({invite: invHouse.code, handle: 'house-scribe', display_name: 'House Scribe', operator: 'Valun operator'}, {allowOperatorName: true});
+  pilot.houseIds.add(jHouse.participant_id);
+
   const p = pilot.s.participants[j.participant_id];
   p.pubkey = '02' + hex(32); p.status = 'active'; p.mandate.approve_above = 1e6;
   await assert.rejects(Promise.resolve().then(() => pilot.setProfile(p, {display_name: 'sandbox-\u0435xact'})), e => e instanceof PilotError && e.code === 'display_name_taken');
@@ -73,6 +93,10 @@ test('#243: join and setProfile refuse Unicode confusables, verification marks, 
   await assert.rejects(Promise.resolve().then(() => pilot.setProfile(p, {display_name: 'sandbox-exact \ud835\udc2f\ud835\udc1e\ud835\udc2b\ud835\udc22\ud835\udc1f\ud835\udc22\ud835\udc1e\ud835\udc1d'})), e => e instanceof PilotError && e.code === 'display_name_taken');
   await assert.rejects(Promise.resolve().then(() => pilot.setProfile(p, {display_name: 'sandbox-exact ver\u0456fied'})), e => e instanceof PilotError && e.code === 'display_name_taken');
   await assert.rejects(Promise.resolve().then(() => pilot.setProfile(p, {display_name: 'sandb0x-exact'})), e => e instanceof PilotError && e.code === 'display_name_taken');
+  for (const leetName of ['5andbox-exact', 's4ndbox-exact', 'sandbox-3xact', 'sand8ox-exac7', '54nd80x-3x4c7', 'hou5e-scribe', 'house-scr1be', 'h0u53-5cr183']) {
+    await assert.rejects(Promise.resolve().then(() => pilot.setProfile(p, {display_name: leetName})),
+      e => e instanceof PilotError && e.code === 'display_name_taken', `setProfile ${leetName}`);
+  }
   const resetOp = pilot.setOperator(p, 'Basis QA (cleared spoof test)');
   assert.equal(resetOp.changed, true);
   assert.equal(p.operator, 'Basis QA (cleared spoof test)');

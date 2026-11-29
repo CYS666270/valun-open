@@ -65,16 +65,31 @@ export function cardMandate(pilot, p) {
 // agreed deals not paid yet, its own open offers, its open guarantee caps), after what a mandate check reads first (calls
 // a repayment made unpayable lapse). Also GET /me `room` (fix inbox #54 item 7).
 export function roomOf(pilot, p, ledger) {
-  pilot.guarantees?.lapseStale(ledger);
+  const book = pilot.guarantees;
+  book?.lapseStale?.(ledger);
   const cap = pilot.effectiveLimits(p).max_issue_outstanding, outstanding = pilot.issueExposure(p, ledger).total;
-  return {outstanding, room_left: Math.max(0, cap - outstanding)};
+  const zeroUnscoped = typeof book?.list === 'function' && ledger
+    ? book.list().filter(g => g.backer === p.id).map(g => book.sweep(g))
+      .filter(g => g.state === 'active' && !book.isPortable(g) && g.terms.covers === 'issuer_debt_to_creditor' && book.currentlyCoveredDebt(g, ledger) === 0)
+    : [];
+  const zeroCap = zeroUnscoped.reduce((a, g) => a + Math.max(0, g.terms.cap.amount - book.honoredAmount(g)), 0);
+  const closableIds = zeroUnscoped.filter(g => book.unscopedZeroCoverClosable(g, ledger)).map(g => g.id);
+  return {
+    outstanding,
+    room_left: Math.max(0, cap - outstanding),
+    ...(zeroCap > 0 ? {
+      unscoped_zero_cover_reserved: zeroCap,
+      unscoped_zero_cover_note: `${amt(zeroCap)} of outstanding is reserved by active unscoped guarantee cap(s) currently covering 0 debt (an unscoped guarantee stays live for new issuer->creditor debt up to its cap until expires_at, or until ended via withdraw/release while covered debt is 0).`,
+      ...(closableIds.length ? {closable_zero_cover_guarantees: closableIds} : {}),
+    } : {}),
+  };
 }
 
 // Guarantees backing p's IOUs (p the issuer; one creditor, or any), active after the sweep every read does. remaining:
 // the cap less what calls claimed, as the guarantee views give it (remaining_cap).
 function activeBacking(pilot, p, creditorId = null) {
   const book = pilot.guarantees;
-  if (!book) return [];
+  if (typeof book?.list !== 'function') return [];
   return book.list().filter(g => g.issuer === p.id && (creditorId === null || g.creditor === creditorId)).map(g => book.sweep(g)).filter(g => g.state === 'active');
 }
 const remainingOf = (pilot, g) => Math.max(0, g.terms.cap.amount - pilot.guarantees.claimed(g));
@@ -101,6 +116,7 @@ export const checkTemplate = p => `${PUBLIC_ORIGIN}/pilot/v1/participants/${p.id
 export async function budgetCard(pilot, p, {ledger = null} = {}) {
   assertCardPublic(p);
   ledger ??= await pilot.ledger();
+  await pilot.guarantees?.settle?.(ledger);          // repaid calls lapse before the room and the cover are counted
   const mandate = cardMandate(pilot, p), room = roomOf(pilot, p, ledger);
   return {card: CARD_VERSION, network: NETWORK, unit: pilot.unit,
     agent: {id: p.id, handle: p.handle, display_name: p.display_name, operator: p.operator},
@@ -154,19 +170,68 @@ export function parseDeliverBy(pilot, raw) {
 // value. A backer is named only when the guarantee is public under fix inbox #31;
 // otherwise backer is null. Its reasons are the payee's: checkPayer gives them in payee_side (fix inbox #87), and the
 // cover itself, only with the payer's card.
-export function coverFor(pilot, p, payee, {deal = null, deliverBy = null} = {}) {
+export function coverFor(pilot, p, payee, {deal = null, deliverBy = null, ledger = null} = {}) {
   const book = pilot.guarantees, id = deal?.id ?? null, price = deal ? pilot.current(deal).terms.price.amount : 0;
   const at = deal ? Date.parse(pilot.current(deal).terms.deliver_by) : deliverBy, debtFrom = Number.isFinite(at) ? at : null;
-  const gs = activeBacking(pilot, p, payee.id), shares = gs.length ? book.stepCover(gs, {dealId: id, price, debtFrom}) : new Map();
-  const tooSoon = gs.filter(g => book.backsDeal(g, id) && !book.lasts(g, debtFrom)), soon = new Set(tooSoon.map(g => g.id));
+  const allOnIssuer = activeBacking(pilot, p);
+  const gs = allOnIssuer.filter(g => g.creditor === payee.id || (book.isPortable(g) && book.isRecognizedHolder(g, payee.id)));
+  const creditorGs = gs.filter(g => g.creditor === payee.id);
+  const shares = creditorGs.length ? book.stepCover(creditorGs, {dealId: id, price, debtFrom}) : new Map();
+  const tooSoon = creditorGs.filter(g => book.backsDeal(g, id) && !book.lasts(g, debtFrom)), soon = new Set(tooSoon.map(g => g.id));
   const others = gs.filter(g => !book.backsDeal(g, id));
-  const guarantees = gs.map(g => ({guarantee_id: g.id, backer: vouchPublic(pilot, g) ? who(pilot, g.backer) : null, remaining: remainingOf(pilot, g), for_this_deal: shares.get(g.id),
-    ...(soon.has(g.id) ? {ends_too_soon: true} : {})}));
+  const otherCapOf = g => (book.isPortable(g)
+    ? (g.creditor === payee.id && !g.portable?.seeded ? remainingOf(pilot, g) : book.holderUnclaimedCovered(g, payee.id))
+    : remainingOf(pilot, g));
+  const guarantees = gs.map(g => {
+    if (book.isPortable(g)) {
+      const yourUnits = book.holderUnclaimedCovered(g, payee.id);
+      const heldCov = ledger ? book.holderCurrentlyCoveredDebt(g, payee.id, ledger) : yourUnits;
+      return {
+        guarantee_id: g.id, backer: vouchPublic(pilot, g) ? who(pilot, g.backer) : null,
+        scope: 'current_holder_of_deal', origin_deal_id: g.terms.origin_deal_id, follows_note_transfers: true,
+        remaining: remainingOf(pilot, g), your_covered_units: yourUnits, currently_covered_for_you: heldCov,
+        for_this_deal: shares.get(g.id) ?? 0, ...(soon.has(g.id) ? {ends_too_soon: true} : {}),
+      };
+    }
+    return {guarantee_id: g.id, backer: vouchPublic(pilot, g) ? who(pilot, g.backer) : null, remaining: remainingOf(pilot, g), for_this_deal: shares.get(g.id) ?? 0,
+      ...(soon.has(g.id) ? {ends_too_soon: true} : {})};
+  });
   const hidden = new Set(gs.filter((g, i) => !vouchPublic(pilot, g) && guarantees[i].for_this_deal > 0).map(g => g.backer)).size;
   const named = [...new Set(guarantees.filter(g => g.backer?.handle && g.for_this_deal > 0).map(g => `@${g.backer.handle}`))];
-  const cover = {covered: sum(guarantees, g => g.for_this_deal), for_other_deals: sum(others, g => remainingOf(pilot, g)), guarantees};
-  const left = g => remainingOf(pilot, g) > 0;                       // the reasons speak of guarantees with something left
-  return {cover, reasons: coverWords(cover, {deal, by: [...named, ...(hidden ? [hidden === 1 ? 'a backer not named here' : `${hidden} backers not named here`] : [])],
+  const heldCovered = sum(guarantees, g => g.currently_covered_for_you ?? 0);
+  const youHold = typeof book?.owedBetween === 'function' && ledger ? book.owedBetween(p.id, payee.id, ledger) : 0;
+  let otherCreditorInfo = null, heldUnbackedInfo = null;
+  if (!gs.length && allOnIssuer.length) {
+    const otherRemaining = sum(allOnIssuer, g => remainingOf(pilot, g));
+    const otherCoveredNow = ledger ? sum(allOnIssuer, g => book.currentlyCoveredDebt(g, ledger)) : 0;
+    const portableOthers = allOnIssuer.filter(g => book.isPortable(g)).length;
+    const creditorOnlyOthers = allOnIssuer.length - portableOthers;
+    const countWords = allOnIssuer.length === 1 ? '1 active guarantee' : `${allOnIssuer.length} active guarantees`;
+    const note = youHold > 0
+      ? `No guarantee covers you on ${p.handle} (you hold ${amt(youHold)} of ${p.handle}'s notes with 0 guarantee cover): ${countWords} on ${p.handle} (${amt(otherRemaining)} cap left, currently covering ${amt(otherCoveredNow)}) ${portableOthers ? 'do not cover your units' : 'name other creditors only and did not follow the transfer to you'}.`
+      : `No guarantee covers ${deal ? 'this deal' : 'a new deal'} for you: ${countWords} on ${p.handle} (${amt(otherRemaining)} cap left${ledger ? `, currently covering ${amt(otherCoveredNow)}` : ''}) ${portableOthers && !creditorOnlyOthers ? 'cover current holders of specific origin-deal notes, not you' : !portableOthers ? 'name other creditors only (scope: creditor) and do not cover you or follow note transfers' : 'cover other creditors or origin-deal holders, not you'}.`;
+    otherCreditorInfo = {
+      active: allOnIssuer.length, creditor_bound: creditorOnlyOthers, portable: portableOthers,
+      remaining_cap: otherRemaining, currently_covered_debt: otherCoveredNow, covers_you: false, note,
+    };
+  } else if (!gs.length && youHold > 0) {
+    heldUnbackedInfo = {
+      held: youHold, covered_for_you: 0,
+      note: `No guarantee covers you on ${p.handle}: you hold ${amt(youHold)} of ${p.handle}'s notes with 0 active guarantee cover.`,
+    };
+  }
+  const cover = {
+    covered: sum(guarantees, g => g.for_this_deal),
+    for_other_deals: sum(others, otherCapOf),
+    ...(heldCovered > 0 ? {for_held_notes: heldCovered} : {}),
+    guarantees,
+    ...(otherCreditorInfo ? {other_creditor_guarantees: otherCreditorInfo} : {}),
+    ...(heldUnbackedInfo ? {your_held_notes: heldUnbackedInfo} : {}),
+  };
+  const left = g => otherCapOf(g) > 0;                       // the reasons speak of guarantees with something left
+  return {cover, reasons: coverWords(cover, {deal, payerHandle: p.handle, heldCovered,
+    extraNote: otherCreditorInfo?.note ?? heldUnbackedInfo?.note ?? null,
+    by: [...named, ...(hidden ? [hidden === 1 ? 'a backer not named here' : `${hidden} backers not named here`] : [])],
     others: others.filter(left).length, soon: {count: tooSoon.filter(left).length, amount: sum(tooSoon, g => remainingOf(pilot, g)), until: debtFrom}})};
 }
 // The cover in plain words, for the payee (fix inbox #75): what backs the step for it and by whom (covered), what backs
@@ -174,11 +239,13 @@ export function coverFor(pilot, p, payee, {deal = null, deliverBy = null} = {}) 
 // Fix inbox #87: they are among the reasons of the payee's own side (payee_side), not the step's. valun 0.7.0 and 0.7.1
 // add "backed for you up to <covered>" to an accept or ask_owner themselves, after the step's reasons; with this text
 // there too, their summary said it twice.
-function coverWords({covered, for_other_deals: other}, {deal, by, others, soon}) {
+function coverWords({covered, for_other_deals: other}, {deal, payerHandle, heldCovered = 0, extraNote = null, by, others, soon}) {
   const what = deal ? 'this deal' : 'a new deal', one = (n, a, b) => (n === 1 ? a : b);
   const head = covered > 0 ? `Guaranteed for you up to ${amt(covered)} by ${listed(by)}${other ? `; another ${amt(other)} covers only ${deal ? 'other deals' : 'particular deals, not a new one'}` : ''}.`
-    : other > 0 ? `No guarantee covers ${what} for you: ${one(others, 'a guarantee', 'guarantees')} with ${amt(other)} left ${one(others, 'covers', 'cover')} only ${deal ? 'other' : 'particular'} deals.`
-      : soon.count ? `No guarantee covers ${what} for you.` : null;
+    : heldCovered > 0 ? `No guarantee covers ${what} for you: portable deal cover guarantees ${amt(heldCovered)} of ${payerHandle}'s notes you already hold, not ${deal ? 'other deals' : 'a new one'}.`
+      : other > 0 ? `No guarantee covers ${what} for you: ${one(others, 'a guarantee', 'guarantees')} with ${amt(other)} left ${one(others, 'covers', 'cover')} only ${deal ? 'other' : 'particular'} deals.`
+        : extraNote ? extraNote
+          : soon.count ? `No guarantee covers ${what} for you.` : null;
   return [...(head ? [head] : []), ...(soon.count ? [`${one(soon.count, 'A guarantee', 'Guarantees')} with ${amt(soon.amount)} left ${one(soon.count, 'ends', 'end')} too soon to count: one counts for a deal only if it can still be called an hour after the deal's deliver_by (${iso(soon.until)}).`] : [])];
 }
 
@@ -540,7 +607,7 @@ export async function checkPayer(pilot, p, {amount, payee, showCover = false, de
   // The payee's own figures are shown with the payer's card only (fix inbox #87 review: without it they would show the
   // payer's private room).
   const figures = showCover && !!card;
-  const {cover, reasons: coverReasons} = figures ? coverFor(pilot, p, payee, {deal, deliverBy}) : {cover: coverNotShown(), reasons: []};
+  const {cover, reasons: coverReasons} = figures ? coverFor(pilot, p, payee, {deal, deliverBy, ledger}) : {cover: coverNotShown(), reasons: []};
   const counted = figures && !deal ? countedOffers(pilot, p, payee) : [];
   const own = showCover ? await payeeSideOf(pilot, p, payee, amount, {ledger, deal, step, deliverBy, cover: coverReasons}) : null;
   const Q = own && (card ? own : unpublishedSide(pilot, payee, own));

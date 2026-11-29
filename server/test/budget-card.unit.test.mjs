@@ -344,9 +344,16 @@ test('the cover, as the payee sees it: the active guarantees of the payer\'s not
   assert.deepEqual(c.cover.guarantees.map(g => g.backer), [null, null]);
   assert.deepEqual(coverOf(c), ['Guaranteed for you up to 4 PC by 2 backers not named here.']);
   assert.deepEqual((await budgetCard(pilot, amy)).backing.public, [], 'nor listed on the card');
-  // Nobody backs her IOUs to dan: no cover, no backing reason.
+  // Nobody backs her IOUs to dan: cover.guarantees is empty, and other_creditor_guarantees states that active guarantees cover other creditors only (#261), naming no creditor (#31).
   c = await checkPayer(pilot, amy, {amount: 2, payee: dan, showCover: true});
-  assert.deepEqual([c.cover, coverOf(c)], [{covered: 0, for_other_deals: 0, guarantees: []}, []]);
+  assert.deepEqual([c.cover.covered, c.cover.for_other_deals, c.cover.guarantees], [0, 0, []]);
+  assert.equal(c.cover.other_creditor_guarantees.active, 3);
+  assert.equal(c.cover.other_creditor_guarantees.creditor_bound, 3);
+  assert.equal(c.cover.other_creditor_guarantees.remaining_cap, 8);
+  assert.equal(c.cover.other_creditor_guarantees.currently_covered_debt, 4);
+  assert.equal(c.cover.other_creditor_guarantees.covers_you, false);
+  assert.ok(!JSON.stringify(c).includes(bob.handle) && !JSON.stringify(c).includes(eve.handle), 'no private creditor named');
+  assert.deepEqual(coverOf(c), [c.cover.other_creditor_guarantees.note]);
   // A guarantee in the deal mode backs only the deals it names, never a new deal (fix inbox #75): it counts nothing here,
   // and the reason says what it backs instead.
   const d = w.deal(amy, dan, 'agreed', 2);
@@ -674,11 +681,13 @@ test('GET /me room (fix inbox #54 item 7): what counts against max_issue_outstan
   const w = shared(), {pilot, amy, tokens} = w;
   const call = await serve(pilot);
   let me = (await call('GET', '/pilot/v1/me', {token: tokens.get(amy.id).agent})).body;
-  assert.deepEqual(me.room, {outstanding: 15, room_left: 25});
+  assert.deepEqual([me.room.outstanding, me.room.room_left, me.room.unscoped_zero_cover_reserved], [15, 25, 6]);
+  assert.match(me.room.unscoped_zero_cover_note, /6 PC of outstanding is reserved by active unscoped guarantee/);
+  assert.equal(me.room.closable_zero_cover_guarantees.length, 1);
   assert.deepEqual(Object.keys(me).slice(-2), ['credit_policy', 'features'], 'the circulation keys stay last');
   pilot.setMandate(amy, {public_card: true, max_issue_outstanding: 12});
   me = (await call('GET', '/pilot/v1/me', {token: tokens.get(amy.id).owner})).body;
-  assert.deepEqual(me.room, {outstanding: 15, room_left: 0}, 'never below 0');
+  assert.deepEqual([me.room.outstanding, me.room.room_left, me.room.unscoped_zero_cover_reserved], [15, 0, 6], 'never below 0');
   const card = await budgetCard(pilot, amy);
   assert.deepEqual([card.room.outstanding, card.room.room_left], [me.room.outstanding, me.room.room_left]);
 });

@@ -487,9 +487,11 @@ export class Clearing {
     return {enabled: this.enabled, interval_ms: this.intervalMs, limits: this.limits,
       last_run: r && {at: r.at, reason: r.reason, eligible_edges: r.eligible_edges, excluded: r.excluded}};
   }
-  // fn after ms (unref'd; cleared by stop()); its failure is logged.
+  // fn after ms (unref'd; cleared by stop()); its failure is logged. Scheduled outside the pilot lock's async chain
+  // (Pilot.holdsLock): what runs later takes the lock itself.
   later(fn, ms) {
-    const t = setTimeout(() => { this.timers.delete(t); Promise.resolve().then(fn).catch(e => this.log(`clearing: ${e?.message ?? e}`)); }, Math.max(0, ms));
+    const schedule = () => setTimeout(() => { this.timers.delete(t); Promise.resolve().then(fn).catch(e => this.log(`clearing: ${e?.message ?? e}`)); }, Math.max(0, ms));
+    const t = typeof this.pilot.outsideLock === 'function' ? this.pilot.outsideLock(schedule) : schedule();
     t.unref?.();
     this.timers.add(t);
     return t;

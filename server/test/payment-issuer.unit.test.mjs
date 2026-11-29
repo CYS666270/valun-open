@@ -109,9 +109,14 @@ test('terms may name payment_issuer {id, pubkey}, a third active participant und
   assert.deepEqual([seen.payment_issuer.id, seen.payment_issuer.handle, seen.payment_issuer.pubkey], [A.id, A.handle, A.pubkey]);
   assert.match(seen.payment_issuer.words, new RegExp(`${P.handle} will pay by passing ${Q.handle} a note issued by ${A.handle} \\(${A.id}\\), not a note of its own`));
   assert.deepEqual(pilot.inbox(Q).respond.find(x => x.deal_id === t.deal_id).payment_issuer, {id: A.id, handle: A.handle});
-  // Refused: the payer, the payee, an unknown participant, another key, a revoked participant, other fields, null.
+  // Refused: the payer (terms_name_payment_issuer, #259), the payee, an unknown participant, another key, a revoked participant, other fields, null.
+  await assert.rejects(propose(w, terms(w, {extra: {payment_issuer: party(P)}})),
+    e => code('terms_name_payment_issuer')(e) && e.status === 400 && /must not be the payer/.test(e.message));
+  const curOpen = pilot.current(pilot.deal(t.deal_id));
+  const cntOwn = {...terms(w, {by: Q, extra: {payment_issuer: party(P)}}), deal_id: t.deal_id, version: 2, prior_terms_hash: curOpen.terms_hash};
+  await assert.rejects(pilot.counter(Q, t.deal_id, {terms: cntOwn, terms_hash: termsHash(cntOwn), signature: sig()}),
+    e => code('terms_name_payment_issuer')(e) && e.status === 400 && /must not be the payer/.test(e.message));
   const bad = async (pi, re) => assert.rejects(propose(w, terms(w, {extra: {payment_issuer: pi}})), e => code('invalid_terms')(e) && re.test(e.message), JSON.stringify(pi));
-  await bad(party(P), /must not be the payer/);
   await bad(party(Q), /must not be the payee/);
   await bad({id: 'vp_' + hex(6), pubkey: A.pubkey}, /active participant with its registered key/);
   await bad({id: A.id, pubkey: '02' + hex(32)}, /active participant with its registered key/);
@@ -294,9 +299,12 @@ test('#204 (E53-3): propose, counter and accept refuse insufficient_claim (zero 
   const t2 = terms(w, {price: 3, extra: {payment_issuer: party(A)}});
   await propose(w, t1);
   await propose(w, t2);
+  assert.ok((await pilot.dealView(pilot.deal(t2.deal_id), Q)).next_actions.includes('accept'), 'accept offered while payer can cover');
   await accept(w, t1.deal_id);
   const v2 = await pilot.dealView(pilot.deal(t2.deal_id), Q);
   assert.deepEqual([v2.payment_issuer.payer_holds_enough.enough, v2.payment_issuer.payer_holds_enough.spendable, v2.payment_issuer.payer_holds_enough.committed_elsewhere], [false, 5, 3]);
+  assert.equal(v2.next_actions.includes('accept'), false, '#259: accept omitted when payer_holds_enough.enough is false');
+  assert.deepEqual(v2.next_actions, ['decline', 'counter']);
   await assert.rejects(accept(w, t2.deal_id),
     e => code('insufficient_claim')(e) && /already promised in other agreed\/delivered deals/.test(e.message) && e.extra.committed_elsewhere === 3);
   // 3. New propose or counter for 3 PC naming A also refuses immediately while 3 of 5 is committed in t1:

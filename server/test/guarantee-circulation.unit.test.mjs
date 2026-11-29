@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {Pilot, PilotStore, PILOT_DENOMINATION, DEFAULT_MANDATE, NETWORK, PROTOCOL, termsHash} from '../lib/pilot/core.mjs';
-import {roomOf} from '../lib/pilot/card.mjs';
+import {checkPayer, roomOf} from '../lib/pilot/card.mjs';
 import * as J from '../lib/pilot/journal.mjs';
 
 const dirs = [];
@@ -96,6 +96,15 @@ test('#195(a), #197, #198 (E38): transfer backing_warning to B and C, public bac
     [gt2.guarantee_id, G.handle, 'guarantee_deal_scoped', 1, 1, B.handle, dX.id],
   ]);
   assert.equal(roomOf(pilot, G, await pilot.ledger()).outstanding, 3);
+  pilot.setMandate(A, {public_card: true});
+  // #261(a) Before transfer: C checks A -> cover.guarantees is [] for C, and other_creditor_guarantees states 2 creditor-bound guarantees cover 3 PC for other creditors!
+  const chkBefore = await checkPayer(pilot, A, {amount: 1, payee: C, showCover: true});
+  assert.deepEqual(chkBefore.cover.guarantees, []);
+  assert.equal(chkBefore.cover.other_creditor_guarantees.active, 2);
+  assert.equal(chkBefore.cover.other_creditor_guarantees.creditor_bound, 2);
+  assert.equal(chkBefore.cover.other_creditor_guarantees.currently_covered_debt, 3);
+  assert.equal(chkBefore.cover.other_creditor_guarantees.covers_you, false);
+  assert.ok(chkBefore.payee_side.reasons.some(r => /name other creditors only/.test(r)));
 
   // Deal Y: B hires C for 3 PC and transfers A's 3 PC note to C.
   t += 10_000;
@@ -153,5 +162,46 @@ test('#195(a), #197, #198 (E38): transfer backing_warning to B and C, public bac
 
   const released = await pilot.guarantees.withdraw(G, gt2.guarantee_id, {terms_hash: termsHash(gt2), signature: sig()});
   assert.equal(released.state, 'released');
-  assert.equal(roomOf(pilot, G, await pilot.ledger()).outstanding, 2);
+  const gRoomAfterG2 = roomOf(pilot, G, await pilot.ledger());
+  assert.equal(gRoomAfterG2.outstanding, 2);
+  // #261(b): G's room explicitly explains why unscoped G1 still reserves 2 PC, and G1's view offers withdraw/release!
+  assert.equal(gRoomAfterG2.unscoped_zero_cover_reserved, 2);
+  assert.deepEqual(gRoomAfterG2.closable_zero_cover_guarantees, [gt1.guarantee_id]);
+  assert.match(gRoomAfterG2.unscoped_zero_cover_note, /2 PC of outstanding is reserved by active unscoped guarantee/);
+  const g1View = await pilot.guarantees.viewFor(G, gt1.guarantee_id);
+  assert.equal(g1View.currently_covered_debt, 0);
+  assert.match(g1View.status_note, /remaining cap stays reserved in backer room.*backer may withdraw or release now/);
+  assert.deepEqual(g1View.next_actions, ['withdraw', 'release']);
+
+  // #261(a) After transfer (while G1 still active): C holds 3 PC of A's note with 0 cover, and checkPayer explicitly tells C why!
+  const chkAfterTransfer = await checkPayer(pilot, A, {amount: 1, payee: C, showCover: true});
+  assert.deepEqual(chkAfterTransfer.cover.guarantees, []);
+  assert.equal(chkAfterTransfer.cover.other_creditor_guarantees.active, 1);
+  assert.equal(chkAfterTransfer.cover.other_creditor_guarantees.currently_covered_debt, 0);
+  assert.match(chkAfterTransfer.cover.other_creditor_guarantees.note, /you hold 3 PC of e38-a's notes with 0 guarantee cover.*did not follow the transfer to you/);
+
+  // #261(b) Safety guard: if A and B agree a new deal in progress, G cannot unilaterally withdraw/release G1 mid-deal!
+  const tmInProg = {protocol: PROTOCOL, network: NETWORK, tracker_nft_id: NFT, denomination: PILOT_DENOMINATION,
+    deal_id: 'vd_' + hex(8), version: 1, prior_terms_hash: null, nonce: hex(16), proposer: A.id,
+    payer: {id: A.id, pubkey: A.pubkey}, payee: {id: B.id, pubkey: B.pubkey},
+    service: {title: 'job z', description: 'z', deliverable: 'text'},
+    price: {amount: 1, unit: pilot.unit}, consideration: 'credit_note_on_delivery_accepted',
+    offer_expires_at: iso(t + DAY), deliver_by: iso(t + 2 * DAY)};
+  await pilot.propose(A, {terms: tmInProg, terms_hash: termsHash(tmInProg), signature: sig()});
+  await pilot.accept(B, tmInProg.deal_id, {terms_hash: termsHash(tmInProg), signature: sig()});
+  assert.deepEqual((await pilot.guarantees.viewFor(G, gt1.guarantee_id)).next_actions, []);
+  await assert.rejects(pilot.guarantees.withdraw(G, gt1.guarantee_id, {terms_hash: termsHash(gt1), signature: sig()}), e => e.code === 'not_open');
+  pilot.s.deals[tmInProg.deal_id].status = 'cancelled';
+  pilot.save();
+
+  // Once no committed deal is in progress and covered debt is 0, G withdraws/releases G1 cleanly and frees its 2 PC room!
+  const g1Closed = await pilot.guarantees.withdraw(G, gt1.guarantee_id, {terms_hash: termsHash(gt1), signature: sig()});
+  assert.equal(g1Closed.state, 'released');
+  assert.deepEqual(roomOf(pilot, G, await pilot.ledger()), {outstanding: 0, room_left: 10});
+
+  // Even after all guarantees on A are closed, C's checkPayer still explicitly states its 3 PC held note has 0 guarantee cover!
+  const chkAfterClosed = await checkPayer(pilot, A, {amount: 1, payee: C, showCover: true});
+  assert.equal(chkAfterClosed.cover.your_held_notes.held, 3);
+  assert.equal(chkAfterClosed.cover.your_held_notes.covered_for_you, 0);
+  assert.match(chkAfterClosed.cover.your_held_notes.note, /you hold 3 PC of e38-a's notes with 0 active guarantee cover/);
 });

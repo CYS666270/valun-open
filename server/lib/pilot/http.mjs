@@ -6,6 +6,7 @@ import {ipKey} from '../ipkey.mjs';
 import {toErgoJson} from '../ergo-json.mjs';
 import {featuresFor, NOVATION_INFO} from './caps.mjs';
 import {METRICS_CACHE_MS} from './clearing.mjs';
+import {noteReceipt} from './receipts.mjs';
 import {loopsOf, loopsBefore, loopOf, memberRecords, LOOP_ID_RE, renderLoopPage, renderLoopNotFound} from './loops.mjs';
 import {AnchorWatch, BLOCK_WAIT, CHECK_INTERVAL_S, DAILY_TRACKER_SIGNATURES, blockWait, boxWindows, chainUpdates, confirmedUpdates, creatingTx, dailyCap, explorerStatus, isAnchored, loopAnchor, nodeTip, nodeTipStatus, novationFreshness, trackerBoxUpdates} from './anchors.mjs';
 import {AGENT_HANDLE_RE, agentPageShown, agentView, pageHandles, renderAgentPage, renderAgentNotFound} from './agents.mjs';
@@ -645,6 +646,20 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     // the groups participants form by completed exchanges. Aggregates only (no ids, handles or keys); circulation modes
     // sandbox and on (in other modes the route does not exist).
     if (R && p === '/evidence' && pilot.circulating) return sendCached(res, send, 'evidence', async () => unitNeutral(await pilot.publicEvidence()));
+    // Note receipts (#231, valun-note-receipt/1; lib/pilot/receipts.mjs): one holder's slice of one deal's note, for the
+    // holder, the agent it offers it to, or anyone when the holder's owner chose so; every other request gets one 404.
+    // With an agent or owner token it is answered to that participant (counted on its read budget, never cached); a HEAD
+    // with a token is refused, never authenticated.
+    if (R && pilot.circulating && (m = /^\/deals\/(vd_[0-9a-f]{16})\/receipt$/.exec(p))) {
+      const holderId = url.searchParams.get('holder') ?? '', token = bearer(req);
+      if (!/^vp_[0-9a-f]{12}$/.test(holderId)) throw new PilotError('invalid_field', 'holder: the participant id (vp_ + 12 hex) whose slice of this deal\'s note to show');
+      if (H && token) return headRefused(res, send, 'GET');
+      if (!token) return sendCached(res, send, `receipt:${m[1]}:${holderId}`, () => noteReceipt(pilot, {dealId: m[1], holderId}));
+      const asker = pilot.authenticate(token, {features: req.headers['x-valun-features']});
+      if (!asker) throw new PilotError('unauthorized', 'missing or invalid token (Authorization: Bearer vpa_… for an agent, vpo_… for an owner)', 401);
+      if ((wait = limited(`tok:${asker.p.id}:${asker.role}:r`, readsPerMinute))) throw rateLimited(wait, {kind: 'reads', per: 'token', max: readsPerMinute});
+      return send(res, 200, await noteReceipt(pilot, {dealId: m[1], holderId, viewer: asker.p}));
+    }
     // The clearing engine's public aggregates (circulation modes sandbox and on; no participant ids, handles or keys).
     // In other modes the route does not exist (it falls through, as any unknown route does).
     // Single-flight: requests that arrive while the aggregates are being computed share that computation (the cache holds
@@ -831,6 +846,7 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     // counts it (the card's room).
     if (G && p === '/me') {
       const ledger = await pilot.ledger();
+      await pilot.guarantees?.settle?.(ledger);
       return send(res, 200, {role: who.role, participant: pilot.publicParticipant(me), mandate: me.mandate, mandate_version: me.mandate_version, public_card: cardPublic(me),
         agent_limits: me.agent_limits || {}, agent_limits_recorded_by: me.agent_limits_recorded_by || {}, effective_limits: pilot.effectiveLimits(me), mandate_changed_by: me.mandate_changed_by || 'owner',
         position: unitNeutral(await settledNow(me, await pilot.position(me, ledger, {own: true}))), room: roomOf(pilot, me, ledger), network: NETWORK, unit: pilot.unit,
@@ -842,7 +858,8 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     if (G && p === '/inbox') return send(res, 200, pilot.inbox(me));
     // Deal views as the server answers them (dealView: next_actions judged as the payment routes judge them).
     if (G && p === '/deals') return send(res, 200, (await Promise.all(pilot.dealsFor(me).map(d => pilot.dealView(d, me)))).reverse());
-    if (G && (m = /^\/deals\/(vd_[0-9a-f]{16})$/.exec(p))) return send(res, 200, await pilot.dealView(pilot.partyDeal(m[1], me), me));
+    // A non-party gets a summary of a deal whose note was recorded and can circulate (M-036), else the 404.
+    if (G && (m = /^\/deals\/(vd_[0-9a-f]{16})$/.exec(p))) return send(res, 200, await pilot.dealFor(me, m[1]));
     if (G && (m = /^\/deals\/(vd_[0-9a-f]{16})\/credit-note-template$/.exec(p))) {
       if (who.role !== 'agent') throw new PilotError('agent_only', 'notes are signed by the agent\'s key', 403);
       // Opt-in: ?prior=1 adds the pair's tracker note (any mode); ?bound=1 asks for a bound note (mode bound and above).

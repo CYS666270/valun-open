@@ -10,30 +10,50 @@
 //   1. Each issued note creates a lot `{lot_id, origin_deal_id, issuer_id, original_creditor_id, issuer_pubkey,
 //      created_seq, face, slices: [{holder_id, holder_pubkey, units}], cover: {[vg_id]: {[holder_id]: units}}}`.
 //   2. Accepting a `current_holder_of_deal` guarantee `g` on `origin_deal_id` assigns
-//      `initial_covered = min(g.terms.cap.amount, currentUnclaimedOriginUnitsHeldByCreditor)` to `(g.id, creditor)`
+//      `initial_covered = min(g.terms.cap.amount, unpaid origin units held by the creditor)` to `(g.id, creditor)`
 //      at acceptance (or on note issuance if `g` was accepted before `origin_deal_id` issued its note).
 //   3. Confirmed transfers (`sender -> recipient` of `amount` on `issuer`) consume `sender`'s movable lots on `issuer`
 //      in deterministic FIFO order (`created_seq` ascending, then `lot_id` lexicographically). Within each lot,
 //      unclaimed covered units move FIRST (`moved = min(transfer_from_lot, sender_unclaimed_covered[g])`).
-//      Units reserved by an open/failed/issuing/honored call on that lot stay frozen with the caller.
 //   4. Confirmed set-offs and redemptions retire `holder`'s movable units in the same deterministic FIFO order and
 //      EXTINGUISH retired covered units (`extinguished = min(retired_from_lot, holder_unclaimed_covered[g])`),
-//      never refilling cover onto remaining or future units.
-//   5. Strict conservation invariant after every mutation:
-//      `sum_over_holders(unclaimed_covered[h]) + sum_over_claiming_calls(call.amount) <= g.terms.cap.amount`.
-import {edgeEntries, edgeKey} from './journal.mjs';
+//      never refilling cover onto remaining or future units. Where portable cover exists, redemptions the tracker
+//      shows are applied before a later transfer or set-off moves units (core.mjs).
+//   5. Claimed units sit on particular slices, recorded on the call (`lot_units`: lot, issuer key, holder key, units),
+//      for portable calls and for deal-mode calls naming a lot's deal. Paid (issuing, honored) units never move; a
+//      portable call's stay with its caller; an open deal-mode call's stay while the lot carries portable cover that
+//      could move with them. The holds for backers and for open calls sit on exactly those tracker edges, so the
+//      tracker never moves what the ledger keeps. A deal-mode payment extinguishes the portable cover of what it paid.
+//   6. A movement the tracker has recorded is never refused or dropped: held units move or retire when nothing else is
+//      left (the claims recording them shrink), and units the ledger lacks become an uncovered lot of the recipient;
+//      both raise an alarm.
+//   7. A journal entry or redemption is applied all or nothing and never throws (the payment ledger and startup must
+//      not stop on this one); a pair whose lots then do not reconcile has no portable cover (fail closed).
+//   8. Conservation, for every `current_holder_of_deal` guarantee:
+//      `sum_over_holders(unclaimed_covered[h]) + sum_over_claiming_calls(call.amount) <= g.terms.cap.amount`, and
+//      unclaimed + claiming + extinguished + relinquished <= initial_covered. A call restores cover at most once.
+import {edgeEntries, edgeKey, journalCheckpoint, journalReadable} from './journal.mjs';
 
 const CLAIMING = new Set(['open', 'issuing', 'failed', 'honored']);
 const UNHONORED_OR_ISSUING = new Set(['open', 'failed', 'issuing']);
+const OPEN_CALL = new Set(['open', 'failed']);          // claimed, not paid
+const PAID_CALL = new Set(['issuing', 'honored']);      // paid or being paid: in paidOnPair, so held for backers
 const UNRESOLVED_TRANSFER = new Set(['outcome_unknown', 'inconsistent']);
 const DEAL_RE = /^vd_[0-9a-f]{16}$/;
+const DEAL_MODE = 'issuer_payment_for_deals';           // guarantees.mjs COVERS_DEALS (guarantees.mjs imports this module)
 
 const cmpStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const lotOrder = (a, b) => (a.created_seq - b.created_seq) || cmpStr(a.lot_id, b.lot_id);
+const total = xs => xs.reduce((a, x) => a + x, 0);
+const bump = (map, k, n) => map.set(k, (map.get(k) ?? 0) + n);
+const guaranteesOf = pilot => Object.values(pilot.s.guarantees || {});
+const callHolder = (g, c) => c.holder ?? g.creditor;
+const unitsOf = (lot, holderId) => total(lot.slices.filter(s => s.holder_id === holderId).map(s => s.units));
 
 export function isPortableGuarantee(g) {
   return g?.terms?.protocol === 'valun-guarantee/2' && g?.terms?.scope === 'current_holder_of_deal';
 }
+const isDealModeGuarantee = g => g?.terms?.covers === DEAL_MODE;
 
 export function ensureOriginLots(s) {
   let changed = false;
@@ -55,41 +75,158 @@ function participantIdForKey(pilot, pubkey, fallbackId = null) {
   return pilot.byPubkey?.(pubkey)?.id ?? fallbackId;
 }
 
-// Units of `lot` held by `holderId` that are reserved/held by claiming calls (open, failed, issuing, honored)
-// on portable guarantees of `lot.origin_deal_id`.
-export function lotClaimedUnitsForHolder(pilot, lot, holderId) {
-  if (!lot?.origin_deal_id || !holderId) return 0;
-  let total = 0;
-  for (const g of Object.values(pilot.s.guarantees || {})) {
-    if (!isPortableGuarantee(g) || g.terms.origin_deal_id !== lot.origin_deal_id) continue;
-    for (const c of g.calls || []) {
-      if (CLAIMING.has(c.state) && (c.holder ?? g.creditor) === holderId) total += c.amount;
-    }
-  }
-  return total;
+// Something the ledger had to do that no ordinary operation should cause: a log line and an audit line, never a throw.
+function alarm(pilot, message) {
+  pilot.log?.(`Pilot: ALARM: portable lot ledger: ${message}`);
+  try { pilot.store?.audit?.({type: 'guarantee.lot_ledger_alarm', message}); } catch { /* the log line stands */ }
 }
 
-// Units frozen specifically by open/failed/issuing calls (not yet honored) on portable guarantees for `(issuerId, holderId)`.
-// Note: `issuing` and `honored` are already counted in `GuaranteeBook.paidOnPair` -> `Pilot.heldForBackers`;
-// `open` and `failed` are NOT in `paidOnPair`, so `portableOpenCallHold` returns only `open | failed` to avoid double-counting!
-export function portableOpenCallHold(pilot, issuerId, holderId) {
-  if (!issuerId || !holderId || issuerId === holderId) return 0;
-  let total = 0;
-  for (const g of Object.values(pilot.s.guarantees || {})) {
-    if (!isPortableGuarantee(g) || g.issuer !== issuerId) continue;
+// ---------- claims on lots ----------
+
+// What claiming calls take of the deal lot `lot`: portable calls on its origin deal (by call.holder) and deal-mode calls
+// naming it (by the guarantee's creditor). `units`: what each takes of the holder's units of this lot (its recorded
+// slices; a call that recorded none, its amount); `claimed`: what it claims of them; `parts`: those slices (null: none
+// recorded).
+export function lotClaims(pilot, lot) {
+  const dealId = lot?.origin_deal_id;
+  if (!dealId) return [];
+  const out = [];
+  for (const g of guaranteesOf(pilot)) {
+    const portable = isPortableGuarantee(g);
+    if (portable ? g.terms.origin_deal_id !== dealId : !(isDealModeGuarantee(g) && g.terms.deals?.includes(dealId))) continue;
     for (const c of g.calls || []) {
-      if ((c.state === 'open' || c.state === 'failed') && (c.holder ?? g.creditor) === holderId) total += c.amount;
+      if (!CLAIMING.has(c.state)) continue;
+      const parts = Array.isArray(c.lot_units) ? c.lot_units.filter(p => p.lot_id === lot.lot_id) : null;
+      const units = parts ? total(parts.map(p => p.units)) : c.amount;
+      out.push({g, c, portable, holder: callHolder(g, c), units, claimed: portable ? c.amount : units, parts});
     }
   }
-  return total;
+  return out;
+}
+
+// Whether portable cover of `lot` could follow its units to another holder: an active portable guarantee of its deal with
+// unclaimed cover, or one with claiming calls.
+export function lotCarriesCover(pilot, lot) {
+  const dealId = lot?.origin_deal_id;
+  return !!dealId && guaranteesOf(pilot).some(g => isPortableGuarantee(g) && g.terms.origin_deal_id === dealId
+    && ((g.state === 'active' && Object.values(lot.cover?.[g.id] ?? {}).some(u => u > 0)) || (g.calls || []).some(c => CLAIMING.has(c.state))));
+}
+
+// Units of `lot` held by `holderId` that claiming calls claim, portable and deal-mode (G4, G5).
+export function lotClaimedUnitsForHolder(pilot, lot, holderId) {
+  if (!lot?.origin_deal_id || !holderId) return 0;
+  return total(lotClaims(pilot, lot).filter(k => k.holder === holderId).map(k => k.claimed));
+}
+
+// The holder's slices of `lot`, those on keys it no longer uses first (fix inbox #216: they cannot move by transfer),
+// then by key.
+function pastKeyFirst(pilot, lot, holderId) {
+  const current = pilot.s.participants?.[holderId]?.pubkey ?? null;
+  return lot.slices.filter(s => s.holder_id === holderId)
+    .sort((a, b) => Number(a.holder_pubkey === current) - Number(b.holder_pubkey === current) || cmpStr(a.holder_pubkey ?? '', b.holder_pubkey ?? ''));
+}
+
+// How many units of each of the holder's slices `claims` take: their recorded slices first, then claims that recorded
+// none, on past keys first. Never more than a slice holds.
+function placeClaims(pilot, lot, holderId, claims) {
+  const slices = pastKeyFirst(pilot, lot, holderId), taken = new Map(slices.map(s => [s, 0]));
+  const put = (s, n) => { const k = Math.max(0, Math.min(n, s.units - taken.get(s))); taken.set(s, taken.get(s) + k); return k; };
+  let unplaced = 0;
+  for (const k of claims) {
+    if (!k.parts) { unplaced += k.units; continue; }
+    for (const p of k.parts) {
+      const s = slices.find(x => x.holder_pubkey === p.holder_pubkey) ?? slices.find(x => !x.holder_pubkey);
+      if (s) put(s, p.units);
+    }
+  }
+  for (const s of slices) { if (!(unplaced > 0)) break; unplaced -= put(s, unplaced); }
+  return taken;
+}
+
+// Units of each of the holder's slices that may not move (rule 5).
+function frozenBySlice(pilot, lot, holderId) {
+  if (!lot.origin_deal_id) return new Map();
+  const carried = lotCarriesCover(pilot, lot);
+  const frozen = lotClaims(pilot, lot).filter(k => k.holder === holderId && (k.portable || PAID_CALL.has(k.c.state) || carried));
+  return placeClaims(pilot, lot, holderId, frozen);
+}
+
+// The slices a new claim of `amount` by `holderId` on `lot` takes, from units no claim takes yet, past keys first:
+// [{lot_id, issuer_pubkey, holder_pubkey, units}], at most `amount` in all.
+export function claimSlices(pilot, lot, holderId, amount, {except = null} = {}) {
+  if (!lot || !(amount > 0)) return [];
+  const taken = placeClaims(pilot, lot, holderId, lotClaims(pilot, lot).filter(k => k.holder === holderId && k.c !== except));
+  const out = [];
+  let left = amount;
+  for (const s of pastKeyFirst(pilot, lot, holderId)) {
+    if (!(left > 0)) break;
+    const n = Math.min(left, s.units - taken.get(s));
+    if (n > 0) { out.push({lot_id: lot.lot_id, issuer_pubkey: lot.issuer_pubkey, holder_pubkey: s.holder_pubkey, units: n}); left -= n; }
+  }
+  return out;
+}
+
+// ---------- holds on tracker edges (G6, G9) ----------
+
+// What paid claims (issuing, honored; part of paidOnPair, so held for backers) recorded on each tracker edge of the
+// (issuer, holder) pair: Map edge key -> units.
+export function paidSliceHolds(pilot, issuerId, holderId) {
+  const out = new Map();
+  for (const g of guaranteesOf(pilot)) {
+    if (g.issuer !== issuerId) continue;
+    for (const c of g.calls || []) {
+      if (!PAID_CALL.has(c.state) || callHolder(g, c) !== holderId) continue;
+      for (const p of c.lot_units || []) bump(out, edgeKey(p.issuer_pubkey, p.holder_pubkey), p.units);
+    }
+  }
+  return out;
+}
+
+// What open (open, failed) calls hold of the pair's notes, besides what is held for backers: every open portable call's
+// units, and an open deal-mode call's on lots that carry portable cover. {total, byEdge}. `issuing` and `honored` calls
+// are counted in GuaranteeBook.paidOnPair -> Pilot.heldForBackers, so they are not counted again here.
+function openHolds(pilot, issuerId, holderId) {
+  const byEdge = new Map();
+  let sum = 0;
+  const hold = p => { bump(byEdge, edgeKey(p.issuer_pubkey, p.holder_pubkey), p.units); sum += p.units; };
+  for (const g of guaranteesOf(pilot)) {
+    const portable = isPortableGuarantee(g);
+    if (g.issuer !== issuerId || !(portable || isDealModeGuarantee(g))) continue;
+    for (const c of g.calls || []) {
+      if (!OPEN_CALL.has(c.state) || callHolder(g, c) !== holderId) continue;
+      if (portable) {
+        if (Array.isArray(c.lot_units)) c.lot_units.forEach(hold);
+        else sum += c.amount;
+        continue;
+      }
+      for (const p of c.lot_units || []) if (lotCarriesCover(pilot, pilot.s.origin_lots?.[p.lot_id])) hold(p);
+    }
+  }
+  return {total: sum, byEdge};
+}
+
+export function portableOpenCallHold(pilot, issuerId, holderId) {
+  if (!issuerId || !holderId || issuerId === holderId) return 0;
+  return openHolds(pilot, issuerId, holderId).total;
+}
+
+// Spreads a hold of `amount` over a pair's edges ([{edge, room}], in the order they fill): what calls recorded on an edge
+// (`bound`) stays on that edge, and the rest fills the edges in order. No edge takes more than its room.
+export function allocateHold(amount, bound, edges) {
+  const out = new Map();
+  let left = amount;
+  const put = (e, n) => { const k = Math.min(n, e.room - (out.get(e.edge) ?? 0), left); if (k > 0) { bump(out, e.edge, k); left -= k; } };
+  for (const e of edges) put(e, bound.get(e.edge) ?? 0);
+  for (const e of edges) put(e, left);
+  return out;
 }
 
 export function portableOpenCallHoldByEdge(pilot, issuerId, holderId, ledger = null, activeNote = null) {
-  const totalHold = portableOpenCallHold(pilot, issuerId, holderId), out = new Map();
-  if (!(totalHold > 0)) return out;
+  if (!issuerId || !holderId || issuerId === holderId) return new Map();
+  const {total: held, byEdge} = openHolds(pilot, issuerId, holderId);
+  if (!(held > 0)) return new Map();
   const A = pilot.s.participants?.[issuerId], H = pilot.s.participants?.[holderId];
-  if (!A || !H) return out;
-  // Allocate open-call freezes to the edges holding the underlying lots (active key edge where portable transfers/notes live).
+  if (!A || !H) return new Map();
   const isAct = (ik, rk) => A.status === 'active' && H.status === 'active' && ik === A.pubkey && rk === H.pubkey;
   const list = [];
   if (Array.isArray(ledger)) {
@@ -110,15 +247,9 @@ export function portableOpenCallHoldByEdge(pilot, issuerId, holderId, ledger = n
       if (avail > 0) list.push({edge: k, avail, act, ts: act && activeNote ? Number(activeNote.timestamp ?? 0) : Number(pilot.s.edges?.[k]?.last?.timestamp ?? 0)});
     }
   }
-  // Active edge first for open calls (calls are signed by active holder keys on active notes), then oldest.
+  // A part recorded on no edge fills the active edge first, then the oldest.
   list.sort((x, y) => (y.act ? 1 : 0) - (x.act ? 1 : 0) || x.ts - y.ts || cmpStr(x.edge, y.edge));
-  let left = totalHold;
-  for (const e of list) {
-    if (left <= 0) break;
-    const h = Math.min(e.avail, left);
-    if (h > 0) { out.set(e.edge, h); left -= h; }
-  }
-  return out;
+  return allocateHold(held, byEdge, list.map(e => ({edge: e.edge, room: e.avail})));
 }
 
 export function portableOpenCallHoldOnEdge(pilot, k, ledger = null, activeNote = null) {
@@ -129,6 +260,8 @@ export function portableOpenCallHoldOnEdge(pilot, k, ledger = null, activeNote =
   if (!(A.past_pubkeys?.length || H.past_pubkeys?.length)) return totalHold;
   return portableOpenCallHoldByEdge(pilot, A.id, H.id, ledger, activeNote).get(k) ?? 0;
 }
+
+// ---------- slices and cover ----------
 
 function addSliceUnits(lot, holderId, holderPubkey, delta) {
   if (!(delta > 0)) return;
@@ -152,23 +285,86 @@ function cleanZeroSlices(lot) {
   }
 }
 
-// Eligible FIFO lots of `issuerPubkey > holderPubkey` (falling back to holderId if pubkey omitted) with movable > 0.
-function eligibleHolderLots(pilot, issuerPubkey, holderId, holderPubkey = null) {
-  const lots = Object.values(pilot.s.origin_lots || {})
-    .filter(l => l.issuer_pubkey === issuerPubkey && l.slices.some(s => s.holder_id === holderId && (!holderPubkey || !s.holder_pubkey || s.holder_pubkey === holderPubkey) && s.units > 0))
-    .sort(lotOrder);
-  const out = [];
-  for (const lot of lots) {
-    const matching = lot.slices.filter(s => s.holder_id === holderId && (!holderPubkey || !s.holder_pubkey || s.holder_pubkey === holderPubkey) && s.units > 0);
-    const totalHolderUnits = lot.slices.filter(s => s.holder_id === holderId).reduce((a, s) => a + s.units, 0);
-    const reserved = lotClaimedUnitsForHolder(pilot, lot, holderId);
-    const otherSliceUnits = Math.max(0, totalHolderUnits - matching.reduce((a, s) => a + s.units, 0));
-    // Frozen call units stay on the holder's slices; any excess over other slices freezes matching slices.
-    const frozenHere = Math.max(0, reserved - otherSliceUnits);
-    let movableInLot = Math.max(0, matching.reduce((a, s) => a + s.units, 0) - frozenHere);
-    if (movableInLot > 0) out.push({lot, matching, movable: movableInLot});
+function addExtinguished(pilot, gid, n) {
+  const g = pilot.s.guarantees?.[gid];
+  if (!g || !(n > 0)) return;
+  g.portable ??= {origin_deal_id: g.terms.origin_deal_id, seeded: true, initial_covered: 0, extinguished: 0, relinquished: {}};
+  g.portable.extinguished = (g.portable.extinguished ?? 0) + n;
+}
+
+// Cover never exceeds the holder's units of the lot: cover on units that are gone is extinguished.
+function trimCover(pilot, lot, holderId) {
+  const units = unitsOf(lot, holderId);
+  for (const [gid, holders] of Object.entries(lot.cover || {})) {
+    const over = (holders[holderId] ?? 0) - units;
+    if (over > 0) { holders[holderId] -= over; addExtinguished(pilot, gid, over); }
   }
-  return out;
+  cleanZeroSlices(lot);
+}
+
+// ---------- FIFO movements ----------
+
+// The lots of `issuerPubkey` in which `holderId` holds units on `holderPubkey`, oldest first, each with those slices and
+// how many units of each may move.
+function holderLots(pilot, issuerPubkey, holderId, holderPubkey = null) {
+  const match = s => s.holder_id === holderId && (!holderPubkey || !s.holder_pubkey || s.holder_pubkey === holderPubkey) && s.units > 0;
+  return Object.values(pilot.s.origin_lots || {})
+    .filter(l => l.issuer_pubkey === issuerPubkey && l.slices.some(match))
+    .sort(lotOrder)
+    .map(lot => {
+      const frozen = frozenBySlice(pilot, lot, holderId);
+      return {lot, parts: lot.slices.filter(match).map(slice => ({slice, free: slice.units - Math.min(slice.units, frozen.get(slice) ?? 0)}))};
+    });
+}
+
+// The units a movement of `amount` takes from `lots` (holderLots), oldest lot first: free ones; with `force` (the tracker
+// has recorded the movement) held ones after them. `used` (slice -> units) is what an earlier step of a preview took.
+// Changes nothing. {takes: [{lot, slice, units, forced}], left, used}
+function planTake(lots, amount, {force = false, used = new Map()} = {}) {
+  const takes = [];
+  let left = Math.max(0, amount);
+  for (const forced of force ? [false, true] : [false]) {
+    for (const {lot, parts} of lots) {
+      for (const {slice, free} of parts) {
+        if (!(left > 0)) break;
+        const u = used.get(slice) ?? 0, n = Math.min(left, (forced ? slice.units : free) - u);
+        if (n > 0) { takes.push({lot, slice, units: n, forced}); used.set(slice, u + n); left -= n; }
+      }
+    }
+  }
+  return {takes, left, used};
+}
+
+const byLot = takes => takes.reduce((m, t) => m.set(t.lot, [...(m.get(t.lot) ?? []), t]), new Map());
+
+// Held units moved by a movement the tracker recorded: the claims recording them there (open ones first, then the
+// newest) record that much less, and lapse at the next consistent read.
+function shrinkClaims(pilot, lot, holderId, holderPubkey, units) {
+  let left = units;
+  const claims = lotClaims(pilot, lot).filter(k => k.holder === holderId && k.parts)
+    .sort((a, b) => Number(PAID_CALL.has(a.c.state)) - Number(PAID_CALL.has(b.c.state)) || cmpStr(b.c.called_at ?? '', a.c.called_at ?? ''));
+  for (const k of claims) {
+    for (const p of k.c.lot_units) {
+      if (!(left > 0)) break;
+      if (p.lot_id !== lot.lot_id || (holderPubkey && p.holder_pubkey !== holderPubkey)) continue;
+      const n = Math.min(left, p.units); p.units -= n; left -= n;
+    }
+    k.c.lot_units = k.c.lot_units.filter(p => p.units > 0);
+  }
+}
+
+// The lots a movement of `amount` of the holder's units on `issuerPubkey` would take, FIFO, as consumeTransferLots takes
+// them while nothing is forced: free units only, never the ones claiming calls hold (rule 5).
+// [{lot_id, origin_deal_id, units}]. Changes nothing (#231: what an offered payment would move).
+export function previewHolderLots(pilot, {issuerPubkey, holderId, holderPubkey = null, amount}) {
+  const {takes} = planTake(holderLots(pilot, issuerPubkey, holderId, holderPubkey), amount);
+  return [...byLot(takes)].map(([lot, ts]) => ({lot_id: lot.lot_id, origin_deal_id: lot.origin_deal_id, units: total(ts.map(t => t.units))}));
+}
+
+// The holder's units of `lot` that a movement could take now: those no claiming call holds (rule 5).
+export function holderLotMovable(pilot, lot, holderId, holderPubkey = null) {
+  const parts = holderLots(pilot, lot.issuer_pubkey, holderId, holderPubkey).find(x => x.lot.lot_id === lot.lot_id)?.parts ?? [];
+  return total(parts.map(p => p.free));
 }
 
 function createIssueLot(pilot, entry) {
@@ -225,44 +421,44 @@ function createIssueLot(pilot, entry) {
 }
 
 // Consume `amount` from `fromHolderId` (`fromPubkey`) to `toHolderId` (`toPubkey`) on `issuerPubkey` in FIFO order.
-// Returns `{moved_lots, moved_by_guarantee}` for transfer metadata and conservation checks.
-function consumeTransferLots(pilot, {issuerPubkey, fromPubkey, toPubkey, amount, ref = null}) {
-  const fromId = participantIdForKey(pilot, fromPubkey, ref ? pilot.s.transfers?.[ref]?.payer?.id ?? null : null);
-  const toId = participantIdForKey(pilot, toPubkey, ref ? pilot.s.transfers?.[ref]?.payee?.id ?? null : null);
-  let left = amount;
+// Returns the portable backing that moved (buildPortableTransferSummary), or null.
+function consumeTransferLots(pilot, {issuerPubkey, fromPubkey, toPubkey, amount, ref = null, seq = null}) {
+  const tr = ref ? pilot.s.transfers?.[ref] : null;
+  const fromId = participantIdForKey(pilot, fromPubkey, tr?.payer?.id ?? null);
+  const toId = participantIdForKey(pilot, toPubkey, tr?.payee?.id ?? null);
   const movedByGuarantee = new Map();
   let movingCoveredDebt = 0;
-  if (!fromId || !toId || !(left > 0)) return {moving_covered_amount: 0, guarantees: []};
-
-  const candidates = eligibleHolderLots(pilot, issuerPubkey, fromId, fromPubkey);
-  for (const {lot, matching, movable} of candidates) {
-    if (left <= 0) break;
-    const take = Math.min(left, movable);
-    if (!(take > 0)) continue;
-    let deduct = take;
-    for (const s of matching) {
-      if (deduct <= 0) break;
-      const sub = Math.min(s.units, deduct);
-      s.units -= sub;
-      deduct -= sub;
+  if (!(amount > 0)) return null;
+  const what = ref ?? `entry ${seq}`;
+  const plan = fromId && toId ? planTake(holderLots(pilot, issuerPubkey, fromId, fromPubkey), amount, {force: true}) : {takes: [], left: amount};
+  for (const [lot, takes] of byLot(plan.takes)) {
+    let moved = 0, free = 0;
+    for (const t of takes) {
+      t.slice.units -= t.units;
+      moved += t.units;
+      if (t.forced) shrinkClaims(pilot, lot, fromId, t.slice.holder_pubkey, t.units);
+      else free += t.units;
     }
-    addSliceUnits(lot, toId, toPubkey, take);
+    addSliceUnits(lot, toId, toPubkey, moved);
     // Move unclaimed covered units FIRST for every portable guarantee attached to this lot.
-    let lotCoveredMovedSum = 0;
+    let lotCovered = 0;
     for (const [gid, holders] of Object.entries(lot.cover || {})) {
-      const senderCovered = holders[fromId] ?? 0;
-      if (!(senderCovered > 0)) continue;
-      const movedCov = Math.min(take, senderCovered);
-      holders[fromId] = senderCovered - movedCov;
-      holders[toId] = (holders[toId] ?? 0) + movedCov;
-      movedByGuarantee.set(gid, (movedByGuarantee.get(gid) ?? 0) + movedCov);
-      lotCoveredMovedSum += movedCov;
+      const n = Math.min(free, holders[fromId] ?? 0);
+      if (!(n > 0)) continue;
+      holders[fromId] -= n;
+      holders[toId] = (holders[toId] ?? 0) + n;
+      bump(movedByGuarantee, gid, n);
+      lotCovered += n;
     }
-    movingCoveredDebt += Math.min(take, lotCoveredMovedSum);
-    cleanZeroSlices(lot);
-    left -= take;
+    movingCoveredDebt += Math.min(free, lotCovered);
+    trimCover(pilot, lot, fromId);
   }
-  assertPortableConservation(pilot);
+  if (plan.takes.some(t => t.forced)) alarm(pilot, `transfer ${what} moved units that guarantee calls held`);
+  if (plan.left > 0) {
+    alarm(pilot, `transfer ${what} moved ${plan.left} more than the ledger holds for ${fromPubkey} on ${issuerPubkey}; recorded as uncovered units of the recipient`);
+    createIssueLot(pilot, {seq, issuer_pubkey: issuerPubkey, recipient_pubkey: toPubkey, delta: plan.left, ref: null});
+  }
+  repairBroken(pilot, issuerPubkey);
   return buildPortableTransferSummary(pilot, movedByGuarantee, movingCoveredDebt);
 }
 
@@ -270,42 +466,28 @@ function consumeTransferLots(pilot, {issuerPubkey, fromPubkey, toPubkey, amount,
 // Retired covered units are EXTINGUISHED permanently (never refilled onto remaining or future units).
 export function retireHolderLots(pilot, {issuerPubkey, holderPubkey, amount}) {
   const holderId = participantIdForKey(pilot, holderPubkey, null);
-  let left = amount;
-  if (!holderId || !(left > 0)) return 0;
-  let retiredTotal = 0;
-  const candidates = eligibleHolderLots(pilot, issuerPubkey, holderId, holderPubkey);
-  for (const {lot, matching, movable} of candidates) {
-    if (left <= 0) break;
-    const take = Math.min(left, movable);
-    if (!(take > 0)) continue;
-    let deduct = take;
-    for (const s of matching) {
-      if (deduct <= 0) break;
-      const sub = Math.min(s.units, deduct);
-      s.units -= sub;
-      deduct -= sub;
+  if (!holderId || !(amount > 0)) return 0;
+  const plan = planTake(holderLots(pilot, issuerPubkey, holderId, holderPubkey), amount, {force: true});
+  for (const [lot, takes] of byLot(plan.takes)) {
+    let retired = 0;
+    for (const t of takes) {
+      t.slice.units -= t.units;
+      retired += t.units;
+      if (t.forced) shrinkClaims(pilot, lot, holderId, t.slice.holder_pubkey, t.units);
     }
     for (const [gid, holders] of Object.entries(lot.cover || {})) {
-      const curCov = holders[holderId] ?? 0;
-      if (!(curCov > 0)) continue;
-      const extinguished = Math.min(take, curCov);
-      holders[holderId] = curCov - extinguished;
-      const g = pilot.s.guarantees?.[gid];
-      if (g) {
-        g.portable ??= {origin_deal_id: g.terms.origin_deal_id, seeded: true, initial_covered: 0, extinguished: 0, relinquished: {}};
-        g.portable.extinguished = (g.portable.extinguished ?? 0) + extinguished;
-      }
+      const n = Math.min(retired, holders[holderId] ?? 0);
+      if (n > 0) { holders[holderId] -= n; addExtinguished(pilot, gid, n); }
     }
-    cleanZeroSlices(lot);
-    left -= take;
-    retiredTotal += take;
+    trimCover(pilot, lot, holderId);
   }
-  assertPortableConservation(pilot);
-  return retiredTotal;
+  if (plan.takes.some(t => t.forced)) alarm(pilot, `a set-off or redemption of ${holderPubkey} on ${issuerPubkey} retired units that guarantee calls held`);
+  repairBroken(pilot, issuerPubkey);
+  return amount - plan.left;                            // what the ledger held of it
 }
 
 // Pure preview of portable backing moving on a transfer of `amount` from `(issuer -> payer)` to `payee`.
-// Does NOT mutate `pilot.s`.
+// Does NOT mutate `pilot.s`. It plans with the same rules the applied transfer does.
 export function previewPortableTransfer(pilot, issuerId, payerId, amount, {ledger = null} = {}) {
   const A = pilot.s.participants?.[issuerId], B = pilot.s.participants?.[payerId];
   if (!A?.pubkey || !B?.pubkey || !pilot.s.origin_lots) return null;
@@ -315,7 +497,7 @@ export function previewPortableTransfer(pilot, issuerId, payerId, amount, {ledge
   const liveRed = Array.isArray(ledger)
     ? ledger.filter(l => l.issuer_pubkey === A.pubkey && l.recipient_pubkey === B.pubkey).reduce((s, l) => s + (Number(l.redeemed) || 0), 0)
     : appliedRed;
-  let unappliedRed = Math.max(0, liveRed - appliedRed);
+  const unappliedRed = Math.max(0, liveRed - appliedRed);
 
   // Check whether B holds ANY unclaimed portable cover on A across active guarantees.
   const activePortableOnA = Object.values(pilot.s.guarantees || {})
@@ -323,42 +505,37 @@ export function previewPortableTransfer(pilot, issuerId, payerId, amount, {ledge
   if (!activePortableOnA.length) return null;
   const activeIds = new Set(activePortableOnA.map(g => g.id));
 
-  const candidates = eligibleHolderLots(pilot, A.pubkey, payerId, B.pubkey);
+  const lots = holderLots(pilot, A.pubkey, payerId, B.pubkey);
+  const redeemed = planTake(lots, unappliedRed, {force: true});
+  const retiredByLot = byLot(redeemed.takes);
   // Check if B holds > 0 active portable cover on A at all (after projecting unapplied redemptions).
-  let totalHeldPortableOnA = 0;
-  const simLots = [];
-  for (const {lot, movable} of candidates) {
-    const consumeRed = Math.min(unappliedRed, movable);
-    unappliedRed -= consumeRed;
-    const remMovable = movable - consumeRed;
-    const remCov = {};
+  let held = 0;
+  const sims = [];
+  for (const {lot, parts} of lots) {
+    if (!parts.some(x => x.free - (redeemed.used.get(x.slice) ?? 0) > 0)) continue;
+    const retired = total((retiredByLot.get(lot) ?? []).map(t => t.units));
+    const cov = {};
     for (const [gid, holders] of Object.entries(lot.cover || {})) {
       if (!activeIds.has(gid)) continue;
-      const c0 = holders[payerId] ?? 0;
-      const afterRed = Math.max(0, c0 - Math.min(consumeRed, c0));
-      if (afterRed > 0) { remCov[gid] = afterRed; totalHeldPortableOnA += afterRed; }
+      const after = Math.max(0, (holders[payerId] ?? 0) - retired);
+      if (after > 0) { cov[gid] = after; held += after; }
     }
-    if (remMovable > 0) simLots.push({lot, movable: remMovable, remCov});
+    sims.push({lot, cov});
   }
-  if (!(totalHeldPortableOnA > 0)) return null;
+  if (!(held > 0)) return null;
 
-  let left = Math.max(0, amount);
+  const movedByLot = byLot(planTake(lots, amount, {used: new Map(redeemed.used)}).takes);
   const movedByGuarantee = new Map();
-  for (const {remCov} of simLots) for (const gid of Object.keys(remCov)) if (!movedByGuarantee.has(gid)) movedByGuarantee.set(gid, 0);
+  for (const {cov} of sims) for (const gid of Object.keys(cov)) movedByGuarantee.set(gid, 0);
   let movingCoveredDebt = 0;
-  for (const {movable, remCov} of simLots) {
-    if (left <= 0) break;
-    const take = Math.min(left, movable);
+  for (const {lot, cov} of sims) {
+    const take = total((movedByLot.get(lot) ?? []).map(t => t.units));
     let lotSum = 0;
-    for (const [gid, availCov] of Object.entries(remCov)) {
-      const mv = Math.min(take, availCov);
-      if (mv > 0) {
-        movedByGuarantee.set(gid, (movedByGuarantee.get(gid) ?? 0) + mv);
-        lotSum += mv;
-      }
+    for (const [gid, avail] of Object.entries(cov)) {
+      const n = Math.min(take, avail);
+      if (n > 0) { bump(movedByGuarantee, gid, n); lotSum += n; }
     }
     movingCoveredDebt += Math.min(take, lotSum);
-    left -= take;
   }
   return buildPortableTransferSummary(pilot, movedByGuarantee, movingCoveredDebt);
 }
@@ -389,17 +566,62 @@ function buildPortableTransferSummary(pilot, movedByGuarantee, movingCoveredDebt
   };
 }
 
+// ---------- the journal and redemptions ----------
+
+// Runs a lot mutation all or nothing: if it throws, the issuer's lots, the guarantees' portable bookkeeping and the
+// calls' recorded slices are put back exactly as they were.
+function atomically(pilot, issuerPubkey, fn) {
+  const lots = pilot.s.origin_lots, mine = l => l?.issuer_pubkey === issuerPubkey;
+  const before = new Map(Object.entries(lots).filter(([, l]) => mine(l)).map(([id, l]) => [id, structuredClone(l)]));
+  const books = guaranteesOf(pilot).map(g => [g, structuredClone(g.portable ?? null), (g.calls || []).map(c => [c, structuredClone(c.lot_units ?? null)])]);
+  try { return fn(); }
+  catch (e) {
+    for (const [id, l] of Object.entries(lots)) if (mine(l) && !before.has(id)) delete lots[id];
+    for (const [id, l] of before) lots[id] = l;
+    for (const [g, portable, calls] of books) {
+      if (portable !== null) g.portable = portable;
+      else delete g.portable;
+      for (const [c, units] of calls) {
+        if (units !== null) c.lot_units = units;
+        else delete c.lot_units;
+      }
+    }
+    throw e;
+  }
+}
+
+// A movement the tracker recorded, applied to the ledger: all or nothing, never a throw. Returns whether it applied.
+function applyEvent(pilot, issuerPubkey, what, fn) {
+  try { atomically(pilot, issuerPubkey, fn); return true; }
+  catch (e) { alarm(pilot, `${what} was not applied (${e.message}); portable cover on its pair fails closed`); return false; }
+}
+
 // Apply newly appended journal entries (`out` from journal.mjs appendEntries) in exact seq order.
 // Idempotent via `s.origin_lots_meta.last_seq`.
 export function applyJournalEntriesToLots(pilot, entries) {
   if (!entries?.length) return;
   ensureOriginLots(pilot.s);
   const meta = pilot.s.origin_lots_meta;
+  const retire = (issuerPubkey, holderPubkey, amount, what) => applyEvent(pilot, issuerPubkey, what, () => {
+    const short = amount - retireHolderLots(pilot, {issuerPubkey, holderPubkey, amount});
+    if (short > 0) alarm(pilot, `${what} retired ${short} more than the ledger holds for ${holderPubkey} on ${issuerPubkey}`);
+  });
+  const transfer = (issuerPubkey, fromPubkey, toPubkey, amount, ref, seq) => applyEvent(pilot, issuerPubkey, `transfer ${ref}`, () => {
+    const summary = consumeTransferLots(pilot, {issuerPubkey, fromPubkey, toPubkey, amount, ref, seq});
+    const tr = ref ? pilot.s.transfers?.[ref] : null;
+    if (!tr) return;
+    // What moved replaces what the preview recorded when the payment was made (nothing moved: zeros, not the preview).
+    if (summary) tr.portable_backing_at_transfer = summary;
+    else if (tr.portable_backing_at_transfer) {
+      tr.portable_backing_at_transfer = {...tr.portable_backing_at_transfer, moving_covered_amount: 0,
+        guarantees: tr.portable_backing_at_transfer.guarantees.map(x => ({...x, moving_covered_amount: 0}))};
+    }
+  });
   const flushPendingOut = () => {
     const p = meta.pending_transfer_out;
     if (!p) return;
     delete meta.pending_transfer_out;
-    retireHolderLots(pilot, {issuerPubkey: p.issuer_pubkey, holderPubkey: p.from_pubkey, amount: p.amount});
+    retire(p.issuer_pubkey, p.from_pubkey, p.amount, `the outgoing half of transfer ${p.ref}`);
   };
   const sorted = [...entries].filter(e => Number.isSafeInteger(e?.seq) && e.seq > meta.last_seq).sort((a, b) => a.seq - b.seq);
   for (let i = 0; i < sorted.length; i++) {
@@ -409,15 +631,7 @@ export function applyJournalEntriesToLots(pilot, entries) {
       const p = meta.pending_transfer_out;
       if (p.ref === e.ref && p.issuer_pubkey === e.issuer_pubkey && p.amount === e.delta) {
         delete meta.pending_transfer_out;
-        const summary = consumeTransferLots(pilot, {
-          issuerPubkey: e.issuer_pubkey,
-          fromPubkey: p.from_pubkey,
-          toPubkey: e.recipient_pubkey,
-          amount: e.delta,
-          ref: e.ref,
-        });
-        const tr = e.ref ? pilot.s.transfers?.[e.ref] : null;
-        if (tr && summary) tr.portable_backing_at_transfer = summary;
+        transfer(e.issuer_pubkey, p.from_pubkey, e.recipient_pubkey, e.delta, e.ref, e.seq);
         meta.last_seq = e.seq;
         continue;
       }
@@ -427,21 +641,13 @@ export function applyJournalEntriesToLots(pilot, entries) {
     }
 
     if (e.kind === 'issue' || e.kind === 'backfill') {
-      createIssueLot(pilot, e);
+      applyEvent(pilot, e.issuer_pubkey, `issue ${e.ref}`, () => createIssueLot(pilot, e));
       meta.last_seq = e.seq;
     } else if (e.kind === 'transfer_out') {
       // Paired with the immediately following `transfer_in` of the same transfer `ref` (or the next appendEntries call).
       const next = sorted[i + 1];
       if (next && next.kind === 'transfer_in' && next.ref === e.ref && next.issuer_pubkey === e.issuer_pubkey && next.delta === -e.delta) {
-        const summary = consumeTransferLots(pilot, {
-          issuerPubkey: e.issuer_pubkey,
-          fromPubkey: e.recipient_pubkey,
-          toPubkey: next.recipient_pubkey,
-          amount: next.delta,
-          ref: e.ref,
-        });
-        const tr = e.ref ? pilot.s.transfers?.[e.ref] : null;
-        if (tr && summary) tr.portable_backing_at_transfer = summary;
+        transfer(e.issuer_pubkey, e.recipient_pubkey, next.recipient_pubkey, next.delta, e.ref, next.seq);
         meta.last_seq = next.seq;
         i += 1;
       } else {
@@ -450,10 +656,10 @@ export function applyJournalEntriesToLots(pilot, entries) {
       }
     } else if (e.kind === 'transfer_in') {
       // Unpaired standalone transfer_in creates an uncovered lot so edge reconciliation stays exact.
-      createIssueLot(pilot, {...e, ref: e.ref ? `tin_${e.seq}` : null});
+      applyEvent(pilot, e.issuer_pubkey, `transfer_in ${e.ref}`, () => createIssueLot(pilot, {...e, ref: e.ref ? `tin_${e.seq}` : null}));
       meta.last_seq = e.seq;
     } else if (e.kind === 'setoff') {
-      retireHolderLots(pilot, {issuerPubkey: e.issuer_pubkey, holderPubkey: e.recipient_pubkey, amount: -e.delta});
+      retire(e.issuer_pubkey, e.recipient_pubkey, -e.delta, `set-off ${e.ref}`);
       meta.last_seq = e.seq;
     } else {
       meta.last_seq = e.seq;
@@ -461,35 +667,102 @@ export function applyJournalEntriesToLots(pilot, entries) {
   }
 }
 
-// Migrate / rebuild origin lots if state has journaled deals/entries past `origin_lots_meta.last_seq`.
+// Migrate / rebuild origin lots if state has journaled deals/entries past `origin_lots_meta.last_seq`, record the slices
+// of claims made before they were recorded, and remove cover a broken state counts beyond conservation.
 // Returns true iff `pilot.s` changed.
 export function migrateOriginLots(pilot) {
   let changed = ensureOriginLots(pilot.s);
   const meta = pilot.s.origin_lots_meta;
   const maxSeq = pilot.s.counters?.edge_seq ?? 0;
-  if (meta.last_seq >= maxSeq) return changed;
-
-  // Collect all available entries > meta.last_seq across edges (or tail) in seq order.
-  const bySeq = new Map();
-  for (const k of Object.keys(pilot.s.edges || {})) {
-    const [ik, rk] = k.split('>');
-    const list = edgeEntries(pilot, k, {afterSeq: meta.last_seq});
-    for (const e of list) if (e.seq > meta.last_seq && !bySeq.has(e.seq)) {
-      bySeq.set(e.seq, {...e, issuer_pubkey: ik, recipient_pubkey: rk});
+  if (meta.last_seq < maxSeq) {
+    // Edges whose entries a compaction dropped before the ledger saw them: their lots cannot be trusted (fail closed).
+    const cp = journalCheckpoint(pilot);
+    if (cp && meta.last_seq < cp.through_seq) for (const k of cp.edges.keys()) { (meta.unseen_edges ??= {})[k] = true; changed = true; }
+    // Collect all available entries > meta.last_seq across edges (or tail) in seq order.
+    const bySeq = new Map();
+    for (const k of Object.keys(pilot.s.edges || {})) {
+      const [ik, rk] = k.split('>');
+      const list = edgeEntries(pilot, k, {afterSeq: meta.last_seq});
+      for (const e of list) if (e.seq > meta.last_seq && !bySeq.has(e.seq)) {
+        bySeq.set(e.seq, {...e, issuer_pubkey: ik, recipient_pubkey: rk});
+      }
+    }
+    for (const e of pilot.s.edge_log_tail || []) {
+      if (Number.isSafeInteger(e?.seq) && e.seq > meta.last_seq && !bySeq.has(e.seq)) bySeq.set(e.seq, e);
+    }
+    if (bySeq.size > 0) {
+      applyJournalEntriesToLots(pilot, [...bySeq.values()].sort((a, b) => a.seq - b.seq));
+      changed = true;
     }
   }
-  for (const e of pilot.s.edge_log_tail || []) {
-    if (Number.isSafeInteger(e?.seq) && e.seq > meta.last_seq && !bySeq.has(e.seq)) bySeq.set(e.seq, e);
+  if (backfillClaimSlices(pilot)) changed = true;
+  if (repairBroken(pilot)) changed = true;
+  return changed;
+}
+
+// Calls made before slices were recorded get them once, from the lots as they are now (paid ones first, then oldest).
+function backfillClaimSlices(pilot) {
+  const todo = [];
+  for (const g of guaranteesOf(pilot)) {
+    if (!isPortableGuarantee(g) && !isDealModeGuarantee(g)) continue;
+    for (const c of g.calls || []) if (CLAIMING.has(c.state) && c.lot_units === undefined) todo.push({g, c});
   }
-  if (bySeq.size > 0) {
-    const ordered = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
-    applyJournalEntriesToLots(pilot, ordered);
+  todo.sort((a, b) => Number(PAID_CALL.has(b.c.state)) - Number(PAID_CALL.has(a.c.state)) || cmpStr(a.c.called_at ?? '', b.c.called_at ?? ''));
+  let changed = false;
+  for (const {g, c} of todo) {
+    const holder = callHolder(g, c);
+    if (isPortableGuarantee(g)) {
+      const lot = pilot.s.origin_lots?.[g.terms.origin_deal_id];
+      if (!lot) continue;
+      c.lot_units = claimSlices(pilot, lot, holder, c.amount, {except: c});
+    } else {
+      const deals = (g.terms.deals || []).map(id => ({id, lot: pilot.s.origin_lots?.[id] ?? null}))
+        .sort((a, b) => (a.lot?.created_seq ?? Number.MAX_SAFE_INTEGER) - (b.lot?.created_seq ?? Number.MAX_SAFE_INTEGER) || cmpStr(a.id, b.id));
+      if (!deals.some(d => d.lot)) continue;
+      const lotUnits = [], dealUnits = {};
+      let left = c.amount;
+      for (const {id, lot} of deals) {
+        if (!lot || !(left > 0)) continue;
+        const parts = claimSlices(pilot, lot, holder, left, {except: c});
+        const n = total(parts.map(p => p.units));
+        if (n > 0) { dealUnits[id] = n; lotUnits.push(...parts); left -= n; }
+      }
+      if (left > 0) dealUnits[deals[0].id] = (dealUnits[deals[0].id] ?? 0) + left;     // on no lot any more
+      c.lot_units = lotUnits;
+      c.deal_units ??= dealUnits;
+    }
     changed = true;
-  } else if (meta.last_seq < maxSeq) {
-    // If no entries exist (e.g. empty legacy fixture), align cursor only when edge_seq is 0.
-    if (maxSeq === 0) { meta.last_seq = 0; }
   }
   return changed;
+}
+
+// Whether the tracker shows redemptions the lot ledger can apply and has not, on a server with portable cover.
+export function redemptionsPending(pilot, ledger) {
+  if (!Array.isArray(ledger) || !guaranteesOf(pilot).some(isPortableGuarantee)) return false;
+  const applied = pilot.s.origin_lots_meta?.redeemed_by_edge ?? {};
+  // Matched as retireHolderLots matches slices: the edge's holder key, or any key for a slice that names none.
+  const held = new Set();
+  for (const lot of Object.values(pilot.s.origin_lots || {})) {
+    for (const s of lot.slices) if (s.units > 0) held.add(`${lot.issuer_pubkey}>${s.holder_pubkey ?? s.holder_id}`);
+  }
+  return ledger.some(l => (Number(l.redeemed) || 0) > (applied[edgeKey(l.issuer_pubkey, l.recipient_pubkey)] ?? 0)
+    && (held.has(edgeKey(l.issuer_pubkey, l.recipient_pubkey)) || held.has(`${l.issuer_pubkey}>${participantIdForKey(pilot, l.recipient_pubkey)}`)));
+}
+
+// Retires the redemption on the edge up to `newTotal`. Only what the ledger holds is counted as applied: what it does not
+// hold yet (a note still on its way to the journal, then redeemed) is applied by a later sync.
+function applyRedemption(pilot, issuerPubkey, recipientPubkey, newTotal) {
+  const meta = pilot.s.origin_lots_meta, k = edgeKey(issuerPubkey, recipientPubkey), prev = meta.redeemed_by_edge[k] ?? 0;
+  if (!(Number.isSafeInteger(newTotal) && newTotal > prev)) return false;
+  let retired = 0;
+  const ok = applyEvent(pilot, issuerPubkey, `a redemption on ${k}`, () => {
+    retired = retireHolderLots(pilot, {issuerPubkey, holderPubkey: recipientPubkey, amount: newTotal - prev});
+  });
+  // One that cannot be applied leaves the edge's lots overstated: it never reconciles again (fail closed).
+  if (!ok) (meta.unseen_edges ??= {})[k] = true;
+  else if (!(retired > 0)) return false;
+  meta.redeemed_by_edge[k] = ok ? prev + retired : newTotal;
+  return true;
 }
 
 // Sync tracker redemptions (`amount_redeemed`) into FIFO lot retirement.
@@ -498,36 +771,22 @@ export function syncOriginLotRedemptions(pilot, ledger = null, {onlyIfPortable =
   if (!ledger || !Array.isArray(ledger)) return false;
   if (onlyIfPortable && !Object.values(pilot.s.guarantees || {}).some(isPortableGuarantee)) return false;
   ensureOriginLots(pilot.s);
-  const redMap = pilot.s.origin_lots_meta.redeemed_by_edge;
   let changed = false;
   for (const l of ledger) {
     const red = Number(l.redeemed) || 0;
     if (!(red > 0)) continue;
-    const k = edgeKey(l.issuer_pubkey, l.recipient_pubkey);
-    const prev = redMap[k] ?? 0;
-    if (red > prev) {
-      const hasLots = Object.values(pilot.s.origin_lots).some(lot => lot.issuer_pubkey === l.issuer_pubkey);
-      if (!hasLots && onlyIfPortable) continue;
-      retireHolderLots(pilot, {issuerPubkey: l.issuer_pubkey, holderPubkey: l.recipient_pubkey, amount: red - prev});
-      redMap[k] = red;
-      changed = true;
-    }
+    if (onlyIfPortable && !Object.values(pilot.s.origin_lots).some(lot => lot.issuer_pubkey === l.issuer_pubkey)) continue;
+    if (applyRedemption(pilot, l.issuer_pubkey, l.recipient_pubkey, red)) changed = true;
   }
   return changed;
 }
 
 export function applySubmittedRedemption(pilot, issuerPubkey, recipientPubkey, newTotalRedeemed) {
   ensureOriginLots(pilot.s);
-  const k = edgeKey(issuerPubkey, recipientPubkey);
-  const redMap = pilot.s.origin_lots_meta.redeemed_by_edge;
-  const prev = redMap[k] ?? 0;
-  if (Number.isSafeInteger(newTotalRedeemed) && newTotalRedeemed > prev) {
-    retireHolderLots(pilot, {issuerPubkey, holderPubkey: recipientPubkey, amount: newTotalRedeemed - prev});
-    redMap[k] = newTotalRedeemed;
-    return true;
-  }
-  return false;
+  return applyRedemption(pilot, issuerPubkey, recipientPubkey, newTotalRedeemed);
 }
+
+// ---------- portable cover ----------
 
 // Seed an accepted `current_holder_of_deal` guarantee `g` on its `origin_deal_id`.
 // Safe to call at `accept()` (when `origin_deal_id` may or may not have issued its note yet) and on `note_issued`.
@@ -554,27 +813,20 @@ export function seedPortableGuarantee(pilot, g, {nowIso = null} = {}) {
     pilot.s.origin_lots[dealId] = lot;
   }
   const at = nowIso ?? new Date(pilot.now()).toISOString();
+  // The creditor released the cover before the note existed.
   if (g.portable.relinquished?.[g.creditor]) {
     g.portable.seeded = true;
     g.portable.initial_covered = 0;
     g.portable.seeded_at = at;
     return;
   }
-  const creditorUnits = lot.slices.filter(s => s.holder_id === g.creditor).reduce((a, s) => a + s.units, 0);
-  // Subtract any units of this lot already consumed by honored calls on other guarantees for this creditor.
-  const honoredOnCreditor = Object.values(pilot.s.guarantees || {})
-    .filter(x => isPortableGuarantee(x) && x.terms.origin_deal_id === dealId)
-    .reduce((a, x) => a + (x.calls || []).filter(c => (c.state === 'honored' || c.state === 'issuing') && (c.holder ?? x.creditor) === g.creditor)
-      .reduce((s, c) => s + c.amount, 0), 0);
-  const availOriginUnits = Math.max(0, creditorUnits - honoredOnCreditor);
-  const initial = Math.min(g.terms.cap.amount, availOriginUnits);
-  if (initial > 0) {
-    (lot.cover[g.id] ??= {})[g.creditor] = initial;
-  }
+  // Units backers paid or are paying the creditor for, under any guarantee of this lot, carry no new cover.
+  const paid = total(lotClaims(pilot, lot).filter(k => k.holder === g.creditor && PAID_CALL.has(k.c.state)).map(k => k.claimed));
+  const initial = Math.max(0, Math.min(g.terms.cap.amount, unitsOf(lot, g.creditor) - paid));
+  if (initial > 0) (lot.cover[g.id] ??= {})[g.creditor] = initial;
   g.portable.seeded = true;
   g.portable.initial_covered = initial;
   g.portable.seeded_at = at;
-  assertPortableConservation(pilot, g);
 }
 
 export function activatePortableGuaranteesForDeal(pilot, dealId) {
@@ -588,7 +840,7 @@ export function activatePortableGuaranteesForDeal(pilot, dealId) {
 export function holderLotUnits(pilot, dealId, holderId) {
   const lot = pilot.s.origin_lots?.[dealId];
   if (!lot || !holderId) return 0;
-  return lot.slices.filter(s => s.holder_id === holderId).reduce((a, s) => a + s.units, 0);
+  return unitsOf(lot, holderId);
 }
 
 export function holderUnclaimedCovered(pilot, g, holderId) {
@@ -619,31 +871,52 @@ export function reservePortableCall(pilot, g, holderId, amount) {
   cleanZeroSlices(lot);
 }
 
+// Everything `g`'s initial cover went to: unclaimed, claimed, extinguished, relinquished.
+function accounted(pilot, g) {
+  return totalUnclaimedCovered(pilot, g) + total((g.calls || []).filter(c => CLAIMING.has(c.state)).map(c => c.amount))
+    + (g.portable?.extinguished ?? 0) + total(Object.values(g.portable?.relinquished ?? {}).map(r => r?.units ?? 0));
+}
+
+// The cover a lapsed call reserved goes back to its holder as far as it can, the rest is extinguished. Once per call (G1).
 export function restoreLapsedPortableCall(pilot, g, c) {
-  if (!isPortableGuarantee(g)) return 0;
-  const holderId = c.holder ?? g.creditor;
+  if (!isPortableGuarantee(g) || c.cover_settled) return 0;
+  const holderId = callHolder(g, c);
   const reserved = Number.isSafeInteger(c.reserved_units) ? c.reserved_units : c.amount;
   if (!(reserved > 0)) return 0;
   const lot = pilot.s.origin_lots?.[g.terms.origin_deal_id];
-  if (!lot || g.portable?.relinquished?.[holderId]) {
-    if (g.portable) g.portable.extinguished = (g.portable.extinguished ?? 0) + reserved;
-    return 0;
+  let restored = 0;
+  if (lot) {
+    // Not onto units this guarantee still claims or that are paid for under another, within the cap and what was covered
+    // at the start. A release by this holder earlier takes nothing from units it received since (G8: what it released is
+    // counted, in relinquished).
+    const kept = total(lotClaims(pilot, lot).filter(k => k.holder === holderId && (k.g === g || PAID_CALL.has(k.c.state))).map(k => k.claimed));
+    const cur = lot.cover?.[g.id]?.[holderId] ?? 0;
+    const claimedOnG = total((g.calls || []).filter(x => CLAIMING.has(x.state)).map(x => x.amount));      // c is lapsed
+    const initialLeft = g.portable?.seeded ? g.portable.initial_covered - accounted(pilot, g) : reserved;
+    restored = Math.max(0, Math.min(reserved, unitsOf(lot, holderId) - kept - cur, g.terms.cap.amount - claimedOnG - totalUnclaimedCovered(pilot, g), initialLeft));
+    if (restored > 0) (lot.cover[g.id] ??= {})[holderId] = cur + restored;
   }
-  const sliceUnits = holderLotUnits(pilot, g.terms.origin_deal_id, holderId);
-  const stillClaimed = lotClaimedUnitsForHolder(pilot, lot, holderId); // `c.state` is already 'lapsed', so excluded
-  const curUnclaimed = lot.cover?.[g.id]?.[holderId] ?? 0;
-  const maxByUnits = Math.max(0, sliceUnits - stillClaimed - curUnclaimed);
-  const claimedTotal = (g.calls || []).filter(x => CLAIMING.has(x.state)).reduce((a, x) => a + x.amount, 0);
-  const maxByCap = Math.max(0, g.terms.cap.amount - claimedTotal - totalUnclaimedCovered(pilot, g));
-  const restored = Math.max(0, Math.min(reserved, maxByUnits, maxByCap));
-  if (restored > 0) {
-    (lot.cover[g.id] ??= {})[holderId] = curUnclaimed + restored;
-  }
-  if (reserved - restored > 0 && g.portable) {
-    g.portable.extinguished = (g.portable.extinguished ?? 0) + (reserved - restored);
-  }
-  assertPortableConservation(pilot, g);
+  if (g.portable) g.portable.extinguished = (g.portable.extinguished ?? 0) + (reserved - restored);
+  c.cover_settled = {restored, extinguished: reserved - restored};
   return restored;
+}
+
+// A deal-mode call has been paid for units of these lots (G5): portable cover on what it paid for is extinguished, so
+// those units can neither be called nor carry cover onward.
+export function extinguishPaidCover(pilot, g, c) {
+  if (!isDealModeGuarantee(g)) return;
+  for (const lotId of new Set((c.lot_units || []).map(p => p.lot_id))) {
+    const lot = pilot.s.origin_lots?.[lotId];
+    if (!lot?.cover) continue;
+    const claims = lotClaims(pilot, lot).filter(k => k.holder === g.creditor);
+    const dealPaid = total(claims.filter(k => !k.portable && k.c.state === 'honored').map(k => k.claimed));
+    for (const [gid, holders] of Object.entries(lot.cover)) {
+      const own = total(claims.filter(k => k.g.id === gid).map(k => k.claimed));
+      const over = (holders[g.creditor] ?? 0) - Math.max(0, unitsOf(lot, g.creditor) - own - dealPaid);
+      if (over > 0) { holders[g.creditor] -= over; addExtinguished(pilot, gid, over); }
+    }
+    cleanZeroSlices(lot);
+  }
 }
 
 export function relinquishHolderCover(pilot, g, holderId, {signature, at, voidedCalls = [], voidedAmount = 0} = {}) {
@@ -655,23 +928,28 @@ export function relinquishHolderCover(pilot, g, holderId, {signature, at, voided
     delete lot.cover[g.id][holderId];
     cleanZeroSlices(lot);
   }
-  const totalRelinquished = unclaimed + voidedAmount;
-  const prev = g.portable.relinquished?.[holderId]?.units ?? 0;
+  // A quantity, not a mark on the holder: units it receives later are covered as any holder's (G8).
+  const prev = g.portable.relinquished?.[holderId];
+  const released = [...(prev?.calls_released ?? []), ...voidedCalls];
   (g.portable.relinquished ??= {})[holderId] = {
-    units: prev + totalRelinquished,
+    units: (prev?.units ?? 0) + unclaimed + voidedAmount,
     at,
     signature,
-    ...(voidedCalls.length ? {calls_released: voidedCalls} : {}),
+    ...(released.length ? {calls_released: released} : {}),
   };
-  assertPortableConservation(pilot, g);
   return unclaimed;
 }
 
-// Fail-closed reconciliation check for `(g.issuer, holderId)` against `ledger`, journal index, and `s.origin_lots`.
-export function reconciledLotForHolder(pilot, g, holderId, ledger) {
-  if (!isPortableGuarantee(g) || !ledger || !Array.isArray(ledger)) return false;
-  if (pilot.edgeIndexGap) return false;
-  const A = pilot.s.participants?.[g.issuer], H = pilot.s.participants?.[holderId];
+// ---------- reconciliation and conservation ----------
+
+// Fail-closed reconciliation of `(issuerId, holderId)` against `ledger`, the journal and `s.origin_lots`: false unless its
+// lots, journal and tracker rows agree on every key pair.
+export function reconciledPair(pilot, issuerId, holderId, ledger) {
+  if (!ledger || !Array.isArray(ledger)) return false;
+  // A gap or an unreadable journal fails closed. Entries a compaction dropped do not: they were applied when written
+  // (edges whose history the ledger never saw are listed in unseen_edges).
+  if (!journalReadable(pilot)) return false;
+  const A = pilot.s.participants?.[issuerId], H = pilot.s.participants?.[holderId];
   if (!A || !H) return false;
   // Unresolved transfer (`outcome_unknown` or `inconsistent`) touching `(issuer, holder)` fails closed.
   for (const t of Object.values(pilot.s.transfers || {})) {
@@ -682,7 +960,7 @@ export function reconciledLotForHolder(pilot, g, holderId, ledger) {
   for (const ik of iks) {
     for (const hk of hks) {
       const k = edgeKey(ik, hk);
-      if (edgeEntries(pilot, k).partial) return false;
+      if (pilot.s.origin_lots_meta?.unseen_edges?.[k]) return false;
       const row = ledger.find(l => l.issuer_pubkey === ik && l.recipient_pubkey === hk) ?? null;
       const expected = pilot.s.edges?.[k]?.expected_total ?? 0;
       const trackerTotal = row ? row.total : 0;
@@ -700,38 +978,81 @@ export function reconciledLotForHolder(pilot, g, holderId, ledger) {
   return true;
 }
 
-// Strict Conservation Invariant:
-// For every `current_holder_of_deal` guarantee `g`:
-//   sum_over_all_holders(unclaimed_covered[h]) + sum_over_claiming_calls(call.amount) <= g.terms.cap.amount
-export function assertPortableConservation(pilot, targetG = null) {
-  const gs = targetG ? [targetG] : Object.values(pilot.s.guarantees || {});
-  for (const g of gs) {
-    if (!isPortableGuarantee(g)) continue;
-    const lot = pilot.s.origin_lots?.[g.terms.origin_deal_id];
-    const holders = lot?.cover?.[g.id] ?? {};
-    let unclaimedSum = 0;
-    for (const [hid, u] of Object.entries(holders)) {
-      if (!Number.isSafeInteger(u) || u < 0) {
-        throw new Error(`portable conservation invariant failed on ${g.id}: invalid covered units ${u} for ${hid}`);
-      }
-      const sliceU = lot ? lot.slices.filter(s => s.holder_id === hid).reduce((a, s) => a + s.units, 0) : 0;
-      if (u > sliceU) {
-        throw new Error(`portable conservation invariant failed on ${g.id}: holder ${hid} covered (${u}) > lot units (${sliceU})`);
-      }
-      unclaimedSum += u;
-    }
-    const claimedSum = (g.calls || []).filter(c => CLAIMING.has(c.state)).reduce((a, c) => a + c.amount, 0);
-    if (unclaimedSum + claimedSum > g.terms.cap.amount) {
-      throw new Error(`portable conservation invariant failed on ${g.id}: unclaimed (${unclaimedSum}) + claimed (${claimedSum}) > cap (${g.terms.cap.amount})`);
-    }
-    if (g.portable?.seeded && Number.isSafeInteger(g.portable.initial_covered)) {
-      const ext = g.portable.extinguished ?? 0;
-      const rel = Object.values(g.portable.relinquished ?? {}).reduce((a, r) => a + (r?.units ?? 0), 0);
-      if (unclaimedSum + claimedSum + ext + rel > g.portable.initial_covered) {
-        throw new Error(`portable conservation invariant failed on ${g.id}: total accounted (${unclaimedSum + claimedSum + ext + rel}) > initial_covered (${g.portable.initial_covered})`);
-      }
+export function reconciledLotForHolder(pilot, g, holderId, ledger) {
+  return isPortableGuarantee(g) && reconciledPair(pilot, g.issuer, holderId, ledger);
+}
+
+// The ways `g`'s cover breaks conservation (rule 8), [] when it holds.
+export function portableViolations(pilot, g) {
+  if (!isPortableGuarantee(g)) return [];
+  const out = [];
+  const lot = pilot.s.origin_lots?.[g.terms.origin_deal_id];
+  const holders = lot?.cover?.[g.id] ?? {};
+  let unclaimedSum = 0;
+  for (const [hid, u] of Object.entries(holders)) {
+    if (!Number.isSafeInteger(u) || u < 0) { out.push(`portable conservation invariant failed on ${g.id}: invalid covered units ${u} for ${hid}`); continue; }
+    const sliceU = lot ? unitsOf(lot, hid) : 0;
+    if (u > sliceU) out.push(`portable conservation invariant failed on ${g.id}: holder ${hid} covered (${u}) > lot units (${sliceU})`);
+    unclaimedSum += u;
+  }
+  const claimedSum = (g.calls || []).filter(c => CLAIMING.has(c.state)).reduce((a, c) => a + c.amount, 0);
+  if (unclaimedSum + claimedSum > g.terms.cap.amount) out.push(`portable conservation invariant failed on ${g.id}: unclaimed (${unclaimedSum}) + claimed (${claimedSum}) > cap (${g.terms.cap.amount})`);
+  if (g.portable?.seeded && Number.isSafeInteger(g.portable.initial_covered)) {
+    const ext = g.portable.extinguished ?? 0;
+    const rel = Object.values(g.portable.relinquished ?? {}).reduce((a, r) => a + (r?.units ?? 0), 0);
+    if (unclaimedSum + claimedSum + ext + rel > g.portable.initial_covered) {
+      out.push(`portable conservation invariant failed on ${g.id}: total accounted (${unclaimedSum + claimedSum + ext + rel}) > initial_covered (${g.portable.initial_covered})`);
     }
   }
+  return out;
+}
+
+export function assertPortableConservation(pilot, targetG = null) {
+  for (const g of targetG ? [targetG] : guaranteesOf(pilot)) {
+    const [first] = portableViolations(pilot, g);
+    if (first) throw new Error(first);
+  }
+}
+
+// Removes unclaimed cover a broken state counts beyond conservation (cover only goes down, so it can neither move nor be
+// called). Returns how much.
+function repairCover(pilot, g) {
+  const lot = pilot.s.origin_lots?.[g.terms.origin_deal_id];
+  const holders = lot?.cover?.[g.id];
+  if (!holders) return 0;
+  let removed = 0;
+  for (const [hid, u] of Object.entries(holders)) {
+    if (!Number.isSafeInteger(u) || u < 0) { delete holders[hid]; continue; }
+    const over = u - unitsOf(lot, hid);
+    if (over > 0) { holders[hid] = u - over; addExtinguished(pilot, g.id, over); removed += over; }
+  }
+  const claimed = total((g.calls || []).filter(c => CLAIMING.has(c.state)).map(c => c.amount));
+  let excess = totalUnclaimedCovered(pilot, g) + claimed - g.terms.cap.amount;
+  if (g.portable?.seeded && Number.isSafeInteger(g.portable.initial_covered)) excess = Math.max(excess, accounted(pilot, g) - g.portable.initial_covered);
+  for (const hid of Object.keys(holders).sort(cmpStr).reverse()) {
+    if (!(excess > 0)) break;
+    const n = Math.min(holders[hid], excess);
+    holders[hid] -= n; excess -= n; removed += n;
+  }
+  cleanZeroSlices(lot);
+  return removed;
+}
+
+// After a movement, and at startup: a guarantee found broken (a state an earlier release wrote) has its excess cover
+// removed instead of stopping the payment ledger. Returns whether anything was removed.
+function repairBroken(pilot, issuerPubkey = null) {
+  let changed = false;
+  for (const g of guaranteesOf(pilot)) {
+    if (!isPortableGuarantee(g)) continue;
+    const lot = pilot.s.origin_lots?.[g.terms.origin_deal_id];
+    if (issuerPubkey && lot?.issuer_pubkey !== issuerPubkey) continue;
+    const [first] = portableViolations(pilot, g);
+    if (!first) continue;
+    const removed = repairCover(pilot, g);
+    alarm(pilot, `${first}; ${removed} units of unclaimed cover removed`);
+    if (removed > 0) changed = true;
+  }
+  return changed;
 }
 
 export {UNHONORED_OR_ISSUING};

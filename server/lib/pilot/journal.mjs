@@ -444,6 +444,10 @@ function journalIndex(pilot) {
 // The journal's checkpoint as the index read it ({through_seq, at, edges, deals}), or null (none, or the file cannot be
 // read just now).
 export function journalCheckpoint(pilot) { return journalIndex(pilot)?.checkpoint ?? null; }
+// Whether the journal can be read from where it starts without a gap. Entries a compaction dropped are no gap (G3): they
+// were applied, to the edges and the lot ledger, when they were written; migrateOriginLots records the edges whose
+// dropped entries the lot ledger never saw.
+export function journalReadable(pilot) { return !!journalIndex(pilot) && !pilot.edgeIndexGap; }
 // One edge's journal entries with seq > afterSeq, oldest first: [{seq, kind, ref, delta, total_after, timestamp}] (no
 // signatures). While the log file cannot be read (no index) only the tail's and the queue's entries are returned,
 // marked `partial: true`; so is the whole list while the index has a gap (D-3 d): an older entry may be missing, so it

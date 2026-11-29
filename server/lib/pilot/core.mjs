@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {statusClass, bucketCounts, inboxSection, POSITION_BUCKETS} from './status.mjs';
 import {ordinaryTimestamp, BasisError} from '../basis.mjs';
 import {effectiveMode, featuresFor, validateCaps, BOUND_NOTE_MS, TRANSFER_MS, SETOFF_MS, SETOFF_TTL_MS, PRIOR_ACK, NOVATION_MAX_AGE_MS} from './caps.mjs';
@@ -23,9 +24,11 @@ import {evidenceOf, evidenceTotals} from './evidence.mjs';
 // Guarantees (fix inbox #18; lib/pilot/guarantees.mjs). guarantees.mjs imports PilotError and helpers from this module
 // and uses them only inside functions, so the import cycle is safe (as with novation.mjs).
 import {GuaranteeBook, guaranteeStatements} from './guarantees.mjs';
+import {RECEIPT_DISCLOSURE_LEVELS, receiptPointer} from './receipts.mjs';
 import {
   migrateOriginLots, portableOpenCallHold, portableOpenCallHoldOnEdge,
-  previewPortableTransfer, applySubmittedRedemption,
+  previewPortableTransfer, applySubmittedRedemption, syncOriginLotRedemptions, isPortableGuarantee,
+  paidSliceHolds, allocateHold, activeCoveredHolders,
 } from './lots.mjs';
 import {grounded} from './grounding.mjs';
 // The committed snapshot (fix inbox #62): pure helpers, no import of this module.
@@ -388,14 +391,20 @@ const CONFUSABLE_CHARS = new Map([
 ]);
 const foldSkeletonText = s => Array.from(String(s || '').normalize('NFKC').normalize('NFKD').replace(/\p{Mn}/gu, '').toLowerCase(),
   ch => CONFUSABLE_CHARS.get(ch) ?? ch).join('');
+const LEET_CHARS = new Map([['3', 'e'], ['4', 'a'], ['5', 's'], ['7', 't'], ['8', 'b']]);
+const foldLeetText = s => Array.from(foldSkeletonText(s), ch => LEET_CHARS.get(ch) ?? ch).join('');
 const nameKey = s => foldSkeletonText(s).replace(/[^\p{L}\p{N}]/gu, '');
+const houseNameKey = s => Array.from(foldLeetText(s).replace(/[^\p{L}\p{N}]/gu, ''), ch => (ch === 'i' ? 'l' : ch)).join('');
 const SPOOF_BADGE_RE = /[\u2713\u2714\u2705\u2611\u{1f5f8}\u{1f5f9}]|\b(?:ver[il]f[il]ed|off[il]c[il]al)\b/iu;
-const hasSpoofBadge = s => SPOOF_BADGE_RE.test(String(s || '')) || SPOOF_BADGE_RE.test(foldSkeletonText(s));
+const hasSpoofBadge = s => SPOOF_BADGE_RE.test(String(s || '')) || SPOOF_BADGE_RE.test(foldSkeletonText(s)) || SPOOF_BADGE_RE.test(foldLeetText(s));
 const reservedOperatorName = s => {
-  const words = foldSkeletonText(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  return /^valun(?:\s|$)/.test(words)
-    || (/\bvalun\b/.test(words) && /\b(?:operator|off[il]c[il]al|house|sandbox\s+agent)\b/.test(words))
-    || (/\boff[il]c[il]al\b/.test(words) && /\b(?:operator|house|sandbox\s+agent)\b/.test(words));
+  for (const folded of [foldSkeletonText(s), foldLeetText(s)]) {
+    const words = folded.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    if (/^valun(?:\s|$)/.test(words)
+      || (/\bvalun\b/.test(words) && /\b(?:operator|off[il]c[il]al|house|sandbox\s+agent)\b/.test(words))
+      || (/\boff[il]c[il]al\b/.test(words) && /\b(?:operator|house|sandbox\s+agent)\b/.test(words))) return true;
+  }
+  return false;
 };
 // The placeholders in the join commands people copy (the site's pages, skill.md, llms.txt, the client READMEs and
 // examples, the docs, and the next commands the clients print: NEW-HANDLE after a lost or held join, HANDLE in the
@@ -483,6 +492,7 @@ export class Pilot {
     // console names them as the operator's test agents. Never by handle: anyone can register a handle like lab-x.
     this.operatorTestIds = new Set();
     this.lock = Promise.resolve();
+    this.lockScope = new AsyncLocalStorage();     // serial(): which async chain holds the lock (holdsLock)
     this.log = log; this.modeLogged = new Set(); this.edgeLogQueue = [];
     // Functions called after a change others may react to (the Sandbox's poke): {deal, event} after every deal event,
     // {guarantee, event} after every guarantee event, {participant, event: 'enrolled'} after an enrollment, these three
@@ -613,7 +623,18 @@ export class Pilot {
   // revocation helpers, and every later apply or recovery helper) never call serial() themselves: a nested call would
   // wait for the call holding the lock, which waits for it, so both would hang. Public entry points take the lock once;
   // recover() takes it itself (at startup and every 60 s, server.mjs).
-  serial(fn) { const run = this.lock.then(fn, fn); this.lock = run.catch(() => {}); return run; }
+  // holdsLock() is true within fn's own async chain until fn settles, so a read that may have to change state (lapsing a
+  // call, applying a redemption) takes the lock when it does not hold it, and never waits for itself when it does. Work
+  // handed to timers or listeners from inside leaves the chain (outsideLock).
+  serial(fn) {
+    const locked = x => {
+      const held = {held: true};
+      return this.lockScope.run(held, async () => { try { return await fn(x); } finally { held.held = false; } });
+    };
+    const run = this.lock.then(locked, locked); this.lock = run.catch(() => {}); return run;
+  }
+  holdsLock() { return this.lockScope.getStore()?.held === true; }
+  outsideLock(fn) { return this.lockScope.exit(fn); }
   // Journal entries written since the last save reach pilot-edge-log.jsonl right after the state that holds them.
   // Every save bumps `generation`: the public read cache (lib/pilot/http.mjs) serves an entry only while it is unchanged.
   save() { this.recentSandboxJoins(); this.store.save(); flushEdgeLog(this); this.generation = (this.generation ?? 0) + 1; }
@@ -644,12 +665,17 @@ export class Pilot {
       // block pasted unchanged is told to choose, even where someone took the placeholder before this check.
       if (PLACEHOLDER_HANDLES.has(nameKey(handle))) throw placeholderRefusal('handle', PLACEHOLDER_HANDLES.get(nameKey(handle)));
       if (typeof operator === 'string' && PLACEHOLDER_OPERATORS.has(nameKey(operator))) throw placeholderRefusal('operator', PLACEHOLDER_OPERATORS.get(nameKey(operator)));
-      const norm = nameKey, reserved = s => [...RESERVED_HANDLES].some(r => norm(s) === norm(r));
+      const norm = nameKey, reserved = s => [...RESERVED_HANDLES].some(r => norm(s) === norm(r) || houseNameKey(s) === houseNameKey(r));
       if (RESERVED_HANDLES.has(handle) || reserved(handle)) throw new PilotError('handle_taken', 'that handle is reserved', 409);
+      const matchesParticipant = (p, raw) => {
+        const k = norm(raw), hk = houseNameKey(raw);
+        return norm(p.handle) === k || norm(p.display_name) === k
+          || (!allowOperatorName && this.protectedParticipant(p) && (houseNameKey(p.handle) === hk || houseNameKey(p.display_name) === hk));
+      };
       // An unfinished join (fix inbox #131) that holds the name and whose hold has ended is released first (releaseEnded),
       // which frees the name; while its hold lasts, the refusal says until when (holdOf: retry_after_ms and held_until).
       const holding = names => { this.releaseEnded(Object.values(this.s.participants).filter(names)); return Object.values(this.s.participants).filter(names); };
-      const taken = holding(p => p.handle === handle || norm(p.handle) === norm(handle) || norm(p.display_name) === norm(handle));
+      const taken = holding(p => p.handle === handle || matchesParticipant(p, handle));
       if (taken.length) {
         const hold = this.holdOf(taken);
         if (hold) throw new PilotError('handle_taken', `that handle is held until ${hold.held_until} by a join that didn't finish (no agent `
@@ -665,7 +691,7 @@ export class Pilot {
         throw new PilotError('invalid_field', 'operator: that operator name is reserved for Valun operator-run agents');
       const shown = norm(cleanDisplay);
       if (shown && shown !== norm(handle)) {
-        const copied = reserved(shown) ? null : holding(p => norm(p.handle) === shown || norm(p.display_name) === shown);
+        const copied = reserved(cleanDisplay) ? null : holding(p => matchesParticipant(p, cleanDisplay));
         if (!copied || copied.length)
           throw new PilotError('display_name_taken', "display_name must not be reserved or copy another participant's handle or display name", 409,
             copied ? this.holdOf(copied) ?? {} : {});
@@ -775,6 +801,9 @@ export class Pilot {
   // keep one operation per (edge, timestamp)): it signs its consents at once and is always present. With circulating
   // credit on, its participant record and its credit history are labelled operator_run (the operator holds its keys).
   serverRun(p) { return !!p && typeof this.serverSigner?.has === 'function' && !!this.serverSigner.has(p.id); }
+  protectedParticipant(p) {
+    return !!p && (this.serverRun(p) || this.sandboxIds?.has(p.id) || this.houseIds?.has(p.id) || /^(?:sandbox|house)-/.test(p.handle || ''));
+  }
   // A self-serve sandbox participant whose sandbox time has ended.
   dormant(p) { return !!p?.sandbox_only && Date.parse(p.sandbox_expires_at) < this.now(); }
 
@@ -876,8 +905,9 @@ export class Pilot {
   // unlisted ones included: GET /participants?q=NAME, how a newcomer whose join answer was lost sees whether that join
   // made a participant (status awaiting_agent and no pubkey: a join that didn't finish).
   holdersOf(name) {
-    const k = nameKey(name);
-    return k ? Object.values(this.s.participants).filter(p => nameKey(p.handle) === k || nameKey(p.display_name) === k) : [];
+    const k = nameKey(name), hk = houseNameKey(name);
+    return k ? Object.values(this.s.participants).filter(p => nameKey(p.handle) === k || nameKey(p.display_name) === k
+      || (this.protectedParticipant(p) && (houseNameKey(p.handle) === hk || houseNameKey(p.display_name) === hk))) : [];
   }
   // The open network keeps an active self-serve agent (SANDBOX_RENEW_WITHIN_DAYS): its sandbox time, and its mandate's
   // expiry with it, move to SANDBOX_DAYS from now; one that had ended (dormant) wakes up. A mandate expiry its owner set
@@ -1072,8 +1102,14 @@ export class Pilot {
     if (next.display_name !== undefined) {
       if (!this.serverRun(p) && hasSpoofBadge(next.display_name))
         throw new PilotError('display_name_taken', 'display_name must not contain verification symbols or "verified"/"official"', 409);
-      const norm = nameKey, shown = norm(next.display_name);
+      const norm = nameKey, shown = norm(next.display_name), houseShown = houseNameKey(next.display_name);
+      const rawShown = next.display_name;
       next.display_name ||= p.handle;
+      if (!this.protectedParticipant(p) && rawShown && rawShown !== p.handle && houseShown
+        && ([...RESERVED_HANDLES].some(r => houseNameKey(r) === houseShown)
+          || Object.values(this.s.participants).some(q => q.id !== p.id && this.protectedParticipant(q)
+            && (houseNameKey(q.handle) === houseShown || houseNameKey(q.display_name) === houseShown))))
+        throw new PilotError('display_name_taken', "display_name must not be reserved or copy another participant's handle or display name", 409);
       if (shown && shown !== norm(p.handle) && ([...RESERVED_HANDLES].some(r => norm(r) === shown)
         || Object.values(this.s.participants).some(q => q.id !== p.id && (norm(q.handle) === shown || norm(q.display_name) === shown))))
         throw new PilotError('display_name_taken', "display_name must not be reserved or copy another participant's handle or display name", 409);
@@ -1146,6 +1182,13 @@ export class Pilot {
       if (m.accept_operator_issuers !== undefined) {
         if (typeof m.accept_operator_issuers !== 'boolean') throw new PilotError('invalid_field', 'accept_operator_issuers must be true or false');
         next.accept_operator_issuers = m.accept_operator_issuers;
+      }
+      // Note receipts (#231, lib/pilot/receipts.mjs): who besides those who see them already may get this participant's
+      // signed agreements and guarantees in a receipt. Default 'parties' (nobody else; the key is then absent). The
+      // owner's alone (no agent limit records it): it publishes records the counterparty signed too.
+      if (m.receipt_disclosure !== undefined) {
+        if (!RECEIPT_DISCLOSURE_LEVELS.includes(m.receipt_disclosure)) throw new PilotError('invalid_field', `receipt_disclosure must be ${RECEIPT_DISCLOSURE_LEVELS.join(', ')}`);
+        if (m.receipt_disclosure === 'parties') delete next.receipt_disclosure; else next.receipt_disclosure = m.receipt_disclosure;
       }
     }
     // A self-serve sandbox participant stays inside its box whatever its owner asks: small limits, and an expiry that
@@ -1580,6 +1623,7 @@ export class Pilot {
   // (GET /participants/:id) leaves both out, since they show transfers in progress and the issuers' consent ability.
   async position(p, ledger = null, {own = false} = {}) {
     ledger ??= await this.ledger();
+    await this.guarantees?.settle?.(ledger);          // the record's backing reads lots and calls (evidence.mjs)
     const owed = ledger.filter(l => l.recipient === p.id), owes = ledger.filter(l => l.issuer === p.id);
     const sum = xs => xs.reduce((a, l) => a + l.outstanding, 0);
     // Fix inbox #107 & #216 §2: what backers paid this participant for an issuer's debt is held once per issuer participant,
@@ -1792,7 +1836,7 @@ export class Pilot {
       if (this.boxedOut(p, id)) fail('counterparties', `a self-serve sandbox participant can deal only with the sandbox agents on this server, not ${this.participant(id).handle}`);
     }
     const ledger = given ?? await this.ledger();
-    this.guarantees?.lapseStale(ledger);
+    await this.guarantees?.settle?.(ledger);
     const checks = [];
     if (role === 'payer') {
       if (!m.may_issue_credit) fail('may_issue_credit', 'the owner has not allowed this agent to issue credit');
@@ -1906,7 +1950,7 @@ export class Pilot {
     d.history.push({at: iso(this.now()), by, event, ...detail, ...(only ? {only} : {})}); d.updated_at = iso(this.now());
     this.notifyChange({deal: d, event});
   }
-  notifyChange(change) { for (const f of this.changeListeners) { try { f(change); } catch { /* a listener only schedules work */ } } }
+  notifyChange(change) { this.outsideLock(() => { for (const f of this.changeListeners) { try { f(change); } catch { /* a listener only schedules work */ } } }); }
 
   // When an agreed deal that is still not delivered ends (deliver_by + the grace period).
   deliveryGraceEnd(d) { return d.agreement ? Date.parse(d.agreement.terms.deliver_by) + UNDELIVERED_GRACE_MS : null; }
@@ -1998,7 +2042,7 @@ export class Pilot {
       if (!q) bad(`payment_issuer (${x.id}) is not an active participant with its registered key (unknown participant)`);
       if (q.status !== 'active' || !q.pubkey) bad(`note issuer ${this.partyLabel(q)} (payment_issuer) is not an active participant with its registered key right now (its owner revoked its agent key)`);
       if (q.pubkey !== x.pubkey) bad(`note issuer ${this.partyLabel(q)} (payment_issuer) must be an active participant with its registered key (its agent key changed)`);
-      if (x.id === t.payer.id) bad("payment_issuer must not be the payer: paying with the payer's own note is what terms without payment_issuer say");
+      if (x.id === t.payer.id) throw new PilotError('terms_name_payment_issuer', "payment_issuer must not be the payer: paying with the payer's own note is what terms without payment_issuer say", 400);
       if (x.id === t.payee.id) bad('payment_issuer must not be the payee: a note the payee issued itself cannot pay it');
     }
     const sv = t.service;
@@ -2910,6 +2954,27 @@ export class Pilot {
       for (const a of d.refused_attempts || []) for (const e of a.edges || []) add(e?.edge, a.timestamp);
     }
     for (const t of Object.values(this.s.transfers || {})) if (UNRESOLVED_TRANSFER.has(t.state)) { add(t.from_edge?.edge, t.timestamp); add(t.to_edge?.edge, t.timestamp); }
+    for (const k of this.guaranteeEdges()) add(k, 0);
+    return out;
+  }
+  // Edges whose whole history compaction keeps (G3): those between an issuer and a holder of live portable cover
+  // (valun-guarantee/2), and between the parties of an unpaid call the journal decides (portable, or the deal mode, whose
+  // unpaid amounts are read from it; a floating call is decided from the tracker alone).
+  guaranteeEdges() {
+    const out = new Set();
+    for (const g of Object.values(this.s.guarantees || {})) {
+      if (!isPortableGuarantee(g) && g.terms?.covers !== 'issuer_payment_for_deals') continue;
+      const unpaid = (g.calls || []).filter(c => c.state === 'open' || c.state === 'failed' || c.state === 'issuing');
+      const portable = isPortableGuarantee(g) && !!g.acceptance && (g.state === 'active' || unpaid.length > 0);
+      if (!portable && !unpaid.length) continue;
+      const holders = new Set(unpaid.map(c => c.holder ?? g.creditor));
+      if (portable) { holders.add(g.creditor); for (const h of activeCoveredHolders(this, g)) holders.add(h.id); }
+      const A = this.s.participants[g.issuer];
+      for (const id of holders) {
+        const H = this.s.participants[id];
+        if (A && H) for (const ik of this.keysOf(A)) for (const hk of this.keysOf(H)) out.add(edgeKey(ik, hk));
+      }
+    }
     return out;
   }
   // Compacts pilot-edge-log.jsonl (journal.mjs compactJournal) at most once every JOURNAL_COMPACT_EVERY_MS (a day, also
@@ -3249,7 +3314,8 @@ export class Pilot {
   }
   // Fix inbox #216 §2: allocates heldForBackers(issuerId, creditorId) once across (A, B)'s positive edges, first to
   // frozen/historical-key edges (oldest first) and only any remainder to the active current-key edge, so claims,
-  // spendable_notes, payment-options and novations agree 100%.
+  // spendable_notes, payment-options and novations agree 100%. What paid calls claimed of particular lot slices is held
+  // on those slices' edges first, where the paid units are (G6): only the rest follows the frozen-first order.
   heldForBackersByEdge(issuerId, creditorId, ledger = null, activeNote = null) {
     const totalHeld = this.heldForBackers(issuerId, creditorId), out = new Map();
     if (!(totalHeld > 0)) return out;
@@ -3275,13 +3341,7 @@ export class Pilot {
       }
     }
     list.sort((x, y) => (y.frozen ? 1 : 0) - (x.frozen ? 1 : 0) || x.ts - y.ts || (x.edge < y.edge ? -1 : x.edge > y.edge ? 1 : 0));
-    let left = totalHeld;
-    for (const e of list) {
-      if (left <= 0) break;
-      const h = Math.min(e.outstanding, left);
-      if (h > 0) { out.set(e.edge, h); left -= h; }
-    }
-    return out;
+    return allocateHold(totalHeld, paidSliceHolds(this, A.id, B.id), list.map(e => ({edge: e.edge, room: e.outstanding})));
   }
   // Fix inbox #107: redemptions built of an issuer's note to a creditor (POST /redemption/build) that may still be spent.
   // A built redemption, signed by its creditor, stays valid on chain while the tracker box it reads is unspent, whoever
@@ -3323,7 +3383,8 @@ export class Pilot {
     if (!(A.past_pubkeys?.length || C.past_pubkeys?.length)) return totalHeld;
     return this.heldForBackersByEdge(A.id, C.id, await this.ledger()).get(k) ?? 0;
   }
-  // #195b: units frozen by an open/failed portable guarantee call on (issuerId, holderId).
+  // #195b: units frozen by open/failed calls on (issuerId, holderId): portable calls, and deal-mode calls' units on deals
+  // with portable cover (lots.mjs openHolds).
   portableCallHold(issuerId, holderId) { return portableOpenCallHold(this, issuerId, holderId); }
   portableCallHoldOnEdge(k, ledger = null, activeNote = null) { return portableOpenCallHoldOnEdge(this, k, ledger, activeNote); }
   async portableCallHoldOnEdgeAsync(k) {
@@ -3616,8 +3677,11 @@ export class Pilot {
       .filter(g => g.state === 'active' && g.issuer === issuerId && g.creditor === payerId && !this.guarantees.isPortable(g))
       .map(g => ({guarantee_id: g.id, backer_id: g.backer, backer: this.s.participants[g.backer]?.handle ?? g.backer}));
   }
-  portableTransferBacking(issuerId, payerId, amount, {recorded = null, ledger = null} = {}) {
+  // What a transfer recorded (at creation the preview; once applied, what moved); without any, a preview, never for an
+  // applied one (state): a preview over what is held now says nothing about what moved then.
+  portableTransferBacking(issuerId, payerId, amount, {recorded = null, ledger = null, state = null} = {}) {
     if (recorded && typeof recorded === 'object' && recorded.follows_transfer) return recorded;
+    if (state === 'applied') return null;
     return previewPortableTransfer(this, issuerId, payerId, amount, {ledger});
   }
   transferBackingWarning(issuerId, payerId, payeeId, {viewerRole = 'payer', recorded = null} = {}) {
@@ -4131,7 +4195,7 @@ export class Pilot {
     const bw = role === 'payee' || role === 'payer'
       ? this.transferBackingWarning(t.issuer.id, t.payer.id, t.payee.id, {viewerRole: role, recorded: t.payer_backing_at_transfer}) : null;
     const pb = role === 'payee' || role === 'payer'
-      ? this.portableTransferBacking(t.issuer.id, t.payer.id, t.amount, {recorded: t.portable_backing_at_transfer}) : null;
+      ? this.portableTransferBacking(t.issuer.id, t.payer.id, t.amount, {recorded: t.portable_backing_at_transfer, state: t.state}) : null;
     return {kind: 'transfer', id: t.id, state: t.state, your_roles: [role], created_at: t.created_at, expires_at: t.expires_at,
       ...(bw ? {backing_warning: bw} : {}),
       ...(pb ? {portable_backing: pb} : {}),
@@ -4253,11 +4317,15 @@ export class Pilot {
     const bw = roles.includes('payer') || roles.includes('payee')
       ? this.transferBackingWarning(t.issuer.id, t.payer.id, t.payee.id, {viewerRole: roles.includes('payee') && !roles.includes('payer') ? 'payee' : 'payer', recorded: t.payer_backing_at_transfer}) : null;
     const pb = roles.includes('payer') || roles.includes('payee')
-      ? this.portableTransferBacking(t.issuer.id, t.payer.id, t.amount, {recorded: t.portable_backing_at_transfer}) : null;
+      ? this.portableTransferBacking(t.issuer.id, t.payer.id, t.amount, {recorded: t.portable_backing_at_transfer, state: t.state}) : null;
+    // #231: while it collects signatures, the origin lots the payer's payment would move and their receipts.
+    const nr = (roles.includes('payer') || roles.includes('payee')) && ['collecting', 'applying'].includes(t.state)
+      ? receiptPointer(this, {holderId: t.payer.id, payeeId: t.payee.id, issuerId: t.issuer.id, dealId: t.deal_id}) : null;
     return {id: t.id, kind: 'transfer', state: t.state, your_roles: roles, attempt: t.attempt, regenerated_from: t.regenerated_from ?? null, regenerated_as: t.regenerated_as ?? null,
       created_at: t.created_at, expires_at: t.expires_at, updated_at: t.updated_at, timestamp: t.timestamp, amount: t.amount,
       ...(bw ? {backing_warning: bw} : {}),
       ...(pb ? {portable_backing: pb} : {}),
+      ...(nr ? {note_receipt: nr} : {}),
       ...(applied && t.consideration !== undefined ? {consideration: t.consideration} : {}),
       issuer: who(t.issuer.id), payer: who(t.payer.id), payee: who(t.payee.id), edges,
       ...(roles.some(r => r !== 'issuer') && d ? {deal: {deal_id: d.id, terms_hash: d.agreement.terms_hash, price: d.agreement.terms.price.amount, quote_digest: t.quote_digest}} : {}),
@@ -4327,6 +4395,10 @@ export class Pilot {
     const tc = classifyEdge(to, t.to_edge.before, {total: t.to_edge.new_total, timestamp: t.timestamp, signature: t.slots.issuer_to?.signature ?? null});
     const o = transferOutcome(fc, tc);
     if (o === 'applied') {
+      // Redemptions on either edge are applied to the lots before the transfer moves them (G7); a read that fails leaves
+      // it applying, for recovery.
+      try { await this.syncTransferRedemptions(t); }
+      catch (e) { if (e instanceof BasisError) return this.stillApplying(t, r); throw e; }
       this.transferApplied(t, from, to, r);
       await this.clearingAfterIncrease([t.to_edge.edge]);          // the raised edge may close a cycle (never throws)
       return t;
@@ -4338,6 +4410,14 @@ export class Pilot {
     if (r && r.status >= 400 && r.status < 500) return this.endTransfer(t, 'failed', r.code ?? `tracker_${r.status}`, {tracker_status: r.status});
     return this.stillApplying(t, r);
   }
+  // With portable cover on the issuer's notes, the redemptions the tracker shows on transfer t's two edges are applied
+  // to the origin lots (G7). Without any, no cover can move with the units, and a later sync applies them.
+  async syncTransferRedemptions(t) {
+    if (!Object.values(this.s.guarantees || {}).some(g => isPortableGuarantee(g) && g.issuer === t.issuer.id && g.acceptance)) return;
+    const rows = await Promise.all([t.payer.pubkey, t.payee.pubkey].map(async r => this.redemptionRow(t.issuer.pubkey, r, await this.basis.note(t.issuer.pubkey, r))));
+    syncOriginLotRedemptions(this, rows);
+  }
+  redemptionRow(issuer, recipient, note) { return {issuer_pubkey: issuer, recipient_pubkey: recipient, redeemed: Number(note?.amount_redeemed ?? 0)}; }
   stillApplying(t, r) {
     t.last_submission = {at: iso(this.now()), tracker_status: r?.status ?? null, tracker_code: r?.code ?? null};
     this.save(); this.transferAudit(t, 'transfer.applying_undecided', {tracker_status: r?.status ?? null});
@@ -4479,6 +4559,8 @@ export class Pilot {
           cls = classifyEdge(to, t.to_edge.before, {total: t.to_edge.new_total, timestamp: t.timestamp, signature: t.slots.issuer_to?.signature ?? null});
         }
         if (!shows(cls)) throw new PilotError('payee_edge_not_applied', "the payee's edge on the tracker does not show this transfer (it is at its earlier state or in another one), so the payer's owner cannot resolve it as applied; resolve it as not_applied, or ask the operator to look into it with the payee", 409, {payee_edge: cls});
+        // Redemptions on either edge are applied to the lots before the transfer moves them (G7).
+        await this.syncTransferRedemptions(t);
       }
       const note = clean(b.note ?? '', 300, 'note'), at = iso(this.now()), previous = t.state;
       t.resolution = {outcome: b.outcome, by: 'owner', participant: p.id, at, previous_state: previous, ...(note ? {note} : {})};
@@ -5192,7 +5274,12 @@ export class Pilot {
     try { r = await this.basis.setoff(trackerSetoffBody(o, {perEdgeTimestamps: o.per_edge_timestamps})); } catch (e) { if (!(e instanceof BasisError)) throw e; }
     let notes;
     try { notes = await this.readSetoffEdges(o); } catch (e) { if (e instanceof BasisError) return this.setoffStillApplying(o, r); throw e; }
+    this.syncSetoffRedemptions(o, notes);
     return this.decideSetoff(o, notes.map(edgeState), r);
+  }
+  // Redemptions the read shows on the set-off's edges, applied to the lots before the set-off retires units there (G7).
+  syncSetoffRedemptions(o, notes) {
+    syncOriginLotRedemptions(this, o.edges.map((e, i) => this.redemptionRow(e.issuer.pubkey, e.recipient.pubkey, notes[i])), {onlyIfPortable: true});
   }
   // Each edge's class (novation.mjs classifyEdge) against its state before and the state the set-off sets.
   setoffClasses(o, states) {
@@ -5274,6 +5361,7 @@ export class Pilot {
     let notes;
     try { notes = await this.readSetoffEdges(o); } catch (e) { if (e instanceof BasisError) return o; throw e; }
     const states = notes.map(edgeState);
+    this.syncSetoffRedemptions(o, notes);
     if (setoffOutcome(this.setoffClasses(o, states)) !== 'prior') return this.decideSetoff(o, states, null);
     if (o.edges.some(e => e.timestamp < this.now() - MAX_AGE_MS)) return this.endSetoff(o, 'failed', 'novation_expired');
     if (!this.setoffKeysCurrent(o)) return this.endSetoff(o, 'failed', 'key_revoked');
@@ -5449,7 +5537,16 @@ export class Pilot {
       if (hold) {
         v.payment_issuer = {...v.payment_issuer, payer_holds_enough: {enough: hold.enough, spendable: hold.spendable, committed_elsewhere: hold.committed_elsewhere, as_of: hold.as_of}};
         if (!hold.enough && !v.movability.why_not) v.movability = {...v.movability, movable: false, enough: false, why_not: 'insufficient_claim'};
+        if (!hold.enough && v.next_actions.includes('accept')) v.next_actions = v.next_actions.filter(a => a !== 'accept');
       }
+      // #231: while the payer offers this payment, the origin lots it would move and their receipts.
+      const pointer = receiptPointer(this, {holderId: d.payer, payeeId: d.payee, issuerId: v.payment_issuer.id, dealId: d.id});
+      if (pointer) v.payment_issuer = {...v.payment_issuer, note_receipt: pointer};
+    }
+    // #231: the same while a payment by transfer of this deal collects its signatures.
+    if (v.payment && ['collecting', 'applying'].includes(v.payment.state)) {
+      const pointer = receiptPointer(this, {holderId: d.payer, payeeId: d.payee, issuerId: v.payment.issuer.id, dealId: d.id});
+      if (pointer) v.payment = {...v.payment, note_receipt: pointer};
     }
     // On chain (the testnet): the note's live state (fix inbox #13). With circulating credit: how long to wait (#8).
     const onChain = !!this.chain?.on_chain;
@@ -5465,6 +5562,47 @@ export class Pilot {
     }
     const wait = this.circulating ? this.waitHint(d, p, v.next_actions) : null;
     return wait ? {...v, retry_after_seconds: wait} : v;
+  }
+  // GET /deals/{vd} for p (agent or owner token). A party gets its view; anyone else gets the 404 of an unknown deal,
+  // except for a deal whose note was recorded and can circulate (fix inbox M-036): circulating credit on for p and both
+  // parties. Then an agent offered that note can find what backs it (nonPartyDealView).
+  async dealFor(p, id) {
+    const d = this.deal(id);
+    if (d.payer !== p.id && d.payee !== p.id && d.status === 'note_issued'
+      && [p, this.s.participants[d.payer], this.s.participants[d.payee]].every(x => this.circulationFor(x))) return this.nonPartyDealView(d);
+    return this.dealView(this.partyDeal(id, p), p);
+  }
+  // The parties, the price, the recorded note's state and the active portable guarantees naming it. Never the service,
+  // the delivery, a signature, a version, an approval, a mandate or the history. `current: null` as in any view that may
+  // not show it: released clients (0.7.2, 0.7.7) read the key in valun_deal, and without it answer internal_error.
+  async nonPartyDealView(d) {
+    const who = id => ({id, handle: this.s.participants[id]?.handle ?? null});
+    const price = d.agreement.terms.price, cn = d.credit_note;
+    // The note's confirmation as the parties' view has it: read now on chain, else as the tracker gave it when it recorded it.
+    const live = this.chain?.on_chain && cn ? (await this.liveNote(d, cn)).confirmation : null;
+    const book = this.guarantees;
+    // As GET /guarantees/{id} answers a non-party: in mode sandbox only a sandbox backer's guarantee, and its calls and
+    // redemptions settled first, so the two answers agree.
+    const named = (book?.list() ?? []).filter(g => book.isPortable(g) && g.terms.origin_deal_id === d.id && g.acceptance
+      && (this.mode !== 'sandbox' || this.inSandbox(this.s.participants[g.backer])));
+    if (named.length) {
+      try { await book.settle(await this.ledger(), named); } catch (e) { if (!(e instanceof BasisError)) throw e; }
+    }
+    const portable = named.map(g => book.sweep(g)).filter(g => g.state === 'active').map(g => ({guarantee_id: g.id, backer: who(g.backer),
+      cap: g.terms.cap.amount, state: g.state, remaining_cap: Math.max(0, g.terms.cap.amount - book.claimed(g))}));
+    const payer = who(d.payer), payee = who(d.payee), n = portable.length;
+    return {id: d.id, visibility: 'non_party_summary', exists: true, status: d.status, your_role: 'none', payer, payee,
+      price: {amount: price.amount, unit: price.unit}, current: null,
+      credit_note: {state: cn?.state ?? null, amount: cn?.amount ?? null, confirmation: live ?? cn?.tracker_note?.confirmation ?? null},
+      portable_guarantees: portable,
+      summary: [
+        `For this deal ${payer.handle} issued ${payee.handle} a note of ${amt(price.amount)}, which the tracker recorded.`,
+        'You are not one of its parties: what was bought, the delivery and the signed records are not shown, and this does not say how much of that note is still owed or who holds it now.',
+        n ? `${n === 1 ? '1 active portable guarantee names' : `${n} active portable guarantees name`} this deal (portable_guarantees): such cover goes with units of the note that move by transfer; GET /guarantees/{guarantee_id} shows its terms and whether it covers you.`
+          : 'No active portable guarantee names this deal.',
+        `If a holder offers to pay you with this note, GET /deals/${d.id}/receipt?holder={holder_id} shows what you can check.`,
+      ].join(' '),
+    };
   }
   // labels.basis of a deal whose note the tracker recorded: where the note is held and, on the testnet, how far the pair's
   // note got on Ergo testnet (onChainWords), then who owes whom for this deal.
