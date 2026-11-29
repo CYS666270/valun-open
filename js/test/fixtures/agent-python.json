@@ -2,15 +2,15 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
-  "agent.py": "aedf52efe2db6bf15ba180c87f74398d0f88fac58a96460e07e92edf8c06234c",
+  "agent.py": "481996f9982191e6cb19edddab15b10e25497a00b8481186d3d4c53f82452a95",
   "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "5eba5f2ab13a19b922f6e10634bda81657e42a987aa9bb7fdbb3c0e5f8b1942c",
+  "client.py": "b92e0e42d5690212de3ba1a1b9ca40c02b2e93c0e2b9be14bf2414e99077e12a",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "mcp_server.py": "b1f7dcd7cc223bdb6e8abc9cfc3d9fda90534bb604b53fc1c4060be0db25e353",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "f4d99834f657f4c5f19429f45c2ddac505ed95c4b2867188c66898e47d4c4683",
-  "records.py": "fab761bfc0caf3d74494f4c19a55e63daec228aa74c416fa40e2ac1ec20c2054",
+  "records.py": "1107302090d3737f70dfe0dfa0c69a171eefd4de3cad6b8caa8cf64d95e75249",
   "sandbox.py": "b060002243efa8d57529864b47e5e171efac8309f1050b326899de51cf1eab5a",
   "schemas.py": "0f0790e092ca3954bc7ce3d3bdfbf9f6c611d7a75b1c7b5d1103cb35c3bcfbde"
  },
@@ -114335,7 +114335,8 @@
     "what_this_means": "Portable current-holder cover.",
     "checked_by_your_client": {
      "terms_hash_recomputed": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112",
-     "backer_signature_valid": true
+     "backer_signature_valid": true,
+     "creditor_acceptance_signature_valid": true
     }
    },
    "requests": [
@@ -115648,6 +115649,1163 @@
    "describe_bound": {
     "value": "Valun - HONOR call vgc_8888888888888888 of your guarantee vg_5e5e5e5e5e5e5e5e: ISSUE A NOTE of 3 PC to erin:\n  portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap): you guaranteed up to 5 PC for what frank owes (named creditor bob); honored so far: 0 PC\n  frank owes bob 2 PC on the tracker now (as the server shows it); the call is due by 2026-11-07T12:00:00.000Z\n  terms hash 95e4a19d49181785... (your Valun client checks the guarantee, the holder's signature on the call and your own record of the cap again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe erin 3 PC more.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value."
    }
+  },
+  {
+   "name": "receipt_231: valun_deal checks the receipt of the note offered to me",
+   "tool": "valun_deal",
+   "args": {
+    "deal_id": "vd_3131313131313131"
+   },
+   "routes": {
+    "GET /pilot/v1/deals/vd_3131313131313131": {
+     "body": {
+      "id": "vd_3131313131313131",
+      "status": "open",
+      "your_role": "payee",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "next_actions": [
+       "accept",
+       "counter",
+       "decline"
+      ],
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-pilot-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "deal_id": "vd_3131313131313131",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "abababababababababababababababab",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "payee": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "service": {
+         "title": "brief",
+         "description": "a brief",
+         "deliverable": "markdown"
+        },
+        "price": {
+         "amount": 10,
+         "unit": "PC"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2099-01-02T00:00:00.000Z",
+        "offer_expires_at": "2099-01-01T00:00:00.000Z",
+        "payment_issuer": {
+         "id": "vp_f0f0f0f0f0f0",
+         "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+        }
+       },
+       "terms_hash": "4919096fcc8c96a0977aad8b127753e44c47cd07647c8a3df534145b29321e8d",
+       "signature": "0287da05e5f0e8a7d057b8ac314b15f2497cf75f7fa5c8f377a24fd6f4d90fad880068c999c77294c0c933d8189add289e0c0e44a84fd6023ccbbb944ba6fed981"
+      },
+      "pending_counter": null,
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "4919096fcc8c96a0977aad8b127753e44c47cd07647c8a3df534145b29321e8d",
+        "price": {
+         "amount": 10,
+         "unit": "PC"
+        }
+       }
+      ],
+      "history": [
+       {
+        "at": "2026-11-06T10:00:00.000Z",
+        "event": "proposed",
+        "by": "bob"
+       }
+      ],
+      "labels": {
+       "unit": "PC (pilot credits, no monetary value)"
+      },
+      "payment_issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+       "words": "bob will pay by passing alice a note issued by frank",
+       "note_receipt": {
+        "protocol": "valun-note-receipt/1",
+        "holder": {
+         "id": "vp_b0b0b0b0b0b0",
+         "handle": "bob"
+        },
+        "issuer": {
+         "id": "vp_f0f0f0f0f0f0",
+         "handle": "frank"
+        },
+        "offered_units": 12,
+        "units_without_receipt": 2,
+        "receipts": [
+         {
+          "origin_deal_id": "vd_2323232323232323",
+          "units": 10,
+          "receipt_url": "/pilot/v1/deals/vd_2323232323232323/receipt?holder=vp_b0b0b0b0b0b0"
+         }
+        ],
+        "means": "The origin lots these offers would move."
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_2323232323232323/receipt?holder=vp_b0b0b0b0b0b0": {
+     "body": {
+      "protocol": "valun-note-receipt/1",
+      "network": "valun-pilot-1",
+      "complete": true,
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+      },
+      "holder": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      },
+      "slice": {
+       "lot_id": "vd_2323232323232323",
+       "origin_deal_id": "vd_2323232323232323",
+       "amount": 30,
+       "unit": "PC"
+      },
+      "origin": {
+       "agreement": {
+        "terms": {
+         "protocol": "valun-deal/1",
+         "network": "valun-pilot-1",
+         "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+         "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+         "deal_id": "vd_2323232323232323",
+         "version": 1,
+         "prior_terms_hash": null,
+         "nonce": "abababababababababababababababab",
+         "proposer": "vp_f0f0f0f0f0f0",
+         "payer": {
+          "id": "vp_f0f0f0f0f0f0",
+          "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+         },
+         "payee": {
+          "id": "vp_b0b0b0b0b0b0",
+          "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+         },
+         "service": {
+          "title": "research",
+          "description": "research for frank",
+          "deliverable": "markdown"
+         },
+         "price": {
+          "amount": 30,
+          "unit": "PC"
+         },
+         "consideration": "credit_note_on_delivery_accepted",
+         "deliver_by": "2099-01-02T00:00:00.000Z",
+         "offer_expires_at": "2099-01-01T00:00:00.000Z"
+        },
+        "terms_hash": "41aa7563a5e0f4d4d67e56cc1819243c7746c879d2e077c086d53e2d32adc2fe",
+        "proposer_signature": "03b707e1dd9a0d6004c350cc449958f5910f146f94fb0f84aeb4554b9da7f6c4b47407b1ea1ac3f394eecd0d7c58f3a848576bae2aad5bd71e72fe046456b49b5e",
+        "acceptor_signature": "03d4263be2230c6d48248f1d19bb4ab4100095000bbe81f48fe2485450127bfa8d0c934d8cec123d3ec84463832290929cd992196d125f10a18afa05dee442a868"
+       },
+       "issuance": {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "total": 30,
+        "timestamp": 1793966300000,
+        "signature": "03f44f740007b242e2a12ed99d698f1ee1e4cba7d73aac474b5f63f682d5fbcb6b5bd3d91523dc56f628814d4c42df0028fdc5362ca17e06329bdd126d51d049d7"
+       }
+      },
+      "transfer_chain": [],
+      "backing": {
+       "type": "none"
+      },
+      "server_attestation": {
+       "signed": false,
+       "means": "unsigned",
+       "as_of": "2026-11-06T11:59:00.000Z",
+       "journal_seq": 7,
+       "tracker_state": null,
+       "movable_units": 30,
+       "covered_units": 0,
+       "guarantee_state": null,
+       "holder_is_original_creditor": true
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "result": {
+    "id": "vd_3131313131313131",
+    "status": "open",
+    "your_role": "payee",
+    "counterparty": {
+     "id": "vp_b0b0b0b0b0b0",
+     "handle": "bob"
+    },
+    "next_actions": [
+     "accept",
+     "counter",
+     "decline"
+    ],
+    "versions": [
+     {
+      "version": 1,
+      "by": "vp_b0b0b0b0b0b0",
+      "state": "open",
+      "terms_hash": "4919096fcc8c96a0977aad8b127753e44c47cd07647c8a3df534145b29321e8d",
+      "price": {
+       "amount": 10,
+       "unit": "PC"
+      }
+     }
+    ],
+    "acceptance": null,
+    "agreement": null,
+    "decline": null,
+    "completion": null,
+    "dispute": null,
+    "cancellation": null,
+    "approvals": null,
+    "labels": {
+     "unit": "PC (pilot credits, no monetary value)"
+    },
+    "whose_turn": "yours: accept, counter or decline",
+    "current_terms": {
+     "version": 1,
+     "by": "vp_b0b0b0b0b0b0",
+     "state": "open",
+     "terms": {
+      "protocol": "valun-deal/1",
+      "network": "valun-pilot-1",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "deal_id": "vd_3131313131313131",
+      "version": 1,
+      "prior_terms_hash": null,
+      "nonce": "abababababababababababababababab",
+      "proposer": "vp_b0b0b0b0b0b0",
+      "payer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      },
+      "payee": {
+       "id": "vp_a1a1a1a1a1a1",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      },
+      "service": {
+       "title": "brief",
+       "description": "a brief",
+       "deliverable": "markdown"
+      },
+      "price": {
+       "amount": 10,
+       "unit": "PC"
+      },
+      "consideration": "credit_note_on_delivery_accepted",
+      "deliver_by": "2099-01-02T00:00:00.000Z",
+      "offer_expires_at": "2099-01-01T00:00:00.000Z",
+      "payment_issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+      }
+     },
+     "terms_hash": "4919096fcc8c96a0977aad8b127753e44c47cd07647c8a3df534145b29321e8d"
+    },
+    "payment_issuer": {
+     "id": "vp_f0f0f0f0f0f0",
+     "handle": "frank",
+     "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+     "what_it_means": "bob will pay by passing you a note issued by frank (vp_f0f0f0f0f0f0), not a note of its own; no other note pays these terms. Accepting them agrees to that; declining or countering refuses it",
+     "note_receipt": {
+      "protocol": "valun-note-receipt/1",
+      "holder": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "offered_units": 12,
+      "units_without_receipt": 2,
+      "receipts": [
+       {
+        "origin_deal_id": "vd_2323232323232323",
+        "units": 10,
+        "receipt_url": "/pilot/v1/deals/vd_2323232323232323/receipt?holder=vp_b0b0b0b0b0b0"
+       }
+      ],
+      "means": "The origin lots these offers would move."
+     }
+    },
+    "checked_by_your_client": {
+     "terms_hash_recomputed": "4919096fcc8c96a0977aad8b127753e44c47cd07647c8a3df534145b29321e8d",
+     "proposer_signature_valid": true
+    },
+    "receipt_verification": {
+     "means": "Your client read each receipt and checked it offline. Its signatures show what keys signed; that the payer holds the units, what can move and the cover are the server's unsigned statement, which can change before you are paid. matches_this_offer: the receipt is of this payer and of the note issuer of this payment, on the deal's tracker. incomplete: proofs the issuer has not allowed it to show; the payer may hand you its own complete copy (check it with valun verify-receipt).",
+     "receipts": [
+      {
+       "origin_deal_id": "vd_2323232323232323",
+       "units_offered": 10,
+       "status": "verified",
+       "matches_this_offer": true,
+       "problems": [],
+       "unavailable": [],
+       "server_says": {
+        "slice_units": 30,
+        "movable_units": 30,
+        "covered_units": 0,
+        "backing_type": "none",
+        "guarantee_state": null,
+        "cover_by_signed_dates": null,
+        "stale": false
+       },
+       "reserve_proof": "unavailable"
+      }
+     ],
+     "limitations": [
+      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
+      "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
+      "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this deal, or what is still owed now.",
+      "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server yourself."
+     ],
+     "units_without_receipt": 2
+    },
+    "history": [
+     {
+      "at": "2026-11-06T10:00:00.000Z",
+      "event": "proposed",
+      "by": "bob"
+     }
+    ],
+    "negotiation": {
+     "prices_by_version": [
+      "v1 bob: 10 PC"
+     ]
+    }
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_3131313131313131",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_f0f0f0f0f0f0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/deals/vd_2323232323232323/receipt?holder=vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_3131313131313131"
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "deal_id": "vd_3131313131313131"
+     },
+     "text": null
+    },
+    null
+   ]
+  },
+  {
+   "name": "receipt_231: a self-consistent receipt under another issuer key does not match the offer",
+   "tool": "valun_deal",
+   "args": {
+    "deal_id": "vd_3131313131313131"
+   },
+   "routes": {
+    "GET /pilot/v1/deals/vd_3131313131313131": {
+     "body": {
+      "id": "vd_3131313131313131",
+      "status": "open",
+      "your_role": "payee",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "next_actions": [
+       "accept",
+       "counter",
+       "decline"
+      ],
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-pilot-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "deal_id": "vd_3131313131313131",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "abababababababababababababababab",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "payee": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "service": {
+         "title": "brief",
+         "description": "a brief",
+         "deliverable": "markdown"
+        },
+        "price": {
+         "amount": 10,
+         "unit": "PC"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2099-01-02T00:00:00.000Z",
+        "offer_expires_at": "2099-01-01T00:00:00.000Z",
+        "payment_issuer": {
+         "id": "vp_f0f0f0f0f0f0",
+         "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+        }
+       },
+       "terms_hash": "4919096fcc8c96a0977aad8b127753e44c47cd07647c8a3df534145b29321e8d",
+       "signature": "0287da05e5f0e8a7d057b8ac314b15f2497cf75f7fa5c8f377a24fd6f4d90fad880068c999c77294c0c933d8189add289e0c0e44a84fd6023ccbbb944ba6fed981"
+      },
+      "pending_counter": null,
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "4919096fcc8c96a0977aad8b127753e44c47cd07647c8a3df534145b29321e8d",
+        "price": {
+         "amount": 10,
+         "unit": "PC"
+        }
+       }
+      ],
+      "history": [
+       {
+        "at": "2026-11-06T10:00:00.000Z",
+        "event": "proposed",
+        "by": "bob"
+       }
+      ],
+      "labels": {
+       "unit": "PC (pilot credits, no monetary value)"
+      },
+      "payment_issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+       "words": "bob will pay by passing alice a note issued by frank",
+       "note_receipt": {
+        "protocol": "valun-note-receipt/1",
+        "holder": {
+         "id": "vp_b0b0b0b0b0b0",
+         "handle": "bob"
+        },
+        "issuer": {
+         "id": "vp_f0f0f0f0f0f0",
+         "handle": "frank"
+        },
+        "offered_units": 12,
+        "units_without_receipt": 2,
+        "receipts": [
+         {
+          "origin_deal_id": "vd_2323232323232323",
+          "units": 10,
+          "receipt_url": "/pilot/v1/deals/vd_2323232323232323/receipt?holder=vp_b0b0b0b0b0b0"
+         }
+        ],
+        "means": "The origin lots these offers would move."
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_2323232323232323/receipt?holder=vp_b0b0b0b0b0b0": {
+     "body": {
+      "protocol": "valun-note-receipt/1",
+      "network": "valun-pilot-1",
+      "complete": true,
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank",
+       "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+      },
+      "holder": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      },
+      "slice": {
+       "lot_id": "vd_2323232323232323",
+       "origin_deal_id": "vd_2323232323232323",
+       "amount": 30,
+       "unit": "PC"
+      },
+      "origin": {
+       "agreement": {
+        "terms": {
+         "protocol": "valun-deal/1",
+         "network": "valun-pilot-1",
+         "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+         "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+         "deal_id": "vd_2323232323232323",
+         "version": 1,
+         "prior_terms_hash": null,
+         "nonce": "abababababababababababababababab",
+         "proposer": "vp_f0f0f0f0f0f0",
+         "payer": {
+          "id": "vp_f0f0f0f0f0f0",
+          "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+         },
+         "payee": {
+          "id": "vp_b0b0b0b0b0b0",
+          "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+         },
+         "service": {
+          "title": "research",
+          "description": "research for frank",
+          "deliverable": "markdown"
+         },
+         "price": {
+          "amount": 30,
+          "unit": "PC"
+         },
+         "consideration": "credit_note_on_delivery_accepted",
+         "deliver_by": "2099-01-02T00:00:00.000Z",
+         "offer_expires_at": "2099-01-01T00:00:00.000Z"
+        },
+        "terms_hash": "f826ffec1c44c24a1a4baba015d8b25093d377398da206e49b53c78ef30e80cd",
+        "proposer_signature": "0324152c8f2b0b57b644c74deac713bc54f5e8c08f26d37c960945c5440484c51349d5f3fc87b16d73b8b342848236da5640bcdbf889f7aa423a4e342abcc9a4d1",
+        "acceptor_signature": "0220729f3f3659d2f3fda81a958ec5af001bb6d07b5b43d75de653d29e421c52be24ff87074fbf7238ed0efc03f6ecd4627cb40d2353d6ccd53cf8a6e68f170bb0"
+       },
+       "issuance": {
+        "issuer_pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "total": 30,
+        "timestamp": 1793966300000,
+        "signature": "02620d93ecd6c82bd0f61d09a47ab495b78a2e18743421159e25ab043be196e6346c14051288ddb76d55879dd3187fc241a7b1096ff6b96953c2411750725dd8ba"
+       }
+      },
+      "transfer_chain": [],
+      "backing": {
+       "type": "none"
+      },
+      "server_attestation": {
+       "signed": false,
+       "means": "unsigned",
+       "as_of": "2026-11-06T11:59:00.000Z",
+       "journal_seq": 7,
+       "tracker_state": null,
+       "movable_units": 30,
+       "covered_units": 0,
+       "guarantee_state": null,
+       "holder_is_original_creditor": true
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "result": {
+    "id": "vd_3131313131313131",
+    "status": "open",
+    "your_role": "payee",
+    "counterparty": {
+     "id": "vp_b0b0b0b0b0b0",
+     "handle": "bob"
+    },
+    "next_actions": [
+     "accept",
+     "counter",
+     "decline"
+    ],
+    "versions": [
+     {
+      "version": 1,
+      "by": "vp_b0b0b0b0b0b0",
+      "state": "open",
+      "terms_hash": "4919096fcc8c96a0977aad8b127753e44c47cd07647c8a3df534145b29321e8d",
+      "price": {
+       "amount": 10,
+       "unit": "PC"
+      }
+     }
+    ],
+    "acceptance": null,
+    "agreement": null,
+    "decline": null,
+    "completion": null,
+    "dispute": null,
+    "cancellation": null,
+    "approvals": null,
+    "labels": {
+     "unit": "PC (pilot credits, no monetary value)"
+    },
+    "whose_turn": "yours: accept, counter or decline",
+    "current_terms": {
+     "version": 1,
+     "by": "vp_b0b0b0b0b0b0",
+     "state": "open",
+     "terms": {
+      "protocol": "valun-deal/1",
+      "network": "valun-pilot-1",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "deal_id": "vd_3131313131313131",
+      "version": 1,
+      "prior_terms_hash": null,
+      "nonce": "abababababababababababababababab",
+      "proposer": "vp_b0b0b0b0b0b0",
+      "payer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      },
+      "payee": {
+       "id": "vp_a1a1a1a1a1a1",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      },
+      "service": {
+       "title": "brief",
+       "description": "a brief",
+       "deliverable": "markdown"
+      },
+      "price": {
+       "amount": 10,
+       "unit": "PC"
+      },
+      "consideration": "credit_note_on_delivery_accepted",
+      "deliver_by": "2099-01-02T00:00:00.000Z",
+      "offer_expires_at": "2099-01-01T00:00:00.000Z",
+      "payment_issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+      }
+     },
+     "terms_hash": "4919096fcc8c96a0977aad8b127753e44c47cd07647c8a3df534145b29321e8d"
+    },
+    "payment_issuer": {
+     "id": "vp_f0f0f0f0f0f0",
+     "handle": "frank",
+     "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+     "what_it_means": "bob will pay by passing you a note issued by frank (vp_f0f0f0f0f0f0), not a note of its own; no other note pays these terms. Accepting them agrees to that; declining or countering refuses it",
+     "note_receipt": {
+      "protocol": "valun-note-receipt/1",
+      "holder": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "offered_units": 12,
+      "units_without_receipt": 2,
+      "receipts": [
+       {
+        "origin_deal_id": "vd_2323232323232323",
+        "units": 10,
+        "receipt_url": "/pilot/v1/deals/vd_2323232323232323/receipt?holder=vp_b0b0b0b0b0b0"
+       }
+      ],
+      "means": "The origin lots these offers would move."
+     }
+    },
+    "checked_by_your_client": {
+     "terms_hash_recomputed": "4919096fcc8c96a0977aad8b127753e44c47cd07647c8a3df534145b29321e8d",
+     "proposer_signature_valid": true
+    },
+    "receipt_verification": {
+     "means": "Your client read each receipt and checked it offline. Its signatures show what keys signed; that the payer holds the units, what can move and the cover are the server's unsigned statement, which can change before you are paid. matches_this_offer: the receipt is of this payer and of the note issuer of this payment, on the deal's tracker. incomplete: proofs the issuer has not allowed it to show; the payer may hand you its own complete copy (check it with valun verify-receipt).",
+     "receipts": [
+      {
+       "origin_deal_id": "vd_2323232323232323",
+       "units_offered": 10,
+       "status": "verified",
+       "matches_this_offer": false,
+       "problems": [
+        "its issuer key is not the payment_issuer key these terms name"
+       ],
+       "unavailable": [],
+       "server_says": {
+        "slice_units": 30,
+        "movable_units": 30,
+        "covered_units": 0,
+        "backing_type": "none",
+        "guarantee_state": null,
+        "cover_by_signed_dates": null,
+        "stale": false
+       },
+       "reserve_proof": "unavailable"
+      }
+     ],
+     "limitations": [
+      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
+      "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
+      "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this deal, or what is still owed now.",
+      "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server yourself."
+     ],
+     "units_without_receipt": 2
+    },
+    "history": [
+     {
+      "at": "2026-11-06T10:00:00.000Z",
+      "event": "proposed",
+      "by": "bob"
+     }
+    ],
+    "negotiation": {
+     "prices_by_version": [
+      "v1 bob: 10 PC"
+     ]
+    }
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_3131313131313131",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_f0f0f0f0f0f0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/deals/vd_2323232323232323/receipt?holder=vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_3131313131313131"
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "deal_id": "vd_3131313131313131"
+     },
+     "text": null
+    },
+    null
+   ]
+  },
+  {
+   "name": "receipt_231: a receipt the server refuses is reported, not checked",
+   "tool": "valun_deal",
+   "args": {
+    "deal_id": "vd_3131313131313131"
+   },
+   "routes": {
+    "GET /pilot/v1/deals/vd_3131313131313131": {
+     "body": {
+      "id": "vd_3131313131313131",
+      "status": "open",
+      "your_role": "payee",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "next_actions": [
+       "accept",
+       "counter",
+       "decline"
+      ],
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-pilot-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "deal_id": "vd_3131313131313131",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "abababababababababababababababab",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "payee": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "service": {
+         "title": "brief",
+         "description": "a brief",
+         "deliverable": "markdown"
+        },
+        "price": {
+         "amount": 10,
+         "unit": "PC"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2099-01-02T00:00:00.000Z",
+        "offer_expires_at": "2099-01-01T00:00:00.000Z",
+        "payment_issuer": {
+         "id": "vp_f0f0f0f0f0f0",
+         "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+        }
+       },
+       "terms_hash": "4919096fcc8c96a0977aad8b127753e44c47cd07647c8a3df534145b29321e8d",
+       "signature": "0287da05e5f0e8a7d057b8ac314b15f2497cf75f7fa5c8f377a24fd6f4d90fad880068c999c77294c0c933d8189add289e0c0e44a84fd6023ccbbb944ba6fed981"
+      },
+      "pending_counter": null,
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "4919096fcc8c96a0977aad8b127753e44c47cd07647c8a3df534145b29321e8d",
+        "price": {
+         "amount": 10,
+         "unit": "PC"
+        }
+       }
+      ],
+      "history": [
+       {
+        "at": "2026-11-06T10:00:00.000Z",
+        "event": "proposed",
+        "by": "bob"
+       }
+      ],
+      "labels": {
+       "unit": "PC (pilot credits, no monetary value)"
+      },
+      "payment_issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+       "words": "bob will pay by passing alice a note issued by frank",
+       "note_receipt": {
+        "protocol": "valun-note-receipt/1",
+        "holder": {
+         "id": "vp_b0b0b0b0b0b0",
+         "handle": "bob"
+        },
+        "issuer": {
+         "id": "vp_f0f0f0f0f0f0",
+         "handle": "frank"
+        },
+        "offered_units": 12,
+        "units_without_receipt": 2,
+        "receipts": [
+         {
+          "origin_deal_id": "vd_2323232323232323",
+          "units": 10,
+          "receipt_url": "/pilot/v1/deals/vd_2323232323232323/receipt?holder=vp_b0b0b0b0b0b0"
+         }
+        ],
+        "means": "The origin lots these offers would move."
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_2323232323232323/receipt?holder=vp_b0b0b0b0b0b0": {
+     "status": 404,
+     "body": {
+      "error": "not_found",
+      "message": "no note receipt is available for this deal and holder"
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "result": {
+    "id": "vd_3131313131313131",
+    "status": "open",
+    "your_role": "payee",
+    "counterparty": {
+     "id": "vp_b0b0b0b0b0b0",
+     "handle": "bob"
+    },
+    "next_actions": [
+     "accept",
+     "counter",
+     "decline"
+    ],
+    "versions": [
+     {
+      "version": 1,
+      "by": "vp_b0b0b0b0b0b0",
+      "state": "open",
+      "terms_hash": "4919096fcc8c96a0977aad8b127753e44c47cd07647c8a3df534145b29321e8d",
+      "price": {
+       "amount": 10,
+       "unit": "PC"
+      }
+     }
+    ],
+    "acceptance": null,
+    "agreement": null,
+    "decline": null,
+    "completion": null,
+    "dispute": null,
+    "cancellation": null,
+    "approvals": null,
+    "labels": {
+     "unit": "PC (pilot credits, no monetary value)"
+    },
+    "whose_turn": "yours: accept, counter or decline",
+    "current_terms": {
+     "version": 1,
+     "by": "vp_b0b0b0b0b0b0",
+     "state": "open",
+     "terms": {
+      "protocol": "valun-deal/1",
+      "network": "valun-pilot-1",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "deal_id": "vd_3131313131313131",
+      "version": 1,
+      "prior_terms_hash": null,
+      "nonce": "abababababababababababababababab",
+      "proposer": "vp_b0b0b0b0b0b0",
+      "payer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      },
+      "payee": {
+       "id": "vp_a1a1a1a1a1a1",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      },
+      "service": {
+       "title": "brief",
+       "description": "a brief",
+       "deliverable": "markdown"
+      },
+      "price": {
+       "amount": 10,
+       "unit": "PC"
+      },
+      "consideration": "credit_note_on_delivery_accepted",
+      "deliver_by": "2099-01-02T00:00:00.000Z",
+      "offer_expires_at": "2099-01-01T00:00:00.000Z",
+      "payment_issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+      }
+     },
+     "terms_hash": "4919096fcc8c96a0977aad8b127753e44c47cd07647c8a3df534145b29321e8d"
+    },
+    "payment_issuer": {
+     "id": "vp_f0f0f0f0f0f0",
+     "handle": "frank",
+     "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+     "what_it_means": "bob will pay by passing you a note issued by frank (vp_f0f0f0f0f0f0), not a note of its own; no other note pays these terms. Accepting them agrees to that; declining or countering refuses it",
+     "note_receipt": {
+      "protocol": "valun-note-receipt/1",
+      "holder": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "offered_units": 12,
+      "units_without_receipt": 2,
+      "receipts": [
+       {
+        "origin_deal_id": "vd_2323232323232323",
+        "units": 10,
+        "receipt_url": "/pilot/v1/deals/vd_2323232323232323/receipt?holder=vp_b0b0b0b0b0b0"
+       }
+      ],
+      "means": "The origin lots these offers would move."
+     }
+    },
+    "checked_by_your_client": {
+     "terms_hash_recomputed": "4919096fcc8c96a0977aad8b127753e44c47cd07647c8a3df534145b29321e8d",
+     "proposer_signature_valid": true
+    },
+    "receipt_verification": {
+     "means": "Your client read each receipt and checked it offline. Its signatures show what keys signed; that the payer holds the units, what can move and the cover are the server's unsigned statement, which can change before you are paid. matches_this_offer: the receipt is of this payer and of the note issuer of this payment, on the deal's tracker. incomplete: proofs the issuer has not allowed it to show; the payer may hand you its own complete copy (check it with valun verify-receipt).",
+     "receipts": [
+      {
+       "origin_deal_id": "vd_2323232323232323",
+       "units_offered": 10,
+       "error": "not_found",
+       "message": "no note receipt is available for this deal and holder"
+      }
+     ],
+     "limitations": [],
+     "units_without_receipt": 2
+    },
+    "history": [
+     {
+      "at": "2026-11-06T10:00:00.000Z",
+      "event": "proposed",
+      "by": "bob"
+     }
+    ],
+    "negotiation": {
+     "prices_by_version": [
+      "v1 bob: 10 PC"
+     ]
+    }
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_3131313131313131",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_f0f0f0f0f0f0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/deals/vd_2323232323232323/receipt?holder=vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_3131313131313131"
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "deal_id": "vd_3131313131313131"
+     },
+     "text": null
+    },
+    null
+   ]
   }
  ],
  "client_scenarios": [

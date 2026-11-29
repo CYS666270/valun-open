@@ -10,6 +10,10 @@
   from a label in `generate.mjs`, or one of Basis's official test vectors. The `vpe_...` enrollment codes come from an
   in-memory server run that never existed on any network (their hash is part of the signed enroll statement, so they
   stay); they are valid nowhere. Owner tokens, agent tokens and invite codes are placeholders.
+- `vectors/note-receipts.json` (PROTOCOL.md 20): note receipts made by the server's own code with real Basis
+  signatures of public test keys, and tampered cases with the outcome every verifier must reach; checked by
+  `python/tests/test_note_receipt.py` and `js/test/note-receipt.test.js`. `vectors/generate-note-receipts.mjs` writes it
+  (`VALUN_APP_DIR` = a valun-app checkout or export).
 - `vectors/check_python.py`: checks every vector against a Python client: the `valun` package in this repository
   (`--client package`) or the Hermes plugin (`--client plugin`, the default; `--plugin-dir` or `VALUN_PLUGIN_DIR` = a
   checkout of [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun)).

@@ -624,6 +624,18 @@ export class Client {
   setPublicCard(on: boolean, ownerToken: string): Promise<{mandate?: Record<string, unknown>; mandate_version?: number; changed_by?: string;
     changed?: boolean} & Record<string, unknown>>;
 
+  /**
+   * GET /deals/{dealId}/receipt?holder=: one holder's slice of that deal's note (this agent's unless holder names another,
+   * by id or handle). Given to the holder, to the payee it offers the note to, or to anyone when made public. Unchecked:
+   * verifyNoteReceipt checks it offline.
+   */
+  dealReceipt(dealId: string, options?: {holder?: string | null}): Promise<NoteReceipt>;
+  /**
+   * The OWNER's choice: who else may see this participant's signed agreements and guarantees in note receipts. PUT
+   * /owner/mandate {receipt_disclosure}; ownerToken as setPublicCard takes it. feature_unavailable where not kept.
+   */
+  setReceiptDisclosure(level: 'parties' | 'offerees' | 'public', ownerToken: string): Promise<Record<string, unknown>>;
+
   /** The checks of spec 15.2 before accepting or countering; throws ValunError on any failure. */
   verifyOffer(deal: DealView): Promise<VerifiedOffer>;
 
@@ -879,7 +891,67 @@ export namespace records {
   type Verify = (issuerPubkey: string, recipientPubkey: string, total: number, timestamp: number, signature: string) => boolean;
   function priorProblem(recs: Records, pair: string, priorNote: unknown, myPubkey: string, verify: Verify): 'bad_prior_signature' | 'stale_prior' | null;
   function acceptPrior(recs: Records, pair: string, priorNote: unknown, myPubkey: string, verify: Verify): boolean;
+  /** As the package's verifyNoteReceipt and constants. */
+  const NOTE_RECEIPT_PROTOCOL: 'valun-note-receipt/1';
+  const NOTE_RECEIPT_BACKING: readonly NoteReceiptBackingType[];
+  const NOTE_RECEIPT_MAX_TRANSFERS: number;
+  const NOTE_RECEIPT_STALE_MS: number;
+  const NOTE_RECEIPT_LIMITS: readonly string[];
+  function verifyNoteReceipt(receipt: unknown, options?: {nowMs?: number | null}): NoteReceiptVerification;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Note receipts (valun-note-receipt/1)
+// ---------------------------------------------------------------------------------------------------------------------
+export type NoteReceiptBackingType = 'none' | 'creditor_bound_not_portable' | 'portable_guarantee_v2' | 'ergo_reserve' | 'sats_htlc_lock';
+export interface NoteReceiptParty { id: string; handle: string; pubkey: string }
+/** One holder's slice of one deal's note, as GET /deals/{id}/receipt gives it. Unsigned parts are the server's word. */
+export interface NoteReceipt {
+  protocol: 'valun-note-receipt/1';
+  network: string;
+  /** false when some signed proof is not disclosed (its fields are null). */
+  complete?: boolean;
+  issuer: NoteReceiptParty;
+  holder: NoteReceiptParty;
+  slice: {lot_id: string; origin_deal_id: string; amount: number; unit: string};
+  origin: {
+    agreement: {terms: Record<string, unknown>; terms_hash: string; proposer_signature: string; acceptor_signature: string} | null;
+    issuance: {issuer_pubkey: string; recipient_pubkey: string; total: number; timestamp: number; signature: string} | null;
+  };
+  transfer_chain: Array<Record<string, unknown>>;
+  backing: {type: NoteReceiptBackingType; terms?: Record<string, unknown> | null; terms_hash?: string | null;
+    offer_signature?: string | null; accept_signature?: string | null; covered_units?: number; evidence?: unknown};
+  server_attestation: {signed: false; as_of: string; journal_seq: number; tracker_state: string | null; movable_units: number;
+    covered_units: number; guarantee_state: string | null; [key: string]: unknown};
+}
+export interface NoteReceiptVerification {
+  /** status === 'verified'. */
+  valid: boolean;
+  /** 'incomplete': some evidence is not there (unavailable, never valid). */
+  status: 'verified' | 'incomplete' | 'invalid';
+  /** ok null: the evidence for that check is not in the receipt. */
+  signature_checks: Array<{check: string; ok: boolean | null; detail: string}>;
+  errors: string[];
+  /** What only the server says, read strictly; null when the receipt cannot be read. */
+  server_claims: null | {signed: false; issuer: {id: string; handle: string | null; pubkey: string};
+    holder: {id: string; handle: string | null; pubkey: string}; slice: NoteReceipt['slice']; backing_type: NoteReceiptBackingType;
+    as_of: string | null; age_seconds: number | null; stale: boolean; journal_seq: number | null; tracker_state: string | null;
+    movable_units: number | null; covered_units: number | null; guarantee_state: string | null;
+    cover_by_signed_dates: 'within_window' | 'before_due' | 'expired' | null; contradictions: string[]};
+  /** 'unverified': reserve or HTLC evidence, which nothing verifies yet (never treat it as funded). */
+  reserve_proof: 'unavailable' | 'unverified';
+  limitations: string[];
+}
+/**
+ * Check a valun-note-receipt/1 offline (the Python verify_note_receipt): every signature over a message rebuilt from the
+ * receipt's own fields, and the server's claims kept apart. No network; never throws for a malformed receipt.
+ */
+export function verifyNoteReceipt(receipt: unknown, options?: {nowMs?: number | null}): NoteReceiptVerification;
+export const NOTE_RECEIPT_PROTOCOL: 'valun-note-receipt/1';
+export const NOTE_RECEIPT_BACKING: readonly NoteReceiptBackingType[];
+export const NOTE_RECEIPT_MAX_TRANSFERS: number;
+export const NOTE_RECEIPT_STALE_MS: number;
+export const NOTE_RECEIPT_LIMITS: readonly string[];
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Protocol helpers

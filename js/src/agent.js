@@ -35,6 +35,7 @@ import * as nv from './novation.js';
 import {
   NETWORK, NETWORKS, PILOT_RETIRED_ON, UNIT, amountText, profileNetwork, retiredPilot, sha256Hex, termsHash,
 } from './protocol.js';
+import {verifyNoteReceipt} from './records.js';
 import {utf8} from './bytes.js';
 import * as sandbox from './sandbox.js';
 import {extractText} from './sandbox.js';
@@ -292,7 +293,8 @@ export function guaranteesWaiting(g) {
   return out;
 }
 
-const PORTABLE_GUARANTEE_FIELDS = ['scope', 'origin_deal_id', 'your_covered_units', 'follows_note_transfers', 'portable_backing'];
+const PORTABLE_GUARANTEE_FIELDS = ['scope', 'origin_deal_id', 'your_covered_units', 'follows_note_transfers', 'portable_backing',
+  'visibility', 'covers_you', 'effective_cover_for_you', 'callable_for_you', 'total_callable_across_holders'];
 const GUARANTEE_META_FIELDS = ['backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning',
   'currently_covered_debt', 'scope_exhausted', 'status_note', ...PORTABLE_GUARANTEE_FIELDS];
 
@@ -557,6 +559,77 @@ const TEXT_FIELDS = ['title', 'description', 'deliverable'];
 
 /** Python's isinstance(v, int) and not isinstance(v, bool), for JSON numbers (a safe integer). */
 const whole = v => typeof v === 'number' && Number.isSafeInteger(v);
+
+// valun_deal's receipt_verification (#231): when the payer offers to pay you with another participant's note, the
+// receipts the server points to (payment_issuer.note_receipt, payment.note_receipt), read and checked offline. At most
+// this many. The Python core's note_receipt_pointer and note_receipt_verification.
+const RECEIPTS_READ_MAX = 8;
+const RECEIPT_VERIFICATION_MEANS = 'Your client read each receipt and checked it offline. Its signatures show what keys signed; that the payer holds the '
+  + 'units, what can move and the cover are the server\'s unsigned statement, which can change before you are paid. '
+  + 'matches_this_offer: the receipt is of this payer and of the note issuer of this payment, on the deal\'s tracker. '
+  + 'incomplete: proofs the issuer has not allowed it to show; the payer may hand you its own complete copy (check it with '
+  + 'valun verify-receipt).';
+const dictAt = (o, k) => (isDict(o) && isDict(get(o, k)) ? o[k] : {});
+
+function noteReceiptPointer(d) {
+  for (const key of ['payment_issuer', 'payment']) {
+    const v = get(d, key);
+    if (isDict(v) && isDict(get(v, 'note_receipt'))) return v.note_receipt;
+  }
+  return null;
+}
+
+async function noteReceiptVerification(c, d, pointer, nowMs) {
+  const terms = dictAt(dictAt(d, 'current'), 'terms');
+  const payer = dictAt(terms, 'payer'), price = dictAt(terms, 'price');
+  const pi = isDict(get(terms, 'payment_issuer')) ? terms.payment_issuer : null;
+  const issuerId = pi ? get(pi, 'id') : get(dictAt(dictAt(d, 'payment'), 'issuer'), 'id');
+  const entries = Array.isArray(get(pointer, 'receipts')) ? pointer.receipts : [];
+  const out = {means: RECEIPT_VERIFICATION_MEANS, receipts: [], limitations: []};
+  const without = get(pointer, 'units_without_receipt');
+  if (whole(without) && without > 0) out.units_without_receipt = without;
+  if (entries.length > RECEIPTS_READ_MAX) out.receipts_not_read = entries.length - RECEIPTS_READ_MAX;
+  for (const raw of entries.slice(0, RECEIPTS_READ_MAX)) {
+    const entry = isDict(raw) ? raw : {};
+    const origin = get(entry, 'origin_deal_id'), units = get(entry, 'units');
+    const it = {origin_deal_id: origin, units_offered: whole(units) ? units : null};
+    if (typeof get(payer, 'id') !== 'string') {
+      out.receipts.push({...it, error: 'no_payer', message: 'the terms name no payer'});
+      continue;
+    }
+    let r;
+    try {
+      r = await c.dealReceipt(origin, {holder: payer.id});
+    } catch (e) {
+      if (!isValunError(e)) throw e;
+      out.receipts.push({...it, error: e.code, message: e.message});
+      continue;
+    }
+    const v = verifyNoteReceipt(r, {nowMs});
+    const claims = v.server_claims, other = [];
+    if (claims) {
+      if (claims.slice.origin_deal_id !== origin) other.push('it is the receipt of another deal');
+      if (claims.holder.id !== payer.id) other.push('its holder is not the payer of this deal');
+      else if (claims.holder.pubkey !== get(payer, 'pubkey')) {
+        other.push('its holder key is not the payer\'s key in these terms (units under a replaced key cannot be passed on)');
+      }
+      if (claims.issuer.id !== issuerId) other.push('its issuer is not the note issuer of this payment');
+      else if (pi && claims.issuer.pubkey !== get(pi, 'pubkey')) other.push('its issuer key is not the payment_issuer key these terms name');
+      if (claims.slice.unit !== get(price, 'unit') || get(r, 'network') !== get(terms, 'network')) other.push('it is of another network or unit than this deal');
+      const originTerms = get(dictAt(dictAt(r, 'origin'), 'agreement'), 'terms');
+      if (isDict(originTerms) && ['tracker_nft_id', 'denomination'].some(k => get(originTerms, k) !== get(terms, k))) {
+        other.push('its note is on another tracker than this deal\'s');
+      }
+    }
+    out.receipts.push({...it, status: v.status, matches_this_offer: claims !== null && other.length === 0,
+      problems: [...v.errors, ...other], unavailable: v.signature_checks.filter(x => x.ok === null).map(x => x.check),
+      server_says: claims === null ? null : {slice_units: claims.slice.amount,
+        ...Object.fromEntries(['movable_units', 'covered_units', 'backing_type', 'guarantee_state', 'cover_by_signed_dates', 'stale'].map(k => [k, claims[k]]))},
+      reserve_proof: v.reserve_proof});
+    for (const x of v.limitations) if (!out.limitations.includes(x)) out.limitations.push(x);
+  }
+  return out;
+}
 
 /** A whole-number argument of a guarantee tool, or its default (null: required). The Python core's _guarantee_int. */
 function guaranteeInt(a, k, dflt) {
@@ -3977,12 +4050,22 @@ export class ValunAgent {
         out.terms = get(g, 'terms');
         out.covers = get(g, 'covers');
         out.what_this_means = get(g, 'what_this_means');
-        try {
-          const chk = await c.verifyGuarantee(g);
-          out.checked_by_your_client = {terms_hash_recomputed: chk.terms_hash, backer_signature_valid: true};
-        } catch (e) {
-          if (!isValunError(e)) throw e;
-          out.checked_by_your_client = {problem: e.code, message: e.message};
+        if (get(g, 'visibility') === 'non_party_summary' && !isDict(get(g, 'terms'))) {
+          out.checked_by_your_client = {
+            verified: false, reason: 'non_party_summary',
+            follows_note_transfers: Boolean(get(g, 'follows_note_transfers')),
+            message: 'creditor-bound guarantee terms are visible only to its named parties; '
+              + 'this guarantee stays with its named creditor and does not follow note transfers'};
+        } else {
+          try {
+            const chk = await c.verifyGuarantee(g);
+            const checked = {terms_hash_recomputed: chk.terms_hash, backer_signature_valid: true};
+            if (isDict(get(g, 'acceptance'))) checked.creditor_acceptance_signature_valid = true;
+            out.checked_by_your_client = checked;
+          } catch (e) {
+            if (!isValunError(e)) throw e;
+            out.checked_by_your_client = {problem: e.code, message: e.message};
+          }
         }
       }
       return out;
@@ -4170,6 +4253,16 @@ export class ValunAgent {
     const c = this.client();
     const [did] = required(a, ['deal_id'], false);
     const d = await c.deal(did);
+    if (isDict(d) && get(d, 'visibility') === 'non_party_summary') {
+      const out = {};
+      if (typeof get(d, 'summary') === 'string' && d.summary) out.summary = d.summary;
+      for (const k of ['id', 'visibility', 'exists', 'status', 'your_role', 'payer', 'payee', 'price', 'credit_note',
+        'portable_guarantees', 'what_this_means', 'labels']) {
+        const v = get(d, k);
+        if (v !== null && v !== undefined) out[k] = v;
+      }
+      return out;
+    }
     // A payment of this deal that the server held for the owner and that ended unreleased (rejected in the owner
     // console, or void) is recorded as not applied, so that paying the deal again is not blocked by it (as the Python
     // agent does; the approval probe's D2).
@@ -4304,6 +4397,8 @@ export class ValunAgent {
       if (truthy(get(n, 'signature_withheld'))) out.credit_note.signature = 'withheld until the Basis tracker records the note';
     }
     if ((get(d, 'payment') ?? null) !== null) out.payment = d.payment;   // circulating credit: the payment by transfer, as shown
+    const pointer = noteReceiptPointer(d);     // #231: offered another's note as payment, check its receipts offline
+    if (pointer !== null && get(d, 'your_role') === 'payee') out.receipt_verification = await noteReceiptVerification(c, d, pointer, now);
     if (get(d, 'your_role') === 'payer' && PAYABLE.includes(st) && await this.#offersCirculation(c, d)) {
       try {
         out.how_you_can_pay = await ValunAgent.#howYouCanPay(c, did);

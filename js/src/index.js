@@ -18,6 +18,11 @@ export {
 export * as basis from './basis.js';
 // A participant's own records of its credit edges (port of the Python records.py).
 export * as records from './records.js';
+// Offline verification of a note receipt (valun-note-receipt/1; port of the Python records.verify_note_receipt).
+export {
+  verifyNoteReceipt, NOTE_RECEIPT_PROTOCOL, NOTE_RECEIPT_BACKING, NOTE_RECEIPT_MAX_TRANSFERS, NOTE_RECEIPT_STALE_MS,
+  NOTE_RECEIPT_LIMITS,
+} from './records.js';
 // Circulating credit, client side: the signing firewall (port of the Python novation.py; PROTOCOL.md 15.3).
 export * as novation from './novation.js';
 // Settlement on Ergo testnet (the testnet network): addresses, context-extension order, checks; signing loads ergo-lib

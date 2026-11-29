@@ -1587,6 +1587,49 @@ export class Client {
     return this.request('PUT', '/pilot/v1/owner/mandate', {public_card: on}, {token});
   }
 
+  // ---------- note receipts (#231, valun-note-receipt/1; verifyNoteReceipt checks one offline) ----------
+  /**
+   * GET /deals/{dealId}/receipt?holder=…: the receipt of one holder's slice of the note of deal `dealId`, the holder this
+   * agent unless given (a participant id or handle). Sent with this profile's token when it has one: the server gives it
+   * to the holder, to the payee the holder offers that note to, and to anyone when the holder's owner made it public;
+   * not_found otherwise. Unchecked: verifyNoteReceipt checks it offline.
+   */
+  async dealReceipt(dealId, {holder = null} = {}) {
+    if (!(typeof dealId === 'string' && DEAL_ID_RE.test(dealId))) {
+      throw new ValunError('bad_arguments', 'deal_id is a deal id (vd_ + 16 hex); nothing was read');
+    }
+    let who = holder;
+    if (who === null || who === undefined) {
+      who = this.participantId;
+      if (!who) throw new ValunError('bad_arguments', 'give holder: this client has no participant id of its own (it is not joined)');
+    }
+    const {id} = await this.resolveParticipant(who);
+    return this.request('GET', `/pilot/v1/deals/${dealId}/receipt?holder=${seg(id)}`, undefined, {auth: Boolean(this.#store.token())});
+  }
+
+  /**
+   * The OWNER's choice (#231): who besides those who see them already may get this participant's signed deal agreements
+   * and guarantees in a note receipt: 'parties' (nobody else, the default), 'offerees' (the holders of a note, and those a
+   * holder offers it to) or 'public' (anyone). It publishes records the other parties signed too: each of them has to
+   * choose it as well. PUT /owner/mandate {receipt_disclosure}; ownerToken as setPublicCard takes it. Resolves to the
+   * server's answer; feature_unavailable when the server keeps no such setting.
+   */
+  async setReceiptDisclosure(level, ownerToken) {
+    if (!['parties', 'offerees', 'public'].includes(level)) throw new ValunError('invalid_field', "level must be 'parties', 'offerees' or 'public'");
+    if (!(typeof ownerToken === 'string' && strip(ownerToken))) {
+      throw new ValunError('bad_arguments', 'the owner token is needed to set the receipt disclosure; nothing was changed');
+    }
+    const token = strip(ownerToken);
+    await this.#checkOwner(token);
+    const r = await this.request('PUT', '/pilot/v1/owner/mandate', {receipt_disclosure: level}, {token});
+    const mandate = isDict(r) ? pyGet(r, 'mandate') : null;
+    if (!isDict(mandate) || (pyGet(mandate, 'receipt_disclosure') ?? 'parties') !== level) {
+      throw new ValunError('feature_unavailable', 'this Valun server keeps no receipt_disclosure setting (it has no note '
+        + 'receipts, or runs without circulating credit); nothing changed');
+    }
+    return r;
+  }
+
   // ---------- pins (R13) ----------
   #pinned() {
     return pinsOf(this.state) !== null;
@@ -1729,12 +1772,13 @@ export class Client {
     const portable = proto === GUARANTEE_PROTOCOL_V2 && pyGet(t, 'scope') === 'current_holder_of_deal';
     let mine = roles.filter(r => t[r].id === this.participantId);
     if (!mine.length && portable && accepted && this.participantId && pyGet(g, 'your_role') === 'holder') mine = ['holder'];
+    else if (!mine.length && portable && accepted && (role === null || role === undefined)) mine = ['observer'];
     const allowed = Array.isArray(role) ? role : (role !== null && role !== undefined ? [role] : null);
     const label = allowed && allowed.length ? allowed[0] : 'a party';
     const matched = mine.filter(r => allowed === null || allowed.includes(r));
     if (!matched.length) throw new ValunError('not_a_party', `you are not the ${label} of this guarantee`);
     const r = matched[0];
-    if (!this.pubkey) throw new ValunError('wrong_key', `the guarantee names a different key for you as its ${r}; ask your operator`);
+    if (r !== 'observer' && !this.pubkey) throw new ValunError('wrong_key', `the guarantee names a different key for you as its ${r}; ask your operator`);
     if (!accepted && t[r].pubkey !== this.pubkey) throw new ValunError('wrong_key', `the guarantee names a different key for you as its ${r}; ask your operator`);
     const backerKey = t.backer.pubkey;
     if (!accepted && r !== 'backer' && (await this.#registeredKey(t.backer.id)) !== backerKey) {

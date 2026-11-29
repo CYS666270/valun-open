@@ -81,6 +81,14 @@ class TestVerifyCheck(unittest.TestCase):
         self.assertFalse(r2['ok'])
         self.assertEqual(r2['proves'], [])
 
+    def test_unhashable_terms_reports_failed_check_without_attribute_error(self):
+        w = World()
+        bad = copy.deepcopy(w.check)
+        bad['current']['terms']['bad_float'] = 1.5
+        r = R.verify_check(bad, network=NET, pinned=w.pinned)
+        self.assertFalse(r['ok'])
+        self.assertIn('check: terms hash', failed(r))
+
     def test_a_flipped_verdict_breaks_the_reviewer_s_signature(self):
         w = World()
         t = copy.deepcopy(w.check)

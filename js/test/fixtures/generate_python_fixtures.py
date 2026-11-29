@@ -3221,6 +3221,76 @@ def portable_backing_scenarios():
     return S
 
 
+def note_receipt_scenarios():
+    """#231: valun_deal as the payee of a deal the payer offers to pay with another's note: the receipt the server points to
+    read and checked offline (genuine, made up under other keys, refused), recorded after every scenario before it."""
+    S = []
+
+    def add(name, tool, args, routes=None, store='alice', agent=None, state=None):
+        S.append({'name': name, 'tool': tool, 'args': args, 'routes': routes or {}, 'store': store, 'agent': agent or {},
+                  'state': state or {}})
+    origin, offer_id = 'vd_' + '23' * 8, 'vd_' + '31' * 8
+    o_terms = make_terms(origin, 'frank', 'frank', 'bob', 'research', 'research for frank', 'markdown', 30)
+    e_terms = dict(make_terms(offer_id, 'bob', 'bob', 'alice', 'brief', 'a brief', 'markdown', 10),
+                   payment_issuer={'id': ID['frank'], 'pubkey': K['frank']['pubkey']})
+    pointer = {'protocol': 'valun-note-receipt/1', 'holder': {'id': ID['bob'], 'handle': 'bob'}, 'issuer': {'id': ID['frank'], 'handle': 'frank'},
+               'offered_units': 12, 'units_without_receipt': 2,
+               'receipts': [{'origin_deal_id': origin, 'units': 10, 'receipt_url': f"/pilot/v1/deals/{origin}/receipt?holder={ID['bob']}"}],
+               'means': 'The origin lots these offers would move.'}
+    view = deal_view(e_terms, 'bob', your_role='payee', other='bob',
+                     payment_issuer={'id': ID['frank'], 'handle': 'frank', 'pubkey': K['frank']['pubkey'],
+                                     'words': 'bob will pay by passing alice a note issued by frank', 'note_receipt': pointer})
+
+    def receipt(signer='frank'):
+        terms = dict(o_terms, payer={'id': ID['frank'], 'pubkey': K[signer]['pubkey']})
+        h = vc.terms_hash(terms)
+        msg = vb.note_message(bytes.fromhex(K[signer]['pubkey']), bytes.fromhex(K['bob']['pubkey']), 30, T0_MS - 100_000,
+                              bytes.fromhex(NFT), DENOM)
+        return {'protocol': 'valun-note-receipt/1', 'network': vc.NETWORK, 'complete': True,
+                'issuer': {'id': ID['frank'], 'handle': 'frank', 'pubkey': K[signer]['pubkey']},
+                'holder': {'id': ID['bob'], 'handle': 'bob', 'pubkey': K['bob']['pubkey']},
+                'slice': {'lot_id': origin, 'origin_deal_id': origin, 'amount': 30, 'unit': 'PC'},
+                'origin': {'agreement': {'terms': terms, 'terms_hash': h, 'proposer_signature': sign(signer, vc.statement('propose', h)),
+                                         'acceptor_signature': sign('bob', vc.statement('accept', h))},
+                           'issuance': {'issuer_pubkey': K[signer]['pubkey'], 'recipient_pubkey': K['bob']['pubkey'], 'total': 30,
+                                        'timestamp': T0_MS - 100_000, 'signature': vb.sign(msg, bytes.fromhex(K[signer]['secret'])).hex()}},
+                'transfer_chain': [], 'backing': {'type': 'none'},
+                'server_attestation': {'signed': False, 'means': 'unsigned', 'as_of': '2026-11-06T11:59:00.000Z', 'journal_seq': 7,
+                                       'tracker_state': None, 'movable_units': 30, 'covered_units': 0, 'guarantee_state': None,
+                                       'holder_is_original_creditor': True}}
+    route = f"GET /pilot/v1/deals/{origin}/receipt?holder={ID['bob']}"
+    get = {f'GET /pilot/v1/deals/{offer_id}': {'body': view}}
+    add('receipt_231: valun_deal checks the receipt of the note offered to me', 'valun_deal', {'deal_id': offer_id},
+        {**get, route: {'body': receipt()}}, state={'pins': dict(PINS)})
+    add('receipt_231: a self-consistent receipt under another issuer key does not match the offer', 'valun_deal', {'deal_id': offer_id},
+        {**get, route: {'body': receipt('erin')}}, state={'pins': dict(PINS)})
+    add('receipt_231: a receipt the server refuses is reported, not checked', 'valun_deal', {'deal_id': offer_id},
+        {**get, route: {'status': 404, 'body': {'error': 'not_found', 'message': 'no note receipt is available for this deal and holder'}}},
+        state={'pins': dict(PINS)})
+    return S
+
+
+def note_receipt_cases():
+    """records.verify_note_receipt's whole outcome on every case of spec/vectors/note-receipts.json (receipts written from
+    the server's code by spec/vectors/generate-note-receipts.mjs), for verifyNoteReceipt to match word for word."""
+    with open(os.path.join(HERE, '..', '..', '..', 'spec', 'vectors', 'note-receipts.json'), 'rb') as fh:
+        raw = fh.read().replace(b'\r\n', b'\n')
+    vectors = json.loads(raw)
+    out = []
+    for case in vectors['cases']:
+        receipt = json.loads(json.dumps(vectors['receipts'][case['receipt']]))
+        for edit in case['edits']:
+            target = receipt
+            for step in edit['path'][:-1]:
+                target = target[step]
+            if edit.get('delete'):
+                del target[edit['path'][-1]]
+            else:
+                target[edit['path'][-1]] = json.loads(json.dumps(edit['value']))
+        out.append({'name': case['name'], 'outcome': vr.verify_note_receipt(receipt, now_ms=case['now_ms'])})
+    return {'vectors_sha256': hashlib.sha256(raw).hexdigest(), 'limits': list(vr.NOTE_RECEIPT_LIMITS), 'cases': out}
+
+
 def main():
     P = parity()
     scen = run_scenarios()
@@ -3235,6 +3305,8 @@ def main():
     scen += run_scenarios(review_scenarios)
     scen += run_scenarios(newcomer_scenarios)         # the Nov 18 fresh-join run: its deal views sign, so last
     scen += run_scenarios(portable_backing_scenarios)  # fix inbox #195(b): valun-guarantee/2 portable cover
+    scen += run_scenarios(note_receipt_scenarios)    # #231: note receipts in valun_deal (they sign, so last)
+    note_receipts = note_receipt_cases()             # #231: they sign nothing
     hashes = source_hashes()                 # after everything ran: every module the reference imported is listed
     with open(os.path.join(TESTS, 'test_novation.py'), 'rb') as fh:     # the decision table novation_cases records
         tests_sha = {'test_novation.py': hashlib.sha256(fh.read().replace(b'\r\n', b'\n')).hexdigest()}
@@ -3250,6 +3322,8 @@ def main():
                                 'python_sources_sha256': hashes, 'base': BASE, 't0_ms': T0_MS, 'token': TOKEN, 'ids': ID,
                                 'keys': {n: {'label': k['label'], 'pubkey': k['pubkey']} for n, k in K.items()},
                                 'base_routes': base_routes(), 'dns': DNS, 'scenarios': scen, 'client_scenarios': client_scen})
+    write('note-receipt-python.json', {'generated_by': 'js/test/fixtures/generate_python_fixtures.py',
+                                       'python_sources_sha256': hashes, **note_receipts})
 
 
 if __name__ == '__main__':

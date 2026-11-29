@@ -101,7 +101,7 @@ def _deal_signatures(deal, out, label):
     try:
         h = vc.terms_hash(terms)
     except vc.ValunError as e:
-        out.append({'check': f'{label}: terms hash', 'ok': False, 'detail': e.message})
+        out.append({'check': f'{label}: terms hash', 'ok': False, 'detail': str(e)})
         return terms, None
     out.append({'check': f'{label}: terms hash', 'ok': h == agr.get('terms_hash') == cur.get('terms_hash'),
                 'detail': f'recomputed {h[:16]}..., agreed {str(agr.get("terms_hash"))[:16]}...'})

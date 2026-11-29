@@ -714,6 +714,51 @@ class PortableBacking195b(unittest.TestCase):
         self.assertEqual(rel['guarantee']['state'], 'active')
         self.assertIn("other holders' cover is unaffected", rel['what_happened'])
 
+    def test_non_party_observer_portable_and_creditor_bound_summaries_and_deal_summary(self):
+        """M-108 + M-036 addendum + #262(a): stranger Dave inspecting before accepting."""
+        w = World()
+        gid = self.agent(w, 'bob').call('valun_offer_guarantee', {
+            'issuer': 'alice', 'creditor': 'charlie', 'cap': 5, 'due_in_hours': 0,
+            'scope': 'current_holder_of_deal', 'origin_deal_id': self.ORIGIN,
+        })['guarantee']['guarantee_id']
+        self.agent(w, 'charlie').call('valun_respond_guarantee', {'guarantee_id': gid, 'action': 'accept'})
+
+        # 1. Portable valun-guarantee/2 non_party_summary includes terms + signatures so stranger Dave verifies offline!
+        acc_sig = sign_text(CHARLIE, vc.statement('guarantee-accept', w.g[gid]['terms_hash']))
+        w.view_patch = {'visibility': 'non_party_summary', 'your_role': 'none', 'covers_you': False,
+                        'your_covered_units': 0, 'callable_for_you': 0, 'acceptance': {'signature': acc_sig}}
+        dave = self.agent(w, 'dave')
+        g_portable = dave.call('valun_guarantees', {'guarantee_id': gid})
+        self.assertEqual(g_portable['visibility'], 'non_party_summary')
+        self.assertEqual(g_portable['covers_you'], False)
+        self.assertEqual(g_portable['checked_by_your_client']['backer_signature_valid'], True)
+        self.assertEqual(g_portable['checked_by_your_client']['creditor_acceptance_signature_valid'], True)
+        # Stranger observer still cannot call or release!
+        with self.assertRaises(vc.ValunError) as err:
+            dave.call('valun_call_guarantee', {'guarantee_id': gid})
+        self.assertEqual(err.exception.code, 'not_a_party')
+
+        # 2. Creditor-bound valun-guarantee/1 non_party_summary (no terms) reports non_party_summary instead of bad_response!
+        w.view_patch = {'visibility': 'non_party_summary', 'your_role': 'none', 'covers_you': False, 'follows_note_transfers': False, 'terms': None}
+        g_bound = dave.call('valun_guarantees', {'guarantee_id': gid})
+        self.assertEqual(g_bound['checked_by_your_client']['verified'], False)
+        self.assertEqual(g_bound['checked_by_your_client']['reason'], 'non_party_summary')
+        self.assertEqual(g_bound['checked_by_your_client']['follows_note_transfers'], False)
+
+        # 3. Non-party summary on note_issued origin deal (M-036 addendum) passes cleanly through valun_deal without KeyError.
+        w.deals[self.ORIGIN] = {
+            'id': self.ORIGIN, 'visibility': 'non_party_summary', 'exists': True, 'status': 'note_issued',
+            'your_role': 'none', 'summary': 'Origin deal note recorded on tracker.',
+            'payer': {'id': IDS['alice'], 'handle': 'alice'}, 'payee': {'id': IDS['charlie'], 'handle': 'charlie'},
+            'price': {'amount': 5, 'unit': 'PC'}, 'credit_note': {'state': 'recorded', 'amount': 5, 'confirmation': 'confirmed'},
+            'portable_guarantees': [{'guarantee_id': gid, 'cap': 5, 'state': 'active'}],
+        }
+        d_summary = dave.call('valun_deal', {'deal_id': self.ORIGIN})
+        self.assertEqual(d_summary['visibility'], 'non_party_summary')
+        self.assertEqual(d_summary['exists'], True)
+        self.assertEqual(d_summary['status'], 'note_issued')
+        self.assertEqual(d_summary['portable_guarantees'][0]['guarantee_id'], gid)
+
 
 if __name__ == '__main__':
     unittest.main()
