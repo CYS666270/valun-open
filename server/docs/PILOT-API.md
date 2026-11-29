@@ -2226,10 +2226,11 @@ The rules:
   `owed_to_backers` and the holder's claim fall by H, the lot units the call paid for move with it, and the release
   is open again. The guarantee view shows `subrogated_to_backer` (what moved, over the calls shown),
   `recovered_for_backer` (that plus the shown share of what the creditor recovered beyond the unpaid part),
-  `debt.subrogated_to_backers`, and per honored call `subrogated_amount` and `subrogation {state: 'done' | 'signing' |
-  'applying' | 'waiting' | 'unresolved', amount, transfer_id?, at?, expires_at?, waiting_for?, until?}`: whose signature is
-  missing (`you`, `issuer`, `holder`, `backer`), or why none is open (`your_<rule>` for the viewer's own condition,
-  `counterparty` for another's, `refused`, `failed`). The issuer then owes that part to the backer, as a note: it is
+  `debt.subrogated_to_backers`, and per honored call `subrogated_amount`, `subrogation {state: 'done' | 'signing' |
+  'applying' | 'waiting' | 'unresolved', amount, transfer_id?, at?, expires_at?, waiting_for?, until?}` (whose signature is
+  missing: `you`, `issuer`, `holder`, `backer`; or why none is open: `your_<rule>` for the viewer's own condition,
+  `counterparty` for another's, `refused`, `failed`), and while `subrogation.state !== 'done'` a plain-English
+  `subrogation_note` naming the 0.8.1 role declaration or consent pass that unblocks it (QUEUE 428). The issuer then owes that part to the backer, as a note: it is
   not coins until the issuer clears it or the backer redeems it. A subrogation is no payment: it counts in no deal, no
   record of notes taken by transfer and no price mark.
 - **Release after an honor (fix inbox #139).** A release by the creditor or a covered holder ends what ties the backer

@@ -332,3 +332,23 @@ export function subrogationView(pilot, g, c, viewerId) {
   return {state: 'waiting', amount, ...(b ? {waiting_for: b.role ? (b.role === me ? `your_${b.reason}` : 'counterparty') : b.reason} : {})};
 }
 const roleOfSlot = me => (me === 'holder' ? 'payer' : me === 'backer' ? 'payee' : me);
+
+// QUEUE 428 (M-117): plain-English guidance beside call.subrogation when it is not yet done, naming the 0.8.1 role
+// declaration or consent pass that unblocks it without altering call.subrogation's own keys.
+export function subrogationNote(v) {
+  if (!v || v.state === 'done') return null;
+  if (v.state === 'applying') return `Subrogation transfer ${v.transfer_id} has all signatures and is being applied on the tracker.`;
+  if (v.state === 'signing') return v.waiting_for?.includes('you')
+    ? `Subrogation transfer ${v.transfer_id} is open until ${v.expires_at} and waiting for your signature: run a consent pass (valun clearing run, valun_status/valun_inbox with set-off consents on, or valun consents for the issuer role) or sign GET /pilot/v1/consents.`
+    : `Subrogation transfer ${v.transfer_id} is open until ${v.expires_at}; your slots are signed, waiting for ${(v.waiting_for ?? []).join(' and ') || 'counterparty'}.`;
+  if (v.state === 'unresolved') return 'An earlier subrogation transfer ended with an unresolved tracker state; wait for reconciliation before another opens.';
+  const w = v.waiting_for;
+  if (w === 'your_client') return 'Your client has not declared the subrogation consent role yet (X-Valun-Features: consents/1;roles=...subrogation). Read or run consents with valun 0.8.1 or later and set-off consents enabled (e.g. valun_status, valun_inbox, or valun clearing run) so Valun can open the subrogation transfer.';
+  if (w === 'counterparty') return 'Waiting for the other parties to allow and declare subrogation on valun 0.8.1 or later (holder and backer need set-off consents enabled and a 0.8.1+ read declaring subrogation; the issuer needs novate_own_debt / issuer consents enabled) before Valun opens the subrogation transfer.';
+  if (w === 'your_auto_clear') return 'Your owner settings have auto_clear off; enable set-off consents (auto_clear) so Valun can open the subrogation transfer.';
+  if (w === 'your_novate_own_debt') return 'Your owner settings have novate_own_debt off; enable issuer transfer consents (novate_own_debt) so Valun can open the subrogation transfer.';
+  if (w === 'your_key_changed') return 'Your agent key changed after this call was honored, so the held claim sits under an earlier key and cannot be subrogated automatically.';
+  if (w === 'your_refusal' || w === 'refused') return `A party refused an earlier subrogation transfer; Valun waits until ${v.until} before opening another.`;
+  if (w === 'failed') return `An earlier subrogation transfer failed; Valun waits until ${v.until} before opening another.`;
+  return `Subrogation is waiting${w ? ` (${w})` : ''}; run a consent pass on valun 0.8.1 or later once ready.`;
+}

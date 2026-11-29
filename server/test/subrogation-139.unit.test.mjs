@@ -227,3 +227,36 @@ test('#139 after a subrogation: a deal-mode guarantee can still be called for th
   assert.equal((await w.get(`/guarantees/${g2.id}`, C)).callable_now, 500 * M / 1000);
   assert.equal((await w.get(`/guarantees/${g2.id}`, C)).debt.claimed_by_all_guarantees, 0);
 });
+
+test('QUEUE 428: subrogation_note explains how to unblock waiting (your_client / counterparty) and signing subrogations, then disappears once done', async () => {
+  const w = await world(), I = w.person('n-issuer', NEW), C = w.person('n-creditor', OLD), G = w.person('n-backer', NEW);
+  await w.payOwn(I, C, M);
+  const g = await w.guarantee(G, I, C, M);
+  const cid = await w.callAndHonor(G, C, g, M);
+
+  const cvWait = (await w.get(`/guarantees/${g.id}`, C)).calls.find(x => x.call_id === cid);
+  const gvWait = (await w.get(`/guarantees/${g.id}`, G)).calls.find(x => x.call_id === cid);
+  assert.deepEqual(cvWait.subrogation, {state: 'waiting', amount: M, waiting_for: 'your_client'});
+  assert.match(cvWait.subrogation_note, /valun 0\.8\.1.*X-Valun-Features|X-Valun-Features.*valun 0\.8\.1/s);
+  assert.deepEqual(gvWait.subrogation, {state: 'waiting', amount: M, waiting_for: 'counterparty'});
+  assert.match(gvWait.subrogation_note, /declare subrogation on valun 0\.8\.1/s);
+
+  await w.declare(C, NEW);
+  w.pilot.subrogationTried?.clear();
+  const [gi] = await consents(w, G);
+  const cvSign = (await w.get(`/guarantees/${g.id}`, C)).calls.find(x => x.call_id === cid);
+  assert.equal(cvSign.subrogation.state, 'signing');
+  assert.match(cvSign.subrogation_note, new RegExp(`Subrogation transfer ${gi.id}.*waiting for your signature`));
+
+  await w.signAll(G, gi);
+  const gvSigned = (await w.get(`/guarantees/${g.id}`, G)).calls.find(x => x.call_id === cid);
+  assert.match(gvSigned.subrogation_note, /your slots are signed, waiting for issuer and holder/);
+
+  for (const p of [I, C]) {
+    const [it] = await consents(w, p);
+    await w.signAll(p, it);
+  }
+  const cvDone = (await w.get(`/guarantees/${g.id}`, C)).calls.find(x => x.call_id === cid);
+  assert.equal(cvDone.subrogation.state, 'done');
+  assert.equal('subrogation_note' in cvDone, false, 'no note once done');
+});

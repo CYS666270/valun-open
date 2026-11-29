@@ -60,7 +60,7 @@ import {isRollover} from './rollover.mjs';
 // valun-guarantee/3 (surety.mjs imports PilotError and BACKING_LEVELS and uses them only inside functions).
 import {isSurety, validateSurety, startCheck, requireCollateral, observeCollateral, publicObservation, suretyView, suretyWords} from './surety.mjs';
 // Subrogation (fix inbox #139): used only inside functions (subrogation.mjs imports core.mjs, which imports this module).
-import {unsubrogated, subrogatedOf, subrogationView, proposeAfterHonor} from './subrogation.mjs';
+import {unsubrogated, subrogatedOf, subrogationView, subrogationNote, proposeAfterHonor} from './subrogation.mjs';
 
 export const GUARANTEE_PROTOCOL = 'valun-guarantee/1';
 export const GUARANTEE_PROTOCOL_V2 = 'valun-guarantee/2';
@@ -1570,8 +1570,8 @@ export class GuaranteeBook {
   }
   subrogationFields(g, c, viewerId) {
     if (c.state !== 'honored') return {};
-    const v = subrogationView(this.P, g, c, viewerId);
-    return {...(subrogatedOf(c) ? {subrogated_amount: subrogatedOf(c)} : {}), ...(v ? {subrogation: v} : {})};
+    const v = subrogationView(this.P, g, c, viewerId), note = subrogationNote(v);
+    return {...(subrogatedOf(c) ? {subrogated_amount: subrogatedOf(c)} : {}), ...(v ? {subrogation: v} : {}), ...(note ? {subrogation_note: note} : {})};
   }
   // `reserves` (viewFor, viewsFor; the testnet on chain): the Ergo testnet reserves of the backer's and the issuer's
   // keys, also said in what_this_means (reserves-view.mjs guaranteeReserves). `collateral` (/3; viewFor, and the action
