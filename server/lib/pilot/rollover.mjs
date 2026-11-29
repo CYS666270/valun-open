@@ -12,7 +12,10 @@
 //                        are opposite debts of the same two, so the server opens the two-party set-off of them (both edges
 //                        lowered by the price, or by what can still be cancelled), which applies only once both sign it
 //                        (lib/pilot/clearing.mjs; Pilot.proposeDischarge). Applied, the named deal reads discharged (or
-//                        partially_discharged), and every figure of that debt is what the tracker then shows.
+//                        partially_discharged), and every figure of that debt is what the tracker then shows. The payer
+//                        is the named deal's payee, or (QUEUE 420, the law of reflux) any later holder of units of its
+//                        note, which brings them back to their issuer at par: the set-off is then between the two of
+//                        them, and the named deal's payee, no party of it, is told only what it cancelled.
 //   discharge            refused (409 settlement_mode_unavailable): the tracker has no operation by which a holder alone
 //                        lowers what it is owed.
 // Both fail closed: a claim that moved, was set off or redeemed, is claimed or held by a guarantee, is part of an
@@ -84,16 +87,40 @@ export function validateSettlement(pilot, t, proposer) {
   if (b) throw ineligible(t, b);
 }
 
-// The discharge's named deal, as far as Valun's records say (validateSettlement): a deal between the same two in which
-// this deal's payee paid with its own note, recorded, in the same unit, with at least this price left to discharge.
+// Whether `holderId` holds units of deal `id`'s note on its origin lot (lots.mjs).
+const holdsPart = (s, id, holderId) => (s.origin_lots?.[id]?.slices ?? []).some(x => x.holder_id === holderId && x.units > 0);
+
+// The claim a discharge by `holderId` cancels of deal `prior`'s note (QUEUE 420): {issuer: the key that signed that note,
+// recipient: the holder's key that holds its units}, its current key when units sit on it, else an earlier one (then
+// dischargeBlock and dischargePlan say frozen_key). The deal's own payee holding none of it keeps the note's own pair,
+// whose tracker read then says what is left there (nothing, once all of it was passed on: QUEUE 409).
+export function claimKeysOf(pilot, prior, holderId) {
+  const n = pilot.noteKeysOf(prior), own = holderId === prior.payee, key = pilot.s.participants[holderId]?.pubkey ?? null;
+  // A slice that names no key is the payee's from the note itself, or else on the holder's key (as lots.mjs reads it).
+  const keys = (pilot.s.origin_lots?.[prior.id]?.slices ?? []).filter(x => x.holder_id === holderId && x.units > 0).map(x => x.holder_pubkey ?? (own ? n.recipient : key));
+  if (!keys.length) return own ? n : {issuer: n.issuer, recipient: key};
+  return {issuer: n.issuer, recipient: key && keys.includes(key) ? key : keys.find(Boolean) ?? null};
+}
+
+// The discharge's named deal, as far as Valun's records say (validateSettlement): a deal in which this deal's payee paid
+// with its own note, recorded, in the same unit, with at least this price left to discharge, and whose note this deal's
+// payer holds: as that deal's payee, or (QUEUE 420, the law of reflux) as a later holder of units of it, which it brings
+// back to their issuer at par for its work.
 function validateDischarge(pilot, t, proposer) {
   const s = pilot.s, id = t.supersedes_deal_id, prior = Object.hasOwn(s.deals, id) ? s.deals[id] : null;
-  const handle = x => s.participants[x]?.handle ?? x, parties = [t.payer.id, t.payee.id];
-  // As for a rollover, one message for a deal that does not exist and one that is not between these two.
-  if (!prior || !parties.includes(prior.payer) || !parties.includes(prior.payee) || !pilot.visibleTo(prior, proposer))
-    throw badTarget(t, 'not_between_parties', `supersedes_deal_id must name a deal in which ${t.payee.id} pays ${t.payer.id} (${id} is not one)`);
-  if (prior.payer !== t.payee.id || prior.payee !== t.payer.id)
-    throw badTarget(t, 'wrong_roles', `deal ${id} has the same payer as these terms (${handle(prior.payer)}). A bilateral discharge is work done by the one who owes for the one it owes: its payee is the payer of the deal it names. To restate what ${handle(prior.payer)} owes without new debt, use settlement_mode "rollover"`);
+  const handle = x => s.participants[x]?.handle ?? x;
+  // As for a rollover, one message for a deal that does not exist and one this payer neither was paid with nor holds a
+  // part of, so that nobody learns of others' deals.
+  const notOne = () => badTarget(t, 'not_between_parties', `supersedes_deal_id must name a deal in which ${t.payee.id} pays ${t.payer.id} (${id} is not one)`);
+  if (!prior) throw notOne();
+  if (prior.payer === t.payer.id) {
+    if ([prior.payer, prior.payee].includes(proposer.id) && pilot.visibleTo(prior, proposer))
+      throw badTarget(t, 'wrong_roles', `deal ${id} has the same payer as these terms (${handle(prior.payer)}). A bilateral discharge is work done by the one who owes for the one it owes: its payee is the payer of the deal it names. To restate what ${handle(prior.payer)} owes without new debt, use settlement_mode "rollover"`);
+    throw notOne();
+  }
+  const original = t.payer.id === prior.payee && pilot.visibleTo(prior, proposer);
+  const holder = holdsPart(s, id, t.payer.id) && [t.payer.id, t.payee.id].includes(proposer.id);
+  if (prior.payer !== t.payee.id || !(original || holder)) throw notOne();
   if (prior.status !== 'note_issued' || prior.credit_note?.state !== 'recorded') {
     const rolled = prior.status === 'rolled_over' ? prior.agreement.terms.supersedes_deal_id : null;
     throw badTarget(t, 'not_note_issued', rolled ? `deal ${id} is a rollover of deal ${rolled}, whose note records the debt: name deal ${rolled}`
@@ -246,19 +273,22 @@ export const dischargeOpen = d => (d.discharge ? d.discharge.state === 'pending'
 // {reason, message, extra}. `excludeDealId`: the discharge deal being checked, which does not count against itself.
 export function dischargeBlock(pilot, t, {excludeDealId = null} = {}) {
   const s = pilot.s, id = t.supersedes_deal_id, prior = s.deals[id];
-  const I = s.participants[t.payee.id], H = s.participants[t.payer.id], {issuer, recipient} = pilot.noteKeysOf(prior);
+  const I = s.participants[t.payee.id], H = s.participants[t.payer.id], {issuer, recipient} = claimKeysOf(pilot, prior, H.id);
   if (I.status !== 'active' || H.status !== 'active' || I.pubkey !== issuer || H.pubkey !== recipient)
     return block('frozen_key', 'its note is between keys one of the two no longer uses (a key was rotated or revoked)');
-  // One discharge between the two at a time, whichever way it runs (both use both edges), and none beside a rollover of
-  // the same deal.
+  // One discharge between the two at a time, whichever way it runs (both use both edges), one of the deal at a time
+  // whoever holds its note (QUEUE 420), and none beside a rollover of it. A deal of other parties is not named.
   for (const d of Object.values(s.deals)) {
-    if (d.id === excludeDealId || ![d.payer, d.payee].includes(I.id) || ![d.payer, d.payee].includes(H.id)) continue;
+    if (d.id === excludeDealId) continue;
+    const pair = [d.payer, d.payee].includes(I.id) && [d.payer, d.payee].includes(H.id);
+    if (!pair && (d.agreement?.terms ?? pilot.current(d).terms).supersedes_deal_id !== id) continue;
     pilot.sweep(d);
     const terms = d.agreement?.terms ?? pilot.current(d).terms;
     if (isDischarge(terms) && dischargeOpen(d))
-      return block('discharge_pending', `another bilateral discharge between ${H.handle} and ${I.handle} is under way (deal ${d.id}); that one must end first`, {deal_id: d.id});
+      return pair ? block('discharge_pending', `another bilateral discharge between ${H.handle} and ${I.handle} is under way (deal ${d.id}); that one must end first`, {deal_id: d.id})
+        : block('discharge_pending', 'another bilateral discharge of it is under way; that one must end first');
     if (isRollover(terms) && terms.supersedes_deal_id === id && statusClass(d.status)?.committed)
-      return block('rollover_pending', `a rollover of it is agreed or being accepted (deal ${d.id}); that one must end first`, {deal_id: d.id});
+      return block('rollover_pending', `a rollover of it is agreed or being accepted${pair ? ` (deal ${d.id})` : ''}; that one must end first`, pair ? {deal_id: d.id} : {});
   }
   const book = pilot.guarantees;
   if (book?.list().some(g => g.issuer === I.id && g.calls.some(c => UNPAID_CALL.has(c.state) && book.callHolder(g, c) === H.id)))
@@ -282,7 +312,7 @@ export async function assertDischargeTarget(pilot, t, {excludeDealId = null, pro
   pilot.guarantees?.lapseStale(ledger);
   const b = dischargeBlock(pilot, t, {excludeDealId});
   if (b) throw undischargeable(t, b);
-  const s = pilot.s, prior = s.deals[t.supersedes_deal_id], {issuer, recipient} = pilot.noteKeysOf(prior), k = edgeKey(issuer, recipient);
+  const s = pilot.s, prior = s.deals[t.supersedes_deal_id], {issuer, recipient} = claimKeysOf(pilot, prior, t.payer.id), k = edgeKey(issuer, recipient);
   const I = s.participants[t.payee.id], H = s.participants[t.payer.id], price = t.price.amount;
   const n = await pilot.basis.note(issuer, recipient);
   const total = Number(n?.amount_collected ?? 0), redeemed = Number(n?.amount_redeemed ?? 0), owed = total - redeemed;
@@ -338,7 +368,7 @@ const edgeStateOf = n => ({total: Number(n.amount_collected), timestamp: n.times
 // again) or {void: reason} (it can no longer happen).
 export async function dischargePlan(pilot, d) {
   const s = pilot.s, x = d.discharge, prior = s.deals[x.original_deal_id], H = s.participants[d.payer], I = s.participants[d.payee];
-  const claim = pilot.noteKeysOf(prior), mine = pilot.noteKeysOf(d);          // payee > payer, and payer > payee
+  const claim = claimKeysOf(pilot, prior, H.id), mine = pilot.noteKeysOf(d);          // payee > payer, and payer > payee
   if (H.status !== 'active' || I.status !== 'active' || claim.issuer !== I.pubkey || claim.recipient !== H.pubkey
     || mine.issuer !== H.pubkey || mine.recipient !== I.pubkey) return {void: 'frozen_key'};
   for (const q of [H, I]) { const rule = pilot.clearingParticipantCheck(q); if (rule) return {wait: {reason: 'member_check', member: q.id, rule}}; }
@@ -419,14 +449,28 @@ function dischargeView(pilot, d, p, terms) {
     ...(waiting ? {waiting_for: waiting} : {}), means};
 }
 
-// The discharge deals of original deal d that p may see.
-const dischargesOf = (pilot, d, p) => (d.discharge_deals ?? []).map(id => pilot.s.deals[id]).filter(x => x && pilot.visibleTo(x, p));
+// The discharge deals of original deal d that p may see: its own (QUEUE 420: a later holder's discharge of the note is
+// that holder's deal with the issuer, which the deal's payee is no party of).
+const dischargesOf = (pilot, d, p) => (d.discharge_deals ?? []).map(id => pilot.s.deals[id])
+  .filter(x => x && (x.payer === p.id || x.payee === p.id) && pilot.visibleTo(x, p));
+
+// M-116 (QUEUE 407, 422): what bilateral discharges cancelled of deal d's own note, or null: on a deal one named, all of
+// them together (d.discharged_amount); on a discharge deal, what its own set-off cancelled of its note.
+// {settlement_state: discharged (all of it) | partially_discharged, discharged_amount, discharged_setoff_id}. Set-offs are
+// public; the deal that did it is not named.
+export function noteDischarge(d) {
+  if (d.discharged_amount > 0) return {settlement_state: d.settlement_state ?? null, discharged_amount: d.discharged_amount, discharged_setoff_id: d.discharged_setoff_id ?? null};
+  const x = d.discharge;
+  if (x?.state !== 'applied' || !(x.discharged_amount > 0)) return null;
+  return {settlement_state: x.discharged_amount >= d.agreement.terms.price.amount ? 'discharged' : 'partially_discharged', discharged_amount: x.discharged_amount, discharged_setoff_id: x.setoff_id ?? null};
+}
 
 // What a deal view of p adds for bilateral discharges: on a discharge deal (`shownTerms`: its terms as p sees them)
 // settlement_mode, supersedes_deal_id, discharge, discharge_setoff (while one is live) and what_happened (once its note
 // is recorded); on a deal that one names, discharged_by_deal_id, discharged_setoff_id, discharged_amount and discharges
 // (once a set-off applied; with settlement_state, Pilot.view), pending_discharge and discharge_setoff (while one is
-// under way) and what_happened. Nothing on every other deal.
+// under way) and what_happened. Nothing on every other deal. Of a discharge p is no party of (a later holder's, QUEUE
+// 420), only what it cancelled and its set-off, which is public: never that holder or its deal.
 export function dischargeFields(pilot, d, p, shownTerms) {
   const out = {};
   if (isDischarge(shownTerms)) {
@@ -435,20 +479,32 @@ export function dischargeFields(pilot, d, p, shownTerms) {
     if (setoff) out.discharge_setoff = setoff;
     if (words) out.what_happened = words;
   }
-  const list = dischargesOf(pilot, d, p);
-  if (!list.length) return out;
-  if (d.discharged_amount) Object.assign(out, {discharged_by_deal_id: d.discharged_by_deal_id, discharged_setoff_id: d.discharged_setoff_id,
-    discharged_amount: d.discharged_amount, discharges: d.discharges});
+  const list = dischargesOf(pilot, d, p), ids = new Set(list.map(x => x.id));
+  // The latest set-off that applied was of a discharge p does not see.
+  const elsewhere = d.discharged_amount > 0 && !ids.has(d.discharged_by_deal_id);
+  if (!list.length && !elsewhere) return out;
+  if (d.discharged_amount) Object.assign(out, {...(elsewhere ? {} : {discharged_by_deal_id: d.discharged_by_deal_id}), discharged_setoff_id: d.discharged_setoff_id,
+    discharged_amount: d.discharged_amount, ...(list.length ? {discharges: (d.discharges ?? []).filter(x => ids.has(x.deal_id))} : {})});
   const open = list.find(x => dischargeOpen(x));
   if (open) {
     out.pending_discharge = {deal_id: open.id, amount: open.agreement.terms.price.amount, state: open.discharge ? 'awaiting_setoff' : 'awaiting_delivery_acceptance'};
     const setoff = dischargeSetoffView(pilot, open, p);
     if (setoff) out.discharge_setoff = {...setoff, deal_id: open.id};
   }
-  const said = open?.discharge ? open : list.filter(x => x.discharge && x.discharge.state !== 'pending')
+  const said = open?.discharge ? open : elsewhere ? null : list.filter(x => x.discharge && x.discharge.state !== 'pending')
     .sort((a, b) => Date.parse(a.discharge.ended_at) - Date.parse(b.discharge.ended_at)).at(-1);
   if (said) out.what_happened = dischargeWords(pilot, said);
+  else if (elsewhere) out.what_happened = dischargedElsewhereWords(pilot, d);
   return out;
+}
+
+// What the deal a discharge named says of it to a party that is no party of the discharge whose set-off applied last
+// (QUEUE 420: a later holder's): the deal, how much of its note is cancelled, and that set-off.
+function dischargedElsewhereWords(pilot, d) {
+  const face = d.agreement.terms.price.amount;
+  return d.settlement_state === 'discharged'
+    ? `Original debt under ${d.id} discharged by bilateral set-off ${d.discharged_setoff_id}: all ${amt(face)} of its note is cancelled, and nothing is owed under it now.`
+    : `Original debt under ${d.id} partly discharged by bilateral set-off ${d.discharged_setoff_id} (${amt(d.discharged_amount)} of ${amt(face)} so far).`;
 }
 
 // next_actions a deal view adds for p while a discharge's set-off is pending, on the discharge deal and the one it

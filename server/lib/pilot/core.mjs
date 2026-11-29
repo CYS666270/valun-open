@@ -27,7 +27,7 @@ import {GuaranteeBook, guaranteeStatements} from './guarantees.mjs';
 // Subrogation (fix inbox #139): the transfer that moves what a backer paid for to the backer (lib/pilot/subrogation.mjs,
 // which imports PilotError from here and uses it only inside functions, so the import cycle is safe).
 import {proposeSubrogations, subrogationRoleCheck, subrogationApplyBlock, subrogationApplied, subrogationContext, liveSubrogationsOn, unsubrogated} from './subrogation.mjs';
-import {RECEIPT_DISCLOSURE_LEVELS, receiptPointer} from './receipts.mjs';
+import {RECEIPT_DISCLOSURE_LEVELS, receiptPointer, dischargedInFull} from './receipts.mjs';
 // Ergo testnet reserves on the views an agent reads (QUEUE 388; no import of this module), and the redemption floor
 // beside them (QUEUE 400).
 import {reservesShown, reserveRead, readReserveList, anyReserveOf, belowRedemptionFloor, redemptionFloor, backerReserves, backerReserveWords, reserveStatusWords, RESERVE_LEAD, RESERVE_CAVEAT} from './reserves-view.mjs';
@@ -38,7 +38,8 @@ import {payeeLoopFit, annotateTenders, TENDER_CLASSES} from './loop-fit.mjs';
 // lib/pilot/rollover.mjs, which imports PilotError from here and uses it only inside functions, so the import cycle is
 // safe).
 import {isRollover, addedDebt, validateSettlement, assertSettlementIntent, assertRolloverTarget, rolloverTakesNoNote, additiveDebtWarning, rolloverView, additionalEffect,
-  isDischarge, dischargeOpen, assertDischargeTarget, dischargeTakesOwnNote, dischargeNotice, dischargePlan, dischargeFields, dischargeActions, dischargeSetoffView} from './rollover.mjs';
+  isDischarge, dischargeOpen, assertDischargeTarget, dischargeTakesOwnNote, dischargeNotice, dischargePlan, dischargeFields, dischargeActions, dischargeSetoffView,
+  claimKeysOf, noteDischarge} from './rollover.mjs';
 import {
   migrateOriginLots, portableOpenCallHold, portableOpenCallHoldOnEdge,
   previewPortableTransfer, applySubmittedRedemption, syncOriginLotRedemptions, isPortableGuarantee,
@@ -2495,11 +2496,12 @@ export class Pilot {
     if (isDischarge(cur.terms)) this.holdForDischarge(d);
   }
   // QUEUE 350, a bilateral discharge agreed: the deal it names lists it, and set-offs still collecting signatures on the
-  // claim it is to cancel are superseded (the clearing engine then keeps off its price of that claim: dischargeHolds).
+  // claim it is to cancel (its payer's, QUEUE 420) are superseded (the clearing engine then keeps off its price of that
+  // claim: dischargeHolds).
   holdForDischarge(d) {
     const prior = this.s.deals[d.agreement.terms.supersedes_deal_id];
     prior.discharge_deals = [...new Set([...(prior.discharge_deals ?? []), d.id])];
-    const n = this.noteKeysOf(prior);
+    const n = claimKeysOf(this, prior, d.payer);
     if (this.circulating) this.supersedeSetoffsOn([edgeKey(n.issuer, n.recipient)], 'discharge');
   }
 
@@ -5909,7 +5911,7 @@ export class Pilot {
       this.sweep(d);
       const committed = !!statusClass(d.status)?.committed;
       if (!committed && !(d.discharge?.state === 'pending' && !this.dischargeSetoffLive(d))) continue;
-      const claim = this.noteKeysOf(this.s.deals[t.supersedes_deal_id]);
+      const claim = claimKeysOf(this, this.s.deals[t.supersedes_deal_id], d.payer);
       add(edgeKey(claim.issuer, claim.recipient), committed ? t.price.amount : d.discharge.amount);
       if (!committed) { const n = this.noteKeysOf(d); add(edgeKey(n.issuer, n.recipient), d.discharge.amount); }
     }
@@ -5952,19 +5954,22 @@ export class Pilot {
   }
   // A discharge's set-off applied (setoffApplied; saved by it): the discharge deal records what was cancelled and what the
   // two edges carry now, and the deal it names reads discharged, or partially_discharged while less than its note was.
+  // The two edges are the discharge deal's note and its payer's claim on the issuer (QUEUE 420: a later holder's, not the
+  // named deal's own pair); the named deal's history names the discharge deal only when that is between its own parties.
   dischargeApplied(o) {
     const d = this.s.deals[o.discharge.deal_id];
     if (!d?.discharge || d.discharge.state === 'applied') return;
     const prior = this.s.deals[d.discharge.original_deal_id], amount = o.edges[0].decrease, at = o.applied_at;
     const owed = ({issuer, recipient}) => { const k = edgeKey(issuer, recipient), st = o.tracker_after?.[k]; return st ? Math.max(0, st.total - (o.redeemed_read?.[k] ?? 0)) : 0; };
     const total = (prior.discharged_amount ?? 0) + amount, full = total >= prior.agreement.terms.price.amount;
+    const mine = this.noteKeysOf(d), claim = {issuer: this.noteKeysOf(prior).issuer, recipient: mine.issuer};
     const {waiting, ...rest} = d.discharge;
     d.discharge = {...rest, state: 'applied', setoff_id: o.id, discharged_amount: amount, total_after: total, full,
-      balance_after: {payee_owes_payer: owed(this.noteKeysOf(prior)), payer_owes_payee: owed(this.noteKeysOf(d))}, applied_at: at, ended_at: at};
+      balance_after: {payee_owes_payer: owed(claim), payer_owes_payee: owed(mine)}, applied_at: at, ended_at: at};
     Object.assign(prior, {settlement_state: full ? 'discharged' : 'partially_discharged', discharged_by_deal_id: d.id, discharged_setoff_id: o.id, discharged_amount: total});
     prior.discharges = [...(prior.discharges ?? []), {deal_id: d.id, setoff_id: o.id, amount, at}];
     this.event(d, 'valun', 'discharge_applied', {original_deal_id: prior.id, setoff_id: o.id, amount});
-    this.event(prior, 'valun', 'discharged', {by_deal_id: d.id, setoff_id: o.id, amount, settlement_state: prior.settlement_state});
+    this.event(prior, 'valun', 'discharged', {...(d.payer === prior.payee ? {by_deal_id: d.id} : {}), setoff_id: o.id, amount, settlement_state: prior.settlement_state});
     this.store.audit({type: 'deal.discharged', deal: prior.id, by_deal: d.id, setoff: o.id, amount, total, state: prior.settlement_state});
   }
   // Pending discharges with no live set-off get one again: those of p (its consent poll), or all (the engine's ticks and
@@ -6277,16 +6282,24 @@ export class Pilot {
     const portable = active.map((g, i) => ({guarantee_id: g.id, backer: who(g.backer),
       cap: g.terms.cap.amount, state: g.state, remaining_cap: Math.max(0, g.terms.cap.amount - book.claimed(g)), ...backing[i]}));
     const payer = who(d.payer), payee = who(d.payee), n = portable.length;
+    // M-116 (QUEUE 407, 422): a note since cancelled by a bilateral discharge's set-off says how much and by which set-off
+    // (set-offs are public), never the deal that did it; one cancelled whole has no slice left for a receipt.
+    const gone = noteDischarge(d), whole = !!dischargedInFull(this, d.id);
+    const notShown = 'You are not one of its parties: what was bought, the delivery and the signed records are not shown';
     return {id: d.id, visibility: 'non_party_summary', exists: true, status: d.status, your_role: 'none', payer, payee,
       price: {amount: price.amount, unit: price.unit}, current: null,
       credit_note: {state: cn?.state ?? null, amount: cn?.amount ?? null, confirmation: live ?? cn?.tracker_note?.confirmation ?? null},
+      ...(gone ?? {}),
       portable_guarantees: portable,
       summary: [
         `For this deal ${payer.handle} issued ${payee.handle} a note of ${amt(price.amount)}, which the tracker recorded.`,
-        'You are not one of its parties: what was bought, the delivery and the signed records are not shown, and this does not say how much of that note is still owed or who holds it now.',
+        whole ? `${notShown}. All ${amt(gone.discharged_amount)} of that note has since been discharged by bilateral set-off ${gone.discharged_setoff_id} (0 remains in circulation).`
+          : gone ? `${notShown}. ${amt(gone.discharged_amount)} of that note has been discharged by bilateral set-off ${gone.discharged_setoff_id}, and this does not say how much of the rest is still owed or who holds it now.`
+            : `${notShown}, and this does not say how much of that note is still owed or who holds it now.`,
         n ? `${n === 1 ? '1 active portable guarantee names' : `${n} active portable guarantees name`} this deal (portable_guarantees): such cover goes with units of the note that move by transfer; GET /guarantees/{guarantee_id} shows its terms and whether it covers you.`
           : 'No active portable guarantee names this deal.',
-        `If a holder offers to pay you with this note, GET /deals/${d.id}/receipt?holder={holder_id} shows what you can check.`,
+        whole ? `Because this note is discharged in full, no holder has a live slice of it to pass on (GET /deals/${d.id}/receipt?holder={holder_id} answers 409 note_discharged).`
+          : `If a holder offers to pay you with this note, GET /deals/${d.id}/receipt?holder={holder_id} shows what you can check.`,
         ...(floor ? [floor.redemption_floor_warning] : []),
         ...(issuerReserve ? [`${RESERVE_LEAD}: issuer ${payer.handle}${noteKey === this.s.participants[d.payer]?.pubkey ? '' : ' (the key that signed this note, no longer its current key)'}: ${reserveStatusWords(issuerReserve)}`
           + `${active.map((g, i) => `; ${backerReserveWords(`${who(g.backer).handle} of guarantee ${g.id}`, backing[i])}`).join('')}; ${n ? 'a guarantee locks no tERG itself; ' : ''}${RESERVE_CAVEAT}.`] : []),
@@ -6352,8 +6365,10 @@ export class Pilot {
     } else out.push('This network\'s tracker has no chain: nothing is committed on chain, and nothing is redeemed.');
     out.push(`Check it: GET ${PUBLIC_ORIGIN}/pilot/v1/ledger, the row with issuer_handle ${payer} and recipient_handle ${payee} (its total${ON_TESTNET ? ' and confirmation' : ''}).`);
     // QUEUE 350: a note a pending bilateral discharge is to cancel, its own or the deal it names: passing it on or
-    // redeeming it would leave the debt it pays off standing, so no ways to pass it on are offered.
-    const cancelling = d.discharge?.state === 'pending' ? d : (d.discharge_deals ?? []).map(id => this.s.deals[id]).find(x => x && dischargeOpen(x));
+    // redeeming it would leave the debt it pays off standing, so no ways to pass it on are offered. Only one p is a party
+    // of (QUEUE 420: a later holder's cancels that holder's units, and is its own deal).
+    const cancelling = d.discharge?.state === 'pending' ? d
+      : (d.discharge_deals ?? []).map(id => this.s.deals[id]).find(x => x && (x.payer === p.id || x.payee === p.id) && dischargeOpen(x));
     if (cn.settled) out.push(`It was redeemed on Ergo testnet against ${mine ? 'your' : `${payer}'s`} reserve: nothing of it is outstanding.`);
     else if (known && row === 0 && cn.pair_now) out.push('Nothing is owed on that row now.');
     else if (cancelling) out.push(`A bilateral discharge (deal ${cancelling.id}) is to cancel it by a set-off both of you sign; passing it on or redeeming it first would leave the debt it pays off standing.`);

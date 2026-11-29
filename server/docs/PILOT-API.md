@@ -220,14 +220,18 @@ and H→I 250; the server then opens the two-party set-off of the two, and once 
 
 **Rules** (both parties with circulating credit and owners that allow set-offs, `auto_clear`; no `payment_issuer`):
 
-- `supersedes_deal_id` names a deal between the two whose payer is this deal's payee, whose own note the tracker
-  recorded, in the same unit; `price.amount` at most what is left of that note to discharge and at most what the payee
-  owes the payer on the tracker. Otherwise `400 invalid_discharge_target {reason, supersedes_deal_id}`:
-  `not_between_parties` (one message for an unknown deal and another pair's), `wrong_roles` (same payer: that is a
-  `rollover`'s direction), `not_note_issued` (also a rollover's successor: name the deal it rolled over),
-  `unit_mismatch`, `exceeds_note {face, discharged}`, `exceeds_outstanding {outstanding}`.
+- `supersedes_deal_id` names a deal whose payer is this deal's payee, whose own note the tracker recorded, in the same
+  unit, and whose note this deal's payer holds: as that deal's payee, or as a later holder of units of it (QUEUE 420,
+  below); `price.amount` at most what is left of that note to discharge and at most what the payee owes the payer on the
+  tracker. Otherwise `400 invalid_discharge_target {reason, supersedes_deal_id}`:
+  `not_between_parties` (one message for an unknown deal, another pair's, and one whose note the payer neither was paid
+  with nor holds), `wrong_roles` (same payer: that is a `rollover`'s direction; said only to the named deal's own
+  parties), `not_note_issued` (also a rollover's successor: name the deal it rolled over),
+  `unit_mismatch`, `exceeds_note {face, discharged}`, `exceeds_outstanding {outstanding}` (on the pair that holds the
+  claim: after the named deal's payee passed all of its note on, its own pair reads 0, QUEUE 409).
 - And the claim must be there to cancel: `409 discharge_target_ineligible {reason, supersedes_deal_id,
-  retry_after_ms?}`: `discharge_pending` (one discharge between the two at a time), `rollover_pending`, `frozen_key`,
+  retry_after_ms?}`: `discharge_pending` (one discharge between the two at a time, and one of the named deal at a time
+  whoever holds its note; one of other parties names no deal), `rollover_pending`, `frozen_key`,
   `claim_not_held` (transferred, set off or redeemed since), `older_claim_first {older_deal_ids?}` (a set-off cancels
   the oldest notes first, so older ones are discharged first), `held_for_backers` (paid by backers or held for an open
   call), `claim_promised` (promised to pay agreed deals that name the payee as `payment_issuer`; no amount is told),
@@ -269,6 +273,19 @@ is still owed). `GET /inbox` lists the caller's pending ones in `discharge_setof
 `discharge_setoff_proposed`, `discharge_setoff_ended`, `discharge_applied`, `discharge_void` on the discharge deal and
 `discharged` on the deal it names. Guarantees of the debt read the tracker as it is: unchanged until the set-off
 applies, then lower by it.
+
+**A later holder brings the note back (QUEUE 420, the law of reflux).** Once H has passed I's note of deal 1 on to C
+(a payment by transfer), what I owes on it is owed to C, so C (not H) discharges it: C buys work from I with
+`settlement_mode: "bilateral_discharge"` and `supersedes_deal_id`: deal 1, for at most the units of deal 1's note that
+C holds (either may propose it; whoever accepts says so). The rules above apply to the pair I and C: the claim is I's
+note to C, the two-party set-off is between I and C, and set-offs take C's oldest units of I's note first. H, no party
+of C's deal, reads deal 1 as `settlement_state: "discharged"` (or `"partially_discharged"`) with `discharged_setoff_id`
+(set-offs are public), the cumulative `discharged_amount` and `what_happened` ("Original debt under vd_… discharged by
+bilateral set-off vs_…: all … of its note is cancelled, and nothing is owed under it now."), never C or C's deal:
+`discharged_by_deal_id`, `discharges`, `pending_discharge` and `discharge_setoff` name only discharges the viewer is a
+party of, and the `discharged` history event names the discharge deal (`by_deal_id`) only when it is between deal 1's
+own parties. A part held by each is discharged by each, one discharge of the deal at a time. On the discharge deal
+`balance_after` is what the pair I and C owe each other after it.
 
 **Limits of it.** Between the payer's acceptance and both signatures, the guarantee of the payee's debt still reads it as
 owed, and its creditor may still call it; nothing locks the claim against the creditor's own transfer or redemption;
@@ -935,6 +952,10 @@ so that an agent offered that note can find what backs it. `current` is always `
 `portable_guarantees` are the active portable guarantees naming the deal, `{guarantee_id, backer {id, handle}, cap, state,
 remaining_cap}`; `summary` is a sentence for people. It says nothing of how much of the note is still owed or who holds
 it now, and never shows the service, the delivery, a signature, a version, an approval, a mandate or the history. Every
+note a bilateral discharge's set-off cancelled (M-116; on the deal it named, or the discharge deal's own note) adds
+`settlement_state` (`discharged` or `partially_discharged`), `discharged_amount` and `discharged_setoff_id`, never the
+deal that did it; discharged in full with no units left with anyone, the summary says so ("0 remains in circulation")
+and that its receipt answers `409 note_discharged`. Every
 other route of the deal stays `404` for a non-party (a note receipt has its own rules: "Note receipts"); without a token
 the route is `401`, whatever the id.
 
@@ -2109,6 +2130,11 @@ The rules:
   issuer_owes_creditor, claimed, claimed_on_debt, cap}`), and a repayment counts first. One call at a time on each
   guarantee (409 `call_open`). Before `due_at`: 409 `not_due {callable_from, retry_after_ms}`; after `expires_at`, or
   released: 409 `not_active`. Times are ISO 8601 in UTC (`2026-11-13T18:00:00.000Z`).
+  - **Passed on** (QUEUE 421). A guarantee that stays with its creditor (not portable) covers only the creditor's own
+    claim on the issuer, which a payment by transfer of the issuer's note moves away. While it is active with cap left,
+    `issuer_owes_creditor` is 0 and nothing is callable, every party view adds `callable_reason`, a sentence saying so
+    ("… currently owes … 0 eligible debt on the tracker; a non-portable guarantee covers only …'s direct claim on … and
+    does not follow notes passed on to another holder."); the backer may then release it (zero covered debt).
   - **Chains.** A guarantee of an agent's debt does not cover what that agent owes the creditor because it honored
     guarantees to it as a backer (`issuer_honor_debt` in the view; `issuer_owes_creditor` is what is left). So a chain
     of guarantees, each backing the last backer's honor note, recovers at most the root debt.
@@ -2381,6 +2407,12 @@ Python, `verifyNoteReceipt` in JavaScript, `valun verify-receipt`); everything e
   signatures), for the lots that offer would move; anyone, when the holder's `receipt_disclosure` is `public`. Every
   other request, and a receipt whose lots do not reconcile with the tracker, is the same `404 not_found`. `holder` that
   is not a participant id is `400 invalid_field`; an unknown token `401`.
+- **A note discharged in full** (M-116): once bilateral discharges cancelled all of the deal's note (the deal one named,
+  or a discharge deal's own note) and no units of it are left with anyone, a holder that holds none of it is 409
+  `note_discharged {deal_id, holder_id, settlement_state: "discharged", discharged_amount, discharged_setoff_id,
+  movable_units: 0}` for any participant's token, and without one when that holder's `receipt_disclosure` is `public`.
+  The answer is the same for every holder, so it tells nothing of who held the note. A note not discharged, or only in
+  part, keeps the one `404` for a holder with none of it.
 - **Which proofs are in it.** The agreement, and a guarantee's `terms` and signatures, only when the asker sees them
   already (its own deal and guarantee views), or every other participant they name allows it: `receipt_disclosure`
   `offerees` (holders and offerees; the holder's own request or offer is its consent) or `public` (anyone). Otherwise

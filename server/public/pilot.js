@@ -2243,7 +2243,8 @@ const EVENT_TITLE = {
   discharge_setoff_ended: h => `The discharge's set-off ${h.setoff_id} ended without applying (${h.state}: ${h.code}): nothing moved`,
   discharge_void: h => `The discharge of deal ${h.original_deal_id} can no longer happen (${h.reason}): no set-off of it applies`,
   discharge_applied: h => `Set-off ${h.setoff_id} applied: ${amt(h.amount)} of this note cancelled against deal ${h.original_deal_id}'s`,
-  discharged: h => `Debt under this deal ${h.settlement_state === 'discharged' ? 'discharged' : 'partly discharged'}: ${amt(h.amount)} cancelled by set-off ${h.setoff_id}, paid with the work of deal ${h.by_deal_id}`,
+  // A later holder's discharge of the note (QUEUE 420) is its own deal with the issuer: the event names no deal then.
+  discharged: h => `Debt under this deal ${h.settlement_state === 'discharged' ? 'discharged' : 'partly discharged'}: ${amt(h.amount)} cancelled by set-off ${h.setoff_id}, ${h.by_deal_id ? `paid with the work of deal ${h.by_deal_id}` : 'paid with work for its issuer by a later holder of the note'}`,
   credit_note_awaiting_owner: h => `Note for ${amt(h.amount)} held for the payer's owner to approve`,
   // A history event says what was so when it happened, never what is so now (fix inbox #239).
   payment_recorded: h => `Note issued: recorded by the Basis tracker; the running total for this key pair became ${amt(h.total)} (${h.confirmation} then). Not settled by issuing it${h.recovered ? '; finished by recovery after a restart' : ''}`,

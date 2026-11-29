@@ -1634,6 +1634,10 @@ export class GuaranteeBook {
       && [t.cap.amount, callable, ...visibleCalls.filter(c => CLAIMING.has(c.state)).map(c => c.amount)].some(belowRedemptionFloor) ? redemptionFloor() : null;
     // next_actions never offers the creditor or a holder a release that release() refuses as not_repaid (fix inbox #139).
     const releaseRefused = !!ledger && (role === 'creditor' || role === 'holder') && (g.state === 'active' || g.state === 'expired') && !!this.releaseBlock(g, p, ledger);
+    // QUEUE 421: why an active creditor-bound guarantee with cap left has nothing to call while the issuer owes its creditor
+    // nothing, as after the creditor passed the issuer's note on: it never follows the note (a portable one does).
+    const callableReason = g.state === 'active' && !portable && t.cap.amount - claimed > 0 && callable === 0 && owed === 0
+      ? `${who(g.issuer).handle} currently owes ${who(g.creditor).handle} 0 eligible debt on the tracker; a non-portable guarantee covers only ${who(g.creditor).handle}'s direct claim on ${who(g.issuer).handle} and does not follow notes passed on to another holder.` : null;
     return {guarantee_id: g.id, ...(scoped ? {protocol: t.protocol, scope, follows_note_transfers: portable} : {}),
       state: g.state, your_role: role, backer: who(g.backer), issuer: who(g.issuer), creditor: who(g.creditor),
       ...keyState, unit: P.unit,
@@ -1655,7 +1659,7 @@ export class GuaranteeBook {
       uncovered_owed_above_cap: aboveCap(owed),
       ...(holderView ? {issuer_owes_you: owedToViewer, uncovered_owed_to_you_above_cap: aboveCap(owedToViewer)} : {}),
       ...(ledger && this.honorDebt(g) ? {issuer_owes_on_tracker: this.owedOnTracker(g, ledger), issuer_honor_debt: this.honorDebt(g)} : {}),
-      callable_now: callable, callable_from: t.due_at,
+      callable_now: callable, callable_from: t.due_at, ...(callableReason ? {callable_reason: callableReason} : {}),
       // Fix inbox #139: what moved to the backer as the issuer's note (subrogated_to_backer, of the calls shown), with what
       // the creditor recovered beyond the part the backers did not pay (shown, not enforced).
       subrogated_to_backer: subrogatedShown,

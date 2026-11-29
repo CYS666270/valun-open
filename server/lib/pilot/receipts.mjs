@@ -25,13 +25,20 @@
 // collateral observation (#266), so a receipt that holds a /3 proof for that reason alone holds no observation.
 // A /3 guarantee's terms also name its fee payer, whose consent is needed like a signer's.
 // Never in a receipt: delivery content, owner decisions, mandates, tokens, other holders' slices or calls.
-import {NETWORK} from './units.mjs';
+//
+// A note discharged in full (M-116, QUEUE 407 and 422): once bilateral discharges cancelled all of a deal's note and no
+// units of its lot are left with anyone, a request for a holder that holds none of it is 409 note_discharged (movable 0,
+// the set-off, which is public) instead of the 404, for any authenticated asker, or anyone when that holder's
+// receipt_disclosure is public: the answer is the same for every holder, so it says nothing of who held it. A note not
+// discharged, or only in part, keeps the one 404.
+import {NETWORK, amt} from './units.mjs';
 import {statusClass} from './status.mjs';
 import {PilotError} from './core.mjs';
 import {edgeKey} from './journal.mjs';
 import {isPortableGuarantee, holderUnclaimedCovered, syncOriginLotRedemptions, previewHolderLots, holderLotMovable, reconciledPair} from './lots.mjs';
 import {COVERS, COVERS_DEALS} from './guarantees.mjs';
 import {isSurety, observeCollateral} from './surety.mjs';
+import {noteDischarge} from './rollover.mjs';
 
 export const RECEIPT_PROTOCOL = 'valun-note-receipt/1';
 export const RECEIPT_DISCLOSURE_LEVELS = Object.freeze(['parties', 'offerees', 'public']);
@@ -59,6 +66,22 @@ function originLot(pilot, dealId) {
   if (typeof dealId !== 'string' || !DEAL_RE.test(dealId) || !Object.hasOwn(pilot.s.deals || {}, dealId)) return null;
   const lots = pilot.s.origin_lots || {}, lot = Object.hasOwn(lots, dealId) ? lots[dealId] : null;
   return lot && lot.origin_deal_id === dealId && lot.issuer_id && pilot.s.deals[dealId].agreement ? lot : null;
+}
+
+// Deal `dealId`'s note discharged in full by bilateral set-offs (rollover.mjs noteDischarge), with no units of its lot
+// left with any holder: {lot, settlement_state: 'discharged', discharged_amount, discharged_setoff_id}, or null.
+export function dischargedInFull(pilot, dealId) {
+  const lot = originLot(pilot, dealId), d = lot ? pilot.s.deals[dealId] : null, gone = d?.status === 'note_issued' ? noteDischarge(d) : null;
+  return gone?.settlement_state === 'discharged' && !lot.slices.some(x => x.units > 0) ? {lot, ...gone} : null;
+}
+
+// The 409 for a holder with no slice of a note discharged in full (the header of this file), or null.
+function dischargedRefusal(pilot, {dealId, holderId, viewer}) {
+  const x = dischargedInFull(pilot, dealId);
+  if (!x || !(viewer || receiptDisclosureOf(pilot, holderId) === 'public')) return null;
+  const {lot, ...gone} = x;
+  return new PilotError('note_discharged', `deal ${dealId}'s note of ${amt(lot.face)} was discharged in full by bilateral set-off ${gone.discharged_setoff_id}; 0 units remain in circulation`,
+    409, {deal_id: dealId, holder_id: holderId, ...gone, movable_units: 0});
 }
 
 // The holder's slice of the lot: its units under its current key or, when it has none there, the most under one earlier
@@ -256,10 +279,13 @@ function buildReceipt(pilot, {dealId, holderId, viewer, ledger, trackerState}) {
 // GET /pilot/v1/deals/{dealId}/receipt?holder={holderId}; `viewer` is the authenticated participant, or null.
 export async function noteReceipt(pilot, {dealId, holderId, viewer = null}) {
   const missing = () => new PilotError('not_found', RECEIPT_NOT_FOUND, 404);
+  // No slice for this holder: a note discharged in full says so (409 note_discharged); anything else is the one 404.
+  const noSlice = () => dischargedRefusal(pilot, {dealId, holderId, viewer}) ?? missing();
   const assertAvailable = () => {
     const lot = originLot(pilot, dealId);
-    if (!lot || typeof holderId !== 'string' || !PID_RE.test(holderId) || !Object.hasOwn(pilot.s.participants, holderId)
-      || !holderSlice(pilot, lot, holderId) || !receiptAccess(pilot, {lot, holderId, viewer})) throw missing();
+    if (!lot || typeof holderId !== 'string' || !PID_RE.test(holderId) || !Object.hasOwn(pilot.s.participants, holderId)) throw missing();
+    if (!holderSlice(pilot, lot, holderId)) throw noSlice();
+    if (!receiptAccess(pilot, {lot, holderId, viewer})) throw missing();
   };
   assertAvailable();       // before the lock and any tracker read: a request that gets nothing costs and learns nothing
   // One snapshot, with no write between: the ledger read, redemptions and lapsed calls synced to it, then the receipt.
@@ -269,7 +295,7 @@ export async function noteReceipt(pilot, {dealId, holderId, viewer = null}) {
     if (syncOriginLotRedemptions(pilot, ledger)) pilot.save();
     pilot.guarantees?.lapseStale(ledger);
     const built = buildReceipt(pilot, {dealId, holderId, viewer, ledger, trackerState});
-    if (!built) throw missing();
+    if (!built) { const lot = originLot(pilot, dealId); throw lot && !holderSlice(pilot, lot, holderId) ? noSlice() : missing(); }
     return built;
   });
   // A /3 guarantee's collateral is read after the snapshot, outside the lock; the observation carries its own time.
