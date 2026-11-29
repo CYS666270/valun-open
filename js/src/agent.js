@@ -293,7 +293,8 @@ export function guaranteesWaiting(g) {
 }
 
 const PORTABLE_GUARANTEE_FIELDS = ['scope', 'origin_deal_id', 'your_covered_units', 'follows_note_transfers', 'portable_backing'];
-const GUARANTEE_META_FIELDS = ['backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning', ...PORTABLE_GUARANTEE_FIELDS];
+const GUARANTEE_META_FIELDS = ['backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning',
+  'currently_covered_debt', 'scope_exhausted', 'status_note', ...PORTABLE_GUARANTEE_FIELDS];
 
 function copyGuaranteeMeta(g, out) {
   if (!isDict(g)) return;
@@ -2701,12 +2702,18 @@ export class ValunAgent {
       const circulating = await this.#knownCirculation(c);
       const snap = {counterparty: other, circulating, not_settled: labels(circulating, net).not_settled, unit, network: net};
       const issuer = await this.#offerIssuer(c, a);
-      if (issuer !== null) snap.pay_with = issuer;
+      if (issuer !== null) {
+        snap.pay_with = issuer;
+        const roleArg = get(a, 'role');
+        const payerId = roleArg === 'payer' ? c.participantId : get(other, 'id');
+        const payeeId = roleArg === 'payer' ? get(other, 'id') : c.participantId;
+        ValunAgent.#checkOfferIssuerParty(get(issuer, 'id'), payerId, payeeId);
+      }
       if (get(a, 'consideration') !== null) {
         const [pNum] = ValunAgent.#offerNumbers(a, unit);
         ValunAgent.#checkConsideration(a, pNum, issuer !== null, unit);
       }
-      if (get(a, 'role') === 'payer' && issuer !== null && ![c.participantId, get(other, 'id')].includes(get(issuer, 'id'))) {
+      if (get(a, 'role') === 'payer' && issuer !== null) {
         const [pNum] = ValunAgent.#offerNumbers(a, unit);
         await ValunAgent.#checkSpendableClaim(c, issuer.id, get(issuer, 'handle'), pNum, unit);
       }
@@ -2728,7 +2735,9 @@ export class ValunAgent {
     if (name === 'valun_respond_guarantee') {
       const gid = ValunAgent.#gid(get(a, 'guarantee_id'));
       const g = await c.guarantee(gid);
-      const role = get(a, 'action') === 'honor' ? 'backer' : (get(a, 'action') === 'release' ? ['creditor', 'holder'] : 'creditor');
+      const nxt = isDict(g) && Array.isArray(get(g, 'next_actions')) ? g.next_actions : [];
+      const relRoles = nxt.includes('release') ? ['creditor', 'holder', 'backer'] : ['creditor', 'holder'];
+      const role = get(a, 'action') === 'honor' ? 'backer' : (get(a, 'action') === 'release' ? relRoles : 'creditor');
       const chk = await c.verifyGuarantee(g, role);
       const snap = {guarantee: g, checked: chk, not_settled: labels(true, net).not_settled, unit, network: net};
       if (get(a, 'action') === 'honor') {
@@ -2792,8 +2801,10 @@ export class ValunAgent {
       if (get(a, 'consideration') !== null) {
         ValunAgent.#checkConsideration(a, effPrice, effIssuer !== null, unit);
       }
-      if (snap.checked.role === 'payer' && effIssuer !== null
-          && ![c.participantId, get(snap.checked.terms.payee, 'id')].includes(get(effIssuer, 'id'))) {
+      if (effIssuer !== null) {
+        ValunAgent.#checkOfferIssuerParty(get(effIssuer, 'id'), get(t0.payer, 'id'), get(t0.payee, 'id'));
+      }
+      if (snap.checked.role === 'payer' && effIssuer !== null) {
         const effHandle = or(get(effIssuer, 'handle'), issuerHandle(snap, effIssuer));
         await ValunAgent.#checkSpendableClaim(c, effIssuer.id, effHandle, effPrice, unit);
       }
@@ -2900,6 +2911,17 @@ export class ValunAgent {
     }
   }
 
+  static #checkOfferIssuerParty(issuerId, payerId, payeeId) {
+    if (issuerId === payerId) {
+      throw new ValunError('terms_name_payment_issuer', "pay_with must not name the payer: paying with the payer's own note is what "
+        + "an offer without pay_with (or pay_with='own_note') says; nothing was signed");
+    }
+    if (issuerId === payeeId) {
+      throw new ValunError('bad_arguments', 'pay_with must name a third participant, whose note the payer passes on: '
+        + "not the payer (its own note is what an offer without pay_with says) and not the payee; nothing was signed");
+    }
+  }
+
   /**
    * The directory entry of the participant an offer's pay_with names (valun_propose; valun_respond counter), or null for
    * none ('own_note', or left out). The Python core's _offer_issuer.
@@ -2907,7 +2929,29 @@ export class ValunAgent {
   async #offerIssuer(c, a) {
     const pw = ValunAgent.#payWithArg(a);
     if (pw === null) return null;
-    const other = await this.#resolve(c, pw);
+    let other;
+    try {
+      other = await this.#resolve(c, pw);
+    } catch (e) {
+      if (!(isValunError(e) && e.code === 'unknown_participant' && c.participantId)) throw e;
+      const w = lower(strip(pw));
+      const ownHandle = isDict(c.state) ? lower(strip(String(get(c.state, 'handle') ?? ''))) : '';
+      const ownIds = new Set([lower(String(c.participantId)), ownHandle].filter(Boolean));
+      other = null;
+      if (ownIds.has(w)) {
+        other = {id: c.participantId, handle: ownHandle || c.participantId};
+      } else if (!w.startsWith('vp_')) {
+        try {
+          const pMe = await c.participant(c.participantId);
+          if (isDict(pMe) && lower(strip(String(get(pMe, 'handle') ?? ''))) === w) {
+            other = {id: c.participantId, handle: get(pMe, 'handle')};
+          }
+        } catch (err) {
+          if (!isValunError(err)) throw err;
+        }
+      }
+      if (other === null) throw e;
+    }
     if (!(isDict(other) && typeof get(other, 'id') === 'string' && other.id)) {
       throw new ValunError('approval_unbound', 'the directory names no participant id');
     }
@@ -3164,6 +3208,14 @@ export class ValunAgent {
     const t = chk.terms;
     const backer = shown(guaranteeParty(g, 'backer', t)), issuer = shown(guaranteeParty(g, 'issuer', t));
     const open = iterate(or(get(g, 'calls'), [])).filter(x => isDict(x) && ['open', 'failed'].includes(get(x, 'state')));
+    if (get(chk, 'role') === 'backer') {
+      const creditor = shown(guaranteeParty(g, 'creditor', t));
+      return [
+        `Valun - RELEASE guarantee ${shown(get(g, 'guarantee_id'))} as backer (${issuer} -> ${creditor}, cap ${amountText(t.cap.amount, u)}):`,
+        '  current covered debt is 0; releasing ends future attachment and frees your backer room',
+        `  terms hash ${chk.terms_hash.slice(0, 16)}... (recomputed from these terms; your Valun client checks it again before signing)`,
+        `Releasing ends this guarantee; ${issuer} still owes ${creditor} whatever it owes.`].join('\n');
+    }
     if (get(chk, 'role') === 'holder') {
       const origin = shown(get(t, 'origin_deal_id'));
       return [
@@ -4043,7 +4095,10 @@ export class ValunAgent {
           + 'not held for your owner: honoring a guarantee call never is.';
       }
     } else if (action === 'release') {
-      if (isDict(g) && get(g, 'your_role') === 'holder') {
+      if (isDict(g) && get(g, 'your_role') === 'backer') {
+        out.what_happened = 'You closed this zero-cover guarantee as backer: future attachment ends and its cap no '
+          + 'longer reserves your room. A release is never held for your owner in the owner console.';
+      } else if (isDict(g) && get(g, 'your_role') === 'holder') {
         out.what_happened = 'You released your portable current-holder cover on this guarantee: your own covered '
           + "units end, and other holders' cover is unaffected. A release is never held for your "
           + 'owner in the owner console.';
@@ -4337,6 +4392,11 @@ export class ValunAgent {
     }
     const counterpartyId = item(other, 'id');
     const issuer = await this.#offerIssuer(c, a);     // fix inbox #192/#196: the payment issuer, named in the terms
+    if (issuer !== null) {
+      const payerId = role === 'payer' ? c.participantId : counterpartyId;
+      const payeeId = role === 'payer' ? counterpartyId : c.participantId;
+      ValunAgent.#checkOfferIssuerParty(issuer.id, payerId, payeeId);
+    }
     if (role === 'payer' && issuer !== null) {        // fix inbox #204 (E53-3): payer must hold enough before signing
       await ValunAgent.#checkSpendableClaim(c, issuer.id, get(issuer, 'handle'), price, unit);
     }
@@ -4418,6 +4478,7 @@ export class ValunAgent {
         ...(givenCons !== null ? {consideration: givenCons} : {}),
         beforeSign: async (d, chk, effIssuerId, effPrice) => {
           if (givenCons !== null) ValunAgent.#checkConsideration(a, effPrice, effIssuerId !== null, unit);
+          if (effIssuerId !== null) ValunAgent.#checkOfferIssuerParty(effIssuerId, chk.terms.payer.id, chk.terms.payee.id);
           if (chk.terms.payer.id === c.participantId && effIssuerId !== null) {
             const srvPi = isDict(get(d, 'payment_issuer')) ? d.payment_issuer : {};
             const handle = issuer !== null ? get(issuer, 'handle')

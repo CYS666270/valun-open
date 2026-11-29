@@ -1824,9 +1824,16 @@ export class Client {
     return this.request('POST', `/pilot/v1/guarantees/${seg(guaranteeId)}/withdraw`, {terms_hash: h, signature: this.#sign(statement('guarantee-withdraw', h))});
   }
 
-  /** End a guarantee this agent accepted as its creditor (or relinquish its own cover as a downstream holder). */
+  /** End a guarantee this agent accepted as its creditor (or relinquish its own cover as a downstream holder, or end an exhausted/zero-cover guarantee as backer). */
   async releaseGuarantee(guaranteeId, {expectedTermsHash = undefined} = {}) {
-    const [, chk] = await this.#checkedGuarantee(guaranteeId, ['creditor', 'holder'], expectedTermsHash);
+    await this.#guaranteesOffered();
+    const g = await this.guarantee(guaranteeId);
+    const nxt = isObject(g) && Array.isArray(g.next_actions) ? g.next_actions : [];
+    const roles = nxt.includes('release') ? ['creditor', 'holder', 'backer'] : ['creditor', 'holder'];
+    const chk = await this.verifyGuarantee(g, roles);
+    if (truthy(expectedTermsHash ?? null) && expectedTermsHash !== chk.terms_hash) {
+      throw new ValunError('stale_terms', 'the guarantee is not the one you reviewed; read it again (valun_guarantees) first');
+    }
     const h = chk.terms_hash;
     return this.request('POST', `/pilot/v1/guarantees/${seg(guaranteeId)}/release`, {terms_hash: h, signature: this.#sign(statement('guarantee-release', h))});
   }
@@ -2237,7 +2244,12 @@ export class Client {
     };
     if (paymentIssuer !== null && paymentIssuer !== undefined) {
       if (typeof paymentIssuer !== 'string' || !paymentIssuer) throw new ValunError('bad_arguments', 'the payment issuer is a participant id; nothing was signed');
-      if (paymentIssuer === this.participantId || paymentIssuer === counterpartyId) {
+      const payerId = role === 'payer' ? this.participantId : counterpartyId;
+      const payeeId = role === 'payer' ? counterpartyId : this.participantId;
+      if (paymentIssuer === payerId) {
+        throw new ValunError('terms_name_payment_issuer', "pay_with must not name the payer: paying with the payer's own note is what an offer without pay_with (or pay_with='own_note') says; nothing was signed");
+      }
+      if (paymentIssuer === payeeId) {
         throw new ValunError('bad_arguments', 'pay_with must name a third participant, whose note the payer passes on: '
           + "not the payer (its own note is what an offer without pay_with says) and not the payee; nothing was signed");
       }

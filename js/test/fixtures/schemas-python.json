@@ -1,10 +1,10 @@
 {
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python_sources_sha256": {
-  "agent.py": "67f753f645b887dae6ebec0614d68918475dfc0be4221eb70fc12ed4d4091ae4",
+  "agent.py": "aedf52efe2db6bf15ba180c87f74398d0f88fac58a96460e07e92edf8c06234c",
   "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "0fe6722099feb968a215dbf149e1c5b75b42d207194d333d5f153e92212089d1",
+  "client.py": "5eba5f2ab13a19b922f6e10634bda81657e42a987aa9bb7fdbb3c0e5f8b1942c",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "mcp_server.py": "b1f7dcd7cc223bdb6e8abc9cfc3d9fda90534bb604b53fc1c4060be0db25e353",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",

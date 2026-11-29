@@ -215,6 +215,17 @@ test("valun_check_payer: the server's verdict with the summary first (the server
   assert.equal(r.summary, SUMMARY_ACCEPT);
   const {summary: _s, ...rest} = r;
   assert.deepEqual(rest, verdict());
+  // #261: other_creditor_guarantees and portable cover details on cover pass through cleanly:
+  const otherCov = {covered: 0, for_other_deals: 0, guarantees: [],
+    other_creditor_guarantees: {active: 2, creditor_bound: 2, portable: 0, remaining_cap: 3000000, currently_covered_debt: 0, covers_you: false,
+      note: 'No guarantee covers you on bob: 2 active guarantees name other creditors only.'}};
+  w.routes[`GET /pilot/v1/participants/${BOB}/check?amount=18&payee=${ME}`] = {
+    body: verdict('accept', undefined, {cover: otherCov, payer_side: {verdict: 'accept', rule: null, reasons: ['Within its budget.']},
+      payee_side: {verdict: 'accept', rule: null, reasons: ['Your own limits allow it.', otherCov.other_creditor_guarantees.note]}}),
+  };
+  const r261 = await w.agent().call('valun_check_payer', {payer: 'bob', amount: 18});
+  assert.deepEqual(r261.cover.other_creditor_guarantees, otherCov.other_creditor_guarantees);
+  assert.match(r261.summary, /2 active guarantees name other creditors only/);
 });
 
 test('checkSummary(): the cover is named only when it is shown and above 0, and not for a decline', () => {

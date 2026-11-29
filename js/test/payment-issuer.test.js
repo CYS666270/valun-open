@@ -146,10 +146,34 @@ test('valun_propose with pay_with signs payment_issuer into the terms; without i
   }
 });
 
-test('pay_with naming a party is refused before anything is signed', async () => {
-  for (const who of ['bob', ALICE_ID]) {
+test('pay_with naming a party is refused before anything is signed (#259: payer -> terms_name_payment_issuer, payee -> bad_arguments)', async () => {
+  for (const [role, who] of [['payer', 'alice'], ['payer', ALICE_ID], ['payee', 'bob'], ['payee', BOB_ID]]) {
+    const s = server(null, [], {spendable: {}});
+    const r = await agent(s).callSafe('valun_propose', {...PROPOSE, role, pay_with: who});
+    assert.equal(r.error, 'terms_name_payment_issuer', JSON.stringify(r));
+    assert.match(r.message, /must not name the payer/);
+    assert.deepEqual(s.posts, []);
+    const [pPr, refPr] = await agent(s).prepareOrRefusal('valun_propose', {...PROPOSE, role, pay_with: who});
+    assert.equal(pPr, null);
+    assert.deepEqual([refPr.error, refPr.cause], ['approval_unbound', 'terms_name_payment_issuer']);
+  }
+  for (const [dealV, who] of [
+    [offerView(terms({proposer: BOB_ID, payer: ALICE_ID, payee: BOB_ID})), 'alice'],
+    [offerView(terms({proposer: BOB_ID, payer: ALICE_ID, payee: BOB_ID})), ALICE_ID],
+    [offerView(terms()), 'bob'],
+    [offerView(terms()), BOB_ID],
+  ]) {
+    const s = server(dealV, [], {spendable: {}});
+    const r = await agent(s).callSafe('valun_respond', {deal_id: DEAL, action: 'counter', pay_with: who});
+    assert.equal(r.error, 'terms_name_payment_issuer', JSON.stringify(r));
+    assert.deepEqual(s.posts, []);
+    const [pCt, refCt] = await agent(s).prepareOrRefusal('valun_respond', {deal_id: DEAL, action: 'counter', pay_with: who});
+    assert.equal(pCt, null);
+    assert.deepEqual([refCt.error, refCt.cause], ['approval_unbound', 'terms_name_payment_issuer']);
+  }
+  for (const [role, who] of [['payee', ALICE_ID], ['payer', 'bob']]) {
     const s = server();
-    const r = await agent(s).callSafe('valun_propose', {...PROPOSE, pay_with: who});
+    const r = await agent(s).callSafe('valun_propose', {...PROPOSE, role, pay_with: who});
     assert.equal(r.error, 'bad_arguments', JSON.stringify(r));
     assert.match(r.message, /third participant/);
     assert.deepEqual(s.posts, []);

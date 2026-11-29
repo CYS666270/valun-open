@@ -171,9 +171,32 @@ class Offers(unittest.TestCase):
             self.assertNotIn('payment_issuer', net.signed())
 
     def test_pay_with_naming_a_party_is_refused_before_anything_is_signed(self):
-        for who in ('bob', ALICE_ID):
+        # #259: naming the payer (by handle or id, whether caller is payer or payee) returns terms_name_payment_issuer:
+        for role, who in (('payer', 'alice'), ('payer', ALICE_ID), ('payee', 'bob'), ('payee', BOB_ID)):
+            net = Server(held=(), spendable={})
+            r = Agent(net).call_safe('valun_propose', dict(PROPOSE, role=role, pay_with=who))
+            self.assertEqual(r['error'], 'terms_name_payment_issuer', (role, who, r))
+            self.assertIn('must not name the payer', r['message'])
+            self.assertEqual(net.posts, [])
+            p_pr, ref_pr = Agent(net).prepare_or_refusal('valun_propose', dict(PROPOSE, role=role, pay_with=who))
+            self.assertIsNone(p_pr)
+            self.assertEqual((ref_pr['error'], ref_pr['cause']), ('approval_unbound', 'terms_name_payment_issuer'), (role, who))
+        # Also on valun_respond counter (both when caller is payer and when caller is payee):
+        for deal_v, who in ((offer_view(terms(proposer=BOB_ID, payer=ALICE_ID, payee=BOB_ID)), 'alice'),
+                            (offer_view(terms(proposer=BOB_ID, payer=ALICE_ID, payee=BOB_ID)), ALICE_ID),
+                            (offer_view(terms()), 'bob'),
+                            (offer_view(terms()), BOB_ID)):
+            net = Server(deal_v, held=(), spendable={})
+            r = Agent(net).call_safe('valun_respond', {'deal_id': DEAL, 'action': 'counter', 'pay_with': who})
+            self.assertEqual(r['error'], 'terms_name_payment_issuer', (who, r))
+            self.assertEqual(net.posts, [])
+            p_ct, ref_ct = Agent(net).prepare_or_refusal('valun_respond', {'deal_id': DEAL, 'action': 'counter', 'pay_with': who})
+            self.assertIsNone(p_ct)
+            self.assertEqual((ref_ct['error'], ref_ct['cause']), ('approval_unbound', 'terms_name_payment_issuer'), who)
+        # Naming the payee stays bad_arguments:
+        for role, who in (('payee', ALICE_ID), ('payer', 'bob')):
             net = Server()
-            r = Agent(net).call_safe('valun_propose', dict(PROPOSE, pay_with=who))
+            r = Agent(net).call_safe('valun_propose', dict(PROPOSE, role=role, pay_with=who))
             self.assertEqual(r['error'], 'bad_arguments', r)
             self.assertIn('third participant', r['message'])
             self.assertEqual(net.posts, [])
