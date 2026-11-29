@@ -284,10 +284,12 @@ test('M-108: an accepted portable guarantee shows a non-party its signed terms a
   const copy = await w.pilot.guarantees.viewFor(S, g.id);
   copy.terms.cap.amount = 999;
   assert.equal(g.terms.cap.amount, 20);
-  // Accepted terms stay checkable after the creditor releases the cover.
+  // Accepted terms stay checkable after the creditor releases the cover, and QUEUE 430 distinguishes unused release.
   await w.pilot.guarantees.release(B, g.id, {terms_hash: g.terms_hash, signature: signStmt(B, guaranteeStatements.release(g.terms_hash))});
   const released = ok(await w.get(`/guarantees/${g.id}`, {who: S}));
   assert.equal(released.state, 'released');
+  assert.equal(released.subrogated_to_backer, 0);
+  assert.match(released.what_this_means, /ended \(released\) with 0 PC honored/);
   checkPortableSummary(released);
 
   for (const more of [{protocol: GUARANTEE_PROTOCOL, covers: COVERS_DEALS, deals: [D]}, {scope: 'creditor', covers: COVERS}]) {
@@ -297,6 +299,32 @@ test('M-108: an accepted portable guarantee shows a non-party its signed terms a
     for (const k of ['terms', 'terms_hash', 'offer', 'acceptance', 'creditor']) assert.equal(k in s, false, k);
     assert.equal(JSON.stringify(s).includes(BACKER_NOTE), false);
   }
+});
+
+test('QUEUE 430: an ended portable guarantee summary distinguishes paid-out and subrogated cover from unused release without exposing calls', async () => {
+  const w = makeWorld();
+  const [A, B, G, S] = ['q-issuer', 'q-holder', 'q-backer', 'q-stranger'].map(w.person);
+  const D = await w.issue(A, B, 50);
+  const gRec = await w.portable(G, A, B, D, 20);
+  await w.call(B, gRec, 20);
+  const g = w.pilot.s.guarantees[gRec.id];
+  g.calls[0].state = 'honored';
+  g.calls[0].subrogated_amount = 20;
+  g.state = 'released';
+  g.release = {at: new Date(w.t).toISOString(), by: 'system', reason: 'scope_exhausted'};
+
+  const s = ok(await w.get(`/guarantees/${g.id}`, {who: S}));
+  assert.equal(s.visibility, 'non_party_summary');
+  assert.equal(s.state, 'released');
+  assert.equal(s.honored, 20);
+  assert.equal(s.subrogated_to_backer, 20);
+  assert.equal(s.remaining_cap, 0);
+  assert.equal(s.release_reason, 'scope_exhausted');
+  assert.match(s.what_this_means, /ended \(released\): its backer honored 20 PC of its 20 PC cap \(20 PC subrogated onto q-issuer's note to q-backer\), leaving 0 PC remaining cap/);
+  checkPortableSummary(s);
+  for (const k of ['calls', 'history', 'creditor', 'next_actions', 'holders_summary', 'your_covered_units', 'owed_at_acceptance', 'issuer_owes_creditor'])
+    assert.equal(k in s, false, `${k} stays with the parties`);
+  assertNoPrivate(s, 'honored portable summary');
 });
 
 test('M-036: a recorded note\'s deal answers a non-party with a summary and nothing private; everything else stays 404', async () => {

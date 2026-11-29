@@ -1740,11 +1740,19 @@ export class GuaranteeBook {
     const scoped = t.protocol !== GUARANTEE_PROTOCOL, portable = this.isPortable(g), scope = this.scopeOf(g);
     const owed = ledger ? this.owed(g, ledger) : null, unpaid = ledger ? this.dealsUnpaid(g, ledger) : null;
     const claimed = this.claimed(g), honored = this.honoredAmount(g), callable = this.callable(g, owed, unpaid, ledger);
+    const subrogated = g.calls.reduce((a, c) => a + subrogatedOf(c), 0);
     const {creditor_pubkey: _cp, ...publicKeyState} = this.backerKeyState(g);
     const backing = reserves ? guaranteeReserves(P, g, reserves) : null;
     // QUEUE 400: only from the amounts this summary shows (never the creditor's callable of a creditor-bound guarantee).
     const floor = !ENDED_UNACCEPTED.has(g.state) && reservesShown(P)
       && [t.cap.amount, ...(portable ? [callable] : [])].some(belowRedemptionFloor) ? redemptionFloor() : null;
+    const portableWords = !portable
+      ? 'This guarantee names another creditor, not you; it does not cover you if you take this note.'
+      : g.state === 'released' || g.state === 'expired'
+        ? (honored > 0
+          ? `This guarantee has ended (${g.state}): its backer honored ${amt(honored)} of its ${amt(t.cap.amount)} cap${subrogated > 0 ? ` (${amt(subrogated)} subrogated onto ${who(g.issuer).handle}'s note to ${who(g.backer).handle})` : ''}, leaving ${amt(Math.max(0, t.cap.amount - claimed))} remaining cap. It covers no new holder now.`
+          : `This guarantee has ended (${g.state}) with ${amt(0)} honored of its ${amt(t.cap.amount)} cap; it covers no holder now.`)
+        : `This guarantee follows the current holders of origin deal ${t.origin_deal_id}'s credit note (FIFO up to its cap); you currently hold 0 covered units. You can call nothing on it now: total_callable_across_holders is what its covered holders could call.`;
     return {
       guarantee_id: g.id,
       ...(scoped ? {protocol: t.protocol, scope, follows_note_transfers: portable} : {}),
@@ -1752,7 +1760,9 @@ export class GuaranteeBook {
       exists: true, your_role: null, visibility: 'non_party_summary', covers_you: false,
       effective_cover_for_you: 0,
       state: g.state, backer: who(g.backer), issuer: who(g.issuer), ...publicKeyState, unit: P.unit, cap: t.cap.amount,
-      claimed, honored, remaining_cap: Math.max(0, t.cap.amount - claimed),
+      claimed, honored, ...(portable && g.acceptance ? {subrogated_to_backer: subrogated} : {}),
+      remaining_cap: Math.max(0, t.cap.amount - claimed),
+      ...(portable && g.release?.reason ? {release_reason: g.release.reason} : {}),
       callable_for_you: 0, ...(portable ? {total_callable_across_holders: callable} : {}),
       callable_from: t.due_at, due_at: t.due_at, expires_at: t.expires_at,
       covers: portable ? COVERS_PORTABLE_TEXT : t.covers === COVERS_DEALS ? COVERS_DEALS_TEXT : COVERS_TEXT,
@@ -1762,9 +1772,7 @@ export class GuaranteeBook {
       ...(isSurety(t) ? {backing_level: t.backing_level, collateral_observation: collateral ? publicObservation(collateral) : null} : {}),
       ...(backing ? backing.fields : {}),
       ...(floor ?? {}),
-      what_this_means: (portable
-        ? `This guarantee follows the current holders of origin deal ${t.origin_deal_id}'s credit note (FIFO up to its cap); you currently hold 0 covered units. You can call nothing on it now: total_callable_across_holders is what its covered holders could call.`
-        : 'This guarantee names another creditor, not you; it does not cover you if you take this note.') + (floor ? ` ${floor.redemption_floor_warning}` : '') + (backing ? backing.words : ''),
+      what_this_means: portableWords + (floor ? ` ${floor.redemption_floor_warning}` : '') + (backing ? backing.words : ''),
     };
   }
   // The owner's approval view (GET /owner, POST /owner/approvals answers): the held offer, until when the owner can
