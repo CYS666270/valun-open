@@ -486,7 +486,7 @@ class ReviewFixes(FakeServer):
         cases = [
             ('valun_respond', {'deal_id': 'vd_' + '0' * 16, 'action': 'counter', 'price': 800000, 'face': 1000000}, 'face'),
             ('valun_review_delivery', {'deal_id': 'vd_' + '0' * 16, 'decision': 'accept', 'amount': 1000000}, 'amount'),
-            ('valun_propose', dict(BASE['valun_propose'], consideration=800000), 'consideration'),
+            ('valun_propose', dict(BASE['valun_propose'], face=800000), 'face'),
             ('valun_offer_guarantee', dict(BASE['valun_offer_guarantee'], extra_cap=5), 'extra_cap'),
             ('valun_respond_guarantee', {'guarantee_id': 'vg_' + '0' * 16, 'action': 'accept', 'face': 100}, 'face'),
             ('valun_call_guarantee', {'guarantee_id': 'vg_' + '0' * 16, 'amount': 5, 'face': 10}, 'face'),

@@ -1261,7 +1261,30 @@ test('enroll(): generates the key locally, proves possession, stores key and tok
   assert.equal(store.token(), TOKEN);
   assert.deepEqual(c.state, {server: BASE, participant_id: ALICE, pubkey: A.pubkey, network: NETWORK, enrolled_at: '2026-11-06T12:00:01.000Z', issued: {}});
   assert.equal(c.connected, true);
+  // Active key on server (or participant route missing): refuses already_connected without posting /enroll.
   await refuses(c.enroll(ALICE, 'again'), 'already_connected');
+  const fActive = fakeFetch({[`GET /pilot/v1/participants/${ALICE}`]: {status: 200, body: {id: ALICE, pubkey: A.pubkey}}}, BASE);
+  const cActive = new Client({store, server: BASE, fetch: fActive, now: () => T0 + 2000, generateSecret: () => B.secret.slice()});
+  await refuses(cActive.enroll(ALICE, 'again'), 'already_connected');
+  assert.equal(fActive.calls.filter(x => x.key === 'POST /pilot/v1/enroll').length, 0);
+  // Fix inbox #216 §3: once the owner revoked the key on the server (pubkey: null) or rotated to another key, enroll()
+  // allows generating and registering a fresh key cleanly!
+  for (const serverPubkey of [null, C.pubkey]) {
+    const storeRev = new MemoryStore({state: {server: BASE, participant_id: ALICE, pubkey: A.pubkey, network: NETWORK,
+      consent_roles_declared: ['circulation/1'], issued: {}}, secret: bytesToHex(A.secret), token: TOKEN});
+    const newTok = 'vpa_NEW_AFTER_REVOKE';
+    const fRev = fakeFetch({
+      [`GET /pilot/v1/participants/${ALICE}`]: {status: 200, body: {id: ALICE, pubkey: serverPubkey}},
+      'POST /pilot/v1/enroll': {status: 201, body: {participant_id: ALICE, agent_token: newTok, network: NETWORK}},
+    }, BASE);
+    const cRev = new Client({store: storeRev, server: BASE, fetch: fRev, now: () => T0 + 5000, generateSecret: () => B.secret.slice()});
+    const r2 = await cRev.enroll(ALICE, 'vpe_after_revoke');
+    assert.deepEqual(r2, {participant_id: ALICE, pubkey: B.pubkey, network: NETWORK});
+    assert.equal(storeRev.secret(), bytesToHex(B.secret));
+    assert.equal(storeRev.token(), newTok);
+    assert.equal(cRev.state.pubkey, B.pubkey);
+    assert.equal('consent_roles_declared' in cRev.state, false);
+  }
 });
 
 test('the signing key and the agent token never appear in state, return values, inspection, JSON or errors', async () => {

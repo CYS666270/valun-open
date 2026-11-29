@@ -1133,5 +1133,50 @@ class NoTerminal(Base):
         self.assertEqual(rc, 0, out)
 
 
+class EnrollAfterOwnerRevoke(Base):
+    """Fix inbox #216 §3: `valun enroll` on a profile whose key the owner already revoked on the server."""
+
+    def test_enroll_refuses_active_key_but_re_enrolls_cleanly_after_owner_revoke_or_rotation(self):
+        rc, out = self.join()
+        self.assertEqual(rc, 0, out)
+        old_pk = self.disk()['pubkey']
+        self.assertEqual(self.registered(), old_pk)
+        # While the local key is still active on the server, enroll still refuses:
+        self.net.calls.clear()
+        rc, out = self.enroll(code='vpe_unused', pid=None)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("Profile 'm' already holds an agent key. Revoke it in the owner console", out)
+        self.assertEqual(self.net.calls.count('POST /pilot/v1/enroll'), 0)
+        # Owner revokes the agent key on the server (pubkey becomes None, new enrollment code issued):
+        new_code = self.net.revoke(PID, code='vpe_after_revoke')
+        self.assertIsNone(self.registered())
+        # Post-revoke `valun call` unauthorized hint points to `valun --profile m enroll`, NEVER `join --sandbox`:
+        rc, call_out = self.cli('call', 'valun_status')
+        self.assertEqual(rc, 1, call_out)
+        err = json.loads(call_out)
+        self.assertEqual(err['error'], 'unauthorized')
+        self.assertIn('valun --profile m enroll', err['what_this_means'])
+        self.assertNotIn('join --sandbox', err['what_this_means'])
+        # Now `valun --profile m enroll` (even without --participant, defaulting to the profile's participant_id!)
+        # queries /pilot/v1/participants/{PID}, sees pubkey is None, and registers a fresh keypair cleanly:
+        rc, out = self.enroll(code=new_code, pid=None)
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f'Enrolled {PID} on valun-testnet-1.', out)
+        new_pk = self.disk()['pubkey']
+        self.assertNotEqual(new_pk, old_pk)
+        self.assertEqual(self.registered(), new_pk)
+        # And the client authenticates against GET /pilot/v1/me with the newly enrolled key and agent token:
+        me = vc.Client(vc.FileStore(self.path())).me()
+        self.assertEqual(me['participant']['pubkey'], new_pk)
+        # Also if another machine/owner rotated the server pubkey to a different key, local re-enroll is allowed too:
+        other_pk = vb.public_key(vb.generate_secret()).hex()
+        self.net.participants[PID].update(past=self.net.participants[PID]['past'] + [new_pk],
+                                          pubkey=other_pk, code=sha('vpe_after_rotate'), token='vpa_other')
+        rc, out = self.enroll(code='vpe_after_rotate', pid=None)
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn(self.disk()['pubkey'], (old_pk, new_pk, other_pk))
+        self.assertEqual(self.registered(), self.disk()['pubkey'])
+
+
 if __name__ == '__main__':
     unittest.main()
