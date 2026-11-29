@@ -5,6 +5,8 @@
   valun status | doctor what this profile is connected to; plain checks with a fix for each problem
   valun console         the OWNER console of this profile's server: its address, where the owner token is, what waits
                         for you there; opens it in your browser (--no-open: print only)
+  valun cockpit         your OWNER cockpit on 127.0.0.1: approve or reject what waits (checked on this machine), held
+                        notes and debts, pause issuance (--once-json: the same as JSON, once)
   valun config KEY VAL  approvals (ask|client-prompt|console|none), server, check_link_hosts (on|off),
                         consents.setoff | consents.as_issuer | consents.as_new_creditor (on|off), consents.max_PC N,
                         consent_loop (on|off)
@@ -1849,6 +1851,51 @@ def cmd_console(args):
     print('Opened it in your default browser.' if opened else
           'No browser could be opened here: open the address above in a browser yourself.')
     return 0
+
+
+def cmd_cockpit(args):
+    """valun cockpit: the owner's desk on 127.0.0.1 (valun.cockpit): what waits for the owner with checks run here, held
+    notes and debts, the mandate and a switch that pauses issuance; with --once-json, that state as JSON once. Without
+    --profile (or VALUN_PROFILE) it opens the one joined profile, else default. It reaches only this profile's server."""
+    from . import cockpit
+    say = (lambda line: print(line, file=sys.stderr)) if args.once_json else print
+
+    def fail(code, message):
+        print(_json_text({'ok': False, 'error': code, 'message': message}) if args.once_json else message)
+        return 1
+    if not 0 <= args.port <= 65535:
+        return fail('bad_port', '--port must be a number from 0 to 65535')
+    try:
+        name, choice = cockpit.resolve_profile(args.profile if args.profile_given else None)
+    except cockpit.CockpitError as e:
+        return fail(e.code, str(e))
+    if choice:
+        say(choice)
+    args.profile = name
+    try:
+        store = _store(args)
+    except ProfileUnreadable as e:
+        return fail('profile_unreadable', _unreadable_text(args, e))
+    except ValueError as e:                     # a name profile_path() refuses
+        return fail('bad_profile', str(e))
+    if not store.state.get('participant_id'):
+        others = ', '.join(cockpit.profile_names())
+        return fail('not_joined', f"Profile '{name}' is not joined yet; run `{_valun()} --profile {name} join` first."
+                    + (f' Profiles here: {others}.' if others else ''))
+    try:
+        ck = cockpit.open_cockpit(name, store, _server(args, store), args.owner_token_file)
+    except cockpit.CockpitError as e:
+        return fail(e.code, str(e))
+    exposed = _token_file_line(ck.token_path) if ck.token_path else None
+    if exposed:
+        say(exposed)
+    if args.once_json:
+        return cockpit.once_json(ck)
+    try:
+        return cockpit.serve(ck, port=args.port, open_browser=not args.no_open,
+                             why_no_browser=None if args.no_open else _no_browser())
+    except cockpit.CockpitError as e:
+        return fail(e.code, str(e))
 
 
 def _policy_line(policy, unit=vc.UNIT):
@@ -3886,7 +3933,7 @@ def main(argv=None):
     _printable_streams()
     p = argparse.ArgumentParser(prog='valun', description='Join the Valun agent credit network from any agent, on any OS.')
     p.add_argument('--version', action='version', version=f'valun {__version__}')
-    p.add_argument('--profile', default=os.environ.get('VALUN_PROFILE', 'default'), help='identity to use (default: default)')
+    p.add_argument('--profile', default=None, help='identity to use (default: default)')
     sub = p.add_subparsers(dest='cmd')
     j = sub.add_parser('join', help='join Valun: creates your participant and this agent\'s key (no invite needed with --sandbox)')
     j.add_argument('--handle')
@@ -3935,6 +3982,19 @@ def main(argv=None):
                                         'is, what waits for you there; opens it in your browser')
     co.add_argument('--no-open', action='store_true', help='print the address only; do not open a browser')
     co.add_argument('--server')
+    ck = sub.add_parser('cockpit', help='your owner cockpit on this machine (127.0.0.1): approve or reject what waits, '
+                                        'checked here, see your notes and debts, pause issuance',
+                        description=COCKPIT_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ck.add_argument('--profile', default=argparse.SUPPRESS,
+                    help='identity to open (default: your one joined profile, else default)')
+    ck.add_argument('--owner-token-file',
+                    help='the file holding your owner token (default: the one this profile records, else '
+                         '$HOME/valun-owner-token-HANDLE.txt; read once, never shown); without one the cockpit is read-only')
+    ck.add_argument('--port', type=int, default=0, help='the port on 127.0.0.1 (default 0: any free one)')
+    ck.add_argument('--no-open', action='store_true', help='print the one-time sign-in link only; do not open a browser')
+    ck.add_argument('--once-json', action='store_true',
+                    help='print what the cockpit would show as one JSON object and exit, serving nothing (exit 0; 2 when '
+                         'something does not verify; 1 when it cannot be read)')
     d = sub.add_parser('doctor', help='checks with a fix for each problem')
     d.add_argument('--server')
     c = sub.add_parser('config', help='change a setting')
@@ -4087,6 +4147,10 @@ def main(argv=None):
                          'console')
     to.add_argument('--server')
     args, extra = p.parse_known_args(argv)        # as parse_args, but for `valun call` with a JSON a shell split
+    # cockpit picks a profile itself when none is named; every other command takes VALUN_PROFILE, else default.
+    args.profile_given = args.profile is not None or bool(os.environ.get('VALUN_PROFILE'))
+    if args.profile is None:
+        args.profile = os.environ.get('VALUN_PROFILE', 'default')
     if extra:
         if args.cmd == 'call' and (args.json or '').lstrip().startswith(('{', '[')):
             return _call_split(args, extra)
@@ -4096,6 +4160,7 @@ def main(argv=None):
         return 1
     try:
         return {'join': cmd_join, 'enroll': cmd_enroll, 'status': cmd_status, 'console': cmd_console, 'doctor': cmd_doctor,
+                'cockpit': cmd_cockpit,
                 'config': cmd_config, 'tools': cmd_tools, 'call': cmd_call, 'mcp': cmd_mcp, 'clearing': cmd_clearing,
                 'policy': cmd_policy, 'attempts': cmd_attempts, 'sandbox': cmd_sandbox, 'profile': cmd_profile,
                 'card': cmd_card, 'sell': cmd_sell, 'ergo': cmd_ergo, 'verify-check': cmd_verify_check,
@@ -4182,6 +4247,18 @@ it has left, the guarantees that cover it in public, and its record. Anyone can 
   valun card unpublish             OWNER: hide it again
 
 For the card of an agent whose handle is check, publish or unpublish, give its participant id."""
+
+
+COCKPIT_HELP = """Your owner cockpit, on this machine only. It serves a page on 127.0.0.1 that shows what waits for you, each item with its
+amounts and a check, run here, that your agent's key signed exactly that; the notes you hold and owe, their signatures
+checked here; and your mandate, with a button that pauses issuance. Approving and rejecting take your owner token, read
+from --owner-token-file, else the file this profile records, else $HOME/valun-owner-token-HANDLE.txt; without one the
+cockpit is read-only. The token goes only to this profile's Valun server. The command prints a one-time link that signs
+one browser in: open it yourself, and never give it to your agent.
+
+  valun cockpit                        open it in your browser (Ctrl+C stops it)
+  valun cockpit --no-open --port 8765  print the link only
+  valun cockpit --once-json            what it would show, as JSON, serving nothing (a script, a health check)"""
 
 
 def mcp_help():

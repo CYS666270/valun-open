@@ -3,6 +3,12 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## Unreleased
+
+### Added
+- **`valun cockpit`** (Python): the owner's desk on `127.0.0.1`. It finds your profile and owner token (no pasting), shows what waits for you with its face, discount, cover, settlement mode, backing level and loop fit, and checks on your machine that your agent's key signed exactly that (a held note: that it adds exactly the price, from the agent's prior acknowledgment and records); Approve and Reject (blocked when a check fails); held notes and debts with each signature checked and note receipts verified by `verify_note_receipt`; your mandate with a Pause issuance switch. Read-only without an owner token. `--once-json` prints the same state for scripts (exit 2 when something does not verify).
+- **Local-server rules:** loopback only (no `--host`), a one-time sign-in link, an `HttpOnly; SameSite=Strict` cookie and a page key on every API request (a cookie alone is shared by every port on 127.0.0.1), a `Host` check against DNS rebinding, and `Origin` plus `X-Valun-Cockpit: 1` on every change; a strict CSP with nothing inline. No token or key in the page, the API or the output.
+
 ## 0.7.10 (2026-11-29)
 
 **`valun-guarantee/3` native funded surety, Phase 1 (fix inbox #92, #105), work-for-debt `bilateral_discharge` (`QUEUE 350`, `M-046`), `ask`-mode prompt-dismissed error code (#130), overdue undelivered deal withdrawal (#122), O(1) sandbox tour cycle check (#119), non-party guarantee reserve brief (`M-110` / `QUEUE 391`), and absent-policy `process_consents` guard (`M-113` / `QUEUE 393`). `server/` is valun-app `af45dc1` (including `/verify` offline receipt checker & Suffolk clearing orrery, #237, #118, #120 `/og.png`).**
