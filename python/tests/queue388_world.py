@@ -28,6 +28,7 @@ TERG = 10 ** 9
 FACE1, PRICE, CONSIDERATION, PORTABLE_CAP = 30_000_000, 25_000_000, 20_000_000, 20_000_000
 ALICE_OWES, CAROL_OWES = 10_000_000, 8_000_000
 FRANK_RESERVE, ERIN_RESERVE = 50_000_000, 25_000_000
+SMALL = 500_000                     # below the 1,000,000 nanoERG on-chain redemption minimum (QUEUE 410)
 HOUR_MS = 3_600_000
 
 
@@ -49,7 +50,9 @@ POLICY = {'accept_transfers': True, 'accept_notes_from': 'any', 'refuse_notes_fr
 class Queue388:
     def __init__(self, keys, ids, now_ms, nft, disclose=True):
         self.keys, self.ids, self.now, self.nft = keys, ids, now_ms, nft
-        self.disclose = disclose                # whether the receipt shows the agreement, issuance and guarantee proofs
+        # What the receipt shows: True, every proof (the parties opted in); 'parties', a server's default since M-115 (the
+        # note and the guarantee proof, never the agreement); False, an older server's default (no proof at all).
+        self.disclose = disclose
         self.d1_terms = self.terms(D1, ISSUER, ISSUER, HOLDER, FACE1, offset=-72 * HOUR_MS)
         self.pg_terms = self.guarantee_terms(PG, BACKER, ISSUER, HOLDER, PORTABLE_CAP, protocol='valun-guarantee/2',
                                              scope='current_holder_of_deal', covers='issuer_payment_for_deal',
@@ -96,7 +99,7 @@ class Queue388:
         msg = vb.note_message(bytes.fromhex(self.pk(issuer)), bytes.fromhex(self.pk(recipient)), total, timestamp,
                               bytes.fromhex(self.nft), 'erg')
         return {'issuer_pubkey': self.pk(issuer), 'recipient_pubkey': self.pk(recipient), 'total': total, 'timestamp': timestamp,
-                'signature': self.sig(issuer, msg)}
+                'tracker_nft_id': self.nft, 'denomination': 'erg', 'signature': self.sig(issuer, msg)}
 
     def guarantee_terms(self, gid, backer, issuer, creditor, cap, protocol='valun-guarantee/1',
                         covers='issuer_debt_to_creditor', due=-HOUR_MS, expires=7 * 24 * HOUR_MS, **more):
@@ -149,22 +152,24 @@ class Queue388:
     def receipt(self, units=FACE1, covered=PORTABLE_CAP, disclose=None):
         """GET /deals/D1/receipt?holder=bob: bob's slice of D1's note."""
         disclose = self.disclose if disclose is None else disclose
+        proofs, everything = disclose in (True, 'parties'), disclose is True
         t = self.pg_terms
         h = vc.terms_hash(t)
-        backing = {'type': 'portable_guarantee_v2', 'terms': t if disclose else None, 'terms_hash': h if disclose else None,
-                   'offer_signature': self.sig(BACKER, vc.statement('guarantee-offer', h)) if disclose else None,
-                   'accept_signature': self.sig(HOLDER, vc.statement('guarantee-accept', h)) if disclose else None,
+        backing = {'type': 'portable_guarantee_v2', 'terms': t if proofs else None, 'terms_hash': h if proofs else None,
+                   'offer_signature': self.sig(BACKER, vc.statement('guarantee-offer', h)) if proofs else None,
+                   'accept_signature': self.sig(HOLDER, vc.statement('guarantee-accept', h)) if proofs else None,
                    'covered_units': covered}
-        return {'protocol': 'valun-note-receipt/1', 'network': TESTNET, 'complete': disclose,
+        return {'protocol': 'valun-note-receipt/1', 'network': TESTNET, 'complete': everything,
                 'issuer': {**self.who(ISSUER), 'pubkey': self.pk(ISSUER)}, 'holder': {**self.who(HOLDER), 'pubkey': self.pk(HOLDER)},
                 'slice': {'lot_id': D1, 'origin_deal_id': D1, 'amount': units, 'unit': 'nanoERG'},
-                'origin': {'agreement': self.agreement(self.d1_terms, ISSUER, HOLDER) if disclose else None,
-                           'issuance': self.issuance(ISSUER, HOLDER, FACE1, self.now - 48 * HOUR_MS) if disclose else None},
+                'origin': {'agreement': self.agreement(self.d1_terms, ISSUER, HOLDER) if everything else None,
+                           'issuance': self.issuance(ISSUER, HOLDER, FACE1, self.now - 48 * HOUR_MS) if proofs else None},
                 'transfer_chain': [], 'backing': backing,
                 'server_attestation': {'signed': False, 'means': 'An unsigned statement.', 'as_of': self.iso(), 'journal_seq': 3,
                                        'tracker_state': 'ergo-box:' + 'ef' * 32, 'movable_units': units, 'covered_units': covered,
                                        'guarantee_state': 'active', 'holder_is_original_creditor': True, 'access': 'offeree',
-                                       'undisclosed': [] if disclose else ['origin.agreement', 'origin.issuance', 'backing']}}
+                                       'undisclosed': [] if everything else ['origin.agreement'] if proofs
+                                       else ['origin.agreement', 'origin.issuance', 'backing']}}
 
     def offer_view(self, deal_id, terms, proposer, me=PAYEE, status='open', **extra):
         h = vc.terms_hash(terms)
@@ -226,6 +231,41 @@ class Queue388:
         v['payment_issuer'] = {'id': self.ids[ISSUER], 'handle': ISSUER, 'pubkey': self.pk(ISSUER)}
         return v
 
+    def ended_offer(self, status):
+        """D2 once it ended: paid by transfer (agreed, then paid), or declined before anyone agreed. An ended offer is not
+        live, so the server attaches no note_receipt pointer to it (M-114)."""
+        t = self.terms(D2, HOLDER, HOLDER, PAYEE, PRICE, consideration=CONSIDERATION, payment_issuer=ISSUER)
+        v = self.offer_view(D2, t, HOLDER, status=status, next_actions=[])
+        v['payment_issuer'] = {'id': self.ids[ISSUER], 'handle': ISSUER, 'pubkey': self.pk(ISSUER)}
+        v['current']['state'] = 'agreed' if status == 'paid_by_transfer' else status
+        if status == 'paid_by_transfer':
+            a = self.agreement(t, HOLDER, PAYEE)
+            v['agreement'] = {'version': 1, 'terms_hash': a['terms_hash'], 'proposer_signature': a['proposer_signature'],
+                              'acceptor_signature': a['acceptor_signature']}
+            v['payment'] = {'method': 'transfer', 'state': 'applied', 'transfer_id': 'vt_2222222222222222',
+                            'issuer': self.who(ISSUER), 'amount': PRICE}
+        return v
+
+    def small_offer(self, price=SMALL, own=False):
+        """bob offers alice work for `price`, below the 1,000,000 nanoERG redemption floor (QUEUE 410): paid with frank's
+        note (its reserve shown), or with bob's own note."""
+        if own:
+            return self.offer_view(D3, self.terms(D3, HOLDER, HOLDER, PAYEE, price), HOLDER)
+        pi = self.payment_issuer()
+        pi['note_receipt'] = self.pointer(units=price, offered=price)
+        return self.offer_view(D2, self.terms(D2, HOLDER, HOLDER, PAYEE, price, payment_issuer=ISSUER), HOLDER, payment_issuer=pi,
+                               movability={'movable': True, 'payer_holds': FACE1, 'spendable_by_payer': FACE1, 'enough': True,
+                                           'why_not': None})
+
+    def held_for_backers_me(self, held=FACE1):
+        """bob's own position when backers paid him `held` of what frank owes him: that much of frank's note is held for
+        them (QUEUE 410), and the rest spends."""
+        row = {'issuer_id': self.ids[ISSUER], 'issuer_handle': ISSUER, 'issuer_pubkey': self.pk(ISSUER), 'outstanding': FACE1,
+               'reserved': 0, 'held_for_backers': held, 'spendable': FACE1 - held, 'issuer_consents': 'auto'}
+        return self.me(HOLDER, claims_held=FACE1 - held, held_for_backers=held, spendable_notes=[row],
+                       claims=[{'from': ISSUER, 'amount': FACE1 - held, 'held_for_backers': held, 'issuer_id': self.ids[ISSUER],
+                                'issuer_pubkey': self.pk(ISSUER)}])
+
     def origin_summary(self):
         return {'id': D1, 'visibility': 'non_party_summary', 'exists': True, 'status': 'note_issued', 'your_role': 'none',
                 'payer': self.who(ISSUER), 'payee': self.who(HOLDER), 'price': {'amount': FACE1, 'unit': 'nanoERG'}, 'current': None,
@@ -279,8 +319,8 @@ class Queue388:
                                                                              else 'Your own limits refuse it.']},
                 'payer_ergo_reserve': {'status': 'none', 'owner_pubkey': self.pk(HOLDER)}}
 
-    def check_key(self, deal_id):
-        return (f'GET /pilot/v1/participants/{self.ids[HOLDER]}/check?amount={PRICE}&payee={self.ids[PAYEE]}&deal={deal_id}')
+    def check_key(self, deal_id, amount=PRICE):
+        return (f'GET /pilot/v1/participants/{self.ids[HOLDER]}/check?amount={amount}&payee={self.ids[PAYEE]}&deal={deal_id}')
 
     def info(self):
         return {'network': TESTNET, 'protocol': vc.PROTOCOL, 'unit': 'nanoERG', 'denomination': 'erg', 'tracker_nft_id': self.nft,

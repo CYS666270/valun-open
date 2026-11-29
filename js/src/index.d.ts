@@ -995,6 +995,8 @@ export namespace records {
   const NOTE_RECEIPT_MAX_TRANSFERS: number;
   const NOTE_RECEIPT_STALE_MS: number;
   const NOTE_RECEIPT_LIMITS: readonly string[];
+  /** The limitation of a receipt without the origin agreement (M-115). */
+  const NOTE_RECEIPT_NO_AGREEMENT: string;
   function verifyNoteReceipt(receipt: unknown, options?: {nowMs?: number | null}): NoteReceiptVerification;
 }
 
@@ -1015,7 +1017,9 @@ export interface NoteReceipt {
   slice: {lot_id: string; origin_deal_id: string; amount: number; unit: string};
   origin: {
     agreement: {terms: Record<string, unknown>; terms_hash: string; proposer_signature: string; acceptor_signature: string} | null;
-    issuance: {issuer_pubkey: string; recipient_pubkey: string; total: number; timestamp: number; signature: string} | null;
+    /** tracker_nft_id and denomination: the tracker and unit the note is signed for (servers name them since M-115). */
+    issuance: {issuer_pubkey: string; recipient_pubkey: string; total: number; timestamp: number; tracker_nft_id?: string;
+      denomination?: string; signature: string} | null;
   };
   transfer_chain: Array<Record<string, unknown>>;
   backing: {type: NoteReceiptBackingType; terms?: Record<string, unknown> | null; terms_hash?: string | null;
@@ -1030,6 +1034,9 @@ export interface NoteReceiptVerification {
   valid: boolean;
   /** 'incomplete': some evidence is not there (unavailable, never valid). */
   status: 'verified' | 'incomplete' | 'invalid';
+  /** M-115: the note's own signatures verified (the issuer's note; for portable cover the guarantee's hash and both
+   * signatures), nothing failed, and nothing is missing but the origin agreement its two parties may keep private. */
+  instrument_verified: boolean;
   /** ok null: the evidence for that check is not in the receipt. */
   signature_checks: Array<{check: string; ok: boolean | null; detail: string}>;
   errors: string[];
@@ -1421,7 +1428,13 @@ export interface LoopFit extends Record<string, unknown> {
 
 /** Your client's offline checks of an offer: anything that fails counts for nothing (failed: do not sign the terms). */
 export interface CryptographicProof extends Record<string, unknown> {
+  /** Every check that applies passed; an origin agreement its two parties keep private is not one (M-115:
+   * origin_agreement_disclosed says whether each was shown). */
   verified_offline: boolean;
+  /** The signatures of the offer, of each offered note and of the guarantees relied on all verified. */
+  instrument_verified_offline: boolean;
+  /** A note passed on to you: whether every offered lot's receipt shows the deal that issued it. */
+  origin_agreement_disclosed: boolean;
   checks_passed: number;
   checks_total: number;
   live_collateral_proven_offline: false;
@@ -1445,9 +1458,11 @@ export interface OfferPacket extends Record<string, unknown> {
     consideration_amount: number;
     discount_spread: number;
     implied_pct_of_face: number;
-    covered_for_you: number;
+    /** null with cover_not_evaluated_reason 'deal_ended': an ended deal's offer has no live receipts to count cover from. */
+    covered_for_you: number | null;
     backing_level: 'none' | 'promise_only' | 'shared_reserve';
-    uncovered_after_cover: number;
+    uncovered_after_cover: number | null;
+    cover_not_evaluated_reason?: 'deal_ended';
     loop_fit: LoopFit;
     ergo_reserves: Record<string, unknown> & {shared_pool_caveat: string; live_collateral_proven_offline: false};
     mandate_fit: Record<string, unknown> & {fits: boolean | null; needs_owner_approval: boolean; blocking: string[]};

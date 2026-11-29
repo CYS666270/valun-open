@@ -638,7 +638,10 @@ export function receiptOfferProblems(r, claims, origin, terms, issuerId) {
   if (claims.issuer.id !== issuerId) other.push('its issuer is not the note issuer of this payment');
   else if (pi && claims.issuer.pubkey !== get(pi, 'pubkey')) other.push('its issuer key is not the payment_issuer key these terms name');
   if (claims.slice.unit !== get(price, 'unit') || get(r, 'network') !== get(terms, 'network')) other.push('it is of another network or unit than this deal');
-  const originTerms = get(dictAt(dictAt(r, 'origin'), 'agreement'), 'terms');
+  const issuance = get(dictAt(r, 'origin'), 'issuance');
+  let originTerms = get(dictAt(dictAt(r, 'origin'), 'agreement'), 'terms');
+  // M-115: without the agreement, the tracker and unit the note names (the verifier checks the note over them).
+  if (!isDict(originTerms) && isDict(issuance) && Object.hasOwn(issuance, 'tracker_nft_id')) originTerms = issuance;
   if (isDict(originTerms) && ['tracker_nft_id', 'denomination'].some(k => get(originTerms, k) !== get(terms, k))) {
     other.push('its note is on another tracker than this deal\'s');
   }
@@ -3235,35 +3238,27 @@ export class ValunAgent {
       }
     }
     if (!isDict(pos)) return;
-    let spendable;
-    if (Array.isArray(get(pos, 'spendable_notes'))) {
-      spendable = pos.spendable_notes.reduce((sum, n) => (
-        isDict(n)
-          && (get(n, 'issuer_id') === issuerId
-            || (!truthy(get(n, 'issuer_id')) && truthy(issuerHandleName) && get(n, 'issuer_handle') === issuerHandleName))
-          && whole(get(n, 'spendable')) && n.spendable > 0
-          ? sum + n.spendable : sum
-      ), 0);
-    } else if (Array.isArray(get(pos, 'claims'))) {
-      spendable = pos.claims.reduce((sum, r) => (
-        isDict(r)
-          && (get(r, 'issuer_id') === issuerId
-            || (!truthy(get(r, 'issuer_id')) && truthy(issuerHandleName) && get(r, 'from') === issuerHandleName))
-          && whole(get(r, 'amount')) && r.amount > 0
-          ? sum + r.amount : sum
-      ), 0);
-    } else {
-      return;
-    }
+    let rows, amountField, nameField;
+    if (Array.isArray(get(pos, 'spendable_notes'))) [rows, amountField, nameField] = [pos.spendable_notes, 'spendable', 'issuer_handle'];
+    else if (Array.isArray(get(pos, 'claims'))) [rows, amountField, nameField] = [pos.claims, 'amount', 'from'];
+    else return;
+    rows = rows.filter(r => isDict(r) && (get(r, 'issuer_id') === issuerId
+      || (!truthy(get(r, 'issuer_id')) && truthy(issuerHandleName) && get(r, nameField) === issuerHandleName)));
+    const spendable = rows.reduce((sum, r) => (whole(get(r, amountField)) && r[amountField] > 0 ? sum + r[amountField] : sum), 0);
+    // QUEUE 410: what backers paid this agent of the issuer's debt is held for them, and spends as nothing.
+    const held = rows.reduce((sum, r) => (whole(get(r, 'held_for_backers')) && r.held_for_backers > 0 ? sum + r.held_for_backers : sum), 0);
     if (spendable < price) {
       const who = shown(or(issuerHandleName, issuerId));
+      const hold = held ? ` (${amountText(held, unit)} more is held_for_backers: backers paid you that much of what ${who} owes `
+        + 'you when they honored a guarantee, so that part is held for them)' : '';
       throw new ValunError(
         'insufficient_claim',
-        `you have ${amountText(spendable, unit)} spendable of ${who}'s notes, less than the deal's price of ${amountText(price, unit)}; nothing was signed`,
+        `you have ${amountText(spendable, unit)} spendable of ${who}'s notes${hold}, less than the deal's price of ${amountText(price, unit)}; nothing was signed`,
         undefined,
         {what_this_means: `You cannot commit to pay this deal with ${who}'s note because your spendable claim on ${who} is `
-          + `${amountText(spendable, unit)}, below ${amountText(price, unit)}. Nothing was signed. `
-          + 'Offer your own note (leave pay_with out), lower the price, or earn/free enough of that note first.'},
+          + `${amountText(spendable, unit)}, below ${amountText(price, unit)}${hold}. Nothing was signed. `
+          + 'Offer your own note (leave pay_with out), lower the price, or earn/free enough of that note first.',
+        ...(held ? {held_for_backers: held} : {})},
       );
     }
   }

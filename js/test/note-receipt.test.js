@@ -40,7 +40,21 @@ test('every shared case reaches the stated outcome', () => {
     assert.equal(r.valid, want.status === 'verified', c.name);
     assert.equal(r.reserve_proof, want.reserve_proof, c.name);
     if ('cover' in want) assert.equal(r.server_claims.cover_by_signed_dates, want.cover, c.name);
+    if ('instrument_verified' in want) assert.equal(r.instrument_verified, want.instrument_verified, c.name);
   }
+});
+
+test('M-115: an offeree checks the note and its cover without the agreement', () => {
+  const r = verifyNoteReceipt(RECEIPTS.offeree_incomplete, {nowMs: NOW});
+  assert.deepEqual([r.status, r.valid, r.instrument_verified, r.errors], ['incomplete', false, true, []]);
+  assert.deepEqual(names(r, null), ['origin.agreement']);
+  for (const check of ['origin.issuance.signature', 'origin.issuance.parties_and_units', 'backing.terms_hash', 'backing.offer_signature',
+    'backing.accept_signature']) assert.ok(names(r, true).includes(check), check);
+  assert.ok(r.limitations.includes(records.NOTE_RECEIPT_NO_AGREEMENT));
+  assert.ok(!verifyNoteReceipt(RECEIPTS.creditor_portable, {nowMs: NOW}).limitations.includes(records.NOTE_RECEIPT_NO_AGREEMENT));
+  const forged = clone(RECEIPTS.creditor_portable);
+  forged.origin.issuance.tracker_nft_id = 'ee'.repeat(32);
+  assert.ok(names(verifyNoteReceipt(forged, {nowMs: NOW}), false).includes('origin.issuance.parties_and_units'));
 });
 
 test('every outcome is the Python reference\'s, check for check and word for word', () => {
