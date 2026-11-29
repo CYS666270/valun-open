@@ -46,16 +46,56 @@ export const CORE_STATE_KEYS = Object.freeze(['issued', 'records', 'signed', 'no
 export const RESERVED_MS_FROM = 995;
 /** Guarantees (servers listing guarantees/1; fix inbox #18): the terms protocol and the one kind of cover it has. */
 export const GUARANTEE_PROTOCOL = 'valun-guarantee/1';
+export const GUARANTEE_PROTOCOL_V2 = 'valun-guarantee/2';
 export const GUARANTEE_COVERS = 'issuer_debt_to_creditor';
 /** The deal mode (fix inbox #29): the terms name the deals they back (terms.deals) and cover only what is unpaid of them. */
 export const GUARANTEE_COVERS_DEALS = 'issuer_payment_for_deals';
+/** Portable current-holder mode (fix inbox #195b): valun-guarantee/2 with scope 'current_holder_of_deal'. */
+export const GUARANTEE_COVERS_DEAL = 'issuer_payment_for_deal';
+export const GUARANTEE_SCOPES = Object.freeze(['creditor', 'current_holder_of_deal']);
+export const GUARANTEE_ALLOCATION_FIFO = 'fifo';
 export const GUARANTEE_MAX_DEALS = 10;
+const ORIGIN_DEAL_ID_RE = /^vd_[A-Za-z0-9_.:-]{1,61}$/;
 /** The deals a guarantee names (fix inbox #29): 1 to GUARANTEE_MAX_DEALS different deal ids, else ValunError(code). */
 function checkDealIds(deals, code) {
   if (!Array.isArray(deals) || deals.length < 1 || deals.length > GUARANTEE_MAX_DEALS || new Set(deals).size !== deals.length
       || !deals.every(d => typeof d === 'string' && DEAL_ID_RE.test(d))) {
     throw new ValunError(code, `deals must be 1 to ${GUARANTEE_MAX_DEALS} different deal ids (vd_ + 16 hex)`);
   }
+}
+/** Validate optional scope / origin_deal_id / deals combinations (fix inbox #195b) before reading or signing. */
+export function checkGuaranteeScope(scope, originDealId, deals = null) {
+  if (scope !== null && scope !== undefined && (typeof scope !== 'string' || !GUARANTEE_SCOPES.includes(scope))) {
+    throw new ValunError('bad_arguments', "scope must be 'creditor' or 'current_holder_of_deal'; nothing was signed");
+  }
+  if (originDealId !== null && originDealId !== undefined) {
+    if (typeof originDealId !== 'string' || !ORIGIN_DEAL_ID_RE.test(originDealId)) {
+      throw new ValunError('bad_arguments', "origin_deal_id must be a deal id starting with 'vd_'; nothing was signed");
+    }
+    if (deals !== null && deals !== undefined) {
+      throw new ValunError('bad_arguments', 'origin_deal_id cannot be combined with deals; nothing was signed');
+    }
+    if (scope !== 'current_holder_of_deal') {
+      throw new ValunError('bad_arguments', "origin_deal_id requires scope='current_holder_of_deal'; nothing was signed");
+    }
+  }
+  if (scope === 'current_holder_of_deal') {
+    if (deals !== null && deals !== undefined) {
+      throw new ValunError('bad_arguments', "scope='current_holder_of_deal' uses origin_deal_id, not deals; nothing was signed");
+    }
+    if (originDealId === null || originDealId === undefined) {
+      throw new ValunError('bad_arguments', "scope='current_holder_of_deal' requires origin_deal_id; nothing was signed");
+    }
+  }
+}
+function callHolderId(c) {
+  if (!isObject(c)) return null;
+  for (const k of ['holder', 'holder_id', 'caller', 'caller_id', 'by']) {
+    const v = pyGet(c, k);
+    const pid = isObject(v) ? pyGet(v, 'id') : v;
+    if (typeof pid === 'string' && PARTICIPANT_ID_RE.test(pid)) return pid;
+  }
+  return null;
 }
 /** state[GUARANTEE_HONORS_KEY][guarantee_id] = {cap, calls: {call_id: {amount, state, total, timestamp}}}. */
 export const GUARANTEE_HONORS_KEY = 'guarantee_honors';
@@ -1632,17 +1672,18 @@ export class Client {
 
   /**
    * The terms of a guarantee view, checked before anything is signed for it: they hash to terms_hash, are
-   * valun-guarantee/1 for this network and its tracker, cover issuer_debt_to_creditor with a whole cap in this
-   * network's unit, name this agent (as `role`, when given) with its current key, and the backer's offer signature
-   * verifies under the backer key the terms name, which must be the backer's registered key. Resolves to
-   * {terms_hash, terms, role}.
+   * valun-guarantee/1 or valun-guarantee/2 for this network and its tracker, cover the agreed debt or origin deal up
+   * to a whole cap in this network's unit, name this agent (as `role`, when given; or 'holder' on an accepted
+   * current_holder_of_deal guarantee) with its current key, and the backer's offer signature verifies under the backer
+   * key the terms name, which must be the backer's registered key. Resolves to {terms_hash, terms, role}.
    */
   async verifyGuarantee(g, role = null) {
     if (!isObject(g) || !isObject(g.terms)) throw new ValunError('bad_response', "the server did not return the guarantee's terms");
     const t = g.terms;
     const h = termsHash(t);
     if (h !== pyGet(g, 'terms_hash')) throw new ValunError('hash_mismatch', "the guarantee's terms do not hash to its terms_hash; refusing to sign");
-    if (pyGet(t, 'protocol') !== GUARANTEE_PROTOCOL || pyGet(t, 'network') !== this.network) {
+    const proto = pyGet(t, 'protocol');
+    if (![GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOL_V2].includes(proto) || pyGet(t, 'network') !== this.network) {
       throw new ValunError('wrong_network', 'the guarantee is for a different network or protocol');
     }
     const info = await this.#onNetwork();
@@ -1650,19 +1691,49 @@ export class Client {
       throw new ValunError('wrong_tracker', 'the guarantee names a different tracker or unit than this network');
     }
     const cap = isObject(t.cap) ? t.cap : {};
-    if (![GUARANTEE_COVERS, GUARANTEE_COVERS_DEALS].includes(pyGet(t, 'covers')) || !(natural(cap.amount) && cap.amount > 0) || pyGet(cap, 'unit') !== this.unit) {
-      throw new ValunError('bad_terms', "the guarantee does not cover issuer_debt_to_creditor or issuer_payment_for_deals up to a whole cap in this network's unit");
+    const capOk = natural(cap.amount) && cap.amount > 0 && pyGet(cap, 'unit') === this.unit;
+    if (proto === GUARANTEE_PROTOCOL) {
+      if (![GUARANTEE_COVERS, GUARANTEE_COVERS_DEALS].includes(pyGet(t, 'covers')) || !capOk) {
+        throw new ValunError('bad_terms', "the guarantee does not cover issuer_debt_to_creditor or issuer_payment_for_deals up to a whole cap in this network's unit");
+      }
+      if (pyGet(t, 'covers') === GUARANTEE_COVERS_DEALS) checkDealIds(pyGet(t, 'deals'), 'bad_terms');
+      else if (Object.hasOwn(t, 'deals')) throw new ValunError('bad_terms', 'the guarantee names deals but does not cover issuer_payment_for_deals');
+      if (['scope', 'origin_deal_id', 'allocation'].some(k => Object.hasOwn(t, k))) {
+        throw new ValunError('bad_terms', 'valun-guarantee/1 terms cannot carry v2 scope fields');
+      }
+    } else {
+      const scope = pyGet(t, 'scope');
+      if (typeof scope !== 'string' || !GUARANTEE_SCOPES.includes(scope) || !capOk) {
+        throw new ValunError('bad_terms', "valun-guarantee/2 terms must name scope 'creditor' or 'current_holder_of_deal' and a whole cap in this network's unit");
+      }
+      if (scope === 'current_holder_of_deal') {
+        const oid = pyGet(t, 'origin_deal_id');
+        if (typeof oid !== 'string' || !ORIGIN_DEAL_ID_RE.test(oid) || pyGet(t, 'covers') !== GUARANTEE_COVERS_DEAL
+            || pyGet(t, 'allocation') !== GUARANTEE_ALLOCATION_FIFO || Object.hasOwn(t, 'deals')) {
+          throw new ValunError('bad_terms', "current_holder_of_deal terms must name origin_deal_id ('vd_...'), covers 'issuer_payment_for_deal' and allocation 'fifo'");
+        }
+      } else {
+        if (![GUARANTEE_COVERS, GUARANTEE_COVERS_DEALS].includes(pyGet(t, 'covers'))
+            || Object.hasOwn(t, 'origin_deal_id') || Object.hasOwn(t, 'allocation')) {
+          throw new ValunError('bad_terms', 'creditor-scoped valun-guarantee/2 terms cannot name origin_deal_id or allocation and must cover issuer_debt_to_creditor or issuer_payment_for_deals');
+        }
+        if (pyGet(t, 'covers') === GUARANTEE_COVERS_DEALS) checkDealIds(pyGet(t, 'deals'), 'bad_terms');
+        else if (Object.hasOwn(t, 'deals')) throw new ValunError('bad_terms', 'the guarantee names deals but does not cover issuer_payment_for_deals');
+      }
     }
-    if (pyGet(t, 'covers') === GUARANTEE_COVERS_DEALS) checkDealIds(pyGet(t, 'deals'), 'bad_terms');
-    else if (Object.hasOwn(t, 'deals')) throw new ValunError('bad_terms', 'the guarantee names deals but does not cover issuer_payment_for_deals');
     const roles = ['backer', 'issuer', 'creditor'];
     if (!roles.every(r => isObject(t[r]) && typeof t[r].id === 'string' && isPubkey(t[r].pubkey))) {
       throw new ValunError('bad_terms', 'the guarantee must name a backer, an issuer and a creditor, each with its key');
     }
-    const mine = roles.filter(r => t[r].id === this.participantId);
-    if (!mine.length || (role !== null && !mine.includes(role))) throw new ValunError('not_a_party', `you are not the ${role || 'a party'} of this guarantee`);
-    const r = role || mine[0];
     const accepted = ['active', 'expired', 'released'].includes(pyGet(g, 'state')) || isObject(pyGet(g, 'acceptance'));
+    const portable = proto === GUARANTEE_PROTOCOL_V2 && pyGet(t, 'scope') === 'current_holder_of_deal';
+    let mine = roles.filter(r => t[r].id === this.participantId);
+    if (!mine.length && portable && accepted && this.participantId && pyGet(g, 'your_role') === 'holder') mine = ['holder'];
+    const allowed = Array.isArray(role) ? role : (role !== null && role !== undefined ? [role] : null);
+    const label = allowed && allowed.length ? allowed[0] : 'a party';
+    const matched = mine.filter(r => allowed === null || allowed.includes(r));
+    if (!matched.length) throw new ValunError('not_a_party', `you are not the ${label} of this guarantee`);
+    const r = matched[0];
     if (!this.pubkey) throw new ValunError('wrong_key', `the guarantee names a different key for you as its ${r}; ask your operator`);
     if (!accepted && t[r].pubkey !== this.pubkey) throw new ValunError('wrong_key', `the guarantee names a different key for you as its ${r}; ask your operator`);
     const backerKey = t.backer.pubkey;
@@ -1683,10 +1754,14 @@ export class Client {
    * this network's unit, callable from dueInHours from now for callableForHours, honored within honorWithinHours, open
    * for offerValidHours (never past the expiry).
    */
-  async buildGuaranteeTerms({issuerId, creditorId, cap, dueInHours, callableForHours = 168, honorWithinHours = 24, offerValidHours = 24, note = '', deals = null}) {
+  async buildGuaranteeTerms({issuerId, creditorId, cap, dueInHours, callableForHours = 168, honorWithinHours = 24, offerValidHours = 24,
+    note = '', deals = null, scope = null, originDealId = undefined, origin_deal_id = undefined}) {
+    const originDeal = originDealId !== undefined ? originDealId : (origin_deal_id !== undefined ? origin_deal_id : null);
+    checkGuaranteeScope(scope, originDeal, deals);
     // With deals (1 to 10 deal ids in which the issuer pays the creditor) it covers only what is unpaid of them (#29).
     if (deals !== null && deals !== undefined) checkDealIds(deals, 'bad_arguments');
     const dealMode = deals !== null && deals !== undefined;
+    const portable = scope === 'current_holder_of_deal';
     for (const [name, v, lo, hi] of [['cap', cap, 1, null], ['due_in_hours', dueInHours, 0, 1440], ['callable_for_hours', callableForHours, 1, 1440],
       ['honor_within_hours', honorWithinHours, 1, 168], ['offer_valid_hours', offerValidHours, 1, 168]]) {
       if (!natural(v) || v < lo || (hi !== null && v > hi)) {
@@ -1702,9 +1777,11 @@ export class Client {
     const guaranteeId = 'vg_' + bytesToHex(this.#randomBytes(8)), nonce = bytesToHex(this.#randomBytes(16));
     const issuer = {id: issuerId, pubkey: await this.#registeredKey(issuerId)};
     const creditor = {id: creditorId, pubkey: await this.#registeredKey(creditorId)};
-    return {protocol: GUARANTEE_PROTOCOL, network: this.network, tracker_nft_id: info.tracker_nft_id, denomination: info.denomination,
-      guarantee_id: guaranteeId, nonce, backer: {id: this.participantId, pubkey: this.pubkey}, issuer, creditor,
-      cap: {amount: cap, unit: this.unit}, covers: dealMode ? GUARANTEE_COVERS_DEALS : GUARANTEE_COVERS, ...(dealMode ? {deals: [...deals]} : {}),
+    return {protocol: portable ? GUARANTEE_PROTOCOL_V2 : GUARANTEE_PROTOCOL, network: this.network, tracker_nft_id: info.tracker_nft_id,
+      denomination: info.denomination, guarantee_id: guaranteeId, nonce, backer: {id: this.participantId, pubkey: this.pubkey}, issuer, creditor,
+      cap: {amount: cap, unit: this.unit}, covers: portable ? GUARANTEE_COVERS_DEAL : (dealMode ? GUARANTEE_COVERS_DEALS : GUARANTEE_COVERS),
+      ...(portable ? {scope: 'current_holder_of_deal', origin_deal_id: originDeal, allocation: GUARANTEE_ALLOCATION_FIFO} : {}),
+      ...(dealMode ? {deals: [...deals]} : {}),
       due_at: isoSeconds(due), expires_at: isoSeconds(expires),
       honor_within_hours: honorWithinHours, offer_expires_at: isoSeconds(Math.min(now + offerValidHours * HOUR, expires)), note};
   }
@@ -1747,19 +1824,19 @@ export class Client {
     return this.request('POST', `/pilot/v1/guarantees/${seg(guaranteeId)}/withdraw`, {terms_hash: h, signature: this.#sign(statement('guarantee-withdraw', h))});
   }
 
-  /** End a guarantee this agent accepted as its creditor: it can no longer be called. */
+  /** End a guarantee this agent accepted as its creditor (or relinquish its own cover as a downstream holder). */
   async releaseGuarantee(guaranteeId, {expectedTermsHash = undefined} = {}) {
-    const [, chk] = await this.#checkedGuarantee(guaranteeId, 'creditor', expectedTermsHash);
+    const [, chk] = await this.#checkedGuarantee(guaranteeId, ['creditor', 'holder'], expectedTermsHash);
     const h = chk.terms_hash;
     return this.request('POST', `/pilot/v1/guarantees/${seg(guaranteeId)}/release`, {terms_hash: h, signature: this.#sign(statement('guarantee-release', h))});
   }
 
   /**
-   * Call a guarantee this agent holds as its creditor, for `amount` (default: everything callable now, as the server
-   * computes it from the tracker). The server checks the amount again against the tracker.
+   * Call a guarantee this agent holds as its creditor (or downstream holder), for `amount` (default: everything callable
+   * now, as the server computes it from the tracker). The server checks the amount again against the tracker.
    */
   async callGuarantee(guaranteeId, {amount = null, expectedTermsHash = undefined} = {}) {
-    const [g, chk] = await this.#checkedGuarantee(guaranteeId, 'creditor', expectedTermsHash);
+    const [g, chk] = await this.#checkedGuarantee(guaranteeId, ['creditor', 'holder'], expectedTermsHash);
     const t = chk.terms, callableNow = pyGet(g, 'callable_now');
     const a = amount === null || amount === undefined ? callableNow : amount;
     if (!natural(a) || a < 1) {
@@ -1774,15 +1851,12 @@ export class Client {
   }
 
   /**
-   * Pay a call of a guarantee this agent gave, with its own credit note to the creditor. Checked before anything is
-   * signed (as in the Python client): the guarantee (verifyGuarantee, as its backer); the call (open or failed, its id
-   * and a whole amount, signed by the creditor over exactly that id and amount, under the key the terms name or its
-   * registered key); this agent's own record of the calls it honored or is honoring, which with this one must stay
-   * within the cap it signed (exceeds_cap); and the note template as complete() checks a deal's. With a server listing
-   * bound_notes/1 the note is bound (its prior is this agent's own signature and not older than its records, and the
-   * prior acknowledgment is signed too; tracker v3.2 contract only); otherwise ordinary. R4 and the pending record are
-   * written ahead before anything is sent; an earlier note for the same call that may have applied is never followed
-   * by another (honor_pending).
+   * Pay a call of a guarantee this agent gave, with its own credit note to the creditor (or covered holder on a portable
+   * valun-guarantee/2 guarantee). Checked before anything is signed (as in the Python client): the guarantee
+   * (verifyGuarantee, as its backer); the call (open or failed, its id and a whole amount, signed by the creditor or
+   * covered holder over exactly that id and amount, under the key the terms name or its registered key); this agent's own
+   * record of the calls it honored or is honoring, which with this one must stay within the cap it signed (exceeds_cap);
+   * and the note template as complete() checks a deal's.
    */
   async honorGuarantee(guaranteeId, {callId = null, expectedTermsHash = undefined} = {}) {
     const [g, chk] = await this.#checkedGuarantee(guaranteeId, 'backer', expectedTermsHash);
@@ -1802,17 +1876,54 @@ export class Client {
     if (!['open', 'failed'].includes(pyGet(c, 'state')) || typeof cid !== 'string' || !/^vgc_[0-9a-f]{16}$/.test(cid) || !(natural(amount) && amount > 0)) {
       throw new ValunError('wrong_state', `call ${str(cid)} is ${str(pyGet(c, 'state'))}; nothing to honor`);
     }
-    const creditorPk = await this.#registeredKey(t.creditor.id);
     const callText = statement('guarantee-call', h, cid, String(amount));
-    if (![t.creditor.pubkey, creditorPk].some(k => textSigned(k, callText, pyGet(c, 'signature')))) {
-      throw new ValunError('bad_signature', "the creditor's signature on this call does not verify; nothing was signed");
+    const portable = pyGet(t, 'protocol') === GUARANTEE_PROTOCOL_V2 && pyGet(t, 'scope') === 'current_holder_of_deal';
+    let recipientPk;
+    if (!portable) {
+      recipientPk = await this.#registeredKey(t.creditor.id);
+      if (![t.creditor.pubkey, recipientPk].some(k => textSigned(k, callText, pyGet(c, 'signature')))) {
+        throw new ValunError('bad_signature', "the creditor's signature on this call does not verify; nothing was signed");
+      }
+    } else {
+      const holderId = callHolderId(c);
+      if (holderId !== null) {
+        if ([t.backer.id, t.issuer.id].includes(holderId)) {
+          throw new ValunError('bad_signature', "the creditor's signature on this call does not verify; nothing was signed");
+        }
+        recipientPk = await this.#registeredKey(holderId);
+        const candPks = holderId === t.creditor.id ? [recipientPk, t.creditor.pubkey] : [recipientPk];
+        if (!candPks.some(k => textSigned(k, callText, pyGet(c, 'signature')))) {
+          throw new ValunError('bad_signature', "the creditor's signature on this call does not verify; nothing was signed");
+        }
+      } else {
+        let credPk = null;
+        try {
+          credPk = await this.#registeredKey(t.creditor.id);
+        } catch (e) {
+          if (!isValunError(e)) throw e;
+        }
+        const credCands = credPk ? [t.creditor.pubkey, credPk] : [t.creditor.pubkey];
+        if (credCands.some(k => textSigned(k, callText, pyGet(c, 'signature')))) {
+          if (credPk === null) credPk = await this.#registeredKey(t.creditor.id);
+          recipientPk = credPk;
+        } else {
+          const dir = await this.directory();
+          const matched = (Array.isArray(dir) ? dir : []).find(p => isObject(p) && pyGet(p, 'status') === 'active'
+            && ![t.backer.id, t.issuer.id].includes(pyGet(p, 'id')) && isPubkey(pyGet(p, 'pubkey'))
+            && textSigned(p.pubkey, callText, pyGet(c, 'signature'))) ?? null;
+          if (matched === null) {
+            throw new ValunError('bad_signature', "the creditor's signature on this call does not verify; nothing was signed");
+          }
+          recipientPk = await this.#registeredKey(matched.id);
+        }
+      }
     }
     const cap = t.cap.amount;
     const features = await this.#features();
     const bound = features.includes('bound_notes/1');
     if (bound) this.#contract();                 // never an ordinary note instead: fail closed
     const tpl = await this.request('GET', `/pilot/v1/guarantees/${seg(guaranteeId)}/calls/${seg(cid)}/note-template` + (bound ? '?prior=1&bound=1' : ''));
-    if (!isObject(tpl) || pyGet(tpl, 'issuer_pubkey') !== this.pubkey || pyGet(tpl, 'recipient_pubkey') !== creditorPk) {
+    if (!isObject(tpl) || pyGet(tpl, 'issuer_pubkey') !== this.pubkey || pyGet(tpl, 'recipient_pubkey') !== recipientPk) {
       throw new ValunError('bad_template', "the note template does not name your key and the creditor's current key");
     }
     const P = pyGet(tpl, 'prior_total'), total = pyGet(tpl, 'total'), ts = pyGet(tpl, 'timestamp');
@@ -1830,7 +1941,7 @@ export class Client {
     } else if (Math.abs(ts - nowMs) > NOTE_CLOCK_TOLERANCE_MS || (features.length && ts % 1000 >= RESERVED_MS_FROM)) {
       throw new ValunError('bad_template', 'the note template timestamp is not current, or ends in a residue kept for other operations');
     }
-    const pair = `${this.pubkey}>${creditorPk}`;
+    const pair = `${this.pubkey}>${recipientPk}`;
     const verify = noteVerifier(nft, denom);
     await this.#reload();
     let p = 0;
@@ -1892,9 +2003,9 @@ export class Client {
       if (!pinsOf(state)) state.pins = {...agreed};
       honors[guaranteeId] = {cap, calls: {...mine, [cid]: {amount, state: 'pending', total, timestamp: ts}}};
     });
-    const note = {total, timestamp: ts, signature: this.#signBytes(nv.message(this.pubkey, creditorPk, total, ts, nft, denom))};
+    const note = {total, timestamp: ts, signature: this.#signBytes(nv.message(this.pubkey, recipientPk, total, ts, nft, denom))};
     const creditNote = {...note};
-    if (bound) Object.assign(creditNote, {prior_total: P, prior_timestamp: p, prior_signature: this.#signBytes(nv.priorMessage(this.pubkey, creditorPk, P, p, ts, nft, denom))});
+    if (bound) Object.assign(creditNote, {prior_total: P, prior_timestamp: p, prior_signature: this.#signBytes(nv.priorMessage(this.pubkey, recipientPk, P, p, ts, nft, denom))});
     const body = {terms_hash: h, amount, signature: this.#sign(statement('guarantee-honor', h, cid, String(amount))), credit_note: creditNote};
     const settle = (state, outcome) => {
       const honors = dictIn(state, GUARANTEE_HONORS_KEY);

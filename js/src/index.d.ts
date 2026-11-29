@@ -632,7 +632,7 @@ export class Client {
   guarantees(): Promise<GuaranteeView[]>;
   guarantee(guaranteeId: string): Promise<GuaranteeView>;
   /** The terms checked before anything is signed for them: hash, network and tracker, cover and cap, this agent's key, the backer's offer signature. */
-  verifyGuarantee(view: GuaranteeView, role?: 'backer' | 'issuer' | 'creditor' | null): Promise<{terms_hash: string; terms: GuaranteeTerms; role: string}>;
+  verifyGuarantee(view: GuaranteeView, role?: 'backer' | 'issuer' | 'creditor' | 'holder' | ReadonlyArray<'backer' | 'issuer' | 'creditor' | 'holder'> | null): Promise<{terms_hash: string; terms: GuaranteeTerms; role: string}>;
   buildGuaranteeTerms(request: OfferGuaranteeRequest): Promise<GuaranteeTerms>;
   /** Offer a guarantee as its backer (statement guarantee-offer). */
   offerGuarantee(request: OfferGuaranteeRequest): Promise<GuaranteeView>;
@@ -1060,9 +1060,9 @@ export function utf8(text: string): Bytes;
 // ---------------------------------------------------------------------------------------------------------------------
 // Agent tools: the nine Valun tools of the Python reference (agent.py, schemas.py, measure.py, sandbox.py)
 // ---------------------------------------------------------------------------------------------------------------------
-/** valun-guarantee/1 terms (fix inbox #18). */
+/** valun-guarantee/1 or valun-guarantee/2 terms (fix inbox #18, #195b). */
 export interface GuaranteeTerms {
-  protocol: 'valun-guarantee/1';
+  protocol: 'valun-guarantee/1' | 'valun-guarantee/2';
   network: string;
   tracker_nft_id: string;
   denomination: string;
@@ -1072,7 +1072,13 @@ export interface GuaranteeTerms {
   issuer: {id: string; pubkey: string};
   creditor: {id: string; pubkey: string};
   cap: {amount: number; unit: string};
-  covers: 'issuer_debt_to_creditor' | 'issuer_payment_for_deals';
+  covers: 'issuer_debt_to_creditor' | 'issuer_payment_for_deals' | 'issuer_payment_for_deal';
+  /** valun-guarantee/2 scope ('creditor' or 'current_holder_of_deal'; fix inbox #195b). */
+  scope?: 'creditor' | 'current_holder_of_deal';
+  /** Only with scope 'current_holder_of_deal': the origin deal whose note transfers carry FIFO cover. */
+  origin_deal_id?: string;
+  /** Only with scope 'current_holder_of_deal': 'fifo'. */
+  allocation?: 'fifo';
   /** Only with covers 'issuer_payment_for_deals': the deals backed. */
   deals?: string[];
   due_at: string;
@@ -1086,7 +1092,7 @@ export interface GuaranteeTerms {
 export interface GuaranteeView extends Record<string, unknown> {
   guarantee_id: string;
   state: string;
-  your_role: 'backer' | 'issuer' | 'creditor';
+  your_role: 'backer' | 'issuer' | 'creditor' | 'holder';
   terms: GuaranteeTerms;
   terms_hash: string;
   cap: number;
@@ -1095,6 +1101,11 @@ export interface GuaranteeView extends Record<string, unknown> {
   issuer_owes_creditor: number | null;
   callable_now: number;
   recovered_for_backer: number | null;
+  scope?: 'creditor' | 'current_holder_of_deal';
+  origin_deal_id?: string;
+  your_covered_units?: number | null;
+  follows_note_transfers?: boolean;
+  portable_backing?: Record<string, unknown> | null;
   calls: Array<Record<string, unknown>>;
 }
 
@@ -1109,6 +1120,12 @@ export interface OfferGuaranteeRequest {
   note?: string;
   /** The deal ids the guarantee backs (fix inbox #29): it then covers only what is unpaid of them. */
   deals?: string[] | null;
+  /** Cover scope (fix inbox #195b): 'creditor' (default v1) or 'current_holder_of_deal' (valun-guarantee/2 FIFO cover). */
+  scope?: 'creditor' | 'current_holder_of_deal' | null;
+  /** Origin deal id ('vd_...') when scope is 'current_holder_of_deal'. */
+  originDealId?: string | null;
+  /** Snake-case alias for originDealId. */
+  origin_deal_id?: string | null;
 }
 
 /** A participant as a budget card or a check names it. */
