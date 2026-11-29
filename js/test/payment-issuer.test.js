@@ -16,6 +16,7 @@ import {
   termsHash, utf8,
 } from '../src/index.js';
 import {jsonResponse, testKey} from './helpers.js';
+import {paymentIssuerWords, pctDisplay, pctOfFace} from '../src/agent.js';
 import * as nv from '../src/novation.js';
 
 const SERVER = 'https://valun.invalid';
@@ -338,6 +339,55 @@ test('fix inbox #246 and #250: valun_deal preserves discounted price, issuer wor
     const bad = await agent(server(offerView(terms({price: badPrice, ...kw})))).call('valun_deal', {deal_id: DEAL});
     assert.equal(bad.checked_by_your_client.problem, 'bad_terms');
   }
+});
+
+test("fix inbox #267: a positive consideration is never 0% of face; under 0.01% the figure is 0.01 and the words '<0.01%'", async () => {
+  const face = 1_000_000;
+  for (const [cons, figure, words] of [[1, 0.01, '<0.01%'], [49, 0.01, '<0.01%'], [99, 0.01, '<0.01%'], [100, 0.01, '0.01%'],
+    [149, 0.01, '0.01%'], [150, 0.02, '0.02%'], [800_000, 80, '80%'], [face, 100, '100%']]) {
+    assert.deepEqual([pctOfFace(cons, face), pctDisplay(cons, face)], [figure, words], String(cons));
+  }
+  assert.deepEqual([pctOfFace(1, Number.MAX_SAFE_INTEGER), pctDisplay(1, Number.MAX_SAFE_INTEGER)], [0.01, '<0.01%']);
+  assert.ok(paymentIssuerWords('payee', 'bob', 'ann', face, 1).includes(', <0.01% of the 1000000 PC of that note which moves, and ann still owes all of it'));
+
+  // The approval texts: offer, counter and acceptance.
+  let s = server();
+  const p = await agent(s).prepare('valun_propose', {...PROPOSE, role: 'payer', price: face, pay_with: 'ann', consideration: 1});
+  assert.ok(p.text.includes('(work valued at 1 PC, <0.01% of face)'), p.text);
+  assert.ok(p.text.includes('these terms value the work at 1 PC, <0.01% of the 1000000 PC of that note which moves'), p.text);
+  const r = await agent(s).call('valun_propose', p.args);
+  assert.ok(r.if_agreed.includes('these terms value the work at 1 PC, <0.01% of the 1000000 PC of that note which moves'), r.if_agreed);
+  s = server(offerView(terms({price: {amount: face, unit: 'PC'}, payment_issuer: named()})));
+  const pc = await agent(s).prepare('valun_respond', {deal_id: DEAL, action: 'counter', consideration: 99});
+  assert.ok(pc.text.includes('(work valued at 99 PC, <0.01% of face)'), pc.text);
+  const price = {amount: face, consideration: 1, unit: 'PC'};
+  s = server(offerView(terms({price, payment_issuer: named()})));
+  const pa = await agent(s).prepare('valun_respond', {deal_id: DEAL, action: 'accept'});
+  assert.ok(pa.text.includes('(work valued at 1 PC, <0.01% of face)'), pa.text);
+  for (const text of [p.text, pc.text, pa.text]) assert.ok(!text.includes(' 0% of'), text);
+
+  // valun_deal, from a server that gives no price, or one without the percentage.
+  for (const served of [null, {...price}]) {
+    const {price: _given, ...view} = offerView(terms({price, payment_issuer: named()}));
+    if (served !== null) view.price = served;
+    const d = await agent(server(view)).call('valun_deal', {deal_id: DEAL});
+    assert.deepEqual(d.price, {...price, implied_pct_of_face: 0.01, implied_pct_display: '<0.01%'}, JSON.stringify(served));
+    assert.ok(d.payment_issuer.what_it_means.includes('<0.01% of the 1000000 PC of that note which moves'), d.payment_issuer.what_it_means);
+  }
+
+  // valun_inbox: the row carries the terms' price, as the server's does.
+  s = server();
+  const plain = s.fetch;
+  s.fetch = async (url, init) => {
+    const res = await plain(url, init);
+    if (url.slice(SERVER.length) !== '/pilot/v1/inbox') return res;
+    const box = await res.json();
+    box.respond[0].price = {...price};
+    return jsonResponse(200, box);
+  };
+  const box = await agent(s).call('valun_inbox', {});
+  assert.ok(box.respond[0].payment_issuer.what_it_means.includes('<0.01% of the 1000000 PC of that note which moves'),
+    box.respond[0].payment_issuer.what_it_means);
 });
 
 test('fix inbox #204 (E53-3): payer pre-sign pay_with balance check refuses insufficient_claim before signing', async () => {

@@ -574,6 +574,8 @@ class AISeller(vsandbox.Seller):
         menu = (f"I offer: {services_text(self.services, getattr(self.c, 'unit', 'PC'), getattr(self.c, 'scale', 1))}. "
                 f'Name the service as the first word of the title (for example "{self.services[0]}: ...") and put the '
                 'text in a ``` block in the description.')
+        if vc.is_rollover(terms):           # #265: no new note would pay the work (declined before any model call)
+            return self._decline(did, vsandbox.NO_ROLLOVER, 'rollover')
         if d.get('your_role') != 'payee':
             if self.wants:
                 return self.answer_want(item, d, chk, terms)

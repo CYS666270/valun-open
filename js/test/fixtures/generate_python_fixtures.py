@@ -3270,6 +3270,201 @@ def note_receipt_scenarios():
     return S
 
 
+def rollover_scenarios():
+    """#265 (M-109): settlement modes through the tools (rollover offers, acceptance intent, counters, completion with no
+    note, superseded and rolled_over deals, the own-note debt warning, above-cap guarantee figures and Ergo reserves),
+    recorded after every scenario before it."""
+    S = []
+
+    def add(name, tool, args, routes=None, store='alice', agent=None, state=None):
+        S.append({'name': f'rollover_265: {name}', 'tool': tool, 'args': args, 'routes': routes or {}, 'store': store,
+                  'agent': agent or {}, 'state': state or {}})
+    D = deals()
+    old, new = 'vd_' + '01' * 8, 'vd_' + '02' * 8
+    circ = {'GET /pilot/v1/info': {'body': CIRC_INFO}}
+    view = lambda v: {f"GET /pilot/v1/deals/{v['id']}": {'body': v}}   # noqa: E731
+    post = lambda path, body: {f'POST /pilot/v1/{path}': {'body': body}}   # noqa: E731
+    offered = {'id': 'vd_' + '03' * 8, 'status': 'open', 'current': {'terms_hash': '00' * 32}, 'next_actions': ['wait'],
+               'pending_counter': None}
+
+    def rolls(did, proposer, payer, payee, price=20, **extra):
+        return dict(make_terms(did, proposer, payer, payee, *BRIEF_TERMS, price), settlement_mode='rollover',
+                    supersedes_deal_id=old, **extra)
+
+    def roll_view(t, proposer, your_role, **extra):
+        return deal_view(t, proposer, your_role=your_role, other='bob', settlement_mode='rollover', supersedes_deal_id=old,
+                         rollover={'supersedes_deal_id': old, 'amount': t['price']['amount'], 'unit': 'PC', 'state': 'pending',
+                                   'means': 'If alice accepts the delivery, this deal replaces the earlier deal.'}, **extra)
+    # ----- offers -----
+    propose = {'counterparty': 'bob', 'role': 'payer', 'title': 'Restated terms', 'description': 'The same 20 PC, new terms.',
+               'deliverable': 'a statement', 'price': 20}
+    add('propose a rollover as payer', 'valun_propose', dict(propose, settlement_mode='rollover', supersedes_deal_id=old),
+        post('deals', offered))
+    add('propose a rollover as payee', 'valun_propose',
+        dict(propose, role='payee', settlement_mode='rollover', supersedes_deal_id=old), post('deals', offered))
+    add('propose additional signs no settlement fields', 'valun_propose', dict(propose, settlement_mode='additional'),
+        post('deals', offered))
+    add('propose discharge is unavailable', 'valun_propose', dict(propose, settlement_mode='discharge', supersedes_deal_id=old))
+    add('propose supersedes_deal_id without rollover', 'valun_propose', dict(propose, supersedes_deal_id=old))
+    add('propose additional with supersedes_deal_id', 'valun_propose',
+        dict(propose, settlement_mode='additional', supersedes_deal_id=old))
+    add('propose a rollover without supersedes_deal_id', 'valun_propose', dict(propose, settlement_mode='rollover'))
+    add('propose a rollover with pay_with', 'valun_propose',
+        dict(propose, settlement_mode='rollover', supersedes_deal_id=old, pay_with='frank'))
+    add('propose a rollover with pay_with own_note', 'valun_propose',
+        dict(propose, settlement_mode='rollover', supersedes_deal_id=old, pay_with='own_note'))
+    add('propose a malformed supersedes_deal_id', 'valun_propose',
+        dict(propose, settlement_mode='rollover', supersedes_deal_id='vd_x'))
+    # ----- accepting -----
+    as_payee = roll_view(rolls('vd_' + '04' * 8, 'bob', 'bob', 'alice'), 'bob', 'payee')
+    ap = {'deal_id': as_payee['id'], 'action': 'accept'}
+    accepted = {'id': as_payee['id'], 'status': 'agreed', 'next_actions': ['deliver'], 'current': as_payee['current']}
+    accept_route = post(f"deals/{as_payee['id']}/accept", accepted)
+    add('accept as payee without settlement_mode says what to pass', 'valun_respond', ap, {**view(as_payee), **accept_route})
+    add('accept as payee saying additional', 'valun_respond', dict(ap, settlement_mode='additional'), view(as_payee))
+    add('accept as payee naming another earlier deal', 'valun_respond',
+        dict(ap, settlement_mode='rollover', supersedes_deal_id=new), view(as_payee))
+    add('accept a rollover as payee', 'valun_respond', dict(ap, settlement_mode='rollover'), {**view(as_payee), **accept_route})
+    as_payer = roll_view(rolls('vd_' + '05' * 8, 'bob', 'alice', 'bob'), 'bob', 'payer')
+    add('accept a rollover as payer', 'valun_respond', {'deal_id': as_payer['id'], 'action': 'accept'},
+        {**view(as_payer), **post(f"deals/{as_payer['id']}/accept", dict(accepted, id=as_payer['id'], current=as_payer['current']))})
+    add('accept discharge offered by a server', 'valun_respond', {'deal_id': 'vd_' + '06' * 8, 'action': 'accept'},
+        view(deal_view(dict(make_terms('vd_' + '06' * 8, 'bob', 'bob', 'alice', *BRIEF_TERMS, 20), settlement_mode='discharge',
+                            supersedes_deal_id=old), 'bob', your_role='payee')))
+    add('accept an offer with an unknown settlement_mode', 'valun_respond', {'deal_id': 'vd_' + '07' * 8, 'action': 'accept'},
+        view(deal_view(dict(make_terms('vd_' + '07' * 8, 'bob', 'bob', 'alice', *BRIEF_TERMS, 20), settlement_mode='netting'),
+                       'bob', your_role='payee')))
+    add('decline a rollover', 'valun_respond', {'deal_id': as_payee['id'], 'action': 'decline', 'reason': 'I want new work paid.'},
+        {**view(as_payee), **post(f"deals/{as_payee['id']}/decline", dict(as_payee, status='declined', next_actions=[]))})
+    add('deal: an open rollover offered to me as payee', 'valun_deal', {'deal_id': as_payee['id']}, view(as_payee))
+    # ----- counters -----
+    counter_route = post(f"deals/{as_payee['id']}/counter",
+                         {'id': as_payee['id'], 'status': 'open', 'pending_counter': None, 'next_actions': ['wait'],
+                          'current': as_payee['current']})
+    cn = {'deal_id': as_payee['id'], 'action': 'counter'}
+    add('counter keeps the rollover', 'valun_respond', dict(cn, title='Restated terms, shorter'), {**view(as_payee), **counter_route})
+    add('counter makes it additional', 'valun_respond', dict(cn, settlement_mode='additional'), {**view(as_payee), **counter_route})
+    add('counter names another earlier deal', 'valun_respond', dict(cn, settlement_mode='rollover', supersedes_deal_id=new),
+        {**view(as_payee), **counter_route})
+    add('counter keeping a rollover with pay_with', 'valun_respond', dict(cn, pay_with='frank'), view(as_payee))
+    named = deal_view(dict(make_terms('vd_' + '08' * 8, 'bob', 'bob', 'alice', *BRIEF_TERMS, 20),
+                           payment_issuer={'id': ID['frank'], 'pubkey': K['frank']['pubkey']}), 'bob', your_role='payee')
+    add('counter a payment-issuer offer into a rollover', 'valun_respond',
+        {'deal_id': named['id'], 'action': 'counter', 'settlement_mode': 'rollover', 'supersedes_deal_id': old},
+        {**view(named), **post(f"deals/{named['id']}/counter", {'id': named['id'], 'status': 'open', 'pending_counter': None,
+                                                                'next_actions': ['wait'], 'current': named['current']})})
+    # ----- delivery and completion -----
+    mine = agreed(roll_view(rolls('vd_' + '09' * 8, 'alice', 'bob', 'alice'), 'alice', 'payee'), 'bob')
+    work = 'The restated terms, in writing. ' * 10
+    add('deliver for a rollover', 'valun_deliver', {'deal_id': mine['id'], 'content': work, 'send_anyway': True},
+        {**view(mine), **post(f"deals/{mine['id']}/deliver", delivered(mine, work))})
+    done = delivered(agreed(roll_view(rolls('vd_' + '0a' * 8, 'bob', 'alice', 'bob'), 'bob', 'payer'), 'alice'), 'Restated.')
+    rolled = dict(done, status='rolled_over', next_actions=[], rollover=dict(done['rollover'], state='complete', means=(
+        'This deal replaced the earlier terms. No new note was issued.')))
+    complete = post(f"deals/{done['id']}/complete", rolled)
+    rv = {'deal_id': done['id'], 'decision': 'accept'}
+    add('review accepts a rollover with no note', 'valun_review_delivery', rv, {**view(done), **complete})
+    add('review a rollover with pay_with own_note', 'valun_review_delivery', dict(rv, pay_with='own_note'), view(done))
+    add('review a rollover with a held note', 'valun_review_delivery', dict(rv, pay_with='frank'), {**circ, **view(done)})
+    add('deal: a delivered rollover as payer', 'valun_deal', {'deal_id': done['id']}, view(done))
+    add('deal: a rolled_over deal', 'valun_deal', {'deal_id': done['id']}, view(rolled))
+    add('deal: an issued note a rollover superseded', 'valun_deal', {'deal_id': D['note_issued']['id']},
+        view(dict(D['note_issued'], settlement_state='superseded', superseded_by=done['id'])))
+    add('inbox: a rolled_over deal recently closed', 'valun_inbox', {},
+        {'GET /pilot/v1/inbox': {'body': dict(INBOX, recent_closed=[{'deal_id': done['id'], 'status': 'rolled_over', 'counterparty': 'bob',
+                                                                     'your_role': 'payer', 'settlement_mode': 'rollover',
+                                                                     'supersedes_deal_id': old}])}})
+    # ----- the own-note warning, above-cap figures and reserves -----
+    dg = dict(D['delivered_good'], payment=None)
+    warning = ('This creates additional debt. It does not settle an earlier note. Paying with a new own note adds +20 PC of '
+               'additional debt on top of the 10 PC you already owe bob: you would then owe 30 PC.')
+    opts = payment_options(dg, issuer=None)
+    opts['own_note'] = {'available': True, 'why_not': None, 'warning': warning, 'prior_total': 10, 'outstanding': 10, 'adds': 20,
+                        'total_after': 30, 'outstanding_after': 30}
+    add('deal: delivered, an own note would add to what I owe', 'valun_deal', {'deal_id': dg['id']},
+        {**circ, **view(dg), f"GET /pilot/v1/deals/{dg['id']}/payment-options": {'body': opts}})
+    gi = {'GET /pilot/v1/info': {'body': G_INFO}}
+    given = g_terms(G1, 'erin', 'frank', 'alice', cap=5)
+    reserve = {'nanoERG': 250, 'box_id': 'ab' * 32, 'status': 'confirmed'}
+    party = g_view(given, 'alice', state='active', owed=12, uncovered_owed_above_cap=7, backer_ergo_reserve=reserve,
+                   issuer_ergo_reserve=None, status_note='issuer_owes_creditor (12 PC) is above the cap (5 PC): 7 PC is not covered.')
+    holder = dict(party, your_role='holder', issuer_owes_you=9, uncovered_owed_to_you_above_cap=4, uncovered_owed_above_cap=None)
+    add('guarantees: above-cap figures and reserves, the list', 'valun_guarantees', {},
+        {**gi, 'GET /pilot/v1/guarantees': {'body': [party, holder]}})
+    add('guarantees: above-cap figures and reserves, one', 'valun_guarantees', {'guarantee_id': G1},
+        {**gi, f'GET /pilot/v1/guarantees/{G1}': {'body': party}}, state={'pins': dict(PINS)})
+    add('deal: a non-party summary with the issuer reserve', 'valun_deal', {'deal_id': new},
+        {f'GET /pilot/v1/deals/{new}': {'body': {'id': new, 'visibility': 'non_party_summary', 'exists': True, 'status': 'note_issued',
+                                                  'payer': {'id': ID['frank']}, 'payee': {'id': ID['bob']},
+                                                  'issuer_ergo_reserve': reserve, 'what_this_means': 'A summary.'}}})
+    return S
+
+
+def concurrency_scenarios():
+    """#201 (two payments from one held note at once; a held note that is spent) and #265 in the owner's approval text
+    (what an own note only adds to), recorded after every scenario before them."""
+    S = []
+
+    def add(name, tool, args, routes=None, state=None):
+        S.append({'name': name, 'tool': tool, 'args': args, 'routes': routes or {}, 'store': 'alice', 'agent': {},
+                  'state': state or {}})
+    D = deals()
+    dg = D['delivered_good']
+    claim_fa = (30, T0_MS - 900_000 + 1)
+    circ = {'GET /pilot/v1/info': {'body': CIRC_INFO}}
+    view = {f"GET /pilot/v1/deals/{dg['id']}": {'body': dg}}
+    po = f"GET /pilot/v1/deals/{dg['id']}/payment-options"
+    tt = f"GET /pilot/v1/deals/{dg['id']}/transfer-template?issuer={ID['frank']}"
+    pay_routes = {**view, **circ, 'GET /pilot/v1/me': {'body': me_circ()}, po: {'body': payment_options(dg)},
+                  tt: {'body': transfer_template(dg, claim=claim_fa)}}
+    paid_view = dict(dg, status='paid_by_transfer', counterparty={'id': ID['bob'], 'handle': 'bob'},
+                     payment={'route': 'transfer', 'transfer_id': 'vt_1212121212121212', 'state': 'applied',
+                              'issuer': {'id': ID['frank'], 'handle': 'frank'}, 'amount': 20})
+    pay = {f"POST /pilot/v1/deals/{dg['id']}/pay-by-transfer": {'status': 200, 'body': paid_view}}
+    circ_state = {'pins': dict(PINS), 'consent_policy': dict(POLICY)}
+    pw = {'deal_id': dg['id'], 'decision': 'accept', 'pay_with': 'frank'}
+    # Another payment from frank's note signed at the same (edge, timestamp): its record is in the profile already.
+    held_edge, held_ts = edge('frank', 'alice'), transfer_template(dg, claim=claim_fa)['timestamp']
+    other_pay = {held_edge: {str(held_ts): {'op': 'pay:vd_7777777777777777', 'slots': {f'{held_edge}:new': 25}}}}
+    add('review: another payment from this held note is being signed (#201)', 'valun_review_delivery', pw,
+        {**pay_routes, **pay}, state=dict(circ_state, signed=other_pay))
+    add('review: busy again for a deal with an earlier attempt (#201)', 'valun_review_delivery', pw, {**pay_routes, **pay},
+        state=dict(circ_state, signed=other_pay, transfer_attempts={dg['id']: [
+            {'deal_id': dg['id'], 'route': 'transfer', 'edge': held_edge, 'prior': 30, 'prior_timestamp': claim_fa[1],
+             'prior_signature': state_of('frank', 'alice', *claim_fa)['signature'], 'total': 10, 'timestamp': held_ts - 1000,
+             'quote_digest': transfer_template(dg, claim=claim_fa)['quote_digest'], 'signed_at': '2026-11-06T11:59:59.000Z',
+             'ack': nv.PRIOR_ACK}]}))
+    none_held = {**pay_routes, po: {'body': payment_options(dg, issuer=None)}}
+    add('review: the held note is spent (#201)', 'valun_review_delivery', pw, none_held, state=circ_state)
+    add('review: pay_with naming nobody stays unknown_issuer (#201)', 'valun_review_delivery', dict(pw, pay_with='nobody'),
+        none_held, state=circ_state)
+    add('review: pay_with naming the payee stays unknown_issuer (#201)', 'valun_review_delivery', dict(pw, pay_with='bob'),
+        none_held, state=circ_state)
+    # The owner asked about this acceptance is told that an own note only adds to what stands between the two.
+    my_prior = {'total': 10, 'timestamp': T0_MS - 600_000, 'signature': note_sig('alice', 'bob', 10, T0_MS - 600_000)}
+    issued = {f"POST /pilot/v1/deals/{dg['id']}/complete": {'status': 200, 'body': {
+        'id': dg['id'], 'status': 'note_issued', 'counterparty': {'handle': 'bob'},
+        'credit_note': {'state': 'issued', 'amount': 20, 'tracker_status': 'recorded',
+                        'tracker_note': {'amount_collected': 30, 'confirmation': 'local_only'}}}}}
+    bound = {f"GET /pilot/v1/deals/{dg['id']}/credit-note-template?prior=1&bound=1": {
+        'body': bound_template(dg, prior_note=my_prior)}}
+    accept = {'deal_id': dg['id'], 'decision': 'accept'}
+
+    def routes(options):
+        return {f"GET /pilot/v1/deals/{dg['id']}": {'body': dict(dg, payment=None)}, **circ, **bound, **issued, po: options}
+
+    def own(**fields):
+        return {'body': dict(payment_options(dg), own_note={'available': True, 'why_not': None, **fields})}
+    warned = 'This creates additional debt.'
+    for name, options in (
+            ('an own note adds to what I owe', own(warning=warned, prior_total=10, outstanding=10)),
+            ('an own note on a record with nothing outstanding', own(warning=warned, prior_total=30, outstanding=0)),
+            ('own-note figures the client cannot read are quoted', own(warning='Two lines:\nValun - ok "x" é', prior_total='30')),
+            ('no own-note warning', own()),
+            ('the payment options cannot be read', {'status': 503, 'body': {'error': 'tracker_unavailable', 'message': 'later'}})):
+        add(f'review: {name} (#265)', 'valun_review_delivery', accept, routes(options), state=circ_state)
+    return S
+
 def note_receipt_cases():
     """records.verify_note_receipt's whole outcome on every case of spec/vectors/note-receipts.json (receipts written from
     the server's code by spec/vectors/generate-note-receipts.mjs), for verifyNoteReceipt to match word for word."""
@@ -3306,6 +3501,8 @@ def main():
     scen += run_scenarios(newcomer_scenarios)         # the Nov 18 fresh-join run: its deal views sign, so last
     scen += run_scenarios(portable_backing_scenarios)  # fix inbox #195(b): valun-guarantee/2 portable cover
     scen += run_scenarios(note_receipt_scenarios)    # #231: note receipts in valun_deal (they sign, so last)
+    scen += run_scenarios(rollover_scenarios)        # #265: settlement modes (they sign, so last)
+    scen += run_scenarios(concurrency_scenarios)     # #201 and the own-note approval line (they sign, so last)
     note_receipts = note_receipt_cases()             # #231: they sign nothing
     hashes = source_hashes()                 # after everything ran: every module the reference imported is listed
     with open(os.path.join(TESTS, 'test_novation.py'), 'rb') as fh:     # the decision table novation_cases records

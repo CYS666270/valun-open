@@ -18,6 +18,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'src'))
 sys.path.insert(0, HERE)
+from valun import agent as va  # noqa: E402
 from valun import client as vc  # noqa: E402
 from valun.agent import ValunAgent  # noqa: E402
 from test_client_complete import ALICE, ALICE_ID, BOB, BOB_ID, DENOM, MALLORY, NFT, MemStore, key, sign_text  # noqa: E402
@@ -415,6 +416,65 @@ class DiscountedConsiderationAndDealView(unittest.TestCase):
                               ({'amount': 100, 'consideration': 80, 'unit': 'PC'}, {})):
             bad_d = Agent(Server(offer_view(terms(price=bad_price, **kw)))).call('valun_deal', {'deal_id': DEAL})
             self.assertEqual(bad_d['checked_by_your_client']['problem'], 'bad_terms', bad_price)
+
+
+@mock.patch('valun.client.datetime', Clock)
+@mock.patch('valun.agent.datetime', Clock)
+class BelowPercentFloor(unittest.TestCase):
+    """Fix inbox #267: a positive consideration is never 0% of face. Under 0.01% the figure is 0.01 and the words
+    '<0.01%', as the server's pctOfFace and pctDisplay say it."""
+
+    def setUp(self):
+        Clock.now_at = T0 + timedelta(minutes=10)
+
+    def test_the_figure_has_a_floor_and_the_words_say_under_it(self):
+        face = 1_000_000
+        for cons, figure, words in ((1, 0.01, '<0.01%'), (49, 0.01, '<0.01%'), (99, 0.01, '<0.01%'), (100, 0.01, '0.01%'),
+                                    (149, 0.01, '0.01%'), (150, 0.02, '0.02%'), (800_000, 80, '80%'), (face, 100, '100%')):
+            self.assertEqual((va.pct_of_face(cons, face), va.pct_display(cons, face)), (figure, words), cons)
+        huge = 9_007_199_254_740_991               # the largest amount a note holds (JavaScript's safe integers)
+        self.assertEqual((va.pct_of_face(1, huge), va.pct_display(1, huge)), (0.01, '<0.01%'))
+        self.assertIn(', <0.01% of the 1000000 PC of that note which moves, and ann still owes all of it',
+                      va.below_face_words(face, 1, 'ann'))
+
+    def test_approval_texts_say_under_the_floor_never_0(self):
+        args = dict(PROPOSE, role='payer', price=1_000_000, pay_with='ann', consideration=1)
+        net = Server()
+        p = Agent(net).prepare('valun_propose', args)
+        self.assertIn('(work valued at 1 PC, <0.01% of face)', p['text'])
+        self.assertIn('these terms value the work at 1 PC, <0.01% of the 1000000 PC of that note which moves', p['text'])
+        r = Agent(net).call('valun_propose', p['args'])
+        self.assertIn('these terms value the work at 1 PC, <0.01% of the 1000000 PC of that note which moves', r['if_agreed'])
+        counter = Server(offer_view(terms(price={'amount': 1_000_000, 'unit': 'PC'}, payment_issuer=named())))
+        pc = Agent(counter).prepare('valun_respond', {'deal_id': DEAL, 'action': 'counter', 'consideration': 99})
+        self.assertIn('(work valued at 99 PC, <0.01% of face)', pc['text'])
+        accept = Server(offer_view(terms(price={'amount': 1_000_000, 'consideration': 1, 'unit': 'PC'}, payment_issuer=named())))
+        pa = Agent(accept).prepare('valun_respond', {'deal_id': DEAL, 'action': 'accept'})
+        self.assertIn('(work valued at 1 PC, <0.01% of face)', pa['text'])
+        for text in (p['text'], pc['text'], pa['text']):
+            self.assertNotIn(' 0% of', text)
+
+    def test_valun_deal_and_inbox_say_under_the_floor_never_0(self):
+        price = {'amount': 1_000_000, 'consideration': 1, 'unit': 'PC'}
+        view = offer_view(terms(price=price, payment_issuer=named()))
+        expected = {**price, 'implied_pct_of_face': 0.01, 'implied_pct_display': '<0.01%'}
+        for served in (None, dict(price)):          # a server that gives no price, or one without the percentage
+            v = {k: x for k, x in view.items() if k != 'price'}
+            if served is not None:
+                v['price'] = served
+            d = Agent(Server(v)).call('valun_deal', {'deal_id': DEAL})
+            self.assertEqual(d['price'], expected, served)
+            self.assertIn('<0.01% of the 1000000 PC of that note which moves', d['payment_issuer']['what_it_means'])
+
+        class Inbox(Server):
+            def request(self, method, path, body=None):
+                out = super().request(method, path, body)
+                if path == '/pilot/v1/inbox':
+                    out['respond'][0]['price'] = dict(price)
+                return out
+
+        box = Agent(Inbox()).call('valun_inbox', {})
+        self.assertIn('<0.01% of the 1000000 PC of that note which moves', box['respond'][0]['payment_issuer']['what_it_means'])
 
 
 @mock.patch('valun.client.datetime', Clock)

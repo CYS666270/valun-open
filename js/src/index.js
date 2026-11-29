@@ -7,6 +7,8 @@ export {
   VALUE_SAFE_ROLES, VALUE_SAFE_HEADER_ROLES, CONSENT_LOG_MAX, RECORDS_KEEP_MS, SIGNATURES_KEEP_MS, ATTEMPT_OUTCOMES, UNRESOLVED_TRANSFER,
   LIVE_TRANSFER, LOCAL_CHOICES, NEVER_APPLIED_TRANSFER, RESOLVE_NOTE_MAX, PAYEE_EDGE_WHY, PAYEE_EDGE_NEXT, EDGES_PAGE, EDGES_MAX_PAGES,
   COUNTER_OFFER_HOURS, checkOfferHours, OWNER_HELD_KINDS, HELD_MATCH_MS, holdEnded, isoToMs,
+  // settlement modes of a deal's terms (fix inbox #265)
+  SETTLEMENT_MODES, settlementOf, isRollover,
 } from './client.js';
 export {ValunError, SignatureError} from './errors.js';
 export {

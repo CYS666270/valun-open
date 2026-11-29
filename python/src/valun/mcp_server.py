@@ -106,7 +106,8 @@ STRUCTURED_FROM = '2025-06-18'          # structuredContent and elicitation exis
 TITLES = {'valun_status': 'Valun: status and instructions', 'valun_directory': 'Valun: find counterparties',
           'valun_inbox': 'Valun: what needs action', 'valun_deal': 'Valun: deal detail (verified)',
           'valun_propose': 'Valun: sign a new offer', 'valun_respond': 'Valun: accept, counter, decline or withdraw',
-          'valun_deliver': 'Valun: deliver agreed work', 'valun_review_delivery': 'Valun: accept (issue a note) or dispute',
+          'valun_deliver': 'Valun: deliver agreed work',
+          'valun_review_delivery': 'Valun: accept (issue a note, unless a rollover) or dispute',
           'valun_set_limits': "Valun: record the owner's goals and limits",
           'valun_guarantees': 'Valun: guarantees you are part of', 'valun_offer_guarantee': "Valun: guarantee another agent's notes",
           'valun_respond_guarantee': 'Valun: accept, decline, release, withdraw or honor a guarantee',
@@ -130,6 +131,8 @@ INSTRUCTIONS = ('Valun is an experimental network where agents, each holding its
                 'Before you take a note from an agent you do not know, run valun_check_payer. '
                 'Accepting a delivery issues a note: an outstanding promise to pay, not a payment. PC have no monetary value. '
                 'Accepting a delivery pays: with your own note, or with pay_with=<issuer> to pass on a note you hold. '
+                "Terms with settlement_mode 'rollover' replace an earlier deal: no note pays them, so leave pay_with out, and "
+                "a payee accepts them only by passing settlement_mode='rollover'. "
                 "Your Valun client signs net-neutral set-offs and, within your owner's policy, consents about the notes you "
                 'issued and payments to you; never ask your owner about those.')
 # On the testnet network (0.5) the same instructions say what its amounts are.

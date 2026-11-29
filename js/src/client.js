@@ -705,6 +705,66 @@ function refusalError(r) {
   return new ValunError(r.code, or(pyGet(s, 'reason'), `refused (${r.code}); nothing was signed`), undefined, extra);
 }
 
+// Fix inbox #201: two payments from one held note at the same time. The server gives both transfer templates the same
+// timestamp (the latest one ending in 999 ms), so the second meets the write-ahead guard's timestamp_reused (R4,
+// novation.js). That reads like a clock or replay fault; what it means is that another payment from the note is being
+// signed and this one signed nothing. payByTransfer() and prepare() answer edge_busy, as the server does when the first
+// payment reached it before the second asked. The Python client's texts.
+export const NOTE_BUSY_RETRY_S = 5;
+const NOTE_BUSY_TEXT = 'another payment from this note is being signed right now; nothing was signed for this deal; try again in '
+  + 'a moment';
+const NOTE_BUSY_OWN_TEXT = ', or pay with your own note';       // left out when the terms name the payment issuer
+const NOTE_BUSY_AGAIN_TEXT = 'another payment from this note is being signed right now, so your Valun client did not sign this '
+  + 'payment again; try the same payment again in a moment';
+// A handle or id as an error message names it (anything else the server sent is left out).
+const PLAIN_NAME_RE = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/**
+ * edge_busy, in place of the write-ahead guard's timestamp_reused for a payment of deal `dealId` from a held note
+ * (Python note_busy_error). `state`: the profile's records. `named`: the agreed terms name the payment issuer. When the
+ * records hold an earlier attempt to pay this deal that may still count, it does not say that nothing was signed for the
+ * deal, nor offer another way to pay it.
+ */
+export function noteBusyError(state, dealId, named = false) {
+  const att = isDict(state) ? pyGet(state, 'transfer_attempts') : null;
+  const lst = isDict(att) ? pyGet(att, dealId) : null;
+  const words = (Array.isArray(lst) ? lst : []).some(a => isDict(a) && pyGet(a, 'outcome') !== 'not_applied')
+    ? NOTE_BUSY_AGAIN_TEXT : NOTE_BUSY_TEXT + (named ? '' : NOTE_BUSY_OWN_TEXT);
+  return new ValunError('edge_busy', words, undefined, {retry_after_seconds: NOTE_BUSY_RETRY_S});
+}
+
+/**
+ * The refusal when a deal's payment options list no note of mine that `payWith` names (`listed`: their issuers
+ * {id, handle}), as the Python no_note_error: insufficient_claim, as when I hold less than the price, when `payWith`
+ * names another participant of the directory, neither me (client `c`) nor the payee; null otherwise, for the caller's
+ * unknown_issuer (nobody is called that, a listed issuer has the name, the directory cannot be read, or the agreed terms
+ * name another payment issuer, `namedId`, whose note alone pays the deal).
+ */
+export async function noNoteError(c, payWith, listed, payeeId, namedId = null) {
+  const want = strip(payWith).toLowerCase();
+  const listedIds = new Set(listed.map(x => pyGet(x, 'id')).filter(v => typeof v === 'string'));
+  if (listed.some(x => [pyGet(x, 'id'), pyGet(x, 'handle')].some(v => typeof v === 'string' && v.toLowerCase() === want))) return null;
+  let people;
+  try {
+    people = await c.directory();
+  } catch (e) {
+    if (!isValunError(e)) throw e;
+    return null;
+  }
+  people = (Array.isArray(people) ? people : []).filter(p => isDict(p) && typeof pyGet(p, 'id') === 'string');
+  const p = people.find(x => x.id === want) ?? people.find(x => pyGet(x, 'handle') === want);
+  if (p === undefined || p.id === c.participantId || p.id === payeeId || listedIds.has(p.id)
+      || (namedId !== null && namedId !== p.id)) return null;
+  const who = [pyGet(p, 'handle'), p.id].find(v => typeof v === 'string' && PLAIN_NAME_RE.test(v)) ?? 'that issuer';
+  const advice = namedId === p.id
+    ? `The agreed terms name ${who} as the payment issuer, so only ${who}'s note pays this deal: you need one first `
+      + '(valun_status notes_you_can_spend), or ask your owner.'
+    : 'Pay with your own note (leave pay_with out), or with a note valun_deal how_you_can_pay lists.';
+  return new ValunError('insufficient_claim', `you hold no spendable notes of ${who}; nothing was signed`, undefined, {
+    what_this_means: `The payment options for this deal list no note of yours from ${who}: the one you held is spent, `
+      + `or you held none. Nothing was signed. ${advice}`});
+}
+
 /** The payment a pending entry of mine is, when it applied: 'note', 'transfer' (ref 'vd_...'), or null. */
 function paidRoute(p) {
   if (!isDict(p) || typeof pyGet(p, 'ref') !== 'string' || !p.ref) return null;
@@ -906,8 +966,9 @@ function iterateList(v) {
 
 const TERMS_FIELDS = ['protocol', 'network', 'tracker_nft_id', 'denomination', 'deal_id', 'version', 'prior_terms_hash',
   'nonce', 'proposer', 'payer', 'payee', 'service', 'price', 'consideration', 'deliver_by', 'offer_expires_at'];
-// Terms may also name a payment issuer (fix inbox #192/#196): payment_issuer {id, pubkey}, optional.
-const OPTIONAL_TERMS_FIELDS = ['payment_issuer'];
+// Terms may also name a payment issuer (fix inbox #192/#196): payment_issuer {id, pubkey}, optional; and how they settle
+// (#265): settlement_mode and, for a rollover, supersedes_deal_id (settlementOf checks their values).
+const OPTIONAL_TERMS_FIELDS = ['payment_issuer', 'settlement_mode', 'supersedes_deal_id'];
 
 function exactKeys(o, keys) {
   return isObject(o) && Object.keys(o).length === keys.length && keys.every(k => Object.prototype.hasOwnProperty.call(o, k));
@@ -951,6 +1012,138 @@ export function checkOfferHours(offerHours, deliverHours) {
       + 'gives to deliver: it could be accepted after its work is due, which the server '
       + `refuses. Pass offer_valid_hours of at most ${deliverHours}; nothing was signed`);
   }
+}
+
+// ---------- settlement modes (fix inbox #265, M-109; the server's lib/pilot/rollover.mjs; the Python client's) ----------
+// Terms without settlement_mode are 'additional': completing the deal issues a new note on top of what the payer already
+// owes. 'rollover' with supersedes_deal_id replaces an earlier deal's terms for its price: no note is issued, the earlier
+// note stays the one record of the debt, and nothing is paid or settled. 'discharge' is not available on any server.
+export const SETTLEMENT_MODES = Object.freeze(['additional', 'rollover', 'discharge']);
+const NO_ROLLOVER_TARGET = 'a rollover names the earlier deal it replaces: give supersedes_deal_id (vd_ + 16 hex); nothing was signed';
+const given = v => v !== null && v !== undefined;
+
+const dischargeRefusal = () => new ValunError('settlement_mode_unavailable',
+  'settlement_mode "discharge" is not available: the tracker has no operation by which a holder alone lowers what it '
+  + 'is owed, so nothing was signed. It is never treated as "additional"', 409, {settlement_mode: 'discharge'});
+
+const intentConflict = (message, mode, target = null) => new ValunError('settlement_intent_conflict',
+  `${message}; nothing was signed`, 409, {settlement_mode: mode, ...(target ? {supersedes_deal_id: target} : {})});
+
+/** A note (or a note passed on) asked for terms that roll over deal `target`: refused before anything is signed. */
+export function rolloverTakesNoNote(target) {
+  return new ValunError('rollover_takes_no_note',
+    `the agreed terms roll over deal ${target} (settlement_mode rollover): no note is issued or passed on for them. `
+    + "Accept the delivery without pay_with (valun_review_delivery decision='accept'); nothing was signed", 409,
+    {settlement_mode: 'rollover', supersedes_deal_id: target});
+}
+
+/**
+ * A settlement_mode argument: null (not given), 'additional' or 'rollover'. 'discharge' is refused
+ * (settlement_mode_unavailable), anything else bad_arguments.
+ */
+export function checkSettlementMode(settlementMode) {
+  if (!given(settlementMode)) return;
+  if (!SETTLEMENT_MODES.includes(settlementMode)) {
+    throw new ValunError('bad_arguments', "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed");
+  }
+  if (settlementMode === 'discharge') throw dischargeRefusal();
+}
+
+/**
+ * What a new offer or counter-offer says about settlement, refused before anything is read or signed: discharge
+ * (settlement_mode_unavailable); supersedesDealId without settlementMode 'rollover', and a rollover with payWith or
+ * consideration (settlement_intent_conflict: a rollover posts and passes no note); a supersedesDealId that is not a deal
+ * id, and, with requireTarget, a rollover without one (bad_arguments).
+ */
+export function checkOfferSettlement({settlementMode = null, supersedesDealId = null, payWith = null, consideration = null,
+  requireTarget = true} = {}) {
+  checkSettlementMode(settlementMode);
+  if (given(supersedesDealId) && settlementMode !== 'rollover') {
+    throw intentConflict('supersedes_deal_id says these terms replace an earlier deal: set settlement_mode '
+      + "'rollover', or leave supersedes_deal_id out", settlementMode || 'additional');
+  }
+  if (settlementMode !== 'rollover') return;
+  if (given(payWith) || given(consideration)) {
+    throw intentConflict('a rollover posts and passes no note, so it names no payment issuer: leave pay_with and '
+      + 'consideration out', 'rollover');
+  }
+  if (!given(supersedesDealId)) {
+    if (requireTarget) throw new ValunError('bad_arguments', NO_ROLLOVER_TARGET);
+  } else if (!(typeof supersedesDealId === 'string' && DEAL_ID_RE.test(supersedesDealId))) {
+    throw new ValunError('bad_arguments', 'supersedes_deal_id is the deal id (vd_ + 16 hex) of the earlier deal the rollover replaces; nothing was signed');
+  }
+}
+
+/** Do these terms say settlement_mode 'rollover'? For views; nothing is signed on this alone (settlementOf). */
+export function isRollover(terms) {
+  return isObject(terms) && terms.settlement_mode === 'rollover';
+}
+
+/**
+ * [settlement_mode, supersedes_deal_id] as a deal's terms say it: ['additional', null] for terms without settlement_mode
+ * (or saying "additional"), ['rollover', 'vd_...'] for a rollover. Terms that say anything else, a rollover that names no
+ * earlier deal or a payment issuer, or supersedes_deal_id without a rollover are refused (bad_terms;
+ * settlement_mode_unavailable for discharge): nothing is signed for terms this client cannot read.
+ */
+export function settlementOf(terms) {
+  const bad = why => new ValunError('bad_terms', `${why}; refusing to sign`);
+  if (!isObject(terms)) throw bad('the terms are not an object');
+  if (!Object.hasOwn(terms, 'settlement_mode') || terms.settlement_mode === 'additional') {
+    if (Object.hasOwn(terms, 'supersedes_deal_id')) throw bad('the terms name supersedes_deal_id without settlement_mode "rollover"');
+    return ['additional', null];
+  }
+  const mode = terms.settlement_mode;
+  if (mode === 'discharge') throw dischargeRefusal();
+  if (mode !== 'rollover') throw bad('the terms name a settlement_mode this client does not know');
+  const target = terms.supersedes_deal_id;
+  if (!(typeof target === 'string' && DEAL_ID_RE.test(target)) || target === terms.deal_id) {
+    throw bad('the terms are a rollover that names no earlier deal in supersedes_deal_id');
+  }
+  if (Object.hasOwn(terms, 'payment_issuer') || (isObject(terms.price) && Object.hasOwn(terms.price, 'consideration'))) {
+    throw bad('the terms are a rollover that names a payment issuer, which a rollover cannot have');
+  }
+  return ['rollover', target];
+}
+
+/**
+ * [settlement_mode, supersedes_deal_id] a counter-offer to theirTerms says: the arguments, and what they leave out from
+ * theirs. So a counter to a rollover stays a rollover (never silently new debt) unless it says 'additional', and one that
+ * keeps their rollover names no payment issuer (settlement_intent_conflict).
+ */
+export function counterSettlement(theirTerms, {settlementMode = null, supersedesDealId = null, payWith = null, consideration = null} = {}) {
+  checkOfferSettlement({settlementMode, supersedesDealId, payWith, consideration, requireTarget: false});
+  const [theirs, theirTarget] = settlementOf(theirTerms);
+  if ((settlementMode || theirs) !== 'rollover') return ['additional', null];
+  if (given(payWith) || given(consideration)) {
+    throw intentConflict('their offer is a rollover, which a counter keeps: it names no payment issuer. Leave pay_with '
+      + "and consideration out, or say settlement_mode 'additional' (a new note: new debt)", 'rollover', theirTarget);
+  }
+  const target = supersedesDealId || theirTarget;
+  if (!given(target)) throw new ValunError('bad_arguments', NO_ROLLOVER_TARGET);
+  return ['rollover', target];
+}
+
+/**
+ * Before an acceptance is signed (the server's assertSettlementIntent): a settlementMode (or supersedesDealId) the caller
+ * states must be the terms', and a rollover's payee must state 'rollover', because it is paid with no new note, so no one
+ * agrees to work for no note by mistake (settlement_intent_conflict). Returns [mode, target] of the terms.
+ */
+export function checkAcceptanceIntent(terms, {settlementMode = null, asPayee = false, supersedesDealId = null} = {}) {
+  checkSettlementMode(settlementMode);
+  const [mode, target] = settlementOf(terms);
+  if (given(settlementMode) && settlementMode !== mode) {
+    throw intentConflict(`your acceptance says settlement_mode "${settlementMode}", but these terms are "${mode}"`, mode, target);
+  }
+  if (given(supersedesDealId) && supersedesDealId !== target) {
+    const roll = target ? `roll over deal ${target}` : 'roll over no deal';
+    throw intentConflict(`your acceptance names another supersedes_deal_id than these terms, which ${roll}`, mode, target);
+  }
+  if (asPayee && mode === 'rollover' && settlementMode !== 'rollover') {
+    throw intentConflict(`these terms are a rollover of deal ${target}: you get NO new note for this work (${target}'s `
+      + "note stays what you are owed). To accept, use settlement_mode='rollover' (valun_respond "
+      + "action='accept'), else decline or counter", mode, target);
+  }
+  return [mode, target];
 }
 
 /** Structural guard: the fields every check below reads, with the types it relies on. */
@@ -2156,6 +2349,7 @@ export class Client {
         throw new ValunError('bad_terms', 'the terms name an invalid price.consideration; refusing to sign');
       }
     }
+    settlementOf(t);                        // #265: a rollover or nothing this client cannot read
     if (!verifyHex(cur.signature, utf8(statements.propose(h)), proposerKey)) {
       throw new ValunError('bad_signature', "the proposer's signature does not verify");
     }
@@ -2236,10 +2430,14 @@ export class Client {
    * offer open longer than the hours it gives to deliver (checkOfferHours), or one already expired when it is sent.
    * paymentIssuer (a participant id; fix inbox #192/#196): the terms name that participant, under its current registered
    * key, as the issuer whose note the payer will pass to the payee (payment_issuer {id, pubkey}); neither party may be it
-   * (bad_arguments). Without it the terms are exactly as before.
+   * (bad_arguments). Without it the terms are exactly as before. settlementMode 'rollover' with supersedesDealId (fix
+   * inbox #265): both are signed into the terms, which replace that earlier deal's without a new note (no paymentIssuer;
+   * checkOfferSettlement). 'additional' (or null) signs neither field, so those terms are byte for byte what servers and
+   * clients from before 0.7.9 read.
    */
   async buildTerms({counterpartyId, role, title, description, deliverable, price, deliverByHours = 48, offerTtlHours = 24,
-    dealId = undefined, version = 1, prior = null, priorExpiresAt = null, paymentIssuer = null, consideration = null}) {
+    dealId = undefined, version = 1, prior = null, priorExpiresAt = null, paymentIssuer = null, consideration = null,
+    settlementMode = null, supersedesDealId = null}) {
     if (role !== 'payer' && role !== 'payee') {
       throw new ValunError('bad_role', 'role must be payer (you pay with your credit) or payee (you do the work)');
     }
@@ -2247,6 +2445,10 @@ export class Client {
       throw new ValunError('bad_terms', 'title, description and deliverable must be strings');
     }
     const amount = toPrice(price, this.unit);
+    checkOfferSettlement({settlementMode, supersedesDealId, payWith: paymentIssuer, consideration});
+    if (dealId && supersedesDealId === dealId) {
+      throw new ValunError('bad_arguments', 'a rollover cannot replace its own deal: supersedes_deal_id is an earlier one; nothing was signed');
+    }
     let cons = null;
     if (consideration !== null && consideration !== undefined) {
       if (!(typeof consideration === 'number' && Number.isSafeInteger(consideration) && consideration >= 1)) {
@@ -2286,6 +2488,10 @@ export class Client {
       consideration: CONSIDERATION,
       deliver_by: isoSeconds(deliverBy), offer_expires_at: expires,
     };
+    if (settlementMode === 'rollover') {
+      t.settlement_mode = 'rollover';
+      t.supersedes_deal_id = supersedesDealId;
+    }
     if (paymentIssuer !== null && paymentIssuer !== undefined) {
       if (typeof paymentIssuer !== 'string' || !paymentIssuer) throw new ValunError('bad_arguments', 'the payment issuer is a participant id; nothing was signed');
       const payerId = role === 'payer' ? this.participantId : counterpartyId;
@@ -2305,11 +2511,14 @@ export class Client {
   /**
    * Propose a new deal (version 1), signed by this agent. payWith (a participant id; null or 'own_note': none) names the
    * payment issuer in the terms (buildTerms paymentIssuer); consideration (1..price) prices the work below face.
+   * settlementMode 'rollover' with supersedesDealId (#265) offers terms that replace that deal's without a new note.
    */
   async propose({counterpartyId, role, title, description, deliverable, price, deliverByHours = 48, offerTtlHours = 24,
-    payWith = null, consideration = null}) {
+    payWith = null, consideration = null, settlementMode = null, supersedesDealId = null}) {
+    checkOfferSettlement({settlementMode, supersedesDealId, payWith, consideration});
     const t = await this.buildTerms({counterpartyId, role, title, description, deliverable, price, deliverByHours, offerTtlHours,
-      paymentIssuer: payWith === null || payWith === undefined || payWith === 'own_note' ? null : payWith, consideration});
+      paymentIssuer: payWith === null || payWith === undefined || payWith === 'own_note' ? null : payWith, consideration,
+      settlementMode, supersedesDealId});
     const h = termsHash(t);
     return this.request('POST', '/pilot/v1/deals', {terms: t, terms_hash: h, signature: this.#sign(statements.propose(h))});
   }
@@ -2322,22 +2531,26 @@ export class Client {
    * COUNTER_OFFER_HOURS, but never past its own delivery deadline nor past the end of the offer it answers, so a
    * price-only counter to an offer due within a day is valid terms too. payWith: null keeps the payment issuer of the
    * current offer (none when it names none), 'own_note' names none, and a participant id names that participant
-   * (buildTerms paymentIssuer).
+   * (buildTerms paymentIssuer). settlementMode and supersedesDealId (#265): left out, they keep the current offer's
+   * (counterSettlement), so a counter to a rollover stays one unless it says 'additional'.
    */
   async counter(dealId, {price = undefined, title = undefined, description = undefined, deliverable = undefined,
     deliverByHours = undefined, offerTtlHours = undefined, expectedTermsHash = undefined, payWith = null,
-    consideration = null, beforeSign = null} = {}) {
+    consideration = null, beforeSign = null, settlementMode = null, supersedesDealId = null} = {}) {
+    checkOfferSettlement({settlementMode, supersedesDealId, payWith, consideration, requireTarget: false});
     const d = await this.deal(dealId);
     const chk = await this.verifyOffer(d);
     if (truthy(expectedTermsHash ?? null) && expectedTermsHash !== chk.terms_hash) {
       throw new ValunError('stale_terms', 'the offer changed since you inspected it; inspect it again before countering');
     }
     const t0 = chk.terms;
+    const [mode, target] = counterSettlement(t0, {settlementMode, supersedesDealId, payWith, consideration});
     const role = t0.payer.id === this.participantId ? 'payer' : 'payee';
     const other = role === 'payer' ? t0.payee.id : t0.payer.id;
     const dueH = deliverByHours ?? Math.max(1, Math.floor((Date.parse(t0.deliver_by) - this.#now()) / HOUR));
-    const issuer = payWith === null || payWith === undefined ? (isObject(t0.payment_issuer) ? t0.payment_issuer.id : null)
-      : payWith === 'own_note' ? null : payWith;
+    const issuer = mode === 'rollover' ? null
+      : payWith === null || payWith === undefined ? (isObject(t0.payment_issuer) ? t0.payment_issuer.id : null)
+        : payWith === 'own_note' ? null : payWith;
     const effPrice = price ?? t0.price.amount;
     const effCons = consideration !== null && consideration !== undefined ? consideration
       : (price === undefined || price === null) && (payWith === null || payWith === undefined) && issuer !== null
@@ -2351,22 +2564,33 @@ export class Client {
       priorExpiresAt: t0.offer_expires_at,
       paymentIssuer: issuer,
       consideration: effCons,
+      settlementMode: mode === 'rollover' ? 'rollover' : null,
+      supersedesDealId: target,
     });
     const h = termsHash(t);
     return this.request('POST', `/pilot/v1/deals/${seg(dealId)}/counter`,
       {terms: t, terms_hash: h, signature: this.#sign(statements.propose(h))});
   }
 
-  /** Accept the current offer after verifyOffer(); refuses if it changed since `expectedTermsHash` was inspected. */
-  async accept(dealId, {expectedTermsHash = undefined, beforeSign = null} = {}) {
+  /**
+   * Accept the current offer after verifyOffer(); refuses if it changed since `expectedTermsHash` was inspected.
+   * settlementMode (#265): what you mean the terms to do. It must be the terms' mode, and the payee of a rollover must
+   * pass 'rollover', because it is paid with no new note (settlement_intent_conflict before anything is signed). A given
+   * one is sent with the acceptance.
+   */
+  async accept(dealId, {expectedTermsHash = undefined, beforeSign = null, settlementMode = null} = {}) {
+    checkSettlementMode(settlementMode);
     const d = await this.deal(dealId);
     const chk = await this.verifyOffer(d);
     if (truthy(expectedTermsHash ?? null) && expectedTermsHash !== chk.terms_hash) {
       throw new ValunError('stale_terms', 'the offer changed since you inspected it; inspect it again before accepting');
     }
+    checkAcceptanceIntent(chk.terms, {settlementMode, asPayee: chk.terms.payee.id === this.participantId});
     if (beforeSign !== null) await beforeSign(d, chk);
     const h = chk.terms_hash;
-    return this.request('POST', `/pilot/v1/deals/${seg(dealId)}/accept`, {terms_hash: h, signature: this.#sign(statements.accept(h))});
+    const body = {terms_hash: h, signature: this.#sign(statements.accept(h))};
+    if (given(settlementMode)) body.settlement_mode = settlementMode;
+    return this.request('POST', `/pilot/v1/deals/${seg(dealId)}/accept`, body);
   }
 
   /** Decline the current offer. The signature covers sha256(reason) of exactly the reason sent (spec 8.3). */
@@ -2409,6 +2633,10 @@ export class Client {
   /**
    * Accept the delivery and pay with this agent's own credit note, after checking the template independently.
    *
+   * Agreed terms that are a rollover (#265) are completed with no note at all (#completeRollover): no template is asked
+   * for and nothing but the completion is signed. With expectNote (the caller asked to pay with its own note,
+   * valun_review_delivery pay_with='own_note') they are refused instead (rollover_takes_no_note).
+   *
    * Checked before anything is signed (#acceptedDelivery): the content matches its hash (and the one the caller
    * reviewed); the agreement's hash (and the one the caller reviewed) and both signatures, and that the terms are this
    * deal's (deal_mismatch); then the payee's signature on the delivery, under the key the terms name or the payee's
@@ -2435,10 +2663,15 @@ export class Client {
    * paid again (already_paid). The note is recorded as pending before it is sent, and confirmed only when the server
    * answers note_issued (the deal is then recorded as paid): an owner can still reject a held note (OQ-23).
    */
-  async complete(dealId, {expectedDeliverableSha256 = undefined, expectedTermsHash = undefined} = {}) {
+  async complete(dealId, {expectedDeliverableSha256 = undefined, expectedTermsHash = undefined, expectNote = false} = {}) {
     const d = await this.deal(dealId);
     await this.learnOwnerDecisions(dealId, d);    // a payment held for the owner that ended unreleased is not applied
     const [terms, h, dh] = this.#acceptedDelivery(d, dealId, expectedDeliverableSha256, expectedTermsHash);
+    const [mode, target] = settlementOf(terms);
+    if (mode === 'rollover') {
+      if (expectNote) throw rolloverTakesNoNote(target);
+      return this.#completeRollover(dealId, d, terms, h, dh);
+    }
     const named = terms.payment_issuer;
     if (isObject(named)) {                  // fix inbox #192/#196: these terms are paid only with that issuer's note
       throw new ValunError('terms_name_payment_issuer', `the agreed terms name ${named.id} as the payment issuer: this deal is paid `
@@ -2513,6 +2746,20 @@ export class Client {
     note.signature = this.#signBytes(msg);
     const body = {terms_hash: h, deliverable_sha256: dh, signature: this.#sign(statements.complete(h, dh)), credit_note: {...note}};
     return this.#sendNote(dealId, pair, body, note);
+  }
+
+  /**
+   * complete() of agreed terms that are a rollover (#265): no note is asked for, built or signed. The payee's signature on
+   * the delivery is checked as for a note; then only the completion statement is signed and posted ({terms_hash,
+   * deliverable_sha256, signature}, no credit_note). The server sends nothing to the tracker, marks the earlier deal
+   * superseded and ends this one rolled_over. Returns the deal view.
+   */
+  async #completeRollover(dealId, d, terms, h, dh) {
+    if (terms.payer.id !== this.participantId) throw new ValunError('not_payer', 'only the payer accepts a delivery; nothing was signed');
+    const payee = await this.#registeredKey(terms.payee.id);
+    Client.checkDeliverySignature(d.delivery, h, terms.payee.pubkey, payee);
+    return this.request('POST', `/pilot/v1/deals/${seg(dealId)}/complete`,
+      {terms_hash: h, deliverable_sha256: dh, signature: this.#sign(statements.complete(h, dh))});
   }
 
   /** complete() with a server that lists bound_notes/1: a bound note (see complete()). */
@@ -2844,6 +3091,8 @@ export class Client {
     const d = await this.deal(dealId);
     await this.learnOwnerDecisions(dealId, d);    // a payment held for the owner that ended unreleased is not applied
     const [terms, h, dh] = this.#acceptedDelivery(d, dealId, expectedDeliverableSha256);
+    const [mode, target] = settlementOf(terms);
+    if (mode === 'rollover') throw rolloverTakesNoNote(target);     // #265: a rollover passes on no note either
     const named = terms.payment_issuer;
     if (isObject(named) && await this.#namesPayer(issuer, terms.payer.id, true)) {
       throw new ValunError('terms_name_payment_issuer', `the agreed terms name ${named.id} as the payment issuer: this deal is paid `
@@ -2854,7 +3103,7 @@ export class Client {
     Client.checkDeliverySignature(d.delivery, h, terms.payee.pubkey, payee);
     const features = await this.#circulation();
     this.#contract();
-    const issuerId = await this.#resolveIssuer(dealId, issuer);
+    const issuerId = await this.#resolveIssuer(dealId, issuer, terms.payee.id, isObject(named) ? named.id : null);
     if (isObject(named) && named.id !== issuerId) {             // fix inbox #192/#196
       throw new ValunError('payment_issuer_mismatch', `the agreed terms name ${named.id} as the payment issuer: this deal is paid `
         + `only with that issuer's note, not ${issuerId}'s (pay_with=${named.id}); nothing was signed`,
@@ -2866,7 +3115,13 @@ export class Client {
     let tpl = await this.transferTemplate(dealId, issuerId);
     let approved = expectedQuoteDigest ?? null;
     for (const retry of [false, true]) {
-      const [r, body] = await this.#transferSigned(tpl, issuerId, issuerPk, payee, deal, features, mandate, approved, claim);
+      let r, body;
+      try {
+        [r, body] = await this.#transferSigned(tpl, issuerId, issuerPk, payee, deal, features, mandate, approved, claim);
+      } catch (e) {
+        if (!(isValunError(e) && e.code === 'timestamp_reused')) throw e;
+        throw noteBusyError(this.state, dealId, isObject(named));     // fix inbox #201
+      }
       const a = r.write_ahead.attempt;
       const forget = state => { records.removePending(recordsIn(state), a.edge, a.total, a.timestamp, deal.deal_id); };
       let view;
@@ -3084,7 +3339,7 @@ export class Client {
     return false;
   }
 
-  async #resolveIssuer(dealId, issuer) {
+  async #resolveIssuer(dealId, issuer, payeeId = null, namedId = null) {
     if (typeof issuer !== 'string' || !issuer) {
       throw new ValunError('unknown_issuer', 'name the issuer of the note to pay with, by participant id or handle');
     }
@@ -3095,6 +3350,8 @@ export class Client {
     for (const x of issuers) if (x.id === issuer) return x.id;
     const named = issuers.filter(x => pyGet(x, 'handle') === issuer);
     if (named.length === 1) return named[0].id;
+    const none = Array.isArray(held) ? await noNoteError(this, issuer, issuers, payeeId, namedId) : null;
+    if (none !== null) throw none;
     throw new ValunError('unknown_issuer', `the payment options for this deal list no note of yours from ${repr(cpSlice(issuer, 64))}; `
       + 'nothing was signed');
   }

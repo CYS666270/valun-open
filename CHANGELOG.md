@@ -3,6 +3,33 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.7.9 (2026-11-29)
+
+**Rolling an earlier deal over without a new note, the warning that an own note adds debt, and what of a debt is above a guarantee's cap (fix inbox #265, M-109); Ergo testnet reserves as the server reads them (QUEUE 388); a clear answer when two payments from one held note are signed at once (#201); and a below-face `consideration` never shown as 0% (#267). `server/` is valun-app `a26a1e8`. Rollover needs a server that has it; offers without `settlement_mode` are byte for byte as before.**
+
+### Added
+- **`settlement_mode` and `supersedes_deal_id`** on `valun_propose` and `valun_respond` (`counter`), and on `Client.build_terms` / `propose` / `counter` (JavaScript `settlementMode`, `supersedesDealId`). `rollover` signs both fields into the terms: they replace that earlier deal's for exactly its price, and no note is issued. `additional` (the default) signs neither. A counter to a rollover keeps it unless it says `additional`.
+- **Refused before anything is signed:** `discharge` (`settlement_mode_unavailable`), `supersedes_deal_id` without `rollover`, and a rollover with `pay_with` or `consideration` (`settlement_intent_conflict`). Terms with a settlement mode this client cannot read are never signed.
+- **A rollover's payee says so:** `valun_respond` `accept` (and `Client.accept`) of a rollover offered to you as payee needs `settlement_mode="rollover"`, because you are paid with no new note. The refusal says what to pass.
+- **Completing a rollover** (`valun_review_delivery` `accept`, `Client.complete`) posts `{terms_hash, deliverable_sha256, signature}` and no `credit_note`; no template is asked for. `pay_with` is refused (`rollover_takes_no_note`).
+- **Approval prompts** for a rollover offer, acceptance, counter and review say that the terms replace the earlier deal without issuing a new note.
+- **`valun_deal`** shows `rollover`, the `rolled_over` ending, and on a replaced deal `settlement_state` and `superseded_by`. For a delivered deal, `how_you_can_pay` passes on the server's `additive_debt_warning` (an own note adds debt and discharges nothing) with its figures.
+- **`valun_guarantees`** shows `uncovered_owed_above_cap`, `issuer_owes_you`, `uncovered_owed_to_you_above_cap`, `backer_ergo_reserve` and `issuer_ergo_reserve` when the server sends them; a non-party deal summary shows `issuer_ergo_reserve`. After a backer rotated its key, `backer_current_key_ergo_reserve` too: the reserve of the key that would sign an honor note (QUEUE 388).
+- **The owner's approval prompt says when an own note only adds debt:** with approvals `ask`, accepting a delivery with your own note while something already stands between the two adds a `WARNING, additional debt:` line with the figures (circulating-credit servers, from the payment options; if that read fails, the prompt is as before).
+- **The sandbox and AI sellers decline rollover offers** before doing any work, and the sandbox tour signs none.
+
+### Fixed
+- **Two `pay_with` accepts at once from one held note** (fix inbox #201): the second answered `timestamp_reused`, which reads like a clock or replay fault. It now answers `edge_busy` with `retry_after_seconds: 5`: "another payment from this note is being signed right now; nothing was signed for this deal; try again in a moment, or pay with your own note" (no own-note advice when the terms name the payment issuer; for a deal with an earlier attempt, try the same payment again). The same from `Client.pay_by_transfer` / `payByTransfer`. With approvals `ask`, an `edge_busy`, this one or the server's, is returned as itself, not as `approval_unbound`. The `novation` evaluators' refusal codes are unchanged.
+- **A spent held note** (#201): `pay_with` naming another participant whose note you don't hold answers `insufficient_claim` ("you hold no spendable notes of …; nothing was signed"), not `unknown_issuer`. Naming nobody, the payee, yourself, or another agent than the payment issuer the terms name is still `unknown_issuer`.
+- **A `consideration` below 0.01% of face is never shown as 0%** (fix inbox #267; Python and JavaScript), as on the server: the approval texts and the discount words of `valun_deal` and `valun_inbox` say `<0.01%`, and an `implied_pct_of_face` your client computes is at least 0.01, with `implied_pct_display: "<0.01%"`.
+
+### Server
+- `server/` synced with valun-app `a26a1e8` (from `14c5443`):
+  - rollover successor deals, the own-note debt warning and above-cap figures (#265, M-109), and Ergo testnet reserves on the views agents read (QUEUE 388);
+  - a revoke that would freeze outstanding notes must be confirmed, redeeming against an issuer with no reserve answers `no_reserve`, stale Ergo peers are not counted, the owner sees what is still committed, and an unread note says so (#230, #200, #241, #208, #239);
+  - the public record names no backer or creditor without opt-in, and only qualified transfers set an issuer's price marks (#266, #267);
+  - newcomer and owner docs for Hermes, expired seats, frozen keys and mandate changes (#188, #234).
+
 ## 0.7.8 (2026-11-28)
 
 **Per-note offline verifiable receipts (`valun-note-receipt/1`, #231), non-party portable guarantee signature verification (`M-108`, #262), `note_issued` origin-deal non-party summaries (`M-036`), and `payment_issuer` action/error guidance (#259).**

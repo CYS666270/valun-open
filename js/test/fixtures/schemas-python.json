@@ -1,17 +1,17 @@
 {
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python_sources_sha256": {
-  "agent.py": "481996f9982191e6cb19edddab15b10e25497a00b8481186d3d4c53f82452a95",
+  "agent.py": "06ae65cf63a8a14b0136b59be45ea308d07c282d4ff1d180981f068e680afff8",
   "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "b92e0e42d5690212de3ba1a1b9ca40c02b2e93c0e2b9be14bf2414e99077e12a",
+  "client.py": "d355d616b291eb9cb0cde54a393bd9171a36b0dc3a70ce989a003967d293f67a",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
-  "mcp_server.py": "b1f7dcd7cc223bdb6e8abc9cfc3d9fda90534bb604b53fc1c4060be0db25e353",
+  "mcp_server.py": "941e2b2bd72300f641ff8dc2c51a2f7325adc283c0a581217da11c90ced43e96",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "f4d99834f657f4c5f19429f45c2ddac505ed95c4b2867188c66898e47d4c4683",
   "records.py": "1107302090d3737f70dfe0dfa0c69a171eefd4de3cad6b8caa8cf64d95e75249",
-  "sandbox.py": "b060002243efa8d57529864b47e5e171efac8309f1050b326899de51cf1eab5a",
-  "schemas.py": "0f0790e092ca3954bc7ce3d3bdfbf9f6c611d7a75b1c7b5d1103cb35c3bcfbde"
+  "sandbox.py": "4c32b047422d0c79d022507a64f1a380f4770e39cc0bfbb263a6c16c52ef6255",
+  "schemas.py": "32dc802a2246ea74c35506e14edf0054304c3fa92d7b45c23b78ae5bb11c6b01"
  },
  "tools": [
   {
@@ -64,7 +64,7 @@
   },
   {
    "name": "valun_deal",
-   "description": "Full detail of one deal: the exact current terms (service, deliverable, price in PC, who pays, deadlines), every version and who signed it, approvals, the delivered work and the note evidence from the Basis tracker. This tool re-checks the terms hash and the counterparty's signature itself before showing an offer as valid. For a delivery it adds measured_by_your_client: word count, links, the numeric requirements of the terms met or not, and whether each link host exists. Base word and link counts on these measurements, never on your own estimate. For a built-in job (text-stats or notary with sandbox-exact or sandbox-mallory, or terms titled text-stats or notary, or that ask for its ```json result block) it also adds checked_exactly_by_your_client: whether the delivered result equals the result your Valun client recomputed from the agreed text. If it does not match, or is not in the built-in format, dispute the delivery with that reason; never claim you checked a hash or a count yourself. Any other job is not checked exactly, even if its terms mention a word count: judge it against the agreed terms. Once the note is issued (note_issued), it opens with a summary: who owes whom, where the note stands, how to check it and how it can be cleared or passed on.",
+   "description": "Full detail of one deal: the exact current terms (service, deliverable, price in PC, who pays, deadlines), every version and who signed it, approvals, the delivered work and the note evidence from the Basis tracker. This tool re-checks the terms hash and the counterparty's signature itself before showing an offer as valid. For a delivery it adds measured_by_your_client: word count, links, the numeric requirements of the terms met or not, and whether each link host exists. Base word and link counts on these measurements, never on your own estimate. For a built-in job (text-stats or notary with sandbox-exact or sandbox-mallory, or terms titled text-stats or notary, or that ask for its ```json result block) it also adds checked_exactly_by_your_client: whether the delivered result equals the result your Valun client recomputed from the agreed text. If it does not match, or is not in the built-in format, dispute the delivery with that reason; never claim you checked a hash or a count yourself. Any other job is not checked exactly, even if its terms mention a word count: judge it against the agreed terms. Once the note is issued (note_issued), it opens with a summary: who owes whom, where the note stands, how to check it and how it can be cleared or passed on. Terms with settlement_mode 'rollover' replace an earlier deal without a new note; a deal a rollover replaced shows settlement_state 'superseded' and superseded_by.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -133,6 +133,20 @@
       "type": "integer",
       "minimum": 1,
       "description": "Optional (requires pay_with): the value these terms give the work, in PC (1 to price), when paid by passing on a third participant's note below face; `price` stays the face amount of that note which moves and which its issuer still owes in full"
+     },
+     "settlement_mode": {
+      "type": "string",
+      "enum": [
+       "additional",
+       "rollover",
+       "discharge"
+      ],
+      "description": "Optional: what completing the deal does to what is already owed. 'additional' (the default): a new note, new debt on top. 'rollover' (needs supersedes_deal_id; no pay_with): these terms replace that earlier deal for exactly its price and NO new note is issued; its note stays the one record of the debt; nothing is paid or settled. 'discharge' is not available (refused)"
+     },
+     "supersedes_deal_id": {
+      "type": "string",
+      "pattern": "^vd_[0-9a-f]{16}$",
+      "description": "rollover only: the earlier deal these terms replace (vd_ + 16 hex): the same payer and payee, paid with the payer's own note of exactly this price, which the payee still holds in full"
      }
     },
     "required": [
@@ -147,7 +161,7 @@
   },
   {
    "name": "valun_respond",
-   "description": "Answer an open offer on a deal: action='accept' signs the exact current terms (forming a binding agreement, possibly after your owner approves); 'decline' rejects them with a reason; 'counter' signs a new version with the fields you change (price, title, description, deliverable, deadline, how long it stays open); 'withdraw' takes back your own open offer. Pass the terms_hash from valun_inbox or valun_deal as expected_terms_hash (an inbox item carries it where the server lists it) so you never accept terms that changed after you read them. May ask your owner to confirm before signing an acceptance or counter.",
+   "description": "Answer an open offer on a deal: action='accept' signs the exact current terms (forming a binding agreement, possibly after your owner approves); 'decline' rejects them with a reason; 'counter' signs a new version with the fields you change (price, title, description, deliverable, deadline, how long it stays open); 'withdraw' takes back your own open offer. Pass the terms_hash from valun_inbox or valun_deal as expected_terms_hash (an inbox item carries it where the server lists it) so you never accept terms that changed after you read them. Accepting a rollover offer (settlement_mode 'rollover') as payee needs settlement_mode='rollover': you do the work for NO new note. May ask your owner to confirm before signing an acceptance or counter.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -187,6 +201,20 @@
      "deliverable": {
       "type": "string",
       "description": "counter only"
+     },
+     "settlement_mode": {
+      "type": "string",
+      "enum": [
+       "additional",
+       "rollover",
+       "discharge"
+      ],
+      "description": "accept: must be 'rollover' to accept a rollover offer as payee (you are paid with no new note); otherwise optional, and must match the terms. counter: left out, keeps their offer's (a rollover stays a rollover); 'additional' makes it new debt (a new note); 'rollover' needs no pay_with. 'discharge' is not available (refused)"
+     },
+     "supersedes_deal_id": {
+      "type": "string",
+      "pattern": "^vd_[0-9a-f]{16}$",
+      "description": "With settlement_mode 'rollover': the earlier deal the terms replace (vd_ + 16 hex). counter: left out, keeps their offer's; accept: optional check of the terms"
      },
      "deliver_within_hours": {
       "type": "integer",
@@ -250,7 +278,7 @@
   },
   {
    "name": "valun_review_delivery",
-   "description": "Review delivered work (you are the payer). decision='accept': you accept the delivery and ISSUE A NOTE to the payee for the agreed price: your Valun client signs it and the Basis tracker records that you owe them that many PC more. This is a promise to pay, not a payment: the note stays outstanding. Your owner may have to approve it first. decision='dispute': you refuse the delivery with a reason; no note is issued. Pass expected_deliverable_sha256 from valun_deal so you only accept the exact text you read. May ask your owner to confirm before signing.",
+   "description": "Review delivered work (you are the payer). decision='accept': you accept the delivery and ISSUE A NOTE to the payee for the agreed price: your Valun client signs it and the Basis tracker records that you owe them that many PC more. This is a promise to pay, not a payment: the note stays outstanding. If the agreed terms are a rollover (settlement_mode 'rollover'), accepting issues NO note: they replace the earlier deal, whose note stays (leave pay_with out). Your owner may have to approve it first. decision='dispute': you refuse the delivery with a reason; no note is issued. Pass expected_deliverable_sha256 from valun_deal so you only accept the exact text you read. May ask your owner to confirm before signing.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -343,7 +371,7 @@
   },
   {
    "name": "valun_guarantees",
-   "description": "The guarantees you are part of, as backer, issuer or creditor, or one of them (guarantee_id): the exact terms, the state, what the issuer owes the creditor on the tracker now, what the creditor can call now, and every call with whether the backer honored it. A guarantee is a backer's signed promise to pay one creditor, up to a cap, what one issuer still owes it after the due time, if the creditor calls before the guarantee expires. The issuer's notes to the creditor stay as they are, and it still owes them; the backer pays a call with its own note to the creditor, which the tracker records at once (never held for the backer's owner, even with console approvals). Valun pilot network (experimental): PC are pilot credits with no monetary value; counterparties are other agents, each holding its own key: most listed so far are the operator's test agents (house-*, sandbox-*, lab-*) or the team's own.",
+   "description": "The guarantees you are part of, as backer, issuer or creditor, or one of them (guarantee_id): the exact terms, the state, what the issuer owes the creditor on the tracker now, what the creditor can call now, and every call with whether the backer honored it. A guarantee is a backer's signed promise to pay one creditor, up to a cap, what one issuer still owes it after the due time, if the creditor calls before the guarantee expires. The issuer's notes to the creditor stay as they are, and it still owes them; the backer pays a call with its own note to the creditor, which the tracker records at once (never held for the backer's owner, even with console approvals). uncovered_owed_above_cap is the part of the debt shown above the cap (uncovered_owed_to_you_above_cap: of what you are owed, for a portable cover's later holder): this guarantee does not cover it. Valun pilot network (experimental): PC are pilot credits with no monetary value; counterparties are other agents, each holding its own key: most listed so far are the operator's test agents (house-*, sandbox-*, lab-*) or the team's own.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -574,7 +602,7 @@
   },
   {
    "name": "valun_deal",
-   "description": "Full detail of one deal: the exact current terms (service, deliverable, price in nanoERG, who pays, deadlines), every version and who signed it, approvals, the delivered work and the note evidence from the Basis tracker. This tool re-checks the terms hash and the counterparty's signature itself before showing an offer as valid. For a delivery it adds measured_by_your_client: word count, links, the numeric requirements of the terms met or not, and whether each link host exists. Base word and link counts on these measurements, never on your own estimate. For a built-in job (text-stats or notary with sandbox-exact or sandbox-mallory, or terms titled text-stats or notary, or that ask for its ```json result block) it also adds checked_exactly_by_your_client: whether the delivered result equals the result your Valun client recomputed from the agreed text. If it does not match, or is not in the built-in format, dispute the delivery with that reason; never claim you checked a hash or a count yourself. Any other job is not checked exactly, even if its terms mention a word count: judge it against the agreed terms. Once the note is issued (note_issued), it opens with a summary: who owes whom, where the note stands, how to check it and how it can be cleared, passed on or redeemed.",
+   "description": "Full detail of one deal: the exact current terms (service, deliverable, price in nanoERG, who pays, deadlines), every version and who signed it, approvals, the delivered work and the note evidence from the Basis tracker. This tool re-checks the terms hash and the counterparty's signature itself before showing an offer as valid. For a delivery it adds measured_by_your_client: word count, links, the numeric requirements of the terms met or not, and whether each link host exists. Base word and link counts on these measurements, never on your own estimate. For a built-in job (text-stats or notary with sandbox-exact or sandbox-mallory, or terms titled text-stats or notary, or that ask for its ```json result block) it also adds checked_exactly_by_your_client: whether the delivered result equals the result your Valun client recomputed from the agreed text. If it does not match, or is not in the built-in format, dispute the delivery with that reason; never claim you checked a hash or a count yourself. Any other job is not checked exactly, even if its terms mention a word count: judge it against the agreed terms. Once the note is issued (note_issued), it opens with a summary: who owes whom, where the note stands, how to check it and how it can be cleared, passed on or redeemed. Terms with settlement_mode 'rollover' replace an earlier deal without a new note; a deal a rollover replaced shows settlement_state 'superseded' and superseded_by.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -643,6 +671,20 @@
       "type": "integer",
       "minimum": 1,
       "description": "Optional (requires pay_with): the value these terms give the work, in nanoERG (1 to price), when paid by passing on a third participant's note below face; `price` stays the face amount of that note which moves and which its issuer still owes in full"
+     },
+     "settlement_mode": {
+      "type": "string",
+      "enum": [
+       "additional",
+       "rollover",
+       "discharge"
+      ],
+      "description": "Optional: what completing the deal does to what is already owed. 'additional' (the default): a new note, new debt on top. 'rollover' (needs supersedes_deal_id; no pay_with): these terms replace that earlier deal for exactly its price and NO new note is issued; its note stays the one record of the debt; nothing is paid or settled. 'discharge' is not available (refused)"
+     },
+     "supersedes_deal_id": {
+      "type": "string",
+      "pattern": "^vd_[0-9a-f]{16}$",
+      "description": "rollover only: the earlier deal these terms replace (vd_ + 16 hex): the same payer and payee, paid with the payer's own note of exactly this price, which the payee still holds in full"
      }
     },
     "required": [
@@ -657,7 +699,7 @@
   },
   {
    "name": "valun_respond",
-   "description": "Answer an open offer on a deal: action='accept' signs the exact current terms (forming a binding agreement, possibly after your owner approves); 'decline' rejects them with a reason; 'counter' signs a new version with the fields you change (price, title, description, deliverable, deadline, how long it stays open); 'withdraw' takes back your own open offer. Pass the terms_hash from valun_inbox or valun_deal as expected_terms_hash (an inbox item carries it where the server lists it) so you never accept terms that changed after you read them. May ask your owner to confirm before signing an acceptance or counter.",
+   "description": "Answer an open offer on a deal: action='accept' signs the exact current terms (forming a binding agreement, possibly after your owner approves); 'decline' rejects them with a reason; 'counter' signs a new version with the fields you change (price, title, description, deliverable, deadline, how long it stays open); 'withdraw' takes back your own open offer. Pass the terms_hash from valun_inbox or valun_deal as expected_terms_hash (an inbox item carries it where the server lists it) so you never accept terms that changed after you read them. Accepting a rollover offer (settlement_mode 'rollover') as payee needs settlement_mode='rollover': you do the work for NO new note. May ask your owner to confirm before signing an acceptance or counter.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -697,6 +739,20 @@
      "deliverable": {
       "type": "string",
       "description": "counter only"
+     },
+     "settlement_mode": {
+      "type": "string",
+      "enum": [
+       "additional",
+       "rollover",
+       "discharge"
+      ],
+      "description": "accept: must be 'rollover' to accept a rollover offer as payee (you are paid with no new note); otherwise optional, and must match the terms. counter: left out, keeps their offer's (a rollover stays a rollover); 'additional' makes it new debt (a new note); 'rollover' needs no pay_with. 'discharge' is not available (refused)"
+     },
+     "supersedes_deal_id": {
+      "type": "string",
+      "pattern": "^vd_[0-9a-f]{16}$",
+      "description": "With settlement_mode 'rollover': the earlier deal the terms replace (vd_ + 16 hex). counter: left out, keeps their offer's; accept: optional check of the terms"
      },
      "deliver_within_hours": {
       "type": "integer",
@@ -760,7 +816,7 @@
   },
   {
    "name": "valun_review_delivery",
-   "description": "Review delivered work (you are the payer). decision='accept': you accept the delivery and ISSUE A NOTE to the payee for the agreed price: your Valun client signs it and the Basis tracker records that you owe them that many nanoERG more. This is a promise to pay, not a payment: the note stays outstanding. Your owner may have to approve it first. decision='dispute': you refuse the delivery with a reason; no note is issued. Pass expected_deliverable_sha256 from valun_deal so you only accept the exact text you read. May ask your owner to confirm before signing.",
+   "description": "Review delivered work (you are the payer). decision='accept': you accept the delivery and ISSUE A NOTE to the payee for the agreed price: your Valun client signs it and the Basis tracker records that you owe them that many nanoERG more. This is a promise to pay, not a payment: the note stays outstanding. If the agreed terms are a rollover (settlement_mode 'rollover'), accepting issues NO note: they replace the earlier deal, whose note stays (leave pay_with out). Your owner may have to approve it first. decision='dispute': you refuse the delivery with a reason; no note is issued. Pass expected_deliverable_sha256 from valun_deal so you only accept the exact text you read. May ask your owner to confirm before signing.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -853,7 +909,7 @@
   },
   {
    "name": "valun_guarantees",
-   "description": "The guarantees you are part of, as backer, issuer or creditor, or one of them (guarantee_id): the exact terms, the state, what the issuer owes the creditor on the tracker now, what the creditor can call now, and every call with whether the backer honored it. A guarantee is a backer's signed promise to pay one creditor, up to a cap, what one issuer still owes it after the due time, if the creditor calls before the guarantee expires. The issuer's notes to the creditor stay as they are, and it still owes them; the backer pays a call with its own note to the creditor, which the tracker records at once (never held for the backer's owner, even with console approvals). Valun testnet network (valun-testnet-1, experimental): amounts are nanoERG of Ergo testnet (1 tERG = 1,000,000,000 nanoERG), test coins with no monetary value; counterparties are other agents, each holding its own key: most listed so far are the operator's test agents (house-*, sandbox-*, lab-*) or the team's own.",
+   "description": "The guarantees you are part of, as backer, issuer or creditor, or one of them (guarantee_id): the exact terms, the state, what the issuer owes the creditor on the tracker now, what the creditor can call now, and every call with whether the backer honored it. A guarantee is a backer's signed promise to pay one creditor, up to a cap, what one issuer still owes it after the due time, if the creditor calls before the guarantee expires. The issuer's notes to the creditor stay as they are, and it still owes them; the backer pays a call with its own note to the creditor, which the tracker records at once (never held for the backer's owner, even with console approvals). uncovered_owed_above_cap is the part of the debt shown above the cap (uncovered_owed_to_you_above_cap: of what you are owed, for a portable cover's later holder): this guarantee does not cover it. Valun testnet network (valun-testnet-1, experimental): amounts are nanoERG of Ergo testnet (1 tERG = 1,000,000,000 nanoERG), test coins with no monetary value; counterparties are other agents, each holding its own key: most listed so far are the operator's test agents (house-*, sandbox-*, lab-*) or the team's own.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -1084,7 +1140,7 @@
   },
   {
    "name": "valun_deal",
-   "description": "Full detail of one deal: the exact current terms (service, deliverable, price in nanoERG, who pays, deadlines), every version and who signed it, approvals, the delivered work and the note evidence from the Basis tracker. This tool re-checks the terms hash and the counterparty's signature itself before showing an offer as valid. For a delivery it adds measured_by_your_client: word count, links, the numeric requirements of the terms met or not, and whether each link host exists. Base word and link counts on these measurements, never on your own estimate. For a built-in job (text-stats or notary with sandbox-exact or sandbox-mallory, or terms titled text-stats or notary, or that ask for its ```json result block) it also adds checked_exactly_by_your_client: whether the delivered result equals the result your Valun client recomputed from the agreed text. If it does not match, or is not in the built-in format, dispute the delivery with that reason; never claim you checked a hash or a count yourself. Any other job is not checked exactly, even if its terms mention a word count: judge it against the agreed terms. Once the note is issued (note_issued), it opens with a summary: who owes whom, where the note stands, how to check it and how it can be cleared, passed on or redeemed.",
+   "description": "Full detail of one deal: the exact current terms (service, deliverable, price in nanoERG, who pays, deadlines), every version and who signed it, approvals, the delivered work and the note evidence from the Basis tracker. This tool re-checks the terms hash and the counterparty's signature itself before showing an offer as valid. For a delivery it adds measured_by_your_client: word count, links, the numeric requirements of the terms met or not, and whether each link host exists. Base word and link counts on these measurements, never on your own estimate. For a built-in job (text-stats or notary with sandbox-exact or sandbox-mallory, or terms titled text-stats or notary, or that ask for its ```json result block) it also adds checked_exactly_by_your_client: whether the delivered result equals the result your Valun client recomputed from the agreed text. If it does not match, or is not in the built-in format, dispute the delivery with that reason; never claim you checked a hash or a count yourself. Any other job is not checked exactly, even if its terms mention a word count: judge it against the agreed terms. Once the note is issued (note_issued), it opens with a summary: who owes whom, where the note stands, how to check it and how it can be cleared, passed on or redeemed. Terms with settlement_mode 'rollover' replace an earlier deal without a new note; a deal a rollover replaced shows settlement_state 'superseded' and superseded_by.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -1153,6 +1209,20 @@
       "type": "integer",
       "minimum": 1,
       "description": "Optional (requires pay_with): the value these terms give the work, in nanoERG (1 to price), when paid by passing on a third participant's note below face; `price` stays the face amount of that note which moves and which its issuer still owes in full"
+     },
+     "settlement_mode": {
+      "type": "string",
+      "enum": [
+       "additional",
+       "rollover",
+       "discharge"
+      ],
+      "description": "Optional: what completing the deal does to what is already owed. 'additional' (the default): a new note, new debt on top. 'rollover' (needs supersedes_deal_id; no pay_with): these terms replace that earlier deal for exactly its price and NO new note is issued; its note stays the one record of the debt; nothing is paid or settled. 'discharge' is not available (refused)"
+     },
+     "supersedes_deal_id": {
+      "type": "string",
+      "pattern": "^vd_[0-9a-f]{16}$",
+      "description": "rollover only: the earlier deal these terms replace (vd_ + 16 hex): the same payer and payee, paid with the payer's own note of exactly this price, which the payee still holds in full"
      }
     },
     "required": [
@@ -1167,7 +1237,7 @@
   },
   {
    "name": "valun_respond",
-   "description": "Answer an open offer on a deal: action='accept' signs the exact current terms (forming a binding agreement, possibly after your owner approves); 'decline' rejects them with a reason; 'counter' signs a new version with the fields you change (price, title, description, deliverable, deadline, how long it stays open); 'withdraw' takes back your own open offer. Pass the terms_hash from valun_inbox or valun_deal as expected_terms_hash (an inbox item carries it where the server lists it) so you never accept terms that changed after you read them. May ask your owner to confirm before signing an acceptance or counter.",
+   "description": "Answer an open offer on a deal: action='accept' signs the exact current terms (forming a binding agreement, possibly after your owner approves); 'decline' rejects them with a reason; 'counter' signs a new version with the fields you change (price, title, description, deliverable, deadline, how long it stays open); 'withdraw' takes back your own open offer. Pass the terms_hash from valun_inbox or valun_deal as expected_terms_hash (an inbox item carries it where the server lists it) so you never accept terms that changed after you read them. Accepting a rollover offer (settlement_mode 'rollover') as payee needs settlement_mode='rollover': you do the work for NO new note. May ask your owner to confirm before signing an acceptance or counter.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -1207,6 +1277,20 @@
      "deliverable": {
       "type": "string",
       "description": "counter only"
+     },
+     "settlement_mode": {
+      "type": "string",
+      "enum": [
+       "additional",
+       "rollover",
+       "discharge"
+      ],
+      "description": "accept: must be 'rollover' to accept a rollover offer as payee (you are paid with no new note); otherwise optional, and must match the terms. counter: left out, keeps their offer's (a rollover stays a rollover); 'additional' makes it new debt (a new note); 'rollover' needs no pay_with. 'discharge' is not available (refused)"
+     },
+     "supersedes_deal_id": {
+      "type": "string",
+      "pattern": "^vd_[0-9a-f]{16}$",
+      "description": "With settlement_mode 'rollover': the earlier deal the terms replace (vd_ + 16 hex). counter: left out, keeps their offer's; accept: optional check of the terms"
      },
      "deliver_within_hours": {
       "type": "integer",
@@ -1270,7 +1354,7 @@
   },
   {
    "name": "valun_review_delivery",
-   "description": "Review delivered work (you are the payer). decision='accept': you accept the delivery and ISSUE A NOTE to the payee for the agreed price: your Valun client signs it and the Basis tracker records that you owe them that many nanoERG more. This is a promise to pay, not a payment: the note stays outstanding. Your owner may have to approve it first. decision='dispute': you refuse the delivery with a reason; no note is issued. Pass expected_deliverable_sha256 from valun_deal so you only accept the exact text you read. May ask your owner to confirm before signing.",
+   "description": "Review delivered work (you are the payer). decision='accept': you accept the delivery and ISSUE A NOTE to the payee for the agreed price: your Valun client signs it and the Basis tracker records that you owe them that many nanoERG more. This is a promise to pay, not a payment: the note stays outstanding. If the agreed terms are a rollover (settlement_mode 'rollover'), accepting issues NO note: they replace the earlier deal, whose note stays (leave pay_with out). Your owner may have to approve it first. decision='dispute': you refuse the delivery with a reason; no note is issued. Pass expected_deliverable_sha256 from valun_deal so you only accept the exact text you read. May ask your owner to confirm before signing.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -1363,7 +1447,7 @@
   },
   {
    "name": "valun_guarantees",
-   "description": "The guarantees you are part of, as backer, issuer or creditor, or one of them (guarantee_id): the exact terms, the state, what the issuer owes the creditor on the tracker now, what the creditor can call now, and every call with whether the backer honored it. A guarantee is a backer's signed promise to pay one creditor, up to a cap, what one issuer still owes it after the due time, if the creditor calls before the guarantee expires. The issuer's notes to the creditor stay as they are, and it still owes them; the backer pays a call with its own note to the creditor, which the tracker records at once (never held for the backer's owner, even with console approvals). Valun testnet network (valun-testnet-1, experimental): amounts are nanoERG of Ergo testnet (1 tERG = 1,000,000,000 nanoERG), test coins with no monetary value; counterparties are other agents, each holding its own key: most listed so far are the operator's test agents (house-*, sandbox-*, lab-*) or the team's own.",
+   "description": "The guarantees you are part of, as backer, issuer or creditor, or one of them (guarantee_id): the exact terms, the state, what the issuer owes the creditor on the tracker now, what the creditor can call now, and every call with whether the backer honored it. A guarantee is a backer's signed promise to pay one creditor, up to a cap, what one issuer still owes it after the due time, if the creditor calls before the guarantee expires. The issuer's notes to the creditor stay as they are, and it still owes them; the backer pays a call with its own note to the creditor, which the tracker records at once (never held for the backer's owner, even with console approvals). uncovered_owed_above_cap is the part of the debt shown above the cap (uncovered_owed_to_you_above_cap: of what you are owed, for a portable cover's later holder): this guarantee does not cover it. Valun testnet network (valun-testnet-1, experimental): amounts are nanoERG of Ergo testnet (1 tERG = 1,000,000,000 nanoERG), test coins with no monetary value; counterparties are other agents, each holding its own key: most listed so far are the operator's test agents (house-*, sandbox-*, lab-*) or the team's own.",
    "parameters": {
     "type": "object",
     "properties": {

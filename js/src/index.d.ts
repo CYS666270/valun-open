@@ -35,7 +35,22 @@ export interface Terms {
   offer_expires_at: string;
   /** Optional (fix inbox #192/#196): the participant whose note the payer will pass to the payee; then only its note pays. */
   payment_issuer?: Party;
+  /** Optional (fix inbox #265). Absent means 'additional' (a new note: new debt); 'rollover' issues no note. */
+  settlement_mode?: SettlementMode;
+  /** With settlement_mode 'rollover': the earlier deal these terms replace (vd_ + 16 hex). */
+  supersedes_deal_id?: string;
 }
+
+/** What completing a deal does to what is owed (#265). 'discharge' is not available on any server. */
+export type SettlementMode = 'additional' | 'rollover' | 'discharge';
+export const SETTLEMENT_MODES: readonly SettlementMode[];
+/** Do these terms say settlement_mode 'rollover'? For views; nothing is signed on this alone (settlementOf). */
+export function isRollover(terms: unknown): boolean;
+/**
+ * [settlement_mode, supersedes_deal_id] as a deal's terms say it. Throws ValunError (bad_terms,
+ * settlement_mode_unavailable) for terms this client signs nothing for.
+ */
+export function settlementOf(terms: unknown): ['additional', null] | ['rollover', string];
 
 export type JsonValue = null | boolean | number | string | JsonValue[] | {[key: string]: JsonValue};
 
@@ -72,7 +87,7 @@ export interface Delivery {
 export type DealStatus =
   | 'proposed_awaiting_owner' | 'open' | 'accepted_awaiting_owner' | 'agreed' | 'delivered' | 'completion_awaiting_owner'
   | 'issuing_note' | 'note_issued' | 'note_failed' | 'disputed' | 'declined' | 'withdrawn' | 'expired' | 'rejected_by_owner'
-  | 'cancelled';
+  | 'cancelled' | 'rolled_over';
 
 /** The deal view (spec 14.4). Only the fields the client reads are typed precisely. */
 export interface DealView {
@@ -88,6 +103,13 @@ export interface DealView {
   agreement?: Agreement | null;
   delivery?: Delivery | null;
   credit_note?: Record<string, unknown> | null;
+  /** Rollover terms (#265): 'rollover', the earlier deal, and what it does (rollover.means). */
+  settlement_mode?: SettlementMode;
+  supersedes_deal_id?: string;
+  rollover?: Record<string, unknown> | null;
+  /** A deal a rollover replaced: its terms are superseded by deal superseded_by; its note stays. */
+  settlement_state?: 'superseded';
+  superseded_by?: string;
   [field: string]: unknown;
 }
 
@@ -108,6 +130,9 @@ export interface CreditNoteTemplate {
   message_hex: string;
   /** With ?prior=1 (a server offering bound_notes/1): the edge's current note, or null when the edge does not exist yet. */
   prior_note?: EdgeState | null;
+  /** #265: when something already stands between the two, that this note only adds to it, with the figures. */
+  additive_debt_warning?: string;
+  additive_debt?: {outstanding: number; adds: number; outstanding_after: number};
 }
 
 /** A tracker edge's current note: its total, timestamp and the issuer's signature over them (spec v14, 4.4). */
@@ -496,6 +521,9 @@ export interface BuildTermsRequest {
   paymentIssuer?: string | null;
   /** Optional value the terms give the work (1 to price, whole units; fix inbox #250); requires paymentIssuer. */
   consideration?: number | null;
+  /** #265: 'rollover' (with supersedesDealId, no payment issuer) signs both into the terms; 'additional' signs neither. */
+  settlementMode?: SettlementMode | null;
+  supersedesDealId?: string | null;
 }
 
 export type ProposeRequest = Omit<BuildTermsRequest, 'dealId' | 'version' | 'prior' | 'priorExpiresAt' | 'paymentIssuer'> & {
@@ -521,6 +549,9 @@ export interface CounterRequest {
   payWith?: string | null;
   /** Optional value the terms give the work (1 to price, whole units; fix inbox #250); requires payWith or kept payment_issuer. */
   consideration?: number | null;
+  /** #265: left out, the counter keeps the offer's (a rollover stays a rollover); 'additional' makes it new debt. */
+  settlementMode?: SettlementMode | null;
+  supersedesDealId?: string | null;
 }
 
 /** How long a counter-offer stays open by default, at most (hours). */
@@ -536,6 +567,8 @@ export interface CompleteOptions {
   expectedDeliverableSha256?: string;
   /** The hash of the agreed terms that were reviewed: anything else is refused (stale_terms) before the template is read. */
   expectedTermsHash?: string;
+  /** #265: you meant to pay with your own note, so agreed rollover terms are refused (rollover_takes_no_note). */
+  expectNote?: boolean;
 }
 
 export class Client {
@@ -664,7 +697,8 @@ export class Client {
   buildTerms(request: BuildTermsRequest): Promise<Terms>;
   propose(request: ProposeRequest): Promise<DealView>;
   counter(dealId: string, changes?: CounterRequest): Promise<DealView>;
-  accept(dealId: string, options?: {expectedTermsHash?: string}): Promise<DealView>;
+  /** settlementMode (#265): must match the terms; a rollover's payee must pass 'rollover'. */
+  accept(dealId: string, options?: {expectedTermsHash?: string; settlementMode?: SettlementMode | null}): Promise<DealView>;
   /** A null or absent reason is sent as "". A reason the server would refuse is refused locally (invalid_field). */
   decline(dealId: string, reason?: string | null): Promise<DealView>;
   withdraw(dealId: string): Promise<DealView>;
@@ -1341,6 +1375,8 @@ export interface ToolError {
   measured?: Measurement;
   /** Passed through from the server's error: when to try again, the template it refers to, when a fallback opens. */
   retry_after_ms?: unknown;
+  /** edge_busy when another payment from the held note is being signed (fix inbox #201): try again after this many s. */
+  retry_after_seconds?: unknown;
   template?: unknown;
   fallback_after?: unknown;
 }

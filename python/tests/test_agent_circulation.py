@@ -1071,6 +1071,89 @@ class PayWith(Base):
         self.assertEqual(e.exception.code, 'unknown_issuer')
 
 
+BUSY = ('another payment from this note is being signed right now; nothing was signed for this deal; try again in a '
+        'moment, or pay with your own note')
+
+
+class ConcurrentPayWith(Base):
+    """Fix inbox #201: two accepts at once from one held note, and a held note that is spent."""
+
+    def setUp(self):
+        super().setUp()
+        self.hold(X_ID, 4)
+        self.did = self.world.delivered_deal(payee=M_ID, service='notary')
+        self.did2 = self.world.delivered_deal(payee=M_ID, service='notary', text='a second job')
+        self.args = {'deal_id': self.did, 'decision': 'accept', 'pay_with': 'sandbox-exact'}
+        self.args2 = dict(self.args, deal_id=self.did2)
+
+    def test_the_second_of_two_payments_at_once_is_told_to_try_again(self):
+        other = va.ValunAgent(self.store, check_link_hosts=False)          # the second `valun call` process
+        T = next_ts(now_ms(), 999, 0)          # the server's templates of both have the same timestamp
+        pay, seen = self.world.pay, {}
+
+        def while_the_first_is_posted(did, body):
+            if did == self.did:                # the first has signed and written ahead; nothing has applied yet
+                seen['review'] = other.call_safe('valun_review_delivery', self.args2)
+                seen['prepare'] = other.prepare_or_refusal('valun_review_delivery', self.args2)
+                seen['state'] = copy.deepcopy(self.store.state)
+            return pay(did, body)
+        self.world.pay = while_the_first_is_posted
+        with mock.patch.dict(globals(), next_ts=lambda now, r, after: T):
+            r = self.agent.call('valun_review_delivery', self.args)
+        self.assertEqual(r['status'], 'paid_by_transfer')
+        busy = {'error': 'edge_busy', 'message': BUSY, 'retry_after_seconds': 5}
+        self.assertEqual(seen['review'], busy)
+        self.assertEqual(seen['prepare'], (None, busy), 'the ask path: the same, and the owner is not asked')
+        self.assertNotIn(self.did2, seen['state']['transfer_attempts'])
+        self.assertNotIn(self.did2, seen['state']['approved_payments'])
+        self.assertEqual([d for k, d, _b in self.world.posts if k == 'pay-by-transfer'], [self.did])
+        self.world.pay = pay
+        r = self.agent.call('valun_review_delivery', self.args2)           # "try again in a moment" is right
+        self.assertEqual(r['status'], 'paid_by_transfer')
+        self.assertEqual((self.world.total(X_ID, S_ID), self.world.total(X_ID, M_ID)), (0, 4))
+
+    def test_the_words_depend_on_what_else_may_pay_the_deal(self):
+        state = self.store.state
+        self.assertEqual(str(vc.note_busy_error(state, self.did)), BUSY)
+        named = vc.note_busy_error(state, self.did, named=True)  # the terms name the issuer: no note of my own pays it
+        self.assertEqual((named.code, str(named), named.extra),
+                         ('edge_busy', BUSY.replace(', or pay with your own note', ''), {'retry_after_seconds': 5}))
+        attempt = {'deal_id': self.did, 'route': 'transfer', 'edge': 'e', 'total': 1, 'timestamp': 1}
+        state['transfer_attempts'] = {self.did: [attempt]}
+        again = str(vc.note_busy_error(state, self.did))     # an earlier attempt was signed for this deal
+        self.assertIn('did not sign this payment again; try the same payment again in a moment', again)
+        self.assertNotIn('nothing was signed for this deal', again)
+        self.assertNotIn('own note', again)
+        state['transfer_attempts'] = {self.did: [dict(attempt, outcome='not_applied')]}
+        self.assertEqual(str(vc.note_busy_error(state, self.did)), BUSY)
+
+    def test_a_spent_note_reads_as_holding_too_little(self):
+        self.world.set_edge(X_ID, S_ID, 0, now_ms() - 1000)          # all of it passed on
+        said = 'you hold no spendable notes of sandbox-exact; nothing was signed'
+        for pay_with in ('sandbox-exact', X_ID):
+            with self.subTest(pay_with=pay_with):
+                out = self.agent.call_safe('valun_review_delivery', dict(self.args, pay_with=pay_with))
+                self.assertEqual((out['error'], out['message']), ('insufficient_claim', said))
+                self.assertIn('the one you held is spent, or you held none', out['what_this_means'])
+                self.assertIn('Pay with your own note', out['what_this_means'])
+                _prepared, refusal = self.agent.prepare_or_refusal('valun_review_delivery', dict(self.args, pay_with=pay_with))
+                self.assertEqual((refusal['error'], refusal['cause']), ('approval_unbound', 'insufficient_claim'))
+        for pay_with in ('nobody', 'sandbox-mallory', 'stranger'):  # nobody, the payee, myself: no note of theirs to spend
+            with self.subTest(pay_with=pay_with):
+                out = self.agent.call_safe('valun_review_delivery', dict(self.args, pay_with=pay_with))
+                self.assertEqual(out['error'], 'unknown_issuer')
+        c = self.agent.client()
+        c = self.agent.client()
+        named = vc.no_note_error(c, 'sandbox-exact', [], M_ID, named_id=X_ID)
+        self.assertIn("only sandbox-exact's note pays this deal", named.extra['what_this_means'])
+        self.assertNotIn('own note', named.extra['what_this_means'])
+        self.assertIsNone(vc.no_note_error(c, 'sandbox-exact', [], M_ID, named_id=O_ID),
+                          'the terms name another issuer: no advice to pay with your own note')
+        two = [{'id': X_ID, 'handle': 'same'}, {'id': O_ID, 'handle': 'same'}]
+        self.assertIsNone(vc.no_note_error(c, 'same', two, M_ID), 'listed twice: unknown_issuer, name the id')
+        self.assertFalse([x for x in self.world.posts if x[0] == 'pay-by-transfer'])
+
+
 class ExactResult(Base):
     def setUp(self):
         super().setUp()
