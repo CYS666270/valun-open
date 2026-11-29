@@ -347,19 +347,25 @@ def check_offer_hours(offer_hours, deliver_hours):
                                            f'refuses. Pass offer_valid_hours of at most {deliver_hours}; nothing was signed'))
 
 
-# Settlement modes of a deal's terms (fix inbox #265, M-109; the server's lib/pilot/rollover.mjs). Terms without
-# settlement_mode are 'additional': completing the deal issues a new note on top of what the payer already owes.
+# Settlement modes of a deal's terms (fix inbox #265, M-109; QUEUE 350, M-046; the server's lib/pilot/rollover.mjs). Terms
+# without settlement_mode are 'additional': completing the deal issues a new note on top of what the payer already owes.
 # 'rollover' with supersedes_deal_id replaces an earlier deal's terms for its price: no note is issued, the earlier note
-# stays the one record of the debt, and nothing is paid or settled. 'discharge' is not available on any server.
-SETTLEMENT_MODES = ('additional', 'rollover', 'discharge')
+# stays the one record of the debt, and nothing is paid or settled. 'bilateral_discharge' with supersedes_deal_id pays off
+# an earlier deal's debt with work: the payer signs its own note, and a two-party set-off that both sign cancels it against
+# what the payee owes under that earlier deal. 'discharge' is not available on any server.
+SETTLEMENT_MODES = ('additional', 'rollover', 'bilateral_discharge', 'discharge')
+_SUPERSEDING_MODES = ('rollover', 'bilateral_discharge')
 _NO_ROLLOVER_TARGET = ('a rollover names the earlier deal it replaces: give supersedes_deal_id (vd_ + 16 hex); nothing was '
                        'signed')
+_NO_DISCHARGE_TARGET = ('a bilateral discharge names the earlier deal whose debt it pays off: give supersedes_deal_id '
+                        '(vd_ + 16 hex); nothing was signed')
 
 
 def _discharge_refusal():
     return ValunError('settlement_mode_unavailable', (
         'settlement_mode "discharge" is not available: the tracker has no operation by which a holder alone lowers what it '
-        'is owed, so nothing was signed. It is never treated as "additional"'), 409, {'settlement_mode': 'discharge'})
+        'is owed, so nothing was signed. It is never treated as "additional". To pay off a debt with work, use '
+        'settlement_mode "bilateral_discharge" (a two-party set-off that both sign)'), 409, {'settlement_mode': 'discharge'})
 
 
 def _intent_conflict(message, mode, target=None):
@@ -375,14 +381,23 @@ def rollover_takes_no_note(target):
         {'settlement_mode': 'rollover', 'supersedes_deal_id': target})
 
 
+def discharge_takes_own_note(target):
+    """A note passed on by transfer asked for terms that discharge deal `target`: refused before anything is signed."""
+    return ValunError('discharge_takes_own_note', (
+        f'the agreed terms discharge deal {target} (settlement_mode bilateral_discharge): they are paid only with your own '
+        'note, which the two-party set-off cancels against what the payee owes you, so no note you hold pays them. '
+        "Accept the delivery without pay_with (or pay_with='own_note'); nothing was signed"), 409,
+        {'settlement_mode': 'bilateral_discharge', 'supersedes_deal_id': target})
+
+
 def check_settlement_mode(settlement_mode):
-    """A settlement_mode argument: None (not given), 'additional' or 'rollover'. 'discharge' is refused
-    (settlement_mode_unavailable), anything else bad_arguments."""
+    """A settlement_mode argument: None (not given), 'additional', 'rollover' or 'bilateral_discharge'. 'discharge' is
+    refused (settlement_mode_unavailable), anything else bad_arguments."""
     if settlement_mode is None:
         return
     if settlement_mode not in SETTLEMENT_MODES:
-        raise ValunError('bad_arguments', ("settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); "
-                                           'nothing was signed'))
+        raise ValunError('bad_arguments', ("settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or "
+                                           "'discharge' (not available); nothing was signed"))
     if settlement_mode == 'discharge':
         raise _discharge_refusal()
 
@@ -390,24 +405,30 @@ def check_settlement_mode(settlement_mode):
 def check_offer_settlement(settlement_mode, supersedes_deal_id=None, pay_with=None, consideration=None,
                            require_target=True):
     """What a new offer or counter-offer says about settlement, refused before anything is read or signed: discharge
-    (settlement_mode_unavailable); supersedes_deal_id without settlement_mode 'rollover', and a rollover with pay_with or
-    consideration (settlement_intent_conflict: a rollover posts and passes no note); a supersedes_deal_id that is not a
-    deal id, and, with require_target, a rollover without one (bad_arguments)."""
+    (settlement_mode_unavailable); supersedes_deal_id without settlement_mode 'rollover' or 'bilateral_discharge', and a
+    rollover or bilateral discharge with pay_with or consideration (settlement_intent_conflict: neither names a payment
+    issuer); a supersedes_deal_id that is not a deal id, and, with require_target, a rollover or bilateral discharge
+    without one (bad_arguments)."""
     check_settlement_mode(settlement_mode)
-    if supersedes_deal_id is not None and settlement_mode != 'rollover':
-        raise _intent_conflict('supersedes_deal_id says these terms replace an earlier deal: set settlement_mode '
-                               "'rollover', or leave supersedes_deal_id out", settlement_mode or 'additional')
-    if settlement_mode != 'rollover':
+    if supersedes_deal_id is not None and settlement_mode not in _SUPERSEDING_MODES:
+        raise _intent_conflict("supersedes_deal_id says these terms replace or pay off an earlier deal: set settlement_mode "
+                               "'rollover' or 'bilateral_discharge', or leave supersedes_deal_id out",
+                               settlement_mode or 'additional')
+    if settlement_mode not in _SUPERSEDING_MODES:
         return
     if pay_with is not None or consideration is not None:
-        raise _intent_conflict('a rollover posts and passes no note, so it names no payment issuer: leave pay_with and '
-                               'consideration out', 'rollover')
+        if settlement_mode == 'rollover':
+            raise _intent_conflict('a rollover posts and passes no note, so it names no payment issuer: leave pay_with and '
+                                   'consideration out', 'rollover')
+        raise _intent_conflict("a bilateral discharge is paid with the payer's own note, which the two-party set-off cancels, "
+                               'so it names no payment issuer: leave pay_with and consideration out', 'bilateral_discharge')
     if supersedes_deal_id is None:
         if require_target:
-            raise ValunError('bad_arguments', _NO_ROLLOVER_TARGET)
+            raise ValunError('bad_arguments', _NO_ROLLOVER_TARGET if settlement_mode == 'rollover' else _NO_DISCHARGE_TARGET)
     elif not (isinstance(supersedes_deal_id, str) and _DEAL_ID_RE.fullmatch(supersedes_deal_id)):
-        raise ValunError('bad_arguments', ('supersedes_deal_id is the deal id (vd_ + 16 hex) of the earlier deal the rollover '
-                                           'replaces; nothing was signed'))
+        what = 'the rollover replaces' if settlement_mode == 'rollover' else 'the bilateral discharge pays off'
+        raise ValunError('bad_arguments', (f'supersedes_deal_id is the deal id (vd_ + 16 hex) of the earlier deal {what}; '
+                                           'nothing was signed'))
 
 
 def is_rollover(terms):
@@ -415,69 +436,88 @@ def is_rollover(terms):
     return isinstance(terms, dict) and terms.get('settlement_mode') == 'rollover'
 
 
+def is_bilateral_discharge(terms):
+    """Do these terms say settlement_mode 'bilateral_discharge'? For views; nothing is signed on this alone (settlement_of)."""
+    return isinstance(terms, dict) and terms.get('settlement_mode') == 'bilateral_discharge'
+
+
 def settlement_of(terms):
     """(settlement_mode, supersedes_deal_id) as a deal's terms say it: ('additional', None) for terms without
-    settlement_mode (or saying "additional"), ('rollover', 'vd_...') for a rollover. Terms that say anything else, a
-    rollover that names no earlier deal or a payment issuer, or supersedes_deal_id without a rollover are refused
-    (bad_terms; settlement_mode_unavailable for discharge): nothing is signed for terms this client cannot read."""
+    settlement_mode (or saying "additional"), ('rollover', 'vd_...') for a rollover, ('bilateral_discharge', 'vd_...') for
+    a bilateral discharge. Terms that say anything else, a rollover or bilateral discharge that names no earlier deal or a
+    payment issuer, or supersedes_deal_id without one are refused (bad_terms; settlement_mode_unavailable for discharge):
+    nothing is signed for terms this client cannot read."""
     def bad(why):
         return ValunError('bad_terms', f'{why}; refusing to sign')
     if not isinstance(terms, dict):
         raise bad('the terms are not an object')
     if 'settlement_mode' not in terms or terms['settlement_mode'] == 'additional':
         if 'supersedes_deal_id' in terms:
-            raise bad('the terms name supersedes_deal_id without settlement_mode "rollover"')
+            raise bad('the terms name supersedes_deal_id without settlement_mode "rollover" or "bilateral_discharge"')
         return 'additional', None
     mode = terms['settlement_mode']
     if mode == 'discharge':
         raise _discharge_refusal()
-    if mode != 'rollover':
+    if mode not in _SUPERSEDING_MODES:
         raise bad('the terms name a settlement_mode this client does not know')
+    label = 'a rollover' if mode == 'rollover' else 'a bilateral discharge'
     target = terms.get('supersedes_deal_id')
     if not (isinstance(target, str) and _DEAL_ID_RE.fullmatch(target)) or target == terms.get('deal_id'):
-        raise bad('the terms are a rollover that names no earlier deal in supersedes_deal_id')
+        raise bad(f'the terms are {label} that names no earlier deal in supersedes_deal_id')
     price = terms.get('price')
     if 'payment_issuer' in terms or (isinstance(price, dict) and 'consideration' in price):
-        raise bad('the terms are a rollover that names a payment issuer, which a rollover cannot have')
-    return 'rollover', target
+        raise bad(f'the terms are {label} that names a payment issuer, which {label} cannot have')
+    return mode, target
 
 
 def counter_settlement(their_terms, settlement_mode=None, supersedes_deal_id=None, pay_with=None, consideration=None):
     """(settlement_mode, supersedes_deal_id) a counter-offer to `their_terms` says: the arguments, and what they leave
-    out from theirs. So a counter to a rollover stays a rollover (never silently new debt) unless it says
-    settlement_mode 'additional', and one that keeps their rollover names no payment issuer
-    (settlement_intent_conflict)."""
+    out from theirs. So a counter to a rollover or bilateral discharge stays one (never silently new debt) unless it says
+    settlement_mode 'additional', and one that keeps it names no payment issuer (settlement_intent_conflict)."""
     check_offer_settlement(settlement_mode, supersedes_deal_id, pay_with, consideration, require_target=False)
     theirs, their_target = settlement_of(their_terms)
-    if (settlement_mode or theirs) != 'rollover':
+    eff = settlement_mode or theirs
+    if eff not in _SUPERSEDING_MODES:
         return 'additional', None
     if pay_with is not None or consideration is not None:
-        raise _intent_conflict('their offer is a rollover, which a counter keeps: it names no payment issuer. Leave pay_with '
+        what = 'a rollover' if eff == 'rollover' else 'a bilateral discharge'
+        raise _intent_conflict(f'their offer is {what}, which a counter keeps: it names no payment issuer. Leave pay_with '
                                "and consideration out, or say settlement_mode 'additional' (a new note: new debt)",
-                               'rollover', their_target)
+                               eff, their_target)
     target = supersedes_deal_id or their_target
     if target is None:
-        raise ValunError('bad_arguments', _NO_ROLLOVER_TARGET)
-    return 'rollover', target
+        raise ValunError('bad_arguments', _NO_ROLLOVER_TARGET if eff == 'rollover' else _NO_DISCHARGE_TARGET)
+    return eff, target
 
 
-def check_acceptance_intent(terms, settlement_mode=None, as_payee=False, supersedes_deal_id=None):
+def check_acceptance_intent(terms, settlement_mode=None, as_payee=False, supersedes_deal_id=None, pay_with=None):
     """Before an acceptance is signed (the server's assertSettlementIntent): a settlement_mode (or supersedes_deal_id)
-    the caller states must be the terms', and a rollover's payee must state 'rollover', because it is paid with no new
-    note, so no one agrees to work for no note by mistake (settlement_intent_conflict). Returns (mode, target) of the
-    terms. The message for an omitted intent says what to pass (within the 300 characters an approval adapter keeps)."""
+    the caller states must be the terms', a rollover's payee must state 'rollover', and whoever accepts a bilateral
+    discharge must state 'bilateral_discharge' (and leave pay_with out), so no one agrees to either mode by mistake
+    (settlement_intent_conflict). Returns (mode, target) of the terms."""
     check_settlement_mode(settlement_mode)
     mode, target = settlement_of(terms)
+    if pay_with is not None and (mode in _SUPERSEDING_MODES or settlement_mode in _SUPERSEDING_MODES):
+        eff = mode if mode in _SUPERSEDING_MODES else settlement_mode
+        why = ('a rollover posts and passes no note, so leave pay_with out' if eff == 'rollover' else
+               "a bilateral discharge is paid with the payer's own note (cancelled by a two-party set-off), so leave pay_with out")
+        raise _intent_conflict(why, eff, target)
     if settlement_mode is not None and settlement_mode != mode:
         raise _intent_conflict(f'your acceptance says settlement_mode "{settlement_mode}", but these terms are "{mode}"',
                                mode, target)
     if supersedes_deal_id is not None and supersedes_deal_id != target:
-        roll = f'roll over deal {target}' if target else 'roll over no deal'
-        raise _intent_conflict(f'your acceptance names another supersedes_deal_id than these terms, which {roll}', mode, target)
+        what = (f'roll over deal {target}' if mode == 'rollover' else
+                f'discharge deal {target}' if mode == 'bilateral_discharge' else 'roll over no deal')
+        raise _intent_conflict(f'your acceptance names another supersedes_deal_id than these terms, which {what}', mode, target)
     if as_payee and mode == 'rollover' and settlement_mode != 'rollover':
         raise _intent_conflict(f"these terms are a rollover of deal {target}: you get NO new note for this work ({target}'s "
                                "note stays what you are owed). To accept, use settlement_mode='rollover' (valun_respond "
                                "action='accept'), else decline or counter", mode, target)
+    if mode == 'bilateral_discharge' and settlement_mode != 'bilateral_discharge':
+        raise _intent_conflict(f"these terms are a bilateral discharge of deal {target}: the note is cancelled against that "
+                               "deal's debt by a two-party set-off, so neither side keeps it. To accept, use "
+                               "settlement_mode='bilateral_discharge' (valun_respond action='accept'), else decline or counter",
+                               mode, target)
     return mode, target
 
 
@@ -2922,8 +2962,8 @@ class Client:
         amount = _price_amount(price, self.unit)
         check_offer_settlement(settlement_mode, supersedes_deal_id, payment_issuer, consideration)
         if deal_id is not None and supersedes_deal_id == deal_id:
-            raise ValunError('bad_arguments', 'a rollover cannot replace its own deal: supersedes_deal_id is an earlier one; '
-                                              'nothing was signed')
+            what = 'a rollover cannot replace' if settlement_mode == 'rollover' else 'a bilateral discharge cannot pay off'
+            raise ValunError('bad_arguments', f'{what} its own deal: supersedes_deal_id is an earlier one; nothing was signed')
         cons = None
         if consideration is not None:
             if not (isinstance(consideration, int) and not isinstance(consideration, bool) and 1 <= consideration <= nv.MAX_SAFE_INTEGER):
@@ -2964,8 +3004,8 @@ class Client:
              'service': {'title': title, 'description': description, 'deliverable': deliverable},
              'price': price_field, 'consideration': 'credit_note_on_delivery_accepted',
              'deliver_by': _iso(deliver_by), 'offer_expires_at': expires}
-        if settlement_mode == 'rollover':
-            t['settlement_mode'], t['supersedes_deal_id'] = 'rollover', supersedes_deal_id
+        if settlement_mode in _SUPERSEDING_MODES:
+            t['settlement_mode'], t['supersedes_deal_id'] = settlement_mode, supersedes_deal_id
         if payment_issuer is not None:
             if not isinstance(payment_issuer, str) or not payment_issuer:
                 raise ValunError('bad_arguments', 'the payment issuer is a participant id; nothing was signed')
@@ -3017,7 +3057,7 @@ class Client:
         role = 'payer' if t0['payer']['id'] == self.participant_id else 'payee'
         other = t0['payee']['id'] if role == 'payer' else t0['payer']['id']
         due_h = deliver_by_hours if deliver_by_hours is not None else max(1, int((datetime.fromisoformat(t0['deliver_by'].replace('Z', '+00:00')) - datetime.now(timezone.utc)).total_seconds() // 3600))
-        issuer = None if mode == 'rollover' else \
+        issuer = None if mode in _SUPERSEDING_MODES else \
             (t0['payment_issuer']['id'] if isinstance(t0.get('payment_issuer'), dict) else None) if pay_with is None \
             else None if pay_with == 'own_note' else pay_with
         eff_price = price if price is not None else t0['price']['amount']
@@ -3029,7 +3069,7 @@ class Client:
                              deliverable or t0['service']['deliverable'], eff_price,
                              due_h, offer_ttl_hours, deal_id=deal_id, version=t0['version'] + 1, prior=chk['terms_hash'],
                              prior_expires_at=t0['offer_expires_at'], payment_issuer=issuer, consideration=eff_cons,
-                             settlement_mode='rollover' if mode == 'rollover' else None, supersedes_deal_id=target)
+                             settlement_mode=mode if mode in _SUPERSEDING_MODES else None, supersedes_deal_id=target)
         h = terms_hash(t)
         return self.request('POST', f'/pilot/v1/deals/{deal_id}/counter', {'terms': t, 'terms_hash': h, 'signature': self._sign(statement('propose', h))})
 
@@ -3057,10 +3097,42 @@ class Client:
         return self.request('POST', f'/pilot/v1/deals/{deal_id}/decline', {'terms_hash': h, 'reason': reason,
                                                                            'signature': self._sign(statement('decline', h, sha256_hex(reason)))})
 
-    def withdraw(self, deal_id):
+    def withdraw(self, deal_id, reason=None):
+        if reason is not None and not isinstance(reason, str):
+            raise ValunError('bad_arguments', 'reason must be a string')
         d = self.deal(deal_id)
-        h = (d.get('pending_counter') or d['current'])['terms_hash']
-        return self.request('POST', f'/pilot/v1/deals/{deal_id}/withdraw', {'terms_hash': h, 'signature': self._sign(statement('withdraw', h))})
+        offer = (d.get('pending_counter') or d.get('current') or d.get('agreement')) if isinstance(d, dict) else None
+        if not isinstance(offer, dict) or not isinstance(offer.get('terms_hash'), str):
+            raise ValunError('no_offer', 'this deal has no visible offer')
+        if offer.get('terms') is not None and terms_hash(offer['terms']) != offer['terms_hash']:
+            raise ValunError('hash_mismatch', 'the terms do not hash to the stated terms_hash; refusing to sign')
+        h = offer['terms_hash']
+        eff_reason = reason.strip() if isinstance(reason, str) and reason.strip() else None
+        if eff_reason is None and self._is_overdue_undelivered(d):
+            eff_reason = 'not_delivered'
+        body = {'terms_hash': h, 'signature': self._sign(statement('withdraw', h))}
+        if eff_reason is not None:
+            body['reason'] = eff_reason
+        return self.request('POST', f'/pilot/v1/deals/{deal_id}/withdraw', body)
+
+    @staticmethod
+    def _is_overdue_undelivered(d):
+        if not isinstance(d, dict) or d.get('delivery'):
+            return False
+        st = d.get('status')
+        if st not in ('agreed', 'overdue') and not (d.get('agreement') and st not in ('open', 'accepted_awaiting_owner')):
+            return False
+        if d.get('overdue') is True or st == 'overdue':
+            return True
+        terms = (d.get('current') or {}).get('terms') if isinstance(d.get('current'), dict) else None
+        due = (terms.get('deliver_by') if isinstance(terms, dict) else None) or d.get('deliver_by')
+        if not isinstance(due, str) or not due:
+            return False
+        try:
+            dt = datetime.fromisoformat(due.replace('Z', '+00:00'))
+            return dt.tzinfo is not None and dt <= datetime.now(timezone.utc)
+        except ValueError:
+            return False
 
     def deliver(self, deal_id, content, title=''):
         d = self.deal(deal_id)
@@ -3275,10 +3347,11 @@ class Client:
         (verified_agreement), are terms of `deal_id` (deal_mismatch) and hash to the ones the caller reviewed
         (stale_terms). Returns (terms, terms_hash, deliverable_sha256). The payee's signature on the delivery is checked
         once the payee's current key is known (check_delivery_signature)."""
-        if not isinstance(d, dict) or not d.get('delivery') or not d.get('agreement'):
-            raise ValunError('not_delivered', 'nothing has been delivered on this deal')
-        dh = d['delivery']['sha256']
-        if sha256_hex(d['delivery']['content']) != dh:
+        dl = d.get('delivery') if isinstance(d, dict) else None
+        if not isinstance(dl, dict) or not isinstance(dl.get('sha256'), str) or not d.get('agreement'):
+            raise ValunError('not_delivered', 'nothing has been delivered; once deliver_by has passed you can withdraw with reason not_delivered')
+        dh = dl['sha256']
+        if not isinstance(dl.get('content'), str) or sha256_hex(dl['content']) != dh:
             raise ValunError('hash_mismatch', 'the delivered content does not match its hash')
         if expected_deliverable_sha256 and expected_deliverable_sha256 != dh:
             raise ValunError('stale_delivery', 'the delivery changed since you reviewed it')
@@ -3452,7 +3525,7 @@ class Client:
         # KeyError, which the agent answered as internal_error). As the JS client does.
         dl = d.get('delivery')
         if not isinstance(dl, dict) or not isinstance(dl.get('sha256'), str):
-            raise ValunError('not_delivered', 'nothing has been delivered on this deal')
+            raise ValunError('not_delivered', 'nothing has been delivered; once deliver_by has passed you can withdraw with reason not_delivered')
         if isinstance(dl.get('content'), str) and sha256_hex(dl['content']) != dl['sha256']:
             raise ValunError('hash_mismatch', 'the delivered content does not match its hash')
         h, dh = terms_hash(terms), dl['sha256']
@@ -3533,6 +3606,8 @@ class Client:
         mode, target = settlement_of(terms)
         if mode == 'rollover':                  # #265: a rollover passes on no note either
             raise rollover_takes_no_note(target)
+        if mode == 'bilateral_discharge':       # QUEUE 350: paid only with the payer's own note, cancelled by set-off
+            raise discharge_takes_own_note(target)
         named = terms.get('payment_issuer')
         if isinstance(named, dict) and self._names_payer(issuer, terms['payer']['id'], check_directory=True):
             raise ValunError('terms_name_payment_issuer', (
@@ -4335,17 +4410,23 @@ class Client:
                 return 'waiting', self._consent_entry(item, None, code=code, error=code,
                                                       reason=f'could not be read now{_said(code)}; decided on a later run')
         signed_at = _iso(datetime.now(timezone.utc))
+        policy_absent = [False]
 
         def evaluate(state, edges):
+            eff_policy = policy if policy is not None else state.get('consent_policy')
+            policy_absent[0] = eff_policy is None
             approved = None
             if role == 'payer' and deal is not None:
                 ap = state.get('approved_payments')
                 approved = ap.get(deal['deal_id']) if isinstance(ap, dict) else None
             return nv.evaluate_consent(item, self._ctx(
-                state, now, features, consent_policy=policy if policy is not None else state.get('consent_policy'),
+                state, now, features, consent_policy=eff_policy,
                 mandate=mandate, deal=deal, payee_current_pk=payee_pk, approved_quote_digest=approved, edges=edges,
                 issuer_ids=issuer_ids))
         r = self._decide(evaluate, signed_at, edges=run['edges']['edges'] if run['edges'] else None, read_back=read_back)
+        if not r['ok'] and policy_absent[0] and r['code'] == 'policy_off' and role != 'payer':
+            return 'waiting', self._consent_entry(item, r, code='policy_absent',
+                                                  reason='no local consent_policy in this store; nothing was signed or refused')
         if not r['ok'] and not refuse:
             return 'waiting', self._consent_entry(item, r, reason='refused only by a consent run before a tool call that '
                                                                   'is not read-only')

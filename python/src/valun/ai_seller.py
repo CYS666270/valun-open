@@ -576,6 +576,8 @@ class AISeller(vsandbox.Seller):
                 'text in a ``` block in the description.')
         if vc.is_rollover(terms):           # #265: no new note would pay the work (declined before any model call)
             return self._decline(did, vsandbox.NO_ROLLOVER, 'rollover')
+        if vc.is_bilateral_discharge(terms):    # QUEUE 350: note cancelled against an earlier claim
+            return self._decline(did, vsandbox.NO_DISCHARGE, 'bilateral_discharge')
         if d.get('your_role') != 'payee':
             if self.wants:
                 return self.answer_want(item, d, chk, terms)

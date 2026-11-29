@@ -35,22 +35,24 @@ export interface Terms {
   offer_expires_at: string;
   /** Optional (fix inbox #192/#196): the participant whose note the payer will pass to the payee; then only its note pays. */
   payment_issuer?: Party;
-  /** Optional (fix inbox #265). Absent means 'additional' (a new note: new debt); 'rollover' issues no note. */
+  /** Optional (fix inbox #265; QUEUE 350). Absent means 'additional' (a new note: new debt); 'rollover' issues no note; 'bilateral_discharge' cancels via set-off. */
   settlement_mode?: SettlementMode;
-  /** With settlement_mode 'rollover': the earlier deal these terms replace (vd_ + 16 hex). */
+  /** With settlement_mode 'rollover' or 'bilateral_discharge': the earlier deal these terms replace or pay off (vd_ + 16 hex). */
   supersedes_deal_id?: string;
 }
 
-/** What completing a deal does to what is owed (#265). 'discharge' is not available on any server. */
-export type SettlementMode = 'additional' | 'rollover' | 'discharge';
+/** What completing a deal does to what is owed (#265; QUEUE 350). 'discharge' is not available on any server. */
+export type SettlementMode = 'additional' | 'rollover' | 'bilateral_discharge' | 'discharge';
 export const SETTLEMENT_MODES: readonly SettlementMode[];
 /** Do these terms say settlement_mode 'rollover'? For views; nothing is signed on this alone (settlementOf). */
 export function isRollover(terms: unknown): boolean;
+/** Do these terms say settlement_mode 'bilateral_discharge'? For views; nothing is signed on this alone (settlementOf). */
+export function isBilateralDischarge(terms: unknown): boolean;
 /**
  * [settlement_mode, supersedes_deal_id] as a deal's terms say it. Throws ValunError (bad_terms,
  * settlement_mode_unavailable) for terms this client signs nothing for.
  */
-export function settlementOf(terms: unknown): ['additional', null] | ['rollover', string];
+export function settlementOf(terms: unknown): ['additional', null] | ['rollover' | 'bilateral_discharge', string];
 
 export type JsonValue = null | boolean | number | string | JsonValue[] | {[key: string]: JsonValue};
 
@@ -103,13 +105,18 @@ export interface DealView {
   agreement?: Agreement | null;
   delivery?: Delivery | null;
   credit_note?: Record<string, unknown> | null;
-  /** Rollover terms (#265): 'rollover', the earlier deal, and what it does (rollover.means). */
+  /** Settlement mode terms (#265; QUEUE 350): 'rollover' or 'bilateral_discharge', the earlier deal, and what it does. */
   settlement_mode?: SettlementMode;
   supersedes_deal_id?: string;
   rollover?: Record<string, unknown> | null;
-  /** A deal a rollover replaced: its terms are superseded by deal superseded_by; its note stays. */
-  settlement_state?: 'superseded';
+  discharge?: Record<string, unknown> | null;
+  discharge_setoff?: Record<string, unknown> | null;
+  /** A deal a rollover replaced ('superseded') or a bilateral discharge paid off ('discharged' | 'partially_discharged'). */
+  settlement_state?: 'superseded' | 'discharged' | 'partially_discharged';
   superseded_by?: string;
+  discharged_by_deal_id?: string;
+  discharged_setoff_id?: string;
+  discharged_amount?: number;
   [field: string]: unknown;
 }
 
@@ -701,7 +708,7 @@ export class Client {
   accept(dealId: string, options?: {expectedTermsHash?: string; settlementMode?: SettlementMode | null}): Promise<DealView>;
   /** A null or absent reason is sent as "". A reason the server would refuse is refused locally (invalid_field). */
   decline(dealId: string, reason?: string | null): Promise<DealView>;
-  withdraw(dealId: string): Promise<DealView>;
+  withdraw(dealId: string, options?: string | {reason?: string | null}): Promise<DealView>;
   deliver(dealId: string, content: string, options?: {title?: string}): Promise<DealView>;
   /**
    * Accept the delivery and sign the Basis credit note (prior + price). Check `status` of the result. The payee's
@@ -1974,13 +1981,24 @@ export interface FrameworkTool {
  * Asked before every commitment, with the text ValunAgent.prepare() built; only `true` approves. `args` is a frozen copy
  * of the prepared arguments that will be executed. Not called when prepare() refuses (approval_unbound).
  */
-export type ApproveHook = (commitmentText: string, name: ToolName, args: Readonly<ToolArgs>) => boolean | Promise<boolean>;
+export interface ElicitationAnswer {
+  action?: string;
+  content?: Record<string, unknown> | null;
+}
+
+export type ApproveHook = (commitmentText: string, name: ToolName, args: Readonly<ToolArgs>) =>
+  boolean | 'cancel' | 'decline' | ElicitationAnswer | Promise<boolean | 'cancel' | 'decline' | ElicitationAnswer>;
 
 export interface ValunToolsOptions {
   approve?: ApproveHook | null;
   /** 'none': sign commitments without asking anyone. Without a hook and without 'none', commitments are refused. */
   approvals?: 'ask' | 'none' | null;
+  command?: string | null;
+  server?: string | null;
 }
+
+export function approvalPromptDismissed(options?: {command?: string; server?: string | null; message?: string | null; ownerAnswer?: string}): ToolError;
+export function elicitationRefusal(action: unknown, content?: Record<string, unknown> | null, options?: {command?: string; server?: string | null}): ToolError | null;
 
 /** What the model is told about approvals when no approve hook is given. */
 export const NO_APPROVAL_STEP: string;

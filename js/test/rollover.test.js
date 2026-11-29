@@ -12,8 +12,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  Client, MemoryStore, NETWORK, PILOT_DENOMINATION, PROTOCOL, SETTLEMENT_MODES, ValunAgent, ValunError, basis, bytesToHex, isRollover,
-  settlementOf, sha256Hex, statements, termsHash, utf8, canonical,
+  Client, MemoryStore, NETWORK, PILOT_DENOMINATION, PROTOCOL, SETTLEMENT_MODES, ValunAgent, ValunError, basis, bytesToHex,
+  isBilateralDischarge, isRollover, settlementOf, sha256Hex, statements, termsHash, utf8, canonical,
 } from '../src/index.js';
 import {guaranteeBrief, toolArguments} from '../src/agent.js';
 import {jsonResponse, testKey} from './helpers.js';
@@ -106,7 +106,7 @@ const rejects = async (promise, code, status = undefined) => {
 const PROPOSE = {counterpartyId: BOB_ID, role: 'payer', title: 'Restated', description: 'Restated terms.', deliverable: 'text', price: 20};
 
 test('the hash is the server\'s byte for byte, and only a rollover signs the settlement fields', async () => {
-  assert.deepEqual([...SETTLEMENT_MODES], ['additional', 'rollover', 'discharge']);
+  assert.deepEqual([...SETTLEMENT_MODES], ['additional', 'rollover', 'bilateral_discharge', 'discharge']);
   assert.equal(termsHash(VECTOR), ADDITIONAL_HASH);
   const rolled = {...VECTOR, settlement_mode: 'rollover', supersedes_deal_id: 'vd_' + '44'.repeat(8)};
   assert.equal(termsHash(rolled), ROLLOVER_HASH);
@@ -292,6 +292,130 @@ test('guaranteeBrief shows the above-cap figures and the reserves; the tools tak
     assert.throws(() => toolArguments('valun_propose', {...base, ...extra}), e => e.code === code, JSON.stringify(extra));
   }
   toolArguments('valun_propose', {...base, settlement_mode: 'rollover', supersedes_deal_id: OLD});
+  toolArguments('valun_propose', {...base, settlement_mode: 'bilateral_discharge', supersedes_deal_id: OLD});
   toolArguments('valun_respond', {deal_id: DEAL, action: 'counter', settlement_mode: 'rollover'});
+  toolArguments('valun_respond', {deal_id: DEAL, action: 'counter', settlement_mode: 'bilateral_discharge'});
   toolArguments('valun_respond', {deal_id: DEAL, action: 'decline', reason: 'no', supersedes_deal_id: OLD});
+});
+
+test('bilateral_discharge (QUEUE 350): propose, accept, counter, own-note review, and discharged deal briefs', async () => {
+  assert.deepEqual(SETTLEMENT_MODES, ['additional', 'rollover', 'bilateral_discharge', 'discharge']);
+  const dTerms = (opts = {}) => terms({rollover: false, settlement_mode: 'bilateral_discharge', supersedes_deal_id: OLD, ...opts});
+
+  // 1. Propose signs settlement_mode='bilateral_discharge' and supersedes_deal_id; conflicts refused offline
+  const w1 = world();
+  await w1.client.propose({...PROPOSE, settlementMode: 'bilateral_discharge', supersedesDealId: OLD});
+  const [{body: pBody}] = w1.posts();
+  assert.deepEqual([pBody.terms.settlement_mode, pBody.terms.supersedes_deal_id], ['bilateral_discharge', OLD]);
+  assert.deepEqual(settlementOf(pBody.terms), ['bilateral_discharge', OLD]);
+  assert.equal(isBilateralDischarge(pBody.terms), true);
+  assert.equal(isRollover(pBody.terms), false);
+
+  for (const [code, status, args] of [
+    ['bad_arguments', undefined, {settlementMode: 'bilateral_discharge'}],
+    ['bad_arguments', undefined, {settlementMode: 'bilateral_discharge', supersedesDealId: 'vd_bad'}],
+    ['settlement_intent_conflict', 409, {settlementMode: 'bilateral_discharge', supersedesDealId: OLD, payWith: ANN_ID}],
+    ['settlement_intent_conflict', 409, {settlementMode: 'bilateral_discharge', supersedesDealId: OLD, payWith: 'own_note'}],
+    ['settlement_intent_conflict', 409, {settlementMode: 'bilateral_discharge', supersedesDealId: OLD, consideration: 5}],
+  ]) {
+    const w = world();
+    await rejects(w.client.propose({...PROPOSE, ...args}), code, status);
+    assert.deepEqual(w.requests, []);
+  }
+
+  // 2. Accept requires settlement_mode='bilateral_discharge' for BOTH payer and payee, and allows no pay_with
+  for (const [payer, payee] of [[ALICE_ID, BOB_ID], [BOB_ID, ALICE_ID]]) {
+    const t = dTerms({proposer: BOB_ID, payer, payee});
+    for (const badMode of [null, 'additional', 'rollover']) {
+      const w = world(offerView(t));
+      const e = await rejects(w.client.accept(DEAL, {settlementMode: badMode}), 'settlement_intent_conflict', 409);
+      assert.ok(e.message.length <= 300);
+      assert.deepEqual(w.posts(), []);
+    }
+    const wPay = world(offerView(t));
+    const agPay = new ValunAgent(wPay.client, {processConsents: false});
+    const resPay = await agPay.callSafe('valun_respond', {deal_id: DEAL, action: 'accept',
+      settlement_mode: 'bilateral_discharge', pay_with: 'own_note'});
+    assert.equal(resPay.error, 'settlement_intent_conflict');
+    assert.deepEqual(wPay.requests, []);
+
+    const wOk = world(offerView(t));
+    await wOk.client.accept(DEAL, {settlementMode: 'bilateral_discharge'});
+    assert.equal(wOk.posts()[0].body.settlement_mode, 'bilateral_discharge');
+  }
+
+  // 3. Counter keeps bilateral_discharge unless 'additional', and refuses pay_with
+  const wCnt = world(offerView(dTerms({proposer: BOB_ID, payer: ALICE_ID, payee: BOB_ID})));
+  await wCnt.client.counter(DEAL, {price: 15});
+  const cTerms = wCnt.posts()[0].body.terms;
+  assert.deepEqual([cTerms.settlement_mode, cTerms.supersedes_deal_id, cTerms.price.amount], ['bilateral_discharge', OLD, 15]);
+  for (const bad of [{payWith: ANN_ID}, {payWith: 'own_note'}, {consideration: 5}]) {
+    const w = world(offerView(dTerms({proposer: BOB_ID, payer: ALICE_ID, payee: BOB_ID})));
+    await rejects(w.client.counter(DEAL, bad), 'settlement_intent_conflict', 409);
+  }
+
+  // 4. payByTransfer refused with discharge_takes_own_note; reviewDelivery & deal pass through discharge, discharge_setoff & discharged state
+  const deliv = deliveredView(dTerms({proposer: BOB_ID, payer: ALICE_ID, payee: BOB_ID}));
+  const wTr = world(deliv);
+  const errTr = await rejects(wTr.client.payByTransfer(DEAL, ANN_ID), 'discharge_takes_own_note', 409);
+  assert.deepEqual(errTr.extra, {settlement_mode: 'bilateral_discharge', supersedes_deal_id: OLD});
+
+  const vsId = 'vs_' + '77'.repeat(8);
+  const setoffView = {setoff_id: vsId, state: 'collecting', amount: 20, unit: 'PC',
+    members: [ALICE_ID, BOB_ID], signed_by_you: false, expires_at: '2099-01-01T01:00:00.000Z',
+    next_step: `POST /pilot/v1/consents/${vsId}`};
+  const disView = {original_deal_id: OLD, amount: 20, unit: 'PC', state: 'awaiting_setoff',
+    means: 'A two-party set-off cancels the note against what bob owes alice.'};
+  const ts = Math.floor(Date.now() / 1000) * 1000 + 100;
+  const msgHex = bytesToHex(basis.noteMessage(ALICE.pubkey, BOB.pubkey, 20, ts, NFT, PILOT_DENOMINATION));
+
+  const store = new MemoryStore({state: {participant_id: ALICE_ID, pubkey: ALICE.pubkey, server: SERVER, network: NETWORK},
+    secret: bytesToHex(ALICE.secret), token: 'vpa_alice'});
+  const c = new Client({store, server: SERVER, fetch: async (url, init = {}) => {
+    const p = new URL(url).pathname, m = init.method || 'GET';
+    if (p === '/pilot/v1/info') return jsonResponse(200, {network: NETWORK, protocol: PROTOCOL, unit: 'PC', tracker_nft_id: NFT, denomination: PILOT_DENOMINATION});
+    if (p.startsWith('/pilot/v1/participants/')) {
+      const pid = p.split('/').pop();
+      return jsonResponse(200, {id: pid, handle: PEOPLE[pid][0], status: 'active', pubkey: PEOPLE[pid][1].pubkey});
+    }
+    if (m === 'GET' && p === `/pilot/v1/deals/${DEAL}`) return jsonResponse(200, deliv);
+    if (m === 'GET' && p === `/pilot/v1/deals/${DEAL}/credit-note-template`) {
+      return jsonResponse(200, {deal_id: DEAL, terms_hash: deliv.current.terms_hash, deliverable_sha256: deliv.delivery.sha256,
+        tracker_nft_id: NFT, denomination: PILOT_DENOMINATION,
+        issuer_pubkey: ALICE.pubkey, recipient_pubkey: BOB.pubkey, keys_as_agreed: true, prior_total: 0, price: 20, total: 20,
+        timestamp: ts, message_hex: msgHex});
+    }
+    if (m === 'POST' && p === `/pilot/v1/deals/${DEAL}/complete`) {
+      return jsonResponse(200, {...deliv, status: 'note_issued', settlement_mode: 'bilateral_discharge', supersedes_deal_id: OLD,
+        next_actions: ['sign_discharge_setoff'], discharge: disView, discharge_setoff: setoffView,
+        what_happened: `The two-party set-off ${vsId} cancels 20 PC once both sign.`,
+        credit_note: {state: 'recorded', amount: 20, tracker_status: 200,
+          tracker_note: {amount_collected: 20, confirmation: {status: 'confirmed'}}}});
+    }
+    if (m === 'GET' && p === `/pilot/v1/deals/${OLD}`) {
+      return jsonResponse(200, {id: OLD, status: 'note_issued', your_role: 'payee',
+        counterparty: {id: BOB_ID, handle: 'bob'}, next_actions: [], versions: [], current: null,
+        agreement: null, acceptance: null, decline: null, completion: null, dispute: null, cancellation: null, approvals: [], labels: {},
+        settlement_state: 'discharged', discharged_by_deal_id: DEAL, discharged_setoff_id: vsId, discharged_amount: 20,
+        what_happened: `Original debt under ${OLD} discharged by bilateral set-off ${vsId}; net tracker balance 0.`,
+        credit_note: {state: 'recorded', amount: 20, outstanding: 0,
+          tracker_note: {amount_collected: 0, confirmation: {status: 'confirmed'}}}});
+    }
+    return jsonResponse(404, {error: 'not_found', message: p});
+  }});
+
+  const agent = new ValunAgent(c, {processConsents: false});
+  const rev = await agent.call('valun_review_delivery', {deal_id: DEAL, decision: 'accept'});
+  assert.equal(rev.settlement_mode, 'bilateral_discharge');
+  assert.equal(rev.supersedes_deal_id, OLD);
+  assert.deepEqual(rev.discharge, disView);
+  assert.deepEqual(rev.discharge_setoff, setoffView);
+  assert.deepEqual(rev.next_actions, ['sign_discharge_setoff']);
+
+  const oldBrief = await agent.call('valun_deal', {deal_id: OLD});
+  assert.equal(oldBrief.settlement_state, 'discharged');
+  assert.equal(oldBrief.discharged_by_deal_id, DEAL);
+  assert.equal(oldBrief.discharged_setoff_id, vsId);
+  assert.equal(oldBrief.discharged_amount, 20);
+  assert.ok(oldBrief.summary.includes(vsId));
 });

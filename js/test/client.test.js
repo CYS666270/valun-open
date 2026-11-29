@@ -309,9 +309,22 @@ test('dispute(): needs a verified agreement and a delivery whose content matches
   f = network({deal: {...d, delivery: {...d.delivery, content: 'swapped'}}});
   await refuses(client(ALICE, f).dispute(d.id, 'bad'), 'hash_mismatch');
   f = network({deal: agreed()});
-  await refuses(client(ALICE, f).dispute(d.id, 'bad'), 'not_delivered');
+  await assert.rejects(client(ALICE, f).dispute(d.id, 'bad'),
+    e => e.code === 'not_delivered' && e.message === 'nothing has been delivered; once deliver_by has passed you can withdraw with reason not_delivered');
   await refuses(client(ALICE, f).dispute(d.id, ''), 'invalid_field');
   assert.equal(posts(f).length, 0);
+  // Overdue undelivered agreed deal: withdraw sends reason='not_delivered' automatically (or when given explicitly)
+  const ag = agreed();
+  const overdueDeal = {...ag, delivery: null, overdue: true};
+  const fWithdraw = fakeFetch({
+    [`GET /pilot/v1/deals/${ag.id}`]: {status: 200, body: overdueDeal},
+    [`POST /pilot/v1/deals/${ag.id}/withdraw`]: {status: 200, body: {...overdueDeal, status: 'withdrawn', reason: 'not_delivered'}},
+  }, BASE);
+  const wRes = await client(ALICE, fWithdraw).withdraw(ag.id);
+  assert.equal(wRes.status, 'withdrawn');
+  const [wp] = posts(fWithdraw);
+  assert.equal(wp.body.reason, 'not_delivered');
+  assert.ok(basis.verifyHex(wp.body.signature, utf8(statements.withdraw(ag.agreement.terms_hash)), A.pubkey));
 });
 
 // ---------- HTTP ----------

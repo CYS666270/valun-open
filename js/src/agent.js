@@ -26,8 +26,9 @@
 import {verifyHex} from './basis.js';
 import {
   COUNTER_OFFER_HOURS, GUARANTEE_HONORS_KEY, GUARANTEE_MAX_DEALS, GUARANTEE_PROTOCOL_V2, VALUE_SAFE_HEADER_ROLES,
-  checkAcceptanceIntent, checkGuaranteeScope, checkOfferHours, checkOfferSettlement, consentRoles, counterSettlement, holdEnded,
-  isRollover, noNoteError, noteBusyError, rolloverTakesNoNote, settlementOf,
+  checkAcceptanceIntent, checkGuaranteeScope, checkOfferHours, checkOfferSettlement, consentRoles, counterSettlement,
+  dischargeTakesOwnNote, holdEnded, isBilateralDischarge, isRollover, noNoteError, noteBusyError, rolloverTakesNoNote,
+  settlementOf,
 } from './client.js';
 import {ValunError} from './errors.js';
 import {without} from './fences.js';
@@ -189,9 +190,10 @@ export const CONSENT_SPEED_WORDS = Object.freeze({immediate: 'immediately', auto
  *  payment from the held note being signed): its message and retry_after say to try again shortly. */
 export const UNBOUND_PASS_THROUGH = Object.freeze(['not_connected', 'not_configured', 'tracker_mismatch', 'redirected', 'plain_http',
   'wrong_server', 'tls_unverified', 'settlement_mode_unavailable', 'settlement_intent_conflict', 'rollover_takes_no_note',
-  'edge_busy']);
-/** Refusals about settlement modes (#265): an error answer also names the server's (or this client's) fields of them. */
-const SETTLEMENT_ERRORS = ['settlement_mode_unavailable', 'settlement_intent_conflict', 'rollover_takes_no_note', 'rollover_target_ineligible'];
+  'discharge_takes_own_note', 'edge_busy']);
+/** Refusals about settlement modes (#265; QUEUE 350): an error answer also names the server's (or this client's) fields of them. */
+const SETTLEMENT_ERRORS = ['settlement_mode_unavailable', 'settlement_intent_conflict', 'rollover_takes_no_note',
+  'rollover_target_ineligible', 'discharge_takes_own_note', 'discharge_target_ineligible', 'invalid_discharge_target'];
 // A profile of the pilot network, retired on 2026-11-13 (fix inbox #30), on a server that now serves another network:
 // that server knows neither its participant nor its key, nor the tracker it pinned, so its calls meet these refusals
 // (wrong_tracker: a pin the Client was given). ValunAgent.retired() answers network_retired instead, with how to join
@@ -327,6 +329,12 @@ export function guaranteeBrief(g) {
     'uncovered_owed_to_you_above_cap', 'callable_now', 'recovered_for_backer', 'due_at', 'expires_at', 'honor_within_hours', 'offer_expires_at',
     'note', 'next_actions', 'terms_hash', 'backer_ergo_reserve', 'backer_current_key_ergo_reserve', 'issuer_ergo_reserve']) {
     if (Object.hasOwn(g, k)) out[k] = g[k];
+  }
+  const obs = isDict(get(g, 'observer_summary')) ? g.observer_summary : null;
+  if (obs) {
+    for (const k of ['backer_ergo_reserve', 'backer_current_key_ergo_reserve', 'issuer_ergo_reserve']) {
+      if ((out[k] === undefined || out[k] === null) && get(obs, k) !== null) out[k] = obs[k];
+    }
   }
   copyGuaranteeMeta(g, out);
   out.calls = iterate(or(get(g, 'calls'), [])).filter(isDict).map(c => Object.fromEntries(
@@ -791,7 +799,7 @@ export function toolArguments(name, args, unit = UNIT) {
 function settlementArguments(name, a) {
   const offering = name === 'valun_propose' || get(a, 'action') === 'counter';
   checkOfferSettlement({settlementMode: get(a, 'settlement_mode'), supersedesDealId: get(a, 'supersedes_deal_id'),
-    payWith: offering ? get(a, 'pay_with') : null, consideration: offering ? get(a, 'consideration') : null,
+    payWith: get(a, 'pay_with'), consideration: offering ? get(a, 'consideration') : null,
     requireTarget: name === 'valun_propose'});
 }
 
@@ -819,7 +827,7 @@ const SAME_ID_SHAPE = Object.freeze({supersedes_deal_id: 'deal_id'});
  * core's.
  */
 const BAD_SETTLEMENT_MODE = Object.freeze(['bad_arguments',
-  "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"]);
+  "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"]);
 export const ENUM_REFUSALS = Object.freeze({
   valun_propose: Object.freeze({role: Object.freeze(['bad_role', 'role must be payer (you pay with your credit) or payee (you do the work)']),
     settlement_mode: BAD_SETTLEMENT_MODE}),
@@ -1166,6 +1174,13 @@ function rolloverTarget(terms) {
   return typeof t === 'string' && t ? t : null;
 }
 
+/** The earlier deal whose debt these terms pay off (QUEUE 350), when they say settlement_mode 'bilateral_discharge', else null. */
+function dischargeTarget(terms) {
+  if (!isBilateralDischarge(terms)) return null;
+  const t = get(terms, 'supersedes_deal_id');
+  return typeof t === 'string' && t ? t : null;
+}
+
 /** The current terms a deal view shows ({} when it shows none). */
 function termsOf(r) {
   const cur = isDict(r) && isDict(get(r, 'current')) ? r.current : {};
@@ -1321,7 +1336,7 @@ export function acceptanceWait(c, r, dealId, command = null) {
     || Object.hasOwn(fields, 'approval_ids');
   const theirs = heldFor.includes('proposer_owner');
   const cp = handleOf(r), before = until(get(termsOf(r), 'offer_expires_at'));
-  const target = rolloverTarget(termsOf(r));
+  const target = rolloverTarget(termsOf(r)) || dischargeTarget(termsOf(r));
   const seen = ` ${cp} already sees that you accepted and that it waits (not your signature), and may still withdraw its `
     + 'offer.';
   if (mine && theirs) {
@@ -1437,6 +1452,7 @@ export function ownerDecisions(d, attempts = null) {
   const last = new Map();                                            // the last ended approval of each kind
   for (const a of ended) last.set(kindOf(a), a.id);
   const rolls = rolloverTarget(termsOf(d));                          // #265: what the earlier deal keeps
+  const discharges = dischargeTarget(termsOf(d));                    // QUEUE 350: what the earlier deal keeps
   const out = [];
   for (const a of ended) {
     const kind = get(a, 'kind'), state = a.state;
@@ -1574,6 +1590,8 @@ export function ownerDecisions(d, attempts = null) {
     }
     if (rolls && (kind === 'accept' || kind === 'confirm_offer')) {
       text += ` Deal ${shown(rolls)}, which these terms would roll over, is unchanged.`;
+    } else if (discharges && (kind === 'accept' || kind === 'confirm_offer')) {
+      text += ` Deal ${shown(discharges)}, which these terms would discharge, is unchanged.`;
     }
     out.push({approval_id: a.id, kind, state, decided_at: get(a, 'decided_at'), what_this_means: text});
   }
@@ -1703,6 +1721,20 @@ function rolloverOwes(role, who, price, target, unit = UNIT) {
 
 /** The line of an approval text for terms that roll over deal `target` (#265). */
 const rolloverLine = target => `  ROLLOVER: these terms replace deal ${shown(target)} without issuing a new note`;
+
+/** owes() for terms that discharge deal `target` (QUEUE 350): paid with the payer's own note, then cancelled by set-off. */
+function dischargeOwes(role, who, price, target, unit = UNIT) {
+  const p = amountText(price, unit), x = shown(target);
+  if (role === 'payer') {
+    return `after you accept their delivery you issue ${who} your note of ${p}, and Valun opens a two-party set-off `
+      + `that cancels it against ${p} of what ${who} owes you under deal ${x} once both sign (nothing paid in money).`;
+  }
+  return `you must deliver; ${who} then issues you its note of ${p}, and Valun opens a two-party set-off that cancels `
+    + `it against ${p} of what you owe ${who} under deal ${x} once both sign (your work pays off that debt).`;
+}
+
+/** The line of an approval text for terms that discharge deal `target` (QUEUE 350). */
+const dischargeLine = target => `  BILATERAL DISCHARGE: work that pays off deal ${shown(target)} via a two-party set-off both parties sign`;
 
 /** valun_deal's how_you_can_pay for a delivered rollover: nothing is paid with; accepting issues no note. */
 function rolloverPay(target, price, who, unit = UNIT) {
@@ -1932,6 +1964,15 @@ export function noteSummary(d, network = NETWORK, unit = UNIT, circulating = fal
   if (get(d, 'settlement_state') === 'superseded') {        // #265: a rollover replaced these terms, not this note
     out += ` Deal ${shown(get(d, 'superseded_by'))} superseded this deal's terms (a rollover): no new note was issued, `
       + 'and this note is still the one record of that debt.';
+  } else if (get(d, 'settlement_state') === 'discharged') { // QUEUE 350: discharged by bilateral set-off
+    out += ` Original debt discharged by bilateral set-off ${shown(get(d, 'discharged_setoff_id'))} `
+      + `(deal ${shown(get(d, 'discharged_by_deal_id'))}); net debt under this deal is 0.`;
+  } else if (get(d, 'settlement_state') === 'partially_discharged') {
+    const disAmt = whole(get(d, 'discharged_amount')) ? amountText(d.discharged_amount, unit) : 'part';
+    out += ` Partly discharged (${disAmt}) by bilateral set-off ${shown(get(d, 'discharged_setoff_id'))} `
+      + `(deal ${shown(get(d, 'discharged_by_deal_id'))}).`;
+  } else if (typeof get(d, 'what_happened') === 'string' && strip(d.what_happened)) {
+    out += ` ${strip(d.what_happened)}`;
   }
   const conf = or(get(n, 'confirmation'), get(tn, 'confirmation'));
   const means = confirmationMeans(conf, network);
@@ -2252,8 +2293,9 @@ export function errorPayload(e, setupHint = DEFAULT_SETUP_HINT) {
       'what_this_means', 'cause', 'transport_error', 'outcome']) {
       if (Object.hasOwn(extra, k)) out[k] = extra[k];
     }
-    if (SETTLEMENT_ERRORS.includes(e.code)) {               // #265: which mode, which earlier deal, and why
-      for (const k of ['settlement_mode', 'supersedes_deal_id', 'reason', 'deal_id', 'superseded_by']) {
+    if (SETTLEMENT_ERRORS.includes(e.code)) {               // #265 / QUEUE 350: which mode, which earlier deal, and why
+      for (const k of ['settlement_mode', 'supersedes_deal_id', 'reason', 'deal_id', 'superseded_by',
+        'outstanding', 'held', 'face', 'discharged', 'older_deal_ids']) {
         if (Object.hasOwn(extra, k)) out[k] = extra[k];
       }
     }
@@ -2314,6 +2356,12 @@ export function errorPayload(e, setupHint = DEFAULT_SETUP_HINT) {
       out.what_this_means = retiredText('another network');
     }
     if (e.code === 'owner_declined') out.what_this_means = 'Your owner did not approve this commitment. Nothing was signed or sent.';
+    if (e.code === 'approval_prompt_dismissed' && !Object.hasOwn(out, 'what_this_means')) {
+      out.what_this_means = "Nothing was signed, and this is not your owner's refusal (no person said no): the approval "
+        + 'prompt was dismissed or could not be shown by this app. If this host cannot show interactive '
+        + 'approval prompts (headless or print mode, CI, or SDK runners), switch to console approvals '
+        + '(`valun --profile <handle> config approvals console --owner-token-file FILE`).';
+    }
     if (e.code === 'attempt_outcome_unknown') {
       out.what_this_means = 'An earlier payment of this deal may have applied: the edge it would change has moved '
         + 'past it to a state your Valun client cannot explain. Nothing was signed, and your client '
@@ -2976,9 +3024,9 @@ export class ValunAgent {
     snap.network = net;
     if (name === 'valun_respond' && get(a, 'action') === 'accept') {
       const t0 = snap.checked.terms;
-      // #265: what Client.accept() refuses is never put to the owner (a rollover's payee must say so).
+      // #265 / QUEUE 350: what Client.accept() refuses is never put to the owner.
       checkAcceptanceIntent(t0, {settlementMode: get(a, 'settlement_mode'), asPayee: snap.checked.role === 'payee',
-        supersedesDealId: get(a, 'supersedes_deal_id')});
+        supersedesDealId: get(a, 'supersedes_deal_id'), payWith: get(a, 'pay_with')});
       const askedCons = countOr(a, 'consideration', unit);
       if (askedCons !== null) {
         const termsCons = get(t0.price, 'consideration');
@@ -2995,14 +3043,15 @@ export class ValunAgent {
     }
     if (name === 'valun_respond' && get(a, 'action') === 'counter') {
       const t0 = snap.checked.terms;
-      // What Client.counter() will sign: the settlement given, else theirs (a rollover names no payment issuer).
+      // What Client.counter() will sign: the settlement given, else theirs (rollover/discharge names no payment issuer).
       snap.settlement = counterSettlement(t0, {settlementMode: get(a, 'settlement_mode'), supersedesDealId: get(a, 'supersedes_deal_id'),
         payWith: get(a, 'pay_with'), consideration: get(a, 'consideration')});
       const issuer = await this.#offerIssuer(c, a);
       if (issuer !== null) snap.pay_with = issuer;
       const pw = get(a, 'pay_with'), dropped = typeof pw === 'string' && lower(strip(pw)) === 'own_note';
       const theirs = isDict(get(t0, 'payment_issuer')) ? t0.payment_issuer : null;
-      const effIssuer = snap.settlement[0] === 'rollover' ? null : issuer !== null ? issuer : (dropped ? null : theirs);
+      const effIssuer = ['rollover', 'bilateral_discharge'].includes(snap.settlement[0]) ? null
+        : issuer !== null ? issuer : (dropped ? null : theirs);
       const [newP] = ValunAgent.#counterNumbers(a, unit);
       const effPrice = newP === null ? snap.checked.price : newP;
       if (get(a, 'consideration') !== null) {
@@ -3020,6 +3069,10 @@ export class ValunAgent {
       let pay = ValunAgent.#payWith(a);
       if (snap.checked.settlement_mode === 'rollover') {        // #265: no note is issued or passed on
         if (get(a, 'pay_with') !== null) throw rolloverTakesNoNote(snap.checked.supersedes_deal_id);
+        return snap;
+      }
+      if (snap.checked.settlement_mode === 'bilateral_discharge') {   // QUEUE 350: paid only with payer's own note
+        if (pay !== null) throw dischargeTakesOwnNote(snap.checked.supersedes_deal_id);
         return snap;
       }
       const named = get(snap.checked.terms, 'payment_issuer');
@@ -3375,7 +3428,9 @@ export class ValunAgent {
     const ag = get(d, 'agreement');
     if (!isDict(ag) || get(ag, 'terms_hash') !== h) throw new ValunError('hash_mismatch', "the agreement's terms hash is not the hash of the terms shown");
     const dl = get(d, 'delivery');
-    if (!isDict(dl) || !truthy(dl)) throw new ValunError('not_delivered', 'nothing has been delivered on this deal');
+    if (!isDict(dl) || !truthy(dl)) {
+      throw new ValunError('not_delivered', 'nothing has been delivered; once deliver_by has passed you can withdraw with reason not_delivered');
+    }
     const content = get(dl, 'content');
     if (typeof content !== 'string') throw new ValunError('approval_unbound', 'the delivery shows no text');
     const sha = pySha256(content);
@@ -3559,14 +3614,17 @@ export class ValunAgent {
     checkOfferSettlement({settlementMode: get(a, 'settlement_mode'), supersedesDealId: get(a, 'supersedes_deal_id'),
       payWith: get(a, 'pay_with'), consideration: get(a, 'consideration')});
     const rolls = get(a, 'settlement_mode') === 'rollover' ? get(a, 'supersedes_deal_id') : null;
+    const discharges = get(a, 'settlement_mode') === 'bilateral_discharge' ? get(a, 'supersedes_deal_id') : null;
     return [
       `Valun - sign a NEW OFFER to ${who} (${shown(item(other, 'id'))}):`,
       `  you are the ${ROLE_WORDS[role]}; price: ${amountText(price, u)}${valued}`,
       `  deliver within ${due} h; the offer stays open ${ttl} h`,
-      ...(rolls ? [rolloverLine(rolls)] : []),
+      ...(rolls ? [rolloverLine(rolls)] : discharges ? [dischargeLine(discharges)] : []),
       ...(issuer !== null ? [`  payment issuer named in the terms: ${issuerShown}: ` + paymentIssuerWords(role, who, issuerShown, price, cons, u)] : []),
       `If ${who} accepts, the deal is binding without asking you again: `
-        + (rolls ? rolloverOwes(role, who, price, rolls, u) : owes(role, who, price, u, get(snap, 'circulating'))),
+        + (rolls ? rolloverOwes(role, who, price, rolls, u)
+          : discharges ? dischargeOwes(role, who, price, discharges, u)
+            : owes(role, who, price, u, get(snap, 'circulating'))),
       get(snap, 'not_settled', NOT_SETTLED),
       quoteLine('Offer text written by your agent', Object.fromEntries(TEXT_FIELDS.map(k => [k, get(a, k)])))].join('\n');
   }
@@ -3613,15 +3671,18 @@ export class ValunAgent {
     const iss = isDict(get(t, 'payment_issuer')) ? t.payment_issuer : null;
     const issShown = iss !== null ? paymentIssuerShown(iss, issuerHandle(snap, iss)) : null;
     const rolls = chk.settlement_mode === 'rollover' ? chk.supersedes_deal_id : null;
+    const discharges = chk.settlement_mode === 'bilateral_discharge' ? chk.supersedes_deal_id : null;
     return [
       `Valun - ACCEPT ${who}'s offer (${shown(chk.other_id)}, deal ${shown(t.deal_id)}, version ${shown(get(t, 'version'))}):`,
       `  you are the ${ROLE_WORDS[chk.role]}; price: ${amountText(price, u)}${valued}; deliver by ${shown(get(t, 'deliver_by'))}`,
       `  terms hash ${chk.terms_hash.slice(0, 16)}... (recomputed from these terms; your Valun client checks it again before signing)`,
-      ...(rolls ? [rolloverLine(rolls)] : []),
+      ...(rolls ? [rolloverLine(rolls)] : discharges ? [dischargeLine(discharges)] : []),
       ...(iss !== null ? [`  payment issuer named in the terms: ${issShown}: `
         + paymentIssuerWords(chk.role, who, issShown, price, termsCons, u)] : []),
       'This makes the deal binding on both sides: '
-        + (rolls ? rolloverOwes(chk.role, who, price, rolls, u) : owes(chk.role, who, price, u, get(snap, 'circulating'))),
+        + (rolls ? rolloverOwes(chk.role, who, price, rolls, u)
+          : discharges ? dischargeOwes(chk.role, who, price, discharges, u)
+            : owes(chk.role, who, price, u, get(snap, 'circulating'))),
       get(snap, 'not_settled', NOT_SETTLED),
       quoteLine(`Offer text written by ${who}`, Object.fromEntries(TEXT_FIELDS.map(k => [k, get(svc, k)])))].join('\n');
   }
@@ -3639,9 +3700,9 @@ export class ValunAgent {
     const theirs = isDict(get(t, 'payment_issuer')) ? t.payment_issuer : null;
     const mine = snap.pay_with ?? null;
     const pw = get(a, 'pay_with'), dropped = typeof pw === 'string' && lower(strip(pw)) === 'own_note';
-    const [mode, rolls] = snap.settlement;              // #265: what Client.counter() will sign (counterSettlement)
-    const theirRoll = chk.settlement_mode === 'rollover' ? chk.supersedes_deal_id : null;
-    const hasIssuer = mode !== 'rollover' && (mine !== null || (theirs !== null && !dropped));
+    const [mode, target] = snap.settlement;             // #265 / QUEUE 350: what Client.counter() will sign (counterSettlement)
+    const theirTarget = ['rollover', 'bilateral_discharge'].includes(chk.settlement_mode) ? chk.supersedes_deal_id : null;
+    const hasIssuer = !['rollover', 'bilateral_discharge'].includes(mode) && (mine !== null || (theirs !== null && !dropped));
     const givenCons = ValunAgent.#checkConsideration(a, price, hasIssuer, u);
     const effCons = givenCons !== null ? givenCons
       : nw === null && get(a, 'pay_with') === null && hasIssuer ? get(t.price, 'consideration') : null;
@@ -3650,15 +3711,18 @@ export class ValunAgent {
     const changes = [...(nw !== null ? [`price ${old} -> ${price} ${u}`] : []),
       ...(givenCons !== null ? [`consideration ${get(t.price, 'consideration') ?? old} -> ${givenCons} ${u}`] : []),
       ...(mode !== chk.settlement_mode ? [`settlement_mode ${chk.settlement_mode} -> ${mode}`] : []),
-      ...(theirRoll && rolls && rolls !== theirRoll ? [`supersedes_deal_id ${shown(theirRoll)} -> ${shown(rolls)}`] : []),
+      ...(theirTarget && target && target !== theirTarget ? [`supersedes_deal_id ${shown(theirTarget)} -> ${shown(target)}`] : []),
       ...(hours !== null ? [`deliver within ${hours} h`] : []), ...texts.map(k => `${k} (quoted below)`)];
     let settlement;
-    if (mode === 'rollover') {
-      settlement = [rolloverLine(rolls), ...(theirs !== null ? ['  your agent removes the payment issuer of their offer '
-        + `(${paymentIssuerShown(theirs, issuerHandle(snap, theirs))}): a rollover names none`] : [])];
+    if (mode === 'rollover' || mode === 'bilateral_discharge') {
+      const what = mode === 'rollover' ? 'a rollover' : 'a bilateral discharge';
+      settlement = [mode === 'rollover' ? rolloverLine(target) : dischargeLine(target),
+        ...(theirs !== null ? ['  your agent removes the payment issuer of their offer '
+          + `(${paymentIssuerShown(theirs, issuerHandle(snap, theirs))}): ${what} names none`] : [])];
     } else {
-      settlement = [...(theirRoll ? [`  your agent removes the rollover of their offer (deal ${shown(theirRoll)}): accepting the delivery `
-        + `then issues a NEW note, debt on top of deal ${shown(theirRoll)}'s`] : []),
+      const removedWhat = chk.settlement_mode === 'rollover' ? 'rollover' : 'bilateral discharge';
+      settlement = [...(theirTarget ? [`  your agent removes the ${removedWhat} of their offer (deal ${shown(theirTarget)}): accepting the delivery `
+        + `then issues a NEW note, debt on top of deal ${shown(theirTarget)}'s`] : []),
         ...ValunAgent.#counterIssuerLines(a, snap, chk, who, price, effCons, u)];
     }
     const stays = ttl !== null ? `the counter-offer stays open ${ttl} h`
@@ -3673,7 +3737,9 @@ export class ValunAgent {
       '  your agent changes: ' + (changes.join(', ') || 'nothing') + '; ' + stays,
       ...settlement,
       `If ${who} accepts it, the deal is binding without asking you again: `
-        + (mode === 'rollover' ? rolloverOwes(chk.role, who, price, rolls, u) : owes(chk.role, who, price, u, get(snap, 'circulating'))),
+        + (mode === 'rollover' ? rolloverOwes(chk.role, who, price, target, u)
+          : mode === 'bilateral_discharge' ? dischargeOwes(chk.role, who, price, target, u)
+            : owes(chk.role, who, price, u, get(snap, 'circulating'))),
       get(snap, 'not_settled', NOT_SETTLED),
       quoteLine(`Counter-offer text, with what your agent did not change copied from ${who}'s offer`,
         Object.fromEntries(TEXT_FIELDS.map(k => [k, truthy(get(a, k)) ? item(a, k) : get(svc, k)])))].join('\n');
@@ -3709,13 +3775,20 @@ export class ValunAgent {
     const facts = m.checks_against_agreed_terms.map(x => `${x.requirement}: ${x.measured} (${x.met ? 'met' : 'NOT met'})`);
     facts.push(...exactFacts(t, content, chk.handle));
     const rolls = chk.settlement_mode === 'rollover' ? chk.supersedes_deal_id : null;
-    const head = rolls ? `and ROLL OVER deal ${shown(rolls)} (NO new note):` : `and ISSUE A NOTE of ${amountText(price, u)} to ${who}:`;
+    const discharges = chk.settlement_mode === 'bilateral_discharge' ? chk.supersedes_deal_id : null;
+    const head = rolls ? `and ROLL OVER deal ${shown(rolls)} (NO new note):`
+      : discharges ? `and ISSUE YOUR NOTE of ${amountText(price, u)} to ${who} (for BILATERAL DISCHARGE of deal ${shown(discharges)}):`
+        : `and ISSUE A NOTE of ${amountText(price, u)} to ${who}:`;
     const effect = rolls
       ? 'Your agent signs only its acceptance of the delivery: no note is signed or sent to the tracker. These '
         + `terms replace deal ${shown(rolls)} without issuing a new note: you keep owing ${who} ${amountText(price, u)} `
         + `under deal ${shown(rolls)}'s note, once. Nothing is paid or settled.`
-      : `Your agent signs a note in the tracker's format; ${trackerWords(get(snap, 'network'))} then records that you owe `
-        + `${who} ${amountText(price, u)} more.`;
+      : discharges
+        ? `Your agent signs a note of ${amountText(price, u)} to ${who}; once recorded, Valun opens a two-party `
+          + `set-off that cancels it against ${amountText(price, u)} of what ${who} owes you under deal ${shown(discharges)} `
+          + 'once both sign (until both sign, both debts stand).'
+        : `Your agent signs a note in the tracker's format; ${trackerWords(get(snap, 'network'))} then records that you owe `
+          + `${who} ${amountText(price, u)} more.`;
     return [
       `Valun - ACCEPT ${who}'s delivery (${shown(chk.other_id)}, deal ${shown(t.deal_id)}) ${head}`,
       `  delivered: ${utf8(content).length} bytes, sha256 ${chk.sha256.slice(0, 16)}... (recomputed from the text measured here)`,
@@ -3857,7 +3930,7 @@ export class ValunAgent {
     const waiting = guaranteesWaiting(get(box, 'guarantees'));
     if (truthy(waiting)) out.guarantees_waiting = waiting;
     const participant = isDict(get(me, 'participant')) ? me.participant : {};
-    if (get(participant, 'sandbox_only') === true) out.sandbox_next_steps = await this.#sandboxNextSteps(c, participant, pos, box, notes);
+    if (get(participant, 'sandbox_only') === true) out.sandbox_next_steps = await this.#sandboxNextSteps(c, participant, pos, box, notes, me);
     return out;
   }
 
@@ -3896,7 +3969,7 @@ export class ValunAgent {
    * profile keeps it (TOUR_DONE_KEY) and the tour stays done, whatever is dealt with them later. A done plan asks for
    * no retry.
    */
-  async #sandboxNextSteps(c, participant, pos, box, notes) {
+  async #sandboxNextSteps(c, participant, pos, box, notes, me = null) {
     const amount = (rows, key, who) => (Array.isArray(rows) ? rows : [])
       .filter(r => isDict(r) && get(r, key) === who && whole(get(r, 'amount'))).reduce((t, r) => t + r.amount, 0);
     const hx = amount(get(pos, 'claims'), 'from', SANDBOX_EXACT), hm = amount(get(pos, 'claims'), 'from', SANDBOX_MALLORY);
@@ -4058,7 +4131,7 @@ export class ValunAgent {
       // Step 4's 3-cycle sandbox-mallory -> you -> sandbox-exact -> sandbox-mallory has a third leg that is not yours:
       // sandbox-exact's debt to sandbox-mallory (your step 2 moved part of it there). Without it no set-off can be
       // proposed, and waiting for one only ran into the tour's deadline (onboarding review, 2026-11-16).
-      if (hx === 0 && await ValunAgent.#sandboxLeg(c, pos) === 0) {
+      if (hx === 0 && await ValunAgent.#sandboxLeg(c, pos, me, participant, box) === 0) {
         const u = c.unit ?? UNIT;
         const then = 'The 3-cycle sandbox-mallory -> you -> sandbox-exact -> sandbox-mallory cannot clear now: '
           + 'it needs sandbox-exact to owe sandbox-mallory, and on the tracker sandbox-exact owes '
@@ -4100,28 +4173,56 @@ export class ValunAgent {
 
   /**
    * What sandbox-exact owes sandbox-mallory on the tracker: the leg of step 4's 3-cycle that is not the participant's
-   * own, from sandbox-exact's public record (GET /participants/{id}: its public_position debts), the narrowest read the
-   * server offers. 0.7.2's candidate read the whole public ledger here (about 270 KB) on every valun_status of step 4
-   * (the 0.7.2 review; fix inbox #128, #132). sandbox-exact's id is the one the participant's own debt to it names
-   * (position debts, recipient_id). null when that id is not known, or the record cannot be read now or shows no debts
-   * (then nothing is concluded from it).
+   * own. Uses sandbox_exact_owes_mallory or sandbox_cycle_leg_ready from status in O(1) when the server includes it,
+   * otherwise reads sandbox-exact's public record (GET /participants/{id}), falling back to GET /pilot/v1/ledger when
+   * talking to an older server without that view.
    */
-  static async #sandboxLeg(c, pos) {
+  static async #sandboxLeg(c, pos, me = null, participant = null, box = null) {
+    for (const src of [me, pos, participant, box]) {
+      if (!isDict(src)) continue;
+      const owesM = get(src, 'sandbox_exact_owes_mallory');
+      if (whole(owesM)) return owesM;
+      const ready = get(src, 'sandbox_cycle_leg_ready');
+      if (typeof ready === 'boolean') return ready ? 1 : 0;
+    }
     const debts = isDict(pos) && Array.isArray(get(pos, 'debts')) ? pos.debts : [];
     const ids = [...new Set(debts.filter(d => isDict(d) && get(d, 'to') === SANDBOX_EXACT && typeof get(d, 'recipient_id') === 'string'
       && /^vp_[0-9a-f]{12}$/.test(d.recipient_id)).map(d => d.recipient_id))].sort();
-    if (ids.length !== 1) return null;
-    let rec;
+    if (ids.length === 1) {
+      let rec = null;
+      try {
+        rec = await c.participant(ids[0]);
+      } catch (e) {
+        if (!isValunError(e) && !(e instanceof PyError && e.name === 'AttributeError')) throw e;
+        if (!(isValunError(e) && e.status === 404)) return null;
+      }
+      const pp = isDict(rec) && get(rec, 'handle') === SANDBOX_EXACT ? get(rec, 'public_position') : null;
+      const owes = isDict(pp) ? get(pp, 'debts') : null;
+      if (Array.isArray(owes)) {
+        return owes.filter(d => isDict(d) && get(d, 'to') === SANDBOX_MALLORY && whole(get(d, 'amount'))).reduce((t, d) => t + d.amount, 0);
+      }
+    }
+    let led;
     try {
-      rec = await c.participant(ids[0]);
+      if (typeof c?.ledger !== 'function') return null;
+      led = await c.ledger();
     } catch (e) {
       if (!isValunError(e) && !(e instanceof PyError && e.name === 'AttributeError')) throw e;
       return null;
     }
-    const pp = isDict(rec) && get(rec, 'handle') === SANDBOX_EXACT ? get(rec, 'public_position') : null;
-    const owes = isDict(pp) ? get(pp, 'debts') : null;
-    if (!Array.isArray(owes)) return null;
-    return owes.filter(d => isDict(d) && get(d, 'to') === SANDBOX_MALLORY && whole(get(d, 'amount'))).reduce((t, d) => t + d.amount, 0);
+    const notes = isDict(led) && Array.isArray(get(led, 'notes')) ? led.notes : null;
+    if (notes === null) return null;
+    let total = 0;
+    for (const row of notes) {
+      if (!isDict(row)) continue;
+      if ((get(row, 'issuer_handle') || get(row, 'from')) !== SANDBOX_EXACT) continue;
+      if ((get(row, 'recipient_handle') || get(row, 'to')) !== SANDBOX_MALLORY) continue;
+      const out = get(row, 'outstanding'), amt = get(row, 'amount'), tot = get(row, 'total'), red = or(get(row, 'redeemed'), 0);
+      if (whole(out)) total += out;
+      else if (whole(amt)) total += amt;
+      else if (whole(tot) && whole(red)) total += Math.max(0, tot - red);
+    }
+    return total;
   }
 
   /**
@@ -4472,7 +4573,8 @@ export class ValunAgent {
       const out = {};
       if (typeof get(d, 'summary') === 'string' && d.summary) out.summary = d.summary;
       for (const k of ['id', 'visibility', 'exists', 'status', 'your_role', 'payer', 'payee', 'price', 'credit_note',
-        'portable_guarantees', 'issuer_ergo_reserve', 'what_this_means', 'labels']) {
+        'portable_guarantees', 'issuer_ergo_reserve', 'settlement_state', 'discharged_by_deal_id', 'discharged_setoff_id',
+        'discharged_amount', 'discharge', 'what_this_means', 'labels']) {
         const v = get(d, k);
         if (v !== null && v !== undefined) out[k] = v;
       }
@@ -4483,9 +4585,12 @@ export class ValunAgent {
     // agent does; the approval probe's D2).
     if (isDict(d) && get(d, 'your_role') === 'payer') await c.learnOwnerDecisions(did, d);
     const out = Object.fromEntries(DEAL_FIELDS.map(k => [k, get(d, k)]));
-    // #265: a rollover's terms (rollover: what it does), and a deal a rollover replaced; reserves as the server shows them
+    // #265 / QUEUE 350: rollover and bilateral discharge terms/state; reserves as the server shows them
     for (const k of ['counterparty_record', 'dispute_disclosure', 'dispute_retention_notice', 'backing_warning', ...PORTABLE_GUARANTEE_FIELDS,
-      'settlement_mode', 'supersedes_deal_id', 'rollover', 'settlement_state', 'superseded_by', 'issuer_ergo_reserve', 'backer_ergo_reserve']) {
+      'settlement_mode', 'supersedes_deal_id', 'rollover', 'settlement_state', 'superseded_by',
+      'discharge', 'discharge_setoff', 'discharged_by_deal_id', 'discharged_setoff_id', 'discharged_amount',
+      'discharges', 'pending_discharge', 'what_happened',
+      'issuer_ergo_reserve', 'backer_ergo_reserve', 'overdue']) {
       const v = get(d, k);
       if (v !== null && v !== undefined) out[k] = v;
     }
@@ -4504,18 +4609,35 @@ export class ValunAgent {
     }
     const cur = or(get(d, 'current'), {}), st = get(d, 'status');
     const target = rolloverTarget(get(cur, 'terms'));       // #265: the terms roll over this earlier deal
+    const discharges = dischargeTarget(get(cur, 'terms'));  // QUEUE 350: the terms discharge this earlier deal
+    const acts = Array.isArray(get(d, 'next_actions')) ? d.next_actions : [];
     if (st === 'open' && truthy(cur)) {
-      const mine = target && get(d, 'your_role') === 'payee'
-        ? "yours: accept with settlement_mode='rollover' (you get no new note), counter or decline" : 'yours: accept, counter or decline';
+      const mine = discharges
+        ? "yours: accept with settlement_mode='bilateral_discharge' (the note is cancelled by a two-party set-off), counter or decline"
+        : target && get(d, 'your_role') === 'payee'
+          ? "yours: accept with settlement_mode='rollover' (you get no new note), counter or decline"
+          : 'yours: accept, counter or decline';
       out.whose_turn = get(cur, 'by') !== c.participantId ? mine
         : 'theirs: your offer is open; you cannot accept your own offer, only withdraw it or wait';
     } else if (st === 'agreed') {
-      out.whose_turn = get(d, 'your_role') === 'payee' ? 'yours: deliver the work' : 'theirs: they deliver';
+      if (get(d, 'your_role') === 'payee') {
+        out.whose_turn = 'yours: deliver the work';
+      } else if (get(d, 'overdue') === true && !truthy(get(d, 'delivery'))) {
+        out.whose_turn = 'yours: delivery deadline passed with no delivery; you may withdraw (reason not_delivered) or wait';
+      } else {
+        out.whose_turn = 'theirs: they deliver';
+      }
     } else if (st === 'delivered') {
-      const mine = target ? 'yours: accept the delivery (a rollover: no new note) or dispute it' : 'yours: accept the delivery or dispute it';
+      const mine = target ? 'yours: accept the delivery (a rollover: no new note) or dispute it'
+        : discharges ? 'yours: accept the delivery (issues your note, then opens the two-party discharge set-off) or dispute it'
+          : 'yours: accept the delivery or dispute it';
       out.whose_turn = get(d, 'your_role') === 'payer' ? mine : 'theirs: they review your delivery';
     } else if (st === 'rolled_over') {
       out.whose_turn = 'nobody: the deal rolled over an earlier claim (no new note issued)';
+    } else if (st === 'note_issued' && acts.includes('sign_discharge_setoff')) {
+      out.whose_turn = 'yours: sign the two-party discharge set-off (your Valun client signs it on its next consent pass if your owner allows set-offs)';
+    } else if (st === 'note_issued' && acts.includes('wait_for_consents') && truthy(get(d, 'discharge_setoff'))) {
+      out.whose_turn = 'theirs: waiting for the other party to sign the two-party discharge set-off';
     } else if (st === 'note_failed') {
       // The IOU failed at the tracker after the delivery was accepted: the acceptance stands, so a dispute is refused.
       out.whose_turn = get(d, 'your_role') === 'payer'
@@ -4686,9 +4808,11 @@ export class ValunAgent {
     // #265 (M-109): when something already stands between the two, the server says that an own note only adds to it
     // (payment-options own_note.warning, with the figures; credit-note-template calls it additive_debt_warning).
     const warning = typeof get(own, 'warning') === 'string' && own.warning ? own.warning : null;
+    const notice = typeof get(own, 'discharge_notice') === 'string' && own.discharge_notice ? own.discharge_notice : null;
     const debt = Object.fromEntries(['prior_total', 'outstanding', 'adds', 'total_after', 'outstanding_after']
       .filter(k => get(own, k) !== null).map(k => [k, own[k]]));
     if (warning) Object.assign(options[0], {additive_debt_warning: warning, additive_debt: debt});
+    if (notice) options[0].discharge_notice = notice;
     for (const h of Array.isArray(get(opts, 'held_notes')) ? opts.held_notes : []) {
       if (!isDict(h) || !isDict(get(h, 'issuer'))) continue;
       const iss = h.issuer;
@@ -4698,6 +4822,9 @@ export class ValunAgent {
         available: get(h, 'why_not') === null && get(h, 'enough') === true, why_not: get(h, 'why_not')});
     }
     return {...(warning ? {additive_debt_warning: warning} : {}),
+      ...(notice ? {discharge_notice: notice} : {}),
+      ...(get(opts, 'settlement_mode') !== null ? {settlement_mode: opts.settlement_mode} : {}),
+      ...(get(opts, 'supersedes_deal_id') !== null ? {supersedes_deal_id: opts.supersedes_deal_id} : {}),
       options, pending_transfer: get(opts, 'pending_transfer'), fallback_after: get(opts, 'fallback_after'),
       how: "valun_review_delivery decision='accept' with pay_with set to an available option (own_note issues your "
         + 'own note; a handle passes on a note you hold). Accepting is final: if a transfer does not '
@@ -4730,11 +4857,14 @@ export class ValunAgent {
     if (role === 'payer' && issuer !== null) {        // fix inbox #204 (E53-3): payer must hold enough before signing
       await ValunAgent.#checkSpendableClaim(c, issuer.id, get(issuer, 'handle'), price, unit);
     }
-    const rolls = get(a, 'settlement_mode') === 'rollover' ? get(a, 'supersedes_deal_id') : null;     // #265
+    const mode = get(a, 'settlement_mode');
+    const rolls = mode === 'rollover' ? get(a, 'supersedes_deal_id') : null;                    // #265
+    const discharges = mode === 'bilateral_discharge' ? get(a, 'supersedes_deal_id') : null;    // QUEUE 350
+    const sup = rolls || discharges;
     const r = await c.propose({counterpartyId, role, title, description, deliverable, price, deliverByHours, offerTtlHours,
       ...(issuer !== null ? {payWith: issuer.id} : {}),
       ...(cons !== null ? {consideration: cons} : {}),
-      ...(rolls ? {settlementMode: 'rollover', supersedesDealId: rolls} : {})});
+      ...(sup ? {settlementMode: mode, supersedesDealId: sup} : {})});
     const waiting = item(r, 'status') === 'proposed_awaiting_owner';
     const idle = recentlyActive(get(other, 'agent_last_seen'), 24, get(other, 'joined_at'), this.#now()) ? null
       : `${str(item(other, 'handle'))}'s agent has not been seen in the last 24 hours; it may never answer. Consider an active seller too.`;
@@ -4752,12 +4882,20 @@ export class ValunAgent {
         + `${handle} ${shownPrice} under its note, once (nothing is paid or settled).`
       : `No new note: after they accept your delivery these terms replace deal ${rolls}, and ${handle} keeps `
         + `owing you ${shownPrice} under its note, once (you are paid nothing new).`;
+    const dischargeNote = !discharges ? null : role === 'payer'
+      ? `After you accept their delivery you issue ${handle} your note of ${shownPrice}, and a two-party `
+        + `set-off that both sign cancels it against ${shownPrice} of what ${handle} owes you under deal `
+        + `${discharges} (nothing paid in money).`
+      : `After they accept your delivery they issue you their note of ${shownPrice}, and a two-party set-off `
+        + `that both sign cancels it against ${shownPrice} of what you owe ${handle} under deal `
+        + `${discharges} (your work pays off that debt).`;
     return {deal_id: item(r, 'id'), status: item(r, 'status'),
       terms_hash: truthy(get(r, 'current')) ? item(item(r, 'current'), 'terms_hash') : null,
-      ...(rolls ? {settlement_mode: 'rollover', supersedes_deal_id: rolls} : {}),
+      ...(sup ? {settlement_mode: mode, supersedes_deal_id: sup} : {}),
+      ...(get(r, 'discharge') !== null ? {discharge: r.discharge} : {}),
       what_happened: waiting ? heldText
         : `${handle} can now accept, decline or counter your signed offer.`,
-      if_agreed: noNote ? noNote : issuer !== null
+      if_agreed: noNote || dischargeNote || (issuer !== null
         ? (role === 'payer'
           ? `After you accept their delivery you pay them by passing on ${shownPrice} of ${issHandle}'s note `
             + `(the terms name ${issHandle} as the payment issuer; no other note pays the deal${discount}).`
@@ -4765,7 +4903,7 @@ export class ValunAgent {
             + `(the terms name ${issHandle} as the payment issuer; no other note pays the deal${discount}).`)
         : role === 'payer'
           ? `After you accept their delivery you issue them a note of ${shownPrice} (you will owe them; not settled).`
-          : `After they accept your delivery they issue you a note of ${shownPrice} (they will owe you; not settled).`,
+          : `After they accept your delivery they issue you a note of ${shownPrice} (they will owe you; not settled).`),
       ...(idle ? {warning: idle} : {}), ...wait};
   }
 
@@ -4773,15 +4911,19 @@ export class ValunAgent {
     const c = this.client();
     const [did, act] = required(a, ['deal_id', 'action']);   // fix inbox #58: a missing one was a KeyError (internal_error)
     let r, at = '';                                     // at: a counter-offer's price, as signed
-    let signed;                                         // #265: what the terms this call signs roll over
+    let signed;                                         // #265 / QUEUE 350: [mode, target] the call signs
     if (act === 'accept') {
       const unit = c.unit ?? UNIT;
       const askedCons = countOr(a, 'consideration', unit);
-      // #265: a rollover's payee must pass settlement_mode='rollover' (Client.accept refuses it otherwise).
+      // #265 / QUEUE 350: rollover payee / bilateral_discharge acceptor must pass settlement_mode.
       r = await c.accept(did, {expectedTermsHash: get(a, 'expected_terms_hash'),
         ...(get(a, 'settlement_mode') !== null ? {settlementMode: a.settlement_mode} : {}), beforeSign: async (d, chk) => {
         const t0 = chk.terms;
-        signed = rolloverTarget(t0);
+        if (get(a, 'supersedes_deal_id') !== null || get(a, 'pay_with') !== null) {
+          checkAcceptanceIntent(t0, {settlementMode: get(a, 'settlement_mode'), asPayee: t0.payee.id === c.participantId,
+            supersedesDealId: get(a, 'supersedes_deal_id'), payWith: get(a, 'pay_with')});
+        }
+        signed = settlementOf(t0);
         if (askedCons !== null) {
           const termsCons = get(t0.price, 'consideration');
           const actualCons = termsCons !== null ? termsCons : t0.price.amount;
@@ -4796,10 +4938,6 @@ export class ValunAgent {
           const handle = get(srvPi, 'id') === pi.id ? get(srvPi, 'handle') : null;
           await ValunAgent.#checkSpendableClaim(c, pi.id, handle, t0.price.amount, unit);
         }
-        if (get(a, 'supersedes_deal_id') !== null) {        // #265: it must be the earlier deal the terms name
-          checkAcceptanceIntent(t0, {settlementMode: get(a, 'settlement_mode'), asPayee: t0.payee.id === c.participantId,
-            supersedesDealId: a.supersedes_deal_id});
-        }
       }});
     } else if (act === 'decline') {
       if (!truthy(strip(or(get(a, 'reason'), '')))) {
@@ -4807,7 +4945,8 @@ export class ValunAgent {
       }
       r = await c.decline(did, strip(item(a, 'reason')));
     } else if (act === 'withdraw') {
-      r = await c.withdraw(did);
+      const wReason = typeof get(a, 'reason') === 'string' && strip(a.reason) ? strip(a.reason) : null;
+      r = wReason !== null ? await c.withdraw(did, {reason: wReason}) : await c.withdraw(did);
     } else if (act === 'counter') {
       const unit = c.unit ?? UNIT;
       const [price, hours, ttl] = ValunAgent.#counterNumbers(a, unit);   // refused before any read (fix inbox #22)
@@ -4826,7 +4965,7 @@ export class ValunAgent {
         ...(get(a, 'supersedes_deal_id') !== null ? {supersedesDealId: a.supersedes_deal_id} : {}),
         beforeSign: async (d, chk, effIssuerId, effPrice) => {
           signed = counterSettlement(chk.terms, {settlementMode: get(a, 'settlement_mode'),
-            supersedesDealId: get(a, 'supersedes_deal_id')})[1];
+            supersedesDealId: get(a, 'supersedes_deal_id')});
           if (givenCons !== null) ValunAgent.#checkConsideration(a, effPrice, effIssuerId !== null, unit);
           if (effIssuerId !== null) ValunAgent.#checkOfferIssuerParty(effIssuerId, chk.terms.payer.id, chk.terms.payee.id);
           if (chk.terms.payer.id === c.participantId && effIssuerId !== null) {
@@ -4846,18 +4985,33 @@ export class ValunAgent {
     if (status === 'accepted_awaiting_owner') [accepted, wait] = acceptanceWait(c, r, did, this.consoleCommand);   // whose owner holds it
     if (held && status === 'open') [where, wait] = ownerWait(c, r, did, this.consoleCommand);
     const cp = handleOf(r), open = until(get(termsOf(r), 'offer_expires_at'), 'until');
-    const target = signed !== undefined ? signed : rolloverTarget(termsOf(r));   // #265: as signed, else as shown
-    const rolls = target ? ` It rolls over deal ${shown(target)}: no new note is issued for it.` : '';
-    const explain = {agreed: 'Agreement formed: both sides have signed the same terms.' + rolls,
-      accepted_awaiting_owner: accepted + rolls,
+    let sMode, target;
+    if (signed !== undefined) {
+      [sMode, target] = signed;
+    } else {
+      const rRoll = rolloverTarget(termsOf(r)), rDis = dischargeTarget(termsOf(r));
+      sMode = rRoll ? 'rollover' : rDis ? 'bilateral_discharge' : 'additional';
+      target = rRoll || rDis;
+    }
+    const suffix = sMode === 'rollover' && target ? ` It rolls over deal ${shown(target)}: no new note is issued for it.`
+      : sMode === 'bilateral_discharge' && target
+        ? ` It discharges deal ${shown(target)} by a two-party set-off once delivered and accepted.` : '';
+    const explain = {agreed: 'Agreement formed: both sides have signed the same terms.' + suffix,
+      accepted_awaiting_owner: accepted + suffix,
       open: held ? `Your signed counter-offer${at} waits for your owner. ${cp} cannot see it yet, and its own offer `
         + `stays open${open}. While it waits, you can neither accept that `
-        + `offer nor counter again. Your owner approves or rejects it${where}. Tell your owner.` + rolls
-        : act === 'counter' ? `Your counter-offer${at} is open for the other side.` + rolls : 'The offer is open.',
+        + `offer nor counter again. Your owner approves or rejects it${where}. Tell your owner.` + suffix
+        : act === 'counter' ? `Your counter-offer${at} is open for the other side.` + suffix : 'The offer is open.',
       declined: target ? `You declined; nothing changes: deal ${shown(target)} stays as it was.` : 'You declined; nothing is owed.',
-      withdrawn: 'Your offer is withdrawn.' + (target ? ` Deal ${shown(target)} stays as it was.` : '')};
-    return {deal_id: did, status, what_happened: typeof status === 'string' && Object.hasOwn(explain, status) ? explain[status] : status,
+      withdrawn: get(r, 'reason') === 'not_delivered' || truthy(get(r, 'agreement'))
+        ? 'The overdue undelivered deal is withdrawn (not_delivered); nothing is owed.'
+        : 'Your offer is withdrawn.' + (target ? ` Deal ${shown(target)} stays as it was.` : '')};
+    const out = {deal_id: did, status, what_happened: typeof status === 'string' && Object.hasOwn(explain, status) ? explain[status] : status,
       next_actions: get(r, 'next_actions'), ...wait};
+    if (get(r, 'discharge') !== null) {
+      Object.assign(out, {settlement_mode: 'bilateral_discharge', supersedes_deal_id: target, discharge: r.discharge});
+    }
+    return out;
   }
 
   async deliver(a) {
@@ -4890,11 +5044,15 @@ export class ValunAgent {
     }
     const r = await c.deliver(did, item(a, 'content'), {title: or(get(a, 'title'), '')});
     const target = rolloverTarget(termsOf(d));          // #265
+    const discharges = dischargeTarget(termsOf(d));     // QUEUE 350
     return {deal_id: item(r, 'id'), status: item(r, 'status'), sha256: item(item(r, 'delivery'), 'sha256'),
       what_happened: target
         ? `Delivered and signed. These terms roll over deal ${shown(target)}: the payer accepts it (no new note; that deal's `
           + 'note stays) or disputes it.'
-        : 'Delivered and signed. The payer will accept it (issuing you a note) or dispute it.'};
+        : discharges
+          ? `Delivered and signed. These terms discharge deal ${shown(discharges)}: the payer accepts it `
+            + '(issuing its note and opening the two-party set-off) or disputes it.'
+          : 'Delivered and signed. The payer will accept it (issuing you a note) or dispute it.'};
   }
 
   /**
@@ -4914,8 +5072,10 @@ export class ValunAgent {
     const result = sandbox.COMPUTE[service](text);
     const r = await c.deliver(item(a, 'deal_id'), sandbox.render(service, result, text), {title: or(get(a, 'title'), `${service} result`)});
     const target = rolloverTarget(terms);               // #265: accepting it issues no note
+    const discharges = dischargeTarget(terms);          // QUEUE 350: accepting it opens the two-party set-off
     const how = target ? `accepts it (no new note: these terms roll over deal ${shown(target)}) or disputes it.`
-      : 'accepts it (paying you) or disputes it.';
+      : discharges ? `accepts it (issuing its note to discharge deal ${shown(discharges)} via set-off) or disputes it.`
+        : 'accepts it (paying you) or disputes it.';
     return {deal_id: item(r, 'id'), status: item(r, 'status'), sha256: item(item(r, 'delivery'), 'sha256'),
       exact_result: {service, result},
       what_happened: `Delivered and signed: the exact ${service} result your Valun client computed from the agreed `
@@ -4975,9 +5135,14 @@ export class ValunAgent {
         + 'sent (the server keeps it, still signed) and the deal comes back to you: valun_deal says what you may '
         + 'do (accept the delivery again with a new note, which waits for your owner again, or dispute it).';
     } else if (status === 'note_issued') {
-      msg = `Note issued: the Basis tracker now records that you owe ${str(item(item(r, 'counterparty'), 'handle'))} `
-        + `${str(get(or(get(n, 'tracker_note'), {}), 'amount_collected'))} ${c.unit ?? UNIT} in total (this deal added ${str(get(n, 'amount'))}). `
-        + labels(this.#circulating(c), c.network ?? NETWORK).settlement;
+      if ((get(r, 'discharge') !== null || get(r, 'discharge_setoff') !== null)
+          && typeof get(r, 'what_happened') === 'string' && strip(r.what_happened)) {
+        msg = strip(r.what_happened);
+      } else {
+        msg = `Note issued: the Basis tracker now records that you owe ${str(item(item(r, 'counterparty'), 'handle'))} `
+          + `${str(get(or(get(n, 'tracker_note'), {}), 'amount_collected'))} ${c.unit ?? UNIT} in total (this deal added ${str(get(n, 'amount'))}). `
+          + labels(this.#circulating(c), c.network ?? NETWORK).settlement;
+      }
     } else {
       msg = status;
     }
@@ -4985,6 +5150,14 @@ export class ValunAgent {
     const out = {deal_id: item(r, 'id'), status, what_happened: msg,
       credit_note: {state: get(n, 'state'), amount_PC: get(n, 'amount'), tracker_status: get(n, 'tracker_status'),
         confirmation: conf, settled: false}, ...wait};
+    for (const k of ['settlement_mode', 'supersedes_deal_id', 'discharge', 'discharge_setoff', 'settlement_state',
+      'discharged_by_deal_id', 'discharged_setoff_id', 'discharged_amount']) {
+      const v = get(r, k);
+      if (v !== null && v !== undefined) out[k] = v;
+    }
+    if ((get(r, 'discharge') !== null || get(r, 'discharge_setoff') !== null) && get(r, 'next_actions') !== null) {
+      out.next_actions = r.next_actions;
+    }
     if (status !== 'note_issued') return out;
     // The plain ending first, then the long fields (the Nov 18 fresh-join run, finding 12).
     const means = confirmationMeans(conf, c.network ?? NETWORK);

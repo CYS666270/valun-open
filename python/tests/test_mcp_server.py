@@ -157,7 +157,7 @@ class Protocol(unittest.TestCase):
         s.close()
 
     def test_commitment_declined_through_elicitation(self):
-        for answer in ({'action': 'decline'}, {'action': 'accept', 'content': {'approve': False}}):
+        for answer, want_ans in (({'action': 'decline'}, 'decline'), ({'action': 'accept', 'content': {'approve': False}}, 'accept')):
             s = Session('ask')
             s.init(caps={'elicitation': {}})
             s.n += 1
@@ -168,13 +168,15 @@ class Protocol(unittest.TestCase):
             r = s.recv()['result']
             self.assertTrue(r['isError'], answer)
             self.assertEqual(r['structuredContent']['error'], 'owner_declined')
+            self.assertEqual(r['structuredContent']['owner_answer'], want_ans)
+            self.assertEqual(r['structuredContent']['message'], 'your owner did not approve this commitment; nothing was signed')
             self.assertNotIn('called', r['structuredContent'])
             s.close()
 
     def test_a_cancelled_or_dismissed_prompt_is_not_the_owners_refusal(self):
-        # The Claude Code host test (2026-11-17): headless Claude Code answered the form cancel by itself, and 0.7.1 said
-        # "your owner did not approve". A cancel, an error answer or an action of another kind is approval_cancelled:
-        # nothing signed, nobody refused, and console approvals as the way for an app that cannot show the prompt.
+        # Headless or print-mode hosts answer MCP elicitation with cancel by themselves: approval_prompt_dismissed
+        # distinguishes a dismissed or unshown prompt from decline (owner_declined) and directs headless/CI/SDK hosts to
+        # console approvals with --owner-token-file.
         for answer, said in (({'result': {'action': 'cancel'}}, 'cancel'), ({'error': {'code': -32601, 'message': 'no'}}, 'error'),
                              ({'result': {'action': 'whatever'}}, 'unknown')):
             s = Session('ask')
@@ -185,8 +187,11 @@ class Protocol(unittest.TestCase):
             ask = s.recv()
             s.send(dict({'jsonrpc': '2.0', 'id': ask['id']}, **answer))
             r = s.recv()['result']['structuredContent']
-            self.assertEqual((r['error'], r['owner_answer']), ('approval_cancelled', said), answer)
+            self.assertEqual((r['error'], r['owner_answer']), ('approval_prompt_dismissed', said), answer)
             self.assertIn('nothing was signed', r['message'])
+            self.assertIn('no person said no', r['message'])
+            self.assertIn('headless or print mode, CI, or SDK runners', r['message'])
+            self.assertIn('config approvals console --owner-token-file FILE', r['message'])
             self.assertIn("this is not your owner's refusal", r['what_this_means'])
             self.assertIn('config approvals console --owner-token-file FILE', r['what_this_means'])
             self.assertNotIn('called', r)
@@ -202,11 +207,12 @@ class Protocol(unittest.TestCase):
         self.assertEqual(agent.approvals, mcp.APPROVAL_TEXT['console'], 'only ask needs the forms')
         self.assertIn('`valun --profile p config approvals console --owner-token-file FILE`',
                       mcp.ASK_WITHOUT_FORMS.format(command='valun --profile p'))
-        words = mcp.approval_cancelled('uvx --from valun==9.9.9 valun --profile p', 'https://valun.example/')
-        self.assertIn('your owner can hold what you sign in the owner console (https://valun.example/pilot#owner) instead '
-                      '(your offers, acceptances and guarantee offers, and the note or payment at each delivery): `uvx --from '
-                      'valun==9.9.9 valun --profile p config approvals console --owner-token-file FILE`', words['what_this_means'])
-        self.assertNotIn('every commitment', words['what_this_means'])
+        for fn in (mcp.approval_cancelled, mcp.approval_prompt_dismissed):
+            words = fn('uvx --from valun==9.9.9 valun --profile p', 'https://valun.example/')
+            self.assertIn('your owner can hold what you sign in the owner console (https://valun.example/pilot#owner) instead '
+                          '(your offers, acceptances and guarantee offers, and the note or payment at each delivery): `uvx --from '
+                          'valun==9.9.9 valun --profile p config approvals console --owner-token-file FILE`', words['what_this_means'])
+            self.assertNotIn('every commitment', words['what_this_means'])
 
     def test_decline_is_not_a_commitment(self):
         s = Session('ask')

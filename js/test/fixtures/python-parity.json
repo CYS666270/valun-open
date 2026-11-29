@@ -2,17 +2,17 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
-  "agent.py": "06ae65cf63a8a14b0136b59be45ea308d07c282d4ff1d180981f068e680afff8",
+  "agent.py": "fa8b2a4290d5c2dee71404f9fc88227d18b7f313fc189c0ac6a153ff76ad3f10",
   "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "d355d616b291eb9cb0cde54a393bd9171a36b0dc3a70ce989a003967d293f67a",
+  "client.py": "b837ee34b1f5782687cd319ccb88bf01912a87001da92aeb3dd1631454dba3d5",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
-  "mcp_server.py": "941e2b2bd72300f641ff8dc2c51a2f7325adc283c0a581217da11c90ced43e96",
+  "mcp_server.py": "17ee7c8f20a50e023d86c39e5015c25530b3b976b83f82701e55fc8e2ab2c2c2",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "f4d99834f657f4c5f19429f45c2ddac505ed95c4b2867188c66898e47d4c4683",
   "records.py": "1107302090d3737f70dfe0dfa0c69a171eefd4de3cad6b8caa8cf64d95e75249",
-  "sandbox.py": "4c32b047422d0c79d022507a64f1a380f4770e39cc0bfbb263a6c16c52ef6255",
-  "schemas.py": "32dc802a2246ea74c35506e14edf0054304c3fa92d7b45c23b78ae5bb11c6b01"
+  "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
+  "schemas.py": "ee86c878beab549441c3c681c8f04af4e9669594d1642499ecd5a84ee04fa54d"
  },
  "python_tests_sha256": {
   "test_novation.py": "7da12de7bfa7c9867f7d7b386f15fa7f0dd32b97ebc674472110a878c7b7b776"
@@ -229,6 +229,7 @@
    "settlement_mode_unavailable",
    "settlement_intent_conflict",
    "rollover_takes_no_note",
+   "discharge_takes_own_note",
    "edge_busy"
   ],
   "SANDBOX_EXACT": "sandbox-exact",
@@ -444,7 +445,7 @@
     ],
     "settlement_mode": [
      "bad_arguments",
-     "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+     "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
     ]
    },
    "valun_respond": {
@@ -454,7 +455,7 @@
     ],
     "settlement_mode": [
      "bad_arguments",
-     "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+     "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
     ]
    },
    "valun_review_delivery": {
@@ -567,14 +568,15 @@
      "enum": [
       "additional",
       "rollover",
+      "bilateral_discharge",
       "discharge"
      ],
-     "description": "Optional: what completing the deal does to what is already owed. 'additional' (the default): a new note, new debt on top. 'rollover' (needs supersedes_deal_id; no pay_with): these terms replace that earlier deal for exactly its price and NO new note is issued; its note stays the one record of the debt; nothing is paid or settled. 'discharge' is not available (refused)"
+     "description": "Optional: what completing the deal does to what is already owed. 'additional' (the default): a new note, new debt on top. 'rollover' (needs supersedes_deal_id; no pay_with): these terms replace that earlier deal for exactly its price and NO new note is issued; its note stays the one record of the debt; nothing is paid or settled. 'bilateral_discharge' (needs supersedes_deal_id; no pay_with): work done by the debtor for its creditor; accepting the delivery issues the payer's own note, and a two-party set-off that both sign cancels it against what the payee owes under that earlier deal. 'discharge' is not available (refused)"
     },
     "supersedes_deal_id": {
      "type": "string",
      "pattern": "^vd_[0-9a-f]{16}$",
-     "description": "rollover only: the earlier deal these terms replace (vd_ + 16 hex): the same payer and payee, paid with the payer's own note of exactly this price, which the payee still holds in full"
+     "description": "With settlement_mode 'rollover' or 'bilateral_discharge': the earlier deal (vd_ + 16 hex) whose terms a rollover replaces (same payer and payee, exact price) or whose debt a bilateral discharge pays off (this deal's payee owed this deal's payer under that deal)"
     }
    },
    "valun_respond": {
@@ -620,14 +622,15 @@
      "enum": [
       "additional",
       "rollover",
+      "bilateral_discharge",
       "discharge"
      ],
-     "description": "accept: must be 'rollover' to accept a rollover offer as payee (you are paid with no new note); otherwise optional, and must match the terms. counter: left out, keeps their offer's (a rollover stays a rollover); 'additional' makes it new debt (a new note); 'rollover' needs no pay_with. 'discharge' is not available (refused)"
+     "description": "accept: must be 'rollover' to accept a rollover offer as payee (you are paid with no new note) and must be 'bilateral_discharge' to accept a bilateral discharge offer (the note is cancelled by a two-party set-off); otherwise optional, and must match the terms. counter: left out, keeps their offer's (a rollover or bilateral discharge stays one); 'additional' makes it new debt (a new note); 'rollover' and 'bilateral_discharge' allow no pay_with. 'discharge' is not available (refused)"
     },
     "supersedes_deal_id": {
      "type": "string",
      "pattern": "^vd_[0-9a-f]{16}$",
-     "description": "With settlement_mode 'rollover': the earlier deal the terms replace (vd_ + 16 hex). counter: left out, keeps their offer's; accept: optional check of the terms"
+     "description": "With settlement_mode 'rollover' or 'bilateral_discharge': the earlier deal the terms replace or pay off (vd_ + 16 hex). counter: left out, keeps their offer's; accept: optional check of the terms"
     },
     "deliver_within_hours": {
      "type": "integer",
@@ -22802,7 +22805,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22812,7 +22815,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22822,7 +22825,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22832,7 +22835,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22842,7 +22845,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22852,7 +22855,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22862,7 +22865,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22872,7 +22875,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22882,7 +22885,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22892,7 +22895,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22902,7 +22905,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22912,7 +22915,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22922,7 +22925,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22932,7 +22935,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22942,7 +22945,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22952,7 +22955,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22962,7 +22965,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22972,7 +22975,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22982,7 +22985,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -22992,7 +22995,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23002,7 +23005,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23012,7 +23015,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23022,7 +23025,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23032,7 +23035,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23042,7 +23045,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23052,7 +23055,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23062,7 +23065,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23072,7 +23075,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23082,7 +23085,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23092,7 +23095,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23102,7 +23105,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23112,7 +23115,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23124,7 +23127,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23136,7 +23139,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23148,7 +23151,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23160,7 +23163,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23172,7 +23175,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23184,7 +23187,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23196,7 +23199,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23208,7 +23211,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23220,7 +23223,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23232,7 +23235,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23242,7 +23245,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23252,7 +23255,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23262,7 +23265,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23272,7 +23275,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23282,7 +23285,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23292,7 +23295,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23302,7 +23305,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23312,7 +23315,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23322,7 +23325,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -23332,7 +23335,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -27910,7 +27913,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -27920,7 +27923,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -27930,7 +27933,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -27940,7 +27943,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -27950,7 +27953,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -27960,7 +27963,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -27970,7 +27973,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -27980,7 +27983,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -27990,7 +27993,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28000,7 +28003,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28010,7 +28013,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28020,7 +28023,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28030,7 +28033,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28040,7 +28043,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28050,7 +28053,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28060,7 +28063,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28070,7 +28073,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28080,7 +28083,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28090,7 +28093,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28100,7 +28103,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28110,7 +28113,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28120,7 +28123,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28130,7 +28133,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28140,7 +28143,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28150,7 +28153,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28160,7 +28163,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28170,7 +28173,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28180,7 +28183,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28190,7 +28193,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28200,7 +28203,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28210,7 +28213,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28220,7 +28223,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28232,7 +28235,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28244,7 +28247,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28256,7 +28259,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28268,7 +28271,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28280,7 +28283,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28292,7 +28295,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28304,7 +28307,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28316,7 +28319,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28328,7 +28331,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28340,7 +28343,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28350,7 +28353,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28360,7 +28363,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28370,7 +28373,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28380,7 +28383,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28390,7 +28393,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28400,7 +28403,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28410,7 +28413,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28420,7 +28423,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28430,7 +28433,7 @@
    "PC",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [
@@ -28440,7 +28443,7 @@
    "nanoERG",
    [
     "bad_arguments",
-    "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    ]
   ],
   [

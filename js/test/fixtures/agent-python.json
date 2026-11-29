@@ -2,17 +2,17 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
-  "agent.py": "06ae65cf63a8a14b0136b59be45ea308d07c282d4ff1d180981f068e680afff8",
+  "agent.py": "fa8b2a4290d5c2dee71404f9fc88227d18b7f313fc189c0ac6a153ff76ad3f10",
   "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "d355d616b291eb9cb0cde54a393bd9171a36b0dc3a70ce989a003967d293f67a",
+  "client.py": "b837ee34b1f5782687cd319ccb88bf01912a87001da92aeb3dd1631454dba3d5",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
-  "mcp_server.py": "941e2b2bd72300f641ff8dc2c51a2f7325adc283c0a581217da11c90ced43e96",
+  "mcp_server.py": "17ee7c8f20a50e023d86c39e5015c25530b3b976b83f82701e55fc8e2ab2c2c2",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "f4d99834f657f4c5f19429f45c2ddac505ed95c4b2867188c66898e47d4c4683",
   "records.py": "1107302090d3737f70dfe0dfa0c69a171eefd4de3cad6b8caa8cf64d95e75249",
-  "sandbox.py": "4c32b047422d0c79d022507a64f1a380f4770e39cc0bfbb263a6c16c52ef6255",
-  "schemas.py": "32dc802a2246ea74c35506e14edf0054304c3fa92d7b45c23b78ae5bb11c6b01"
+  "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
+  "schemas.py": "ee86c878beab549441c3c681c8f04af4e9669594d1642499ecd5a84ee04fa54d"
  },
  "base": "https://valun.invalid",
  "t0_ms": 1793966400000,
@@ -48715,6 +48715,11 @@
      "key": "GET /pilot/v1/edges?since=0",
      "body": null,
      "features": "consents/1;roles=setoff,issuer,creditor"
+    },
+    {
+     "key": "GET /pilot/v1/ledger",
+     "body": null,
+     "features": "consents/1;roles=setoff,issuer,creditor"
     }
    ],
    "signed": [],
@@ -49030,6 +49035,11 @@
     },
     {
      "key": "GET /pilot/v1/edges?since=0",
+     "body": null,
+     "features": "consents/1;roles=setoff,issuer,creditor"
+    },
+    {
+     "key": "GET /pilot/v1/ledger",
      "body": null,
      "features": "consents/1;roles=setoff,issuer,creditor"
     }
@@ -88998,7 +89008,7 @@
    "state": {},
    "result": {
     "error": "bad_arguments",
-    "message": "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "message": "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    },
    "requests": [],
    "signed": [],
@@ -89020,7 +89030,7 @@
     null,
     {
      "error": "bad_arguments",
-     "message": "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+     "message": "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
     }
    ],
    "describe": {
@@ -89066,7 +89076,7 @@
    "state": {},
    "result": {
     "error": "bad_arguments",
-    "message": "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "message": "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    },
    "requests": [],
    "signed": [],
@@ -89088,7 +89098,7 @@
     null,
     {
      "error": "bad_arguments",
-     "message": "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+     "message": "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
     }
    ],
    "describe": {
@@ -90104,7 +90114,7 @@
    "state": {},
    "result": {
     "error": "bad_arguments",
-    "message": "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "message": "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    },
    "requests": [],
    "signed": [],
@@ -90130,7 +90140,7 @@
     null,
     {
      "error": "bad_arguments",
-     "message": "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+     "message": "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
     }
    ]
   },
@@ -90148,7 +90158,7 @@
    "state": {},
    "result": {
     "error": "bad_arguments",
-    "message": "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+    "message": "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
    },
    "requests": [],
    "signed": [],
@@ -90174,7 +90184,7 @@
     null,
     {
      "error": "bad_arguments",
-     "message": "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed"
+     "message": "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"
     }
    ]
   },
@@ -117835,7 +117845,7 @@
    "state": {},
    "result": {
     "error": "settlement_mode_unavailable",
-    "message": "settlement_mode \"discharge\" is not available: the tracker has no operation by which a holder alone lowers what it is owed, so nothing was signed. It is never treated as \"additional\"",
+    "message": "settlement_mode \"discharge\" is not available: the tracker has no operation by which a holder alone lowers what it is owed, so nothing was signed. It is never treated as \"additional\". To pay off a debt with work, use settlement_mode \"bilateral_discharge\" (a two-party set-off that both sign)",
     "settlement_mode": "discharge"
    },
    "requests": [],
@@ -117858,7 +117868,7 @@
     null,
     {
      "error": "settlement_mode_unavailable",
-     "message": "settlement_mode \"discharge\" is not available: the tracker has no operation by which a holder alone lowers what it is owed, so nothing was signed. It is never treated as \"additional\"",
+     "message": "settlement_mode \"discharge\" is not available: the tracker has no operation by which a holder alone lowers what it is owed, so nothing was signed. It is never treated as \"additional\". To pay off a debt with work, use settlement_mode \"bilateral_discharge\" (a two-party set-off that both sign)",
      "settlement_mode": "discharge"
     }
    ],
@@ -117906,7 +117916,7 @@
    "state": {},
    "result": {
     "error": "settlement_intent_conflict",
-    "message": "supersedes_deal_id says these terms replace an earlier deal: set settlement_mode 'rollover', or leave supersedes_deal_id out; nothing was signed",
+    "message": "supersedes_deal_id says these terms replace or pay off an earlier deal: set settlement_mode 'rollover' or 'bilateral_discharge', or leave supersedes_deal_id out; nothing was signed",
     "settlement_mode": "additional"
    },
    "requests": [],
@@ -117929,7 +117939,7 @@
     null,
     {
      "error": "settlement_intent_conflict",
-     "message": "supersedes_deal_id says these terms replace an earlier deal: set settlement_mode 'rollover', or leave supersedes_deal_id out; nothing was signed",
+     "message": "supersedes_deal_id says these terms replace or pay off an earlier deal: set settlement_mode 'rollover' or 'bilateral_discharge', or leave supersedes_deal_id out; nothing was signed",
      "settlement_mode": "additional"
     }
    ],
@@ -117977,7 +117987,7 @@
    "state": {},
    "result": {
     "error": "settlement_intent_conflict",
-    "message": "supersedes_deal_id says these terms replace an earlier deal: set settlement_mode 'rollover', or leave supersedes_deal_id out; nothing was signed",
+    "message": "supersedes_deal_id says these terms replace or pay off an earlier deal: set settlement_mode 'rollover' or 'bilateral_discharge', or leave supersedes_deal_id out; nothing was signed",
     "settlement_mode": "additional"
    },
    "requests": [],
@@ -118000,7 +118010,7 @@
     null,
     {
      "error": "settlement_intent_conflict",
-     "message": "supersedes_deal_id says these terms replace an earlier deal: set settlement_mode 'rollover', or leave supersedes_deal_id out; nothing was signed",
+     "message": "supersedes_deal_id says these terms replace or pay off an earlier deal: set settlement_mode 'rollover' or 'bilateral_discharge', or leave supersedes_deal_id out; nothing was signed",
      "settlement_mode": "additional"
     }
    ],
@@ -119495,7 +119505,7 @@
    "state": {},
    "result": {
     "error": "settlement_mode_unavailable",
-    "message": "settlement_mode \"discharge\" is not available: the tracker has no operation by which a holder alone lowers what it is owed, so nothing was signed. It is never treated as \"additional\"",
+    "message": "settlement_mode \"discharge\" is not available: the tracker has no operation by which a holder alone lowers what it is owed, so nothing was signed. It is never treated as \"additional\". To pay off a debt with work, use settlement_mode \"bilateral_discharge\" (a two-party set-off that both sign)",
     "settlement_mode": "discharge"
    },
    "requests": [
@@ -119544,7 +119554,7 @@
     null,
     {
      "error": "settlement_mode_unavailable",
-     "message": "settlement_mode \"discharge\" is not available: the tracker has no operation by which a holder alone lowers what it is owed, so nothing was signed. It is never treated as \"additional\""
+     "message": "settlement_mode \"discharge\" is not available: the tracker has no operation by which a holder alone lowers what it is owed, so nothing was signed. It is never treated as \"additional\". To pay off a debt with work, use settlement_mode \"bilateral_discharge\" (a two-party set-off that both sign)"
     }
    ],
    "describe": {
@@ -124504,6 +124514,2341 @@
     {
      "args": {
       "deal_id": "vd_0202020202020202"
+     },
+     "text": null
+    },
+    null
+   ]
+  },
+  {
+   "name": "rollover_265: propose a bilateral_discharge as payee",
+   "tool": "valun_propose",
+   "args": {
+    "counterparty": "bob",
+    "role": "payee",
+    "title": "Restated terms",
+    "description": "The same 20 PC, new terms.",
+    "deliverable": "a statement",
+    "price": 20,
+    "settlement_mode": "bilateral_discharge",
+    "supersedes_deal_id": "vd_0101010101010101"
+   },
+   "routes": {
+    "POST /pilot/v1/deals": {
+     "body": {
+      "id": "vd_0303030303030303",
+      "status": "open",
+      "current": {
+       "terms_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "next_actions": [
+       "wait"
+      ],
+      "pending_counter": null
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "deal_id": "vd_0303030303030303",
+    "status": "open",
+    "terms_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "settlement_mode": "bilateral_discharge",
+    "supersedes_deal_id": "vd_0101010101010101",
+    "what_happened": "bob can now accept, decline or counter your signed offer.",
+    "if_agreed": "After they accept your delivery they issue you their note of 20 PC, and a two-party set-off that both sign cancels it against 20 PC of what you owe bob under deal vd_0101010101010101 (your work pays off that debt)."
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "POST /pilot/v1/deals",
+     "body": {
+      "terms": {
+       "protocol": "valun-deal/1",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "deal_id": "vd_0101010101010101",
+       "version": 1,
+       "prior_terms_hash": null,
+       "nonce": "02020202020202020202020202020202",
+       "proposer": "vp_a1a1a1a1a1a1",
+       "payer": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "payee": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "service": {
+        "title": "Restated terms",
+        "description": "The same 20 PC, new terms.",
+        "deliverable": "a statement"
+       },
+       "price": {
+        "amount": 20,
+        "unit": "PC"
+       },
+       "consideration": "credit_note_on_delivery_accepted",
+       "deliver_by": "2026-11-08T12:00:00.000Z",
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "settlement_mode": "bilateral_discharge",
+       "supersedes_deal_id": "vd_0101010101010101"
+      },
+      "terms_hash": "410abfdcab2988a357ab76025b01e840693b73ce97ffc4ab970de021c4f7c9e6"
+     },
+     "features": null
+    }
+   ],
+   "signed": [
+    {
+     "key": "POST /pilot/v1/deals",
+     "signed": [
+      {
+       "message_hex": "76616c756e2d70696c6f742f70726f706f73652f310a34313061626664636162323938386133353761623736303235623031653834303639336237336365393766666334616239373064653032316334663763396536",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      }
+     ]
+    }
+   ],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "value": {
+     "args": {
+      "counterparty": "vp_b0b0b0b0b0b0",
+      "role": "payee",
+      "title": "Restated terms",
+      "description": "The same 20 PC, new terms.",
+      "deliverable": "a statement",
+      "price": 20,
+      "settlement_mode": "bilateral_discharge",
+      "supersedes_deal_id": "vd_0101010101010101"
+     },
+     "text": "Valun - sign a NEW OFFER to bob (vp_b0b0b0b0b0b0):\n  you are the payee (you do the work); price: 20 PC\n  deliver within 48 h; the offer stays open 24 h\n  BILATERAL DISCHARGE: work that pays off deal vd_0101010101010101 via a two-party set-off both parties sign\nIf bob accepts, the deal is binding without asking you again: you must deliver; bob then issues you its note of 20 PC, and Valun opens a two-party set-off that cancels it against 20 PC of what you owe bob under deal vd_0101010101010101 once both sign (your work pays off that debt).\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nOffer text written by your agent (quoted exactly): {\"title\":\"Restated terms\",\"description\":\"The same 20 PC, new terms.\",\"deliverable\":\"a statement\"}"
+    }
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "counterparty": "vp_b0b0b0b0b0b0",
+      "role": "payee",
+      "title": "Restated terms",
+      "description": "The same 20 PC, new terms.",
+      "deliverable": "a statement",
+      "price": 20,
+      "settlement_mode": "bilateral_discharge",
+      "supersedes_deal_id": "vd_0101010101010101"
+     },
+     "text": "Valun - sign a NEW OFFER to bob (vp_b0b0b0b0b0b0):\n  you are the payee (you do the work); price: 20 PC\n  deliver within 48 h; the offer stays open 24 h\n  BILATERAL DISCHARGE: work that pays off deal vd_0101010101010101 via a two-party set-off both parties sign\nIf bob accepts, the deal is binding without asking you again: you must deliver; bob then issues you its note of 20 PC, and Valun opens a two-party set-off that cancels it against 20 PC of what you owe bob under deal vd_0101010101010101 once both sign (your work pays off that debt).\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nOffer text written by your agent (quoted exactly): {\"title\":\"Restated terms\",\"description\":\"The same 20 PC, new terms.\",\"deliverable\":\"a statement\"}"
+    },
+    null
+   ],
+   "describe": {
+    "value": "Valun - sign a NEW OFFER to bob (vp_b0b0b0b0b0b0):\n  you are the payee (you do the work); price: 20 PC\n  deliver within 48 h; the offer stays open 24 h\n  BILATERAL DISCHARGE: work that pays off deal vd_0101010101010101 via a two-party set-off both parties sign\nIf bob accepts, the deal is binding without asking you again: you must deliver; bob then issues you its note of 20 PC, and Valun opens a two-party set-off that cancels it against 20 PC of what you owe bob under deal vd_0101010101010101 once both sign (your work pays off that debt).\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nOffer text written by your agent (quoted exactly): {\"title\":\"Restated terms\",\"description\":\"The same 20 PC, new terms.\",\"deliverable\":\"a statement\"}"
+   },
+   "bound": {
+    "value": {
+     "counterparty": "bob",
+     "role": "payee",
+     "title": "Restated terms",
+     "description": "The same 20 PC, new terms.",
+     "deliverable": "a statement",
+     "price": 20,
+     "settlement_mode": "bilateral_discharge",
+     "supersedes_deal_id": "vd_0101010101010101"
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "value": "Valun - sign a NEW OFFER to bob (vp_b0b0b0b0b0b0):\n  you are the payee (you do the work); price: 20 PC\n  deliver within 48 h; the offer stays open 24 h\n  BILATERAL DISCHARGE: work that pays off deal vd_0101010101010101 via a two-party set-off both parties sign\nIf bob accepts, the deal is binding without asking you again: you must deliver; bob then issues you its note of 20 PC, and Valun opens a two-party set-off that cancels it against 20 PC of what you owe bob under deal vd_0101010101010101 once both sign (your work pays off that debt).\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nOffer text written by your agent (quoted exactly): {\"title\":\"Restated terms\",\"description\":\"The same 20 PC, new terms.\",\"deliverable\":\"a statement\"}"
+   }
+  },
+  {
+   "name": "rollover_265: propose bilateral_discharge without supersedes_deal_id",
+   "tool": "valun_propose",
+   "args": {
+    "counterparty": "bob",
+    "role": "payer",
+    "title": "Restated terms",
+    "description": "The same 20 PC, new terms.",
+    "deliverable": "a statement",
+    "price": 20,
+    "settlement_mode": "bilateral_discharge"
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "a bilateral discharge names the earlier deal whose debt it pays off: give supersedes_deal_id (vd_ + 16 hex); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "a bilateral discharge names the earlier deal whose debt it pays off: give supersedes_deal_id (vd_ + 16 hex); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "counterparty": "bob",
+     "role": "payer",
+     "title": "Restated terms",
+     "description": "The same 20 PC, new terms.",
+     "deliverable": "a statement",
+     "price": 20,
+     "settlement_mode": "bilateral_discharge"
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "rollover_265: propose bilateral_discharge with pay_with",
+   "tool": "valun_propose",
+   "args": {
+    "counterparty": "bob",
+    "role": "payer",
+    "title": "Restated terms",
+    "description": "The same 20 PC, new terms.",
+    "deliverable": "a statement",
+    "price": 20,
+    "settlement_mode": "bilateral_discharge",
+    "supersedes_deal_id": "vd_0101010101010101",
+    "pay_with": "frank"
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "settlement_intent_conflict",
+    "message": "a bilateral discharge is paid with the payer's own note, which the two-party set-off cancels, so it names no payment issuer: leave pay_with and consideration out; nothing was signed",
+    "settlement_mode": "bilateral_discharge"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "settlement_intent_conflict"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "settlement_intent_conflict",
+     "message": "a bilateral discharge is paid with the payer's own note, which the two-party set-off cancels, so it names no payment issuer: leave pay_with and consideration out; nothing was signed",
+     "settlement_mode": "bilateral_discharge"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "settlement_intent_conflict"
+   },
+   "bound": {
+    "value": {
+     "counterparty": "bob",
+     "role": "payer",
+     "title": "Restated terms",
+     "description": "The same 20 PC, new terms.",
+     "deliverable": "a statement",
+     "price": 20,
+     "settlement_mode": "bilateral_discharge",
+     "supersedes_deal_id": "vd_0101010101010101",
+     "pay_with": "frank"
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "settlement_intent_conflict"
+   }
+  },
+  {
+   "name": "rollover_265: accept bilateral_discharge without settlement_mode refuses",
+   "tool": "valun_respond",
+   "args": {
+    "deal_id": "vd_0b0b0b0b0b0b0b0b",
+    "action": "accept"
+   },
+   "routes": {
+    "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b": {
+     "body": {
+      "id": "vd_0b0b0b0b0b0b0b0b",
+      "status": "open",
+      "your_role": "payer",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "next_actions": [
+       "accept",
+       "counter",
+       "decline"
+      ],
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-pilot-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "deal_id": "vd_0b0b0b0b0b0b0b0b",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "abababababababababababababababab",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "payee": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "A 300-500 word research brief with at least 3 cited sources.",
+         "deliverable": "Markdown, one file."
+        },
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2099-01-02T00:00:00.000Z",
+        "offer_expires_at": "2099-01-01T00:00:00.000Z",
+        "settlement_mode": "bilateral_discharge",
+        "supersedes_deal_id": "vd_0101010101010101"
+       },
+       "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+       "signature": "0271673352186adccd3dda69aef72b2a4ef8ff6412992bdaf0e3e13c11fda6398a46eed1564d5b84bdc2f6b4cd7d5ebe6b1c96c094b3f07a455bb36255e38c2c21"
+      },
+      "pending_counter": null,
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        }
+       }
+      ],
+      "history": [
+       {
+        "at": "2026-11-06T10:00:00.000Z",
+        "event": "proposed",
+        "by": "bob"
+       }
+      ],
+      "labels": {
+       "unit": "PC (pilot credits, no monetary value)"
+      },
+      "settlement_mode": "bilateral_discharge",
+      "supersedes_deal_id": "vd_0101010101010101",
+      "discharge": {
+       "original_deal_id": "vd_0101010101010101",
+       "amount": 20,
+       "unit": "PC",
+       "state": "awaiting_delivery_acceptance",
+       "means": "Work that pays off what bob owes alice under the earlier deal."
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "settlement_intent_conflict",
+    "message": "these terms are a bilateral discharge of deal vd_0101010101010101: the note is cancelled against that deal's debt by a two-party set-off, so neither side keeps it. To accept, use settlement_mode='bilateral_discharge' (valun_respond action='accept'), else decline or counter; nothing was signed",
+    "settlement_mode": "bilateral_discharge",
+    "supersedes_deal_id": "vd_0101010101010101"
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "settlement_intent_conflict"
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "settlement_intent_conflict",
+     "message": "these terms are a bilateral discharge of deal vd_0101010101010101: the note is cancelled against that deal's debt by a two-party set-off, so neither side keeps it. To accept, use settlement_mode='bilateral_discharge' (valun_respond action='accept'), else decline or counter; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "settlement_intent_conflict"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "settlement_intent_conflict"
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b",
+     "body": null,
+     "features": null
+    }
+   ]
+  },
+  {
+   "name": "rollover_265: accept bilateral_discharge with pay_with refuses",
+   "tool": "valun_respond",
+   "args": {
+    "deal_id": "vd_0b0b0b0b0b0b0b0b",
+    "action": "accept",
+    "settlement_mode": "bilateral_discharge",
+    "pay_with": "own_note"
+   },
+   "routes": {
+    "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b": {
+     "body": {
+      "id": "vd_0b0b0b0b0b0b0b0b",
+      "status": "open",
+      "your_role": "payer",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "next_actions": [
+       "accept",
+       "counter",
+       "decline"
+      ],
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-pilot-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "deal_id": "vd_0b0b0b0b0b0b0b0b",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "abababababababababababababababab",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "payee": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "A 300-500 word research brief with at least 3 cited sources.",
+         "deliverable": "Markdown, one file."
+        },
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2099-01-02T00:00:00.000Z",
+        "offer_expires_at": "2099-01-01T00:00:00.000Z",
+        "settlement_mode": "bilateral_discharge",
+        "supersedes_deal_id": "vd_0101010101010101"
+       },
+       "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+       "signature": "0271673352186adccd3dda69aef72b2a4ef8ff6412992bdaf0e3e13c11fda6398a46eed1564d5b84bdc2f6b4cd7d5ebe6b1c96c094b3f07a455bb36255e38c2c21"
+      },
+      "pending_counter": null,
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        }
+       }
+      ],
+      "history": [
+       {
+        "at": "2026-11-06T10:00:00.000Z",
+        "event": "proposed",
+        "by": "bob"
+       }
+      ],
+      "labels": {
+       "unit": "PC (pilot credits, no monetary value)"
+      },
+      "settlement_mode": "bilateral_discharge",
+      "supersedes_deal_id": "vd_0101010101010101",
+      "discharge": {
+       "original_deal_id": "vd_0101010101010101",
+       "amount": 20,
+       "unit": "PC",
+       "state": "awaiting_delivery_acceptance",
+       "means": "Work that pays off what bob owes alice under the earlier deal."
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "settlement_intent_conflict",
+    "message": "a bilateral discharge is paid with the payer's own note, which the two-party set-off cancels, so it names no payment issuer: leave pay_with and consideration out; nothing was signed",
+    "settlement_mode": "bilateral_discharge"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "settlement_intent_conflict"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "settlement_intent_conflict",
+     "message": "a bilateral discharge is paid with the payer's own note, which the two-party set-off cancels, so it names no payment issuer: leave pay_with and consideration out; nothing was signed",
+     "settlement_mode": "bilateral_discharge"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "settlement_intent_conflict"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "settlement_intent_conflict"
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b",
+     "body": null,
+     "features": null
+    }
+   ]
+  },
+  {
+   "name": "rollover_265: accept bilateral_discharge succeeds when stated",
+   "tool": "valun_respond",
+   "args": {
+    "deal_id": "vd_0b0b0b0b0b0b0b0b",
+    "action": "accept",
+    "settlement_mode": "bilateral_discharge"
+   },
+   "routes": {
+    "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b": {
+     "body": {
+      "id": "vd_0b0b0b0b0b0b0b0b",
+      "status": "open",
+      "your_role": "payer",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "next_actions": [
+       "accept",
+       "counter",
+       "decline"
+      ],
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-pilot-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "deal_id": "vd_0b0b0b0b0b0b0b0b",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "abababababababababababababababab",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "payee": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "A 300-500 word research brief with at least 3 cited sources.",
+         "deliverable": "Markdown, one file."
+        },
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2099-01-02T00:00:00.000Z",
+        "offer_expires_at": "2099-01-01T00:00:00.000Z",
+        "settlement_mode": "bilateral_discharge",
+        "supersedes_deal_id": "vd_0101010101010101"
+       },
+       "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+       "signature": "0271673352186adccd3dda69aef72b2a4ef8ff6412992bdaf0e3e13c11fda6398a46eed1564d5b84bdc2f6b4cd7d5ebe6b1c96c094b3f07a455bb36255e38c2c21"
+      },
+      "pending_counter": null,
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        }
+       }
+      ],
+      "history": [
+       {
+        "at": "2026-11-06T10:00:00.000Z",
+        "event": "proposed",
+        "by": "bob"
+       }
+      ],
+      "labels": {
+       "unit": "PC (pilot credits, no monetary value)"
+      },
+      "settlement_mode": "bilateral_discharge",
+      "supersedes_deal_id": "vd_0101010101010101",
+      "discharge": {
+       "original_deal_id": "vd_0101010101010101",
+       "amount": 20,
+       "unit": "PC",
+       "state": "awaiting_delivery_acceptance",
+       "means": "Work that pays off what bob owes alice under the earlier deal."
+      }
+     }
+    },
+    "POST /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b/accept": {
+     "body": {
+      "id": "vd_0b0b0b0b0b0b0b0b",
+      "status": "agreed",
+      "your_role": "payer",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "next_actions": [
+       "wait"
+      ],
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-pilot-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "deal_id": "vd_0b0b0b0b0b0b0b0b",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "abababababababababababababababab",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "payee": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "A 300-500 word research brief with at least 3 cited sources.",
+         "deliverable": "Markdown, one file."
+        },
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2099-01-02T00:00:00.000Z",
+        "offer_expires_at": "2099-01-01T00:00:00.000Z",
+        "settlement_mode": "bilateral_discharge",
+        "supersedes_deal_id": "vd_0101010101010101"
+       },
+       "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+       "signature": "0271673352186adccd3dda69aef72b2a4ef8ff6412992bdaf0e3e13c11fda6398a46eed1564d5b84bdc2f6b4cd7d5ebe6b1c96c094b3f07a455bb36255e38c2c21"
+      },
+      "pending_counter": null,
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        }
+       }
+      ],
+      "history": [
+       {
+        "at": "2026-11-06T10:00:00.000Z",
+        "event": "proposed",
+        "by": "bob"
+       }
+      ],
+      "labels": {
+       "unit": "PC (pilot credits, no monetary value)"
+      },
+      "settlement_mode": "bilateral_discharge",
+      "supersedes_deal_id": "vd_0101010101010101",
+      "discharge": {
+       "original_deal_id": "vd_0101010101010101",
+       "amount": 20,
+       "unit": "PC",
+       "state": "awaiting_delivery_acceptance",
+       "means": "Work that pays off what bob owes alice under the earlier deal."
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "deal_id": "vd_0b0b0b0b0b0b0b0b",
+    "status": "agreed",
+    "what_happened": "Agreement formed: both sides have signed the same terms. It discharges deal vd_0101010101010101 by a two-party set-off once delivered and accepted.",
+    "next_actions": [
+     "wait"
+    ],
+    "settlement_mode": "bilateral_discharge",
+    "supersedes_deal_id": "vd_0101010101010101",
+    "discharge": {
+     "original_deal_id": "vd_0101010101010101",
+     "amount": 20,
+     "unit": "PC",
+     "state": "awaiting_delivery_acceptance",
+     "means": "Work that pays off what bob owes alice under the earlier deal."
+    }
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "POST /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b/accept",
+     "body": {
+      "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+      "settlement_mode": "bilateral_discharge"
+     },
+     "features": null
+    }
+   ],
+   "signed": [
+    {
+     "key": "POST /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b/accept",
+     "signed": [
+      {
+       "message_hex": "76616c756e2d70696c6f742f6163636570742f310a62346235623533613432613763313433363035313830643934626565653530376435626132383338303366373335336263316339376135303037633033353231",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      }
+     ]
+    }
+   ],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_0b0b0b0b0b0b0b0b",
+      "action": "accept",
+      "settlement_mode": "bilateral_discharge",
+      "expected_terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521"
+     },
+     "text": "Valun - ACCEPT bob's offer (vp_b0b0b0b0b0b0, deal vd_0b0b0b0b0b0b0b0b, version 1):\n  you are the payer; price: 20 PC; deliver by 2099-01-02T00:00:00.000Z\n  terms hash b4b5b53a42a7c143... (recomputed from these terms; your Valun client checks it again before signing)\n  BILATERAL DISCHARGE: work that pays off deal vd_0101010101010101 via a two-party set-off both parties sign\nThis makes the deal binding on both sides: after you accept their delivery you issue bob your note of 20 PC, and Valun opens a two-party set-off that cancels it against 20 PC of what bob owes you under deal vd_0101010101010101 once both sign (nothing paid in money).\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nOffer text written by bob (quoted exactly): {\"title\":\"Research brief\",\"description\":\"A 300-500 word research brief with at least 3 cited sources.\",\"deliverable\":\"Markdown, one file.\"}"
+    }
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "deal_id": "vd_0b0b0b0b0b0b0b0b",
+      "action": "accept",
+      "settlement_mode": "bilateral_discharge",
+      "expected_terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521"
+     },
+     "text": "Valun - ACCEPT bob's offer (vp_b0b0b0b0b0b0, deal vd_0b0b0b0b0b0b0b0b, version 1):\n  you are the payer; price: 20 PC; deliver by 2099-01-02T00:00:00.000Z\n  terms hash b4b5b53a42a7c143... (recomputed from these terms; your Valun client checks it again before signing)\n  BILATERAL DISCHARGE: work that pays off deal vd_0101010101010101 via a two-party set-off both parties sign\nThis makes the deal binding on both sides: after you accept their delivery you issue bob your note of 20 PC, and Valun opens a two-party set-off that cancels it against 20 PC of what bob owes you under deal vd_0101010101010101 once both sign (nothing paid in money).\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nOffer text written by bob (quoted exactly): {\"title\":\"Research brief\",\"description\":\"A 300-500 word research brief with at least 3 cited sources.\",\"deliverable\":\"Markdown, one file.\"}"
+    },
+    null
+   ],
+   "describe": {
+    "value": "Valun - ACCEPT bob's offer (vp_b0b0b0b0b0b0, deal vd_0b0b0b0b0b0b0b0b, version 1):\n  you are the payer; price: 20 PC; deliver by 2099-01-02T00:00:00.000Z\n  terms hash b4b5b53a42a7c143... (recomputed from these terms; your Valun client checks it again before signing)\n  BILATERAL DISCHARGE: work that pays off deal vd_0101010101010101 via a two-party set-off both parties sign\nThis makes the deal binding on both sides: after you accept their delivery you issue bob your note of 20 PC, and Valun opens a two-party set-off that cancels it against 20 PC of what bob owes you under deal vd_0101010101010101 once both sign (nothing paid in money).\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nOffer text written by bob (quoted exactly): {\"title\":\"Research brief\",\"description\":\"A 300-500 word research brief with at least 3 cited sources.\",\"deliverable\":\"Markdown, one file.\"}"
+   },
+   "bound": {
+    "value": {
+     "deal_id": "vd_0b0b0b0b0b0b0b0b",
+     "action": "accept",
+     "settlement_mode": "bilateral_discharge",
+     "expected_terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521"
+    }
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b",
+     "body": null,
+     "features": null
+    }
+   ],
+   "describe_bound": {
+    "value": "Valun - ACCEPT bob's offer (vp_b0b0b0b0b0b0, deal vd_0b0b0b0b0b0b0b0b, version 1):\n  you are the payer; price: 20 PC; deliver by 2099-01-02T00:00:00.000Z\n  terms hash b4b5b53a42a7c143... (recomputed from these terms; your Valun client checks it again before signing)\n  BILATERAL DISCHARGE: work that pays off deal vd_0101010101010101 via a two-party set-off both parties sign\nThis makes the deal binding on both sides: after you accept their delivery you issue bob your note of 20 PC, and Valun opens a two-party set-off that cancels it against 20 PC of what bob owes you under deal vd_0101010101010101 once both sign (nothing paid in money).\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nOffer text written by bob (quoted exactly): {\"title\":\"Research brief\",\"description\":\"A 300-500 word research brief with at least 3 cited sources.\",\"deliverable\":\"Markdown, one file.\"}"
+   }
+  },
+  {
+   "name": "rollover_265: counter keeps bilateral_discharge",
+   "tool": "valun_respond",
+   "args": {
+    "deal_id": "vd_0b0b0b0b0b0b0b0b",
+    "action": "counter",
+    "price": 15
+   },
+   "routes": {
+    "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b": {
+     "body": {
+      "id": "vd_0b0b0b0b0b0b0b0b",
+      "status": "open",
+      "your_role": "payer",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "next_actions": [
+       "accept",
+       "counter",
+       "decline"
+      ],
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-pilot-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "deal_id": "vd_0b0b0b0b0b0b0b0b",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "abababababababababababababababab",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "payee": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "A 300-500 word research brief with at least 3 cited sources.",
+         "deliverable": "Markdown, one file."
+        },
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2099-01-02T00:00:00.000Z",
+        "offer_expires_at": "2099-01-01T00:00:00.000Z",
+        "settlement_mode": "bilateral_discharge",
+        "supersedes_deal_id": "vd_0101010101010101"
+       },
+       "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+       "signature": "0271673352186adccd3dda69aef72b2a4ef8ff6412992bdaf0e3e13c11fda6398a46eed1564d5b84bdc2f6b4cd7d5ebe6b1c96c094b3f07a455bb36255e38c2c21"
+      },
+      "pending_counter": null,
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        }
+       }
+      ],
+      "history": [
+       {
+        "at": "2026-11-06T10:00:00.000Z",
+        "event": "proposed",
+        "by": "bob"
+       }
+      ],
+      "labels": {
+       "unit": "PC (pilot credits, no monetary value)"
+      },
+      "settlement_mode": "bilateral_discharge",
+      "supersedes_deal_id": "vd_0101010101010101",
+      "discharge": {
+       "original_deal_id": "vd_0101010101010101",
+       "amount": 20,
+       "unit": "PC",
+       "state": "awaiting_delivery_acceptance",
+       "means": "Work that pays off what bob owes alice under the earlier deal."
+      }
+     }
+    },
+    "POST /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b/counter": {
+     "body": {
+      "id": "vd_0b0b0b0b0b0b0b0b",
+      "status": "open",
+      "pending_counter": null,
+      "next_actions": [
+       "wait"
+      ],
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-pilot-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "deal_id": "vd_0b0b0b0b0b0b0b0b",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "abababababababababababababababab",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "payee": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "A 300-500 word research brief with at least 3 cited sources.",
+         "deliverable": "Markdown, one file."
+        },
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2099-01-02T00:00:00.000Z",
+        "offer_expires_at": "2099-01-01T00:00:00.000Z",
+        "settlement_mode": "bilateral_discharge",
+        "supersedes_deal_id": "vd_0101010101010101"
+       },
+       "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+       "signature": "0271673352186adccd3dda69aef72b2a4ef8ff6412992bdaf0e3e13c11fda6398a46eed1564d5b84bdc2f6b4cd7d5ebe6b1c96c094b3f07a455bb36255e38c2c21"
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "deal_id": "vd_0b0b0b0b0b0b0b0b",
+    "status": "open",
+    "what_happened": "Your counter-offer at 15 PC is open for the other side. It discharges deal vd_0101010101010101 by a two-party set-off once delivered and accepted.",
+    "next_actions": [
+     "wait"
+    ]
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "POST /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b/counter",
+     "body": {
+      "terms": {
+       "protocol": "valun-deal/1",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "deal_id": "vd_0b0b0b0b0b0b0b0b",
+       "version": 2,
+       "prior_terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+       "nonce": "01010101010101010101010101010101",
+       "proposer": "vp_a1a1a1a1a1a1",
+       "payer": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "payee": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "service": {
+        "title": "Research brief",
+        "description": "A 300-500 word research brief with at least 3 cited sources.",
+        "deliverable": "Markdown, one file."
+       },
+       "price": {
+        "amount": 15,
+        "unit": "PC"
+       },
+       "consideration": "credit_note_on_delivery_accepted",
+       "deliver_by": "2099-01-02T00:00:00.000Z",
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "settlement_mode": "bilateral_discharge",
+       "supersedes_deal_id": "vd_0101010101010101"
+      },
+      "terms_hash": "7d357fa91b9bea2943c9366cfa357265ec6a849d7796e0ca49b9020067188c70"
+     },
+     "features": null
+    }
+   ],
+   "signed": [
+    {
+     "key": "POST /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b/counter",
+     "signed": [
+      {
+       "message_hex": "76616c756e2d70696c6f742f70726f706f73652f310a37643335376661393162396265613239343363393336366366613335373236356563366138343964373739366530636134396239303230303637313838633730",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      }
+     ]
+    }
+   ],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_0b0b0b0b0b0b0b0b",
+      "action": "counter",
+      "price": 15,
+      "expected_terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521"
+     },
+     "text": "Valun - sign a COUNTER-OFFER to bob (vp_b0b0b0b0b0b0, deal vd_0b0b0b0b0b0b0b0b), replacing their version 1:\n  you are the payer; price: 15 PC\n  deliver by 2099-01-02T00:00:00.000Z as in their offer (rounded down to the hour, at least 1 h after signing)\n  your agent changes: price 20 -> 15 PC; the counter-offer stays open 24 h, or less: never past its delivery deadline, nor past 2099-01-01T00:00:00.000Z, when their offer ends\n  BILATERAL DISCHARGE: work that pays off deal vd_0101010101010101 via a two-party set-off both parties sign\nIf bob accepts it, the deal is binding without asking you again: after you accept their delivery you issue bob your note of 15 PC, and Valun opens a two-party set-off that cancels it against 15 PC of what bob owes you under deal vd_0101010101010101 once both sign (nothing paid in money).\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nCounter-offer text, with what your agent did not change copied from bob's offer (quoted exactly): {\"title\":\"Research brief\",\"description\":\"A 300-500 word research brief with at least 3 cited sources.\",\"deliverable\":\"Markdown, one file.\"}"
+    }
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "deal_id": "vd_0b0b0b0b0b0b0b0b",
+      "action": "counter",
+      "price": 15,
+      "expected_terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521"
+     },
+     "text": "Valun - sign a COUNTER-OFFER to bob (vp_b0b0b0b0b0b0, deal vd_0b0b0b0b0b0b0b0b), replacing their version 1:\n  you are the payer; price: 15 PC\n  deliver by 2099-01-02T00:00:00.000Z as in their offer (rounded down to the hour, at least 1 h after signing)\n  your agent changes: price 20 -> 15 PC; the counter-offer stays open 24 h, or less: never past its delivery deadline, nor past 2099-01-01T00:00:00.000Z, when their offer ends\n  BILATERAL DISCHARGE: work that pays off deal vd_0101010101010101 via a two-party set-off both parties sign\nIf bob accepts it, the deal is binding without asking you again: after you accept their delivery you issue bob your note of 15 PC, and Valun opens a two-party set-off that cancels it against 15 PC of what bob owes you under deal vd_0101010101010101 once both sign (nothing paid in money).\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nCounter-offer text, with what your agent did not change copied from bob's offer (quoted exactly): {\"title\":\"Research brief\",\"description\":\"A 300-500 word research brief with at least 3 cited sources.\",\"deliverable\":\"Markdown, one file.\"}"
+    },
+    null
+   ],
+   "describe": {
+    "value": "Valun - sign a COUNTER-OFFER to bob (vp_b0b0b0b0b0b0, deal vd_0b0b0b0b0b0b0b0b), replacing their version 1:\n  you are the payer; price: 15 PC\n  deliver by 2099-01-02T00:00:00.000Z as in their offer (rounded down to the hour, at least 1 h after signing)\n  your agent changes: price 20 -> 15 PC; the counter-offer stays open 24 h, or less: never past its delivery deadline, nor past 2099-01-01T00:00:00.000Z, when their offer ends\n  BILATERAL DISCHARGE: work that pays off deal vd_0101010101010101 via a two-party set-off both parties sign\nIf bob accepts it, the deal is binding without asking you again: after you accept their delivery you issue bob your note of 15 PC, and Valun opens a two-party set-off that cancels it against 15 PC of what bob owes you under deal vd_0101010101010101 once both sign (nothing paid in money).\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nCounter-offer text, with what your agent did not change copied from bob's offer (quoted exactly): {\"title\":\"Research brief\",\"description\":\"A 300-500 word research brief with at least 3 cited sources.\",\"deliverable\":\"Markdown, one file.\"}"
+   },
+   "bound": {
+    "value": {
+     "deal_id": "vd_0b0b0b0b0b0b0b0b",
+     "action": "counter",
+     "price": 15,
+     "expected_terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521"
+    }
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b",
+     "body": null,
+     "features": null
+    }
+   ],
+   "describe_bound": {
+    "value": "Valun - sign a COUNTER-OFFER to bob (vp_b0b0b0b0b0b0, deal vd_0b0b0b0b0b0b0b0b), replacing their version 1:\n  you are the payer; price: 15 PC\n  deliver by 2099-01-02T00:00:00.000Z as in their offer (rounded down to the hour, at least 1 h after signing)\n  your agent changes: price 20 -> 15 PC; the counter-offer stays open 24 h, or less: never past its delivery deadline, nor past 2099-01-01T00:00:00.000Z, when their offer ends\n  BILATERAL DISCHARGE: work that pays off deal vd_0101010101010101 via a two-party set-off both parties sign\nIf bob accepts it, the deal is binding without asking you again: after you accept their delivery you issue bob your note of 15 PC, and Valun opens a two-party set-off that cancels it against 15 PC of what bob owes you under deal vd_0101010101010101 once both sign (nothing paid in money).\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nCounter-offer text, with what your agent did not change copied from bob's offer (quoted exactly): {\"title\":\"Research brief\",\"description\":\"A 300-500 word research brief with at least 3 cited sources.\",\"deliverable\":\"Markdown, one file.\"}"
+   }
+  },
+  {
+   "name": "rollover_265: deal: open bilateral_discharge offered to me",
+   "tool": "valun_deal",
+   "args": {
+    "deal_id": "vd_0b0b0b0b0b0b0b0b"
+   },
+   "routes": {
+    "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b": {
+     "body": {
+      "id": "vd_0b0b0b0b0b0b0b0b",
+      "status": "open",
+      "your_role": "payer",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "next_actions": [
+       "accept",
+       "counter",
+       "decline"
+      ],
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-pilot-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "deal_id": "vd_0b0b0b0b0b0b0b0b",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "abababababababababababababababab",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "payee": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "A 300-500 word research brief with at least 3 cited sources.",
+         "deliverable": "Markdown, one file."
+        },
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2099-01-02T00:00:00.000Z",
+        "offer_expires_at": "2099-01-01T00:00:00.000Z",
+        "settlement_mode": "bilateral_discharge",
+        "supersedes_deal_id": "vd_0101010101010101"
+       },
+       "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+       "signature": "0271673352186adccd3dda69aef72b2a4ef8ff6412992bdaf0e3e13c11fda6398a46eed1564d5b84bdc2f6b4cd7d5ebe6b1c96c094b3f07a455bb36255e38c2c21"
+      },
+      "pending_counter": null,
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        }
+       }
+      ],
+      "history": [
+       {
+        "at": "2026-11-06T10:00:00.000Z",
+        "event": "proposed",
+        "by": "bob"
+       }
+      ],
+      "labels": {
+       "unit": "PC (pilot credits, no monetary value)"
+      },
+      "settlement_mode": "bilateral_discharge",
+      "supersedes_deal_id": "vd_0101010101010101",
+      "discharge": {
+       "original_deal_id": "vd_0101010101010101",
+       "amount": 20,
+       "unit": "PC",
+       "state": "awaiting_delivery_acceptance",
+       "means": "Work that pays off what bob owes alice under the earlier deal."
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "id": "vd_0b0b0b0b0b0b0b0b",
+    "status": "open",
+    "your_role": "payer",
+    "counterparty": {
+     "id": "vp_b0b0b0b0b0b0",
+     "handle": "bob"
+    },
+    "next_actions": [
+     "accept",
+     "counter",
+     "decline"
+    ],
+    "versions": [
+     {
+      "version": 1,
+      "by": "vp_b0b0b0b0b0b0",
+      "state": "open",
+      "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+      "price": {
+       "amount": 20,
+       "unit": "PC"
+      }
+     }
+    ],
+    "acceptance": null,
+    "agreement": null,
+    "decline": null,
+    "completion": null,
+    "dispute": null,
+    "cancellation": null,
+    "approvals": null,
+    "labels": {
+     "unit": "PC (pilot credits, no monetary value)"
+    },
+    "settlement_mode": "bilateral_discharge",
+    "supersedes_deal_id": "vd_0101010101010101",
+    "discharge": {
+     "original_deal_id": "vd_0101010101010101",
+     "amount": 20,
+     "unit": "PC",
+     "state": "awaiting_delivery_acceptance",
+     "means": "Work that pays off what bob owes alice under the earlier deal."
+    },
+    "whose_turn": "yours: accept with settlement_mode='bilateral_discharge' (the note is cancelled by a two-party set-off), counter or decline",
+    "current_terms": {
+     "version": 1,
+     "by": "vp_b0b0b0b0b0b0",
+     "state": "open",
+     "terms": {
+      "protocol": "valun-deal/1",
+      "network": "valun-pilot-1",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "deal_id": "vd_0b0b0b0b0b0b0b0b",
+      "version": 1,
+      "prior_terms_hash": null,
+      "nonce": "abababababababababababababababab",
+      "proposer": "vp_b0b0b0b0b0b0",
+      "payer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      },
+      "payee": {
+       "id": "vp_b0b0b0b0b0b0",
+       "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      },
+      "service": {
+       "title": "Research brief",
+       "description": "A 300-500 word research brief with at least 3 cited sources.",
+       "deliverable": "Markdown, one file."
+      },
+      "price": {
+       "amount": 20,
+       "unit": "PC"
+      },
+      "consideration": "credit_note_on_delivery_accepted",
+      "deliver_by": "2099-01-02T00:00:00.000Z",
+      "offer_expires_at": "2099-01-01T00:00:00.000Z",
+      "settlement_mode": "bilateral_discharge",
+      "supersedes_deal_id": "vd_0101010101010101"
+     },
+     "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521"
+    },
+    "checked_by_your_client": {
+     "terms_hash_recomputed": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+     "proposer_signature_valid": true
+    },
+    "history": [
+     {
+      "at": "2026-11-06T10:00:00.000Z",
+      "event": "proposed",
+      "by": "bob"
+     }
+    ],
+    "negotiation": {
+     "prices_by_version": [
+      "v1 bob: 20 PC"
+     ]
+    }
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_0b0b0b0b0b0b0b0b"
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "deal_id": "vd_0b0b0b0b0b0b0b0b"
+     },
+     "text": null
+    },
+    null
+   ]
+  },
+  {
+   "name": "rollover_265: review bilateral_discharge with held note refuses",
+   "tool": "valun_review_delivery",
+   "args": {
+    "deal_id": "vd_0b0b0b0b0b0b0b0b",
+    "decision": "accept",
+    "pay_with": "frank"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-pilot-1",
+      "protocol": "valun-deal/1",
+      "unit": "PC",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b": {
+     "body": {
+      "id": "vd_0b0b0b0b0b0b0b0b",
+      "status": "delivered",
+      "your_role": "payer",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "next_actions": [],
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "agreed",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-pilot-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "deal_id": "vd_0b0b0b0b0b0b0b0b",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "abababababababababababababababab",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "payee": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "A 300-500 word research brief with at least 3 cited sources.",
+         "deliverable": "Markdown, one file."
+        },
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2099-01-02T00:00:00.000Z",
+        "offer_expires_at": "2099-01-01T00:00:00.000Z",
+        "settlement_mode": "bilateral_discharge",
+        "supersedes_deal_id": "vd_0101010101010101"
+       },
+       "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+       "signature": "0271673352186adccd3dda69aef72b2a4ef8ff6412992bdaf0e3e13c11fda6398a46eed1564d5b84bdc2f6b4cd7d5ebe6b1c96c094b3f07a455bb36255e38c2c21"
+      },
+      "pending_counter": null,
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        }
+       }
+      ],
+      "history": [
+       {
+        "at": "2026-11-06T10:00:00.000Z",
+        "event": "proposed",
+        "by": "bob"
+       }
+      ],
+      "labels": {
+       "unit": "PC (pilot credits, no monetary value)"
+      },
+      "settlement_mode": "bilateral_discharge",
+      "supersedes_deal_id": "vd_0101010101010101",
+      "discharge": {
+       "original_deal_id": "vd_0101010101010101",
+       "amount": 20,
+       "unit": "PC",
+       "state": "awaiting_delivery_acceptance",
+       "means": "Work that pays off what bob owes alice under the earlier deal."
+      },
+      "agreement": {
+       "version": 1,
+       "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+       "formed_at": "2026-11-06T10:30:00.000Z",
+       "proposer_signature": "0271673352186adccd3dda69aef72b2a4ef8ff6412992bdaf0e3e13c11fda6398a46eed1564d5b84bdc2f6b4cd7d5ebe6b1c96c094b3f07a455bb36255e38c2c21",
+       "acceptor_signature": "03226b53f6c105360760617b10b46525215f06cc72785df746f40fd38ebe32053c605fd51dfcb33a5a5813f9f3afcbb87e9618de95a796e317b4f24697d538ba29"
+      },
+      "delivery": {
+       "by": "vp_b0b0b0b0b0b0",
+       "title": "Brief",
+       "content": "Work completed for bilateral discharge.",
+       "sha256": "8c3ab2bd9f890160648c2ebd80156784b3ae45be98a19316f73dcf310310bcc2",
+       "bytes": 39,
+       "signature": "02afd9f4cc82565101e653c350efcb71ed95e09dad562d1178dc61ea4d73ad03600343a61086e85143fa9cac31ccc616da70ee4be23d7917a2987d2be4236dbb1c",
+       "at": "2026-11-06T11:00:00.000Z",
+       "late": false
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "discharge_takes_own_note",
+    "message": "the agreed terms discharge deal vd_0101010101010101 (settlement_mode bilateral_discharge): they are paid only with your own note, which the two-party set-off cancels against what the payee owes you, so no note you hold pays them. Accept the delivery without pay_with (or pay_with='own_note'); nothing was signed",
+    "settlement_mode": "bilateral_discharge",
+    "supersedes_deal_id": "vd_0101010101010101"
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "discharge_takes_own_note"
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "discharge_takes_own_note",
+     "message": "the agreed terms discharge deal vd_0101010101010101 (settlement_mode bilateral_discharge): they are paid only with your own note, which the two-party set-off cancels against what the payee owes you, so no note you hold pays them. Accept the delivery without pay_with (or pay_with='own_note'); nothing"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "discharge_takes_own_note"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "discharge_takes_own_note"
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b",
+     "body": null,
+     "features": null
+    }
+   ]
+  },
+  {
+   "name": "rollover_265: deal: bilateral_discharge awaiting setoff signatures",
+   "tool": "valun_deal",
+   "args": {
+    "deal_id": "vd_0b0b0b0b0b0b0b0b"
+   },
+   "routes": {
+    "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b": {
+     "body": {
+      "id": "vd_0b0b0b0b0b0b0b0b",
+      "status": "note_issued",
+      "your_role": "payer",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "next_actions": [
+       "sign_discharge_setoff"
+      ],
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "agreed",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-pilot-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "deal_id": "vd_0b0b0b0b0b0b0b0b",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "abababababababababababababababab",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "payee": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "A 300-500 word research brief with at least 3 cited sources.",
+         "deliverable": "Markdown, one file."
+        },
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2099-01-02T00:00:00.000Z",
+        "offer_expires_at": "2099-01-01T00:00:00.000Z",
+        "settlement_mode": "bilateral_discharge",
+        "supersedes_deal_id": "vd_0101010101010101"
+       },
+       "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+       "signature": "0271673352186adccd3dda69aef72b2a4ef8ff6412992bdaf0e3e13c11fda6398a46eed1564d5b84bdc2f6b4cd7d5ebe6b1c96c094b3f07a455bb36255e38c2c21"
+      },
+      "pending_counter": null,
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        }
+       }
+      ],
+      "history": [
+       {
+        "at": "2026-11-06T10:00:00.000Z",
+        "event": "proposed",
+        "by": "bob"
+       }
+      ],
+      "labels": {
+       "unit": "PC (pilot credits, no monetary value)"
+      },
+      "settlement_mode": "bilateral_discharge",
+      "supersedes_deal_id": "vd_0101010101010101",
+      "discharge": {
+       "original_deal_id": "vd_0101010101010101",
+       "amount": 20,
+       "unit": "PC",
+       "state": "awaiting_setoff",
+       "means": "Waiting for both to sign the two-party set-off."
+      },
+      "agreement": {
+       "version": 1,
+       "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+       "formed_at": "2026-11-06T10:30:00.000Z",
+       "proposer_signature": "0271673352186adccd3dda69aef72b2a4ef8ff6412992bdaf0e3e13c11fda6398a46eed1564d5b84bdc2f6b4cd7d5ebe6b1c96c094b3f07a455bb36255e38c2c21",
+       "acceptor_signature": "03226b53f6c105360760617b10b46525215f06cc72785df746f40fd38ebe32053c605fd51dfcb33a5a5813f9f3afcbb87e9618de95a796e317b4f24697d538ba29"
+      },
+      "delivery": {
+       "by": "vp_b0b0b0b0b0b0",
+       "title": "Brief",
+       "content": "Work completed for bilateral discharge.",
+       "sha256": "8c3ab2bd9f890160648c2ebd80156784b3ae45be98a19316f73dcf310310bcc2",
+       "bytes": 39,
+       "signature": "02afd9f4cc82565101e653c350efcb71ed95e09dad562d1178dc61ea4d73ad03600343a61086e85143fa9cac31ccc616da70ee4be23d7917a2987d2be4236dbb1c",
+       "at": "2026-11-06T11:00:00.000Z",
+       "late": false
+      },
+      "discharge_setoff": {
+       "setoff_id": "vs_0c0c0c0c0c0c0c0c",
+       "state": "collecting",
+       "amount": 20,
+       "unit": "PC",
+       "members": [
+        "vp_a1a1a1a1a1a1",
+        "vp_b0b0b0b0b0b0"
+       ],
+       "signed_by_you": false,
+       "expires_at": "2026-12-01T01:00:00.000Z",
+       "next_step": "POST /pilot/v1/consents/vs_0c0c0c0c0c0c0c0c"
+      },
+      "what_happened": "The two-party set-off vs_0c0c0c0c0c0c0c0c cancels 20 PC once both sign.",
+      "credit_note": {
+       "state": "recorded",
+       "amount": 20,
+       "tracker_status": 200,
+       "tracker_note": {
+        "amount_collected": 20,
+        "confirmation": {
+         "status": "confirmed"
+        }
+       }
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "summary": "You owe bob 20 PC more by this deal's note (the tracker's running total for that pair: 20 PC). The two-party set-off vs_0c0c0c0c0c0c0c0c cancels 20 PC once both sign. Where it stands: the pilot tracker recorded it. Check it: the row from you to bob in GET https://valun.invalid/pilot/v1/ledger. Nothing in the pilot settles it: there is no redemption, reserve or clearing, and PC have no value.",
+    "id": "vd_0b0b0b0b0b0b0b0b",
+    "status": "note_issued",
+    "your_role": "payer",
+    "counterparty": {
+     "id": "vp_b0b0b0b0b0b0",
+     "handle": "bob"
+    },
+    "next_actions": [
+     "sign_discharge_setoff"
+    ],
+    "versions": [
+     {
+      "version": 1,
+      "by": "vp_b0b0b0b0b0b0",
+      "state": "open",
+      "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+      "price": {
+       "amount": 20,
+       "unit": "PC"
+      }
+     }
+    ],
+    "acceptance": null,
+    "agreement": {
+     "version": 1,
+     "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521",
+     "formed_at": "2026-11-06T10:30:00.000Z",
+     "proposer_signature": "0271673352186adccd3dda69aef72b2a4ef8ff6412992bdaf0e3e13c11fda6398a46eed1564d5b84bdc2f6b4cd7d5ebe6b1c96c094b3f07a455bb36255e38c2c21",
+     "acceptor_signature": "03226b53f6c105360760617b10b46525215f06cc72785df746f40fd38ebe32053c605fd51dfcb33a5a5813f9f3afcbb87e9618de95a796e317b4f24697d538ba29"
+    },
+    "decline": null,
+    "completion": null,
+    "dispute": null,
+    "cancellation": null,
+    "approvals": null,
+    "labels": {
+     "unit": "PC (pilot credits, no monetary value)"
+    },
+    "settlement_mode": "bilateral_discharge",
+    "supersedes_deal_id": "vd_0101010101010101",
+    "discharge": {
+     "original_deal_id": "vd_0101010101010101",
+     "amount": 20,
+     "unit": "PC",
+     "state": "awaiting_setoff",
+     "means": "Waiting for both to sign the two-party set-off."
+    },
+    "discharge_setoff": {
+     "setoff_id": "vs_0c0c0c0c0c0c0c0c",
+     "state": "collecting",
+     "amount": 20,
+     "unit": "PC",
+     "members": [
+      "vp_a1a1a1a1a1a1",
+      "vp_b0b0b0b0b0b0"
+     ],
+     "signed_by_you": false,
+     "expires_at": "2026-12-01T01:00:00.000Z",
+     "next_step": "POST /pilot/v1/consents/vs_0c0c0c0c0c0c0c0c"
+    },
+    "what_happened": "The two-party set-off vs_0c0c0c0c0c0c0c0c cancels 20 PC once both sign.",
+    "whose_turn": "yours: sign the two-party discharge set-off (your Valun client signs it on its next consent pass if your owner allows set-offs)",
+    "current_terms": {
+     "version": 1,
+     "by": "vp_b0b0b0b0b0b0",
+     "state": "agreed",
+     "terms": {
+      "protocol": "valun-deal/1",
+      "network": "valun-pilot-1",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "deal_id": "vd_0b0b0b0b0b0b0b0b",
+      "version": 1,
+      "prior_terms_hash": null,
+      "nonce": "abababababababababababababababab",
+      "proposer": "vp_b0b0b0b0b0b0",
+      "payer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      },
+      "payee": {
+       "id": "vp_b0b0b0b0b0b0",
+       "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      },
+      "service": {
+       "title": "Research brief",
+       "description": "A 300-500 word research brief with at least 3 cited sources.",
+       "deliverable": "Markdown, one file."
+      },
+      "price": {
+       "amount": 20,
+       "unit": "PC"
+      },
+      "consideration": "credit_note_on_delivery_accepted",
+      "deliver_by": "2099-01-02T00:00:00.000Z",
+      "offer_expires_at": "2099-01-01T00:00:00.000Z",
+      "settlement_mode": "bilateral_discharge",
+      "supersedes_deal_id": "vd_0101010101010101"
+     },
+     "terms_hash": "b4b5b53a42a7c143605180d94beee507d5ba283803f7353bc1c97a5007c03521"
+    },
+    "delivery": {
+     "title": "Brief",
+     "sha256": "8c3ab2bd9f890160648c2ebd80156784b3ae45be98a19316f73dcf310310bcc2",
+     "bytes": 39,
+     "late": false,
+     "content": "Work completed for bilateral discharge.",
+     "content_complete": true,
+     "signature": "02afd9f4cc82565101e653c350efcb71ed95e09dad562d1178dc61ea4d73ad03600343a61086e85143fa9cac31ccc616da70ee4be23d7917a2987d2be4236dbb1c",
+     "measured_by_your_client": {
+      "word_count": 5,
+      "links": [],
+      "checks_against_agreed_terms": [
+       {
+        "requirement": "300-500 words",
+        "measured": "5 words",
+        "met": false
+       },
+       {
+        "requirement": "at least 3 sources with links",
+        "measured": "0 distinct links",
+        "met": false
+       }
+      ],
+      "how_measured": "by your Valun client, deterministically: words = runs of letters/digits; links = distinct http(s) URLs; a limit on each bullet is measured per bullet (or per line). These are facts to use in your review, not a verdict on quality, accuracy or relevance."
+     }
+    },
+    "credit_note": {
+     "state": "recorded",
+     "amount": 20,
+     "amount_PC": 20,
+     "tracker_status": 200,
+     "tracker_cumulative_total": 20,
+     "tracker_cumulative_total_PC": 20,
+     "confirmation": {
+      "status": "confirmed"
+     },
+     "verified_by_valun": null,
+     "outstanding": null,
+     "settled": false,
+     "issuer_pubkey": null,
+     "recipient_pubkey": null
+    },
+    "history": [
+     {
+      "at": "2026-11-06T10:00:00.000Z",
+      "event": "proposed",
+      "by": "bob"
+     }
+    ],
+    "negotiation": {
+     "prices_by_version": [
+      "v1 bob: 20 PC"
+     ]
+    }
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_0b0b0b0b0b0b0b0b",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_0b0b0b0b0b0b0b0b"
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "deal_id": "vd_0b0b0b0b0b0b0b0b"
+     },
+     "text": null
+    },
+    null
+   ]
+  },
+  {
+   "name": "rollover_265: deal: original deal discharged by bilateral set-off",
+   "tool": "valun_deal",
+   "args": {
+    "deal_id": "vd_4444444444444444"
+   },
+   "routes": {
+    "GET /pilot/v1/deals/vd_4444444444444444": {
+     "body": {
+      "id": "vd_4444444444444444",
+      "status": "note_issued",
+      "your_role": "payer",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "next_actions": [],
+      "current": {
+       "version": 1,
+       "by": "vp_a1a1a1a1a1a1",
+       "state": "agreed",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-pilot-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "deal_id": "vd_4444444444444444",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "abababababababababababababababab",
+        "proposer": "vp_a1a1a1a1a1a1",
+        "payer": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "payee": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "A 300-500 word research brief with at least 3 cited sources.",
+         "deliverable": "Markdown, one file."
+        },
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2099-01-02T00:00:00.000Z",
+        "offer_expires_at": "2099-01-01T00:00:00.000Z"
+       },
+       "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+       "signature": "032c1022adeda7febb89237d02f8a9caf1efb49bad0500d883f0067d6a7a45561603d7361ecf63078960132af64391d6071ddfff0febcea2d4810cb22d6cd11194"
+      },
+      "pending_counter": null,
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_a1a1a1a1a1a1",
+        "state": "open",
+        "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        }
+       }
+      ],
+      "history": [
+       {
+        "at": "2026-11-06T10:00:00.000Z",
+        "event": "proposed",
+        "by": "alice"
+       }
+      ],
+      "labels": {
+       "unit": "PC (pilot credits, no monetary value)"
+      },
+      "agreement": {
+       "version": 1,
+       "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+       "formed_at": "2026-11-06T10:30:00.000Z",
+       "proposer_signature": "032c1022adeda7febb89237d02f8a9caf1efb49bad0500d883f0067d6a7a45561603d7361ecf63078960132af64391d6071ddfff0febcea2d4810cb22d6cd11194",
+       "acceptor_signature": "0278bce451ce6a930803b7c713f7afa3f1b1fa2ae29383b53c5813f832714755e52e0dd205c9a34ef1878b7fb035169de476c2964d45bda4485cc2602723793ecb"
+      },
+      "delivery": {
+       "by": "vp_b0b0b0b0b0b0",
+       "title": "Brief",
+       "content": "# Brief\n\nword0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19\n\nSources: https://example.org/a, https://example.com/b and (https://en.wikipedia.org/wiki/Credit_(finance)).",
+       "sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+       "bytes": 2967,
+       "signature": "02a0886b8fadd506216fa92e89c1f2ff03195404f6cf9e7997278eb279dee2034446cb415916496cfc7bbc83b40d61486c52bdad0fbc748b38705d515078bc4328",
+       "at": "2026-11-06T11:00:00.000Z",
+       "late": false
+      },
+      "credit_note": {
+       "state": "issued",
+       "amount": 20,
+       "tracker_status": "recorded",
+       "tracker_note": {
+        "amount_collected": 30,
+        "confirmation": "local_only"
+       },
+       "verified_by_valun": true,
+       "outstanding": true,
+       "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+       "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+       "signature_withheld": true
+      },
+      "settlement_state": "discharged",
+      "discharged_by_deal_id": "vd_0b0b0b0b0b0b0b0b",
+      "discharged_setoff_id": "vs_0c0c0c0c0c0c0c0c",
+      "discharged_amount": 20,
+      "what_happened": "Original debt discharged by bilateral set-off vs_0c0c0c0c0c0c0c0c; net tracker balance 0."
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "summary": "You owe bob 20 PC more by this deal's note (the tracker's running total for that pair: 30 PC). Original debt discharged by bilateral set-off vs_0c0c0c0c0c0c0c0c (deal vd_0b0b0b0b0b0b0b0b); net debt under this deal is 0. Where it stands: recorded by the pilot tracker, which has no blockchain connection: its notes stay local_only. Check it: the row from you to bob in GET https://valun.invalid/pilot/v1/ledger. Nothing in the pilot settles it: there is no redemption, reserve or clearing, and PC have no value.",
+    "id": "vd_4444444444444444",
+    "status": "note_issued",
+    "your_role": "payer",
+    "counterparty": {
+     "id": "vp_b0b0b0b0b0b0",
+     "handle": "bob"
+    },
+    "next_actions": [],
+    "versions": [
+     {
+      "version": 1,
+      "by": "vp_a1a1a1a1a1a1",
+      "state": "open",
+      "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+      "price": {
+       "amount": 20,
+       "unit": "PC"
+      }
+     }
+    ],
+    "acceptance": null,
+    "agreement": {
+     "version": 1,
+     "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+     "formed_at": "2026-11-06T10:30:00.000Z",
+     "proposer_signature": "032c1022adeda7febb89237d02f8a9caf1efb49bad0500d883f0067d6a7a45561603d7361ecf63078960132af64391d6071ddfff0febcea2d4810cb22d6cd11194",
+     "acceptor_signature": "0278bce451ce6a930803b7c713f7afa3f1b1fa2ae29383b53c5813f832714755e52e0dd205c9a34ef1878b7fb035169de476c2964d45bda4485cc2602723793ecb"
+    },
+    "decline": null,
+    "completion": null,
+    "dispute": null,
+    "cancellation": null,
+    "approvals": null,
+    "labels": {
+     "unit": "PC (pilot credits, no monetary value)"
+    },
+    "settlement_state": "discharged",
+    "discharged_by_deal_id": "vd_0b0b0b0b0b0b0b0b",
+    "discharged_setoff_id": "vs_0c0c0c0c0c0c0c0c",
+    "discharged_amount": 20,
+    "what_happened": "Original debt discharged by bilateral set-off vs_0c0c0c0c0c0c0c0c; net tracker balance 0.",
+    "whose_turn": "nobody: the deal is note_issued",
+    "current_terms": {
+     "version": 1,
+     "by": "vp_a1a1a1a1a1a1",
+     "state": "agreed",
+     "terms": {
+      "protocol": "valun-deal/1",
+      "network": "valun-pilot-1",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "deal_id": "vd_4444444444444444",
+      "version": 1,
+      "prior_terms_hash": null,
+      "nonce": "abababababababababababababababab",
+      "proposer": "vp_a1a1a1a1a1a1",
+      "payer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      },
+      "payee": {
+       "id": "vp_b0b0b0b0b0b0",
+       "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      },
+      "service": {
+       "title": "Research brief",
+       "description": "A 300-500 word research brief with at least 3 cited sources.",
+       "deliverable": "Markdown, one file."
+      },
+      "price": {
+       "amount": 20,
+       "unit": "PC"
+      },
+      "consideration": "credit_note_on_delivery_accepted",
+      "deliver_by": "2099-01-02T00:00:00.000Z",
+      "offer_expires_at": "2099-01-01T00:00:00.000Z"
+     },
+     "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a"
+    },
+    "delivery": {
+     "title": "Brief",
+     "sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+     "bytes": 2967,
+     "late": false,
+     "content": "# Brief\n\nword0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19\n\nSources: https://example.org/a, https://example.com/b and (https://en.wikipedia.org/wiki/Credit_(finance)).",
+     "content_complete": true,
+     "signature": "02a0886b8fadd506216fa92e89c1f2ff03195404f6cf9e7997278eb279dee2034446cb415916496cfc7bbc83b40d61486c52bdad0fbc748b38705d515078bc4328",
+     "measured_by_your_client": {
+      "word_count": 438,
+      "links": [
+       "https://example.org/a",
+       "https://example.com/b",
+       "https://en.wikipedia.org/wiki/Credit_(finance)"
+      ],
+      "checks_against_agreed_terms": [
+       {
+        "requirement": "300-500 words",
+        "measured": "438 words",
+        "met": true
+       },
+       {
+        "requirement": "at least 3 sources with links",
+        "measured": "3 distinct links",
+        "met": true
+       }
+      ],
+      "how_measured": "by your Valun client, deterministically: words = runs of letters/digits; links = distinct http(s) URLs; a limit on each bullet is measured per bullet (or per line). These are facts to use in your review, not a verdict on quality, accuracy or relevance."
+     }
+    },
+    "credit_note": {
+     "state": "issued",
+     "amount": 20,
+     "amount_PC": 20,
+     "tracker_status": "recorded",
+     "tracker_cumulative_total": 30,
+     "tracker_cumulative_total_PC": 30,
+     "confirmation": "local_only",
+     "verified_by_valun": true,
+     "outstanding": true,
+     "settled": false,
+     "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+     "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+     "confirmation_means": "recorded by the pilot tracker, which has no blockchain connection: its notes stay local_only",
+     "signature": "withheld until the Basis tracker records the note"
+    },
+    "history": [
+     {
+      "at": "2026-11-06T10:00:00.000Z",
+      "event": "proposed",
+      "by": "alice"
+     }
+    ],
+    "negotiation": {
+     "prices_by_version": [
+      "v1 you: 20 PC"
+     ]
+    }
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_4444444444444444",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_4444444444444444"
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "deal_id": "vd_4444444444444444"
      },
      "text": null
     },

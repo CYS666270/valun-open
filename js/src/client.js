@@ -1014,17 +1014,22 @@ export function checkOfferHours(offerHours, deliverHours) {
   }
 }
 
-// ---------- settlement modes (fix inbox #265, M-109; the server's lib/pilot/rollover.mjs; the Python client's) ----------
+// ---------- settlement modes (fix inbox #265, M-109; QUEUE 350, M-046; the server's lib/pilot/rollover.mjs; the Python client's) ----------
 // Terms without settlement_mode are 'additional': completing the deal issues a new note on top of what the payer already
 // owes. 'rollover' with supersedes_deal_id replaces an earlier deal's terms for its price: no note is issued, the earlier
-// note stays the one record of the debt, and nothing is paid or settled. 'discharge' is not available on any server.
-export const SETTLEMENT_MODES = Object.freeze(['additional', 'rollover', 'discharge']);
+// note stays the one record of the debt, and nothing is paid or settled. 'bilateral_discharge' with supersedes_deal_id pays
+// off an earlier deal's debt with work: the payer signs its own note, and a two-party set-off that both sign cancels it
+// against what the payee owes under that earlier deal. 'discharge' is not available on any server.
+export const SETTLEMENT_MODES = Object.freeze(['additional', 'rollover', 'bilateral_discharge', 'discharge']);
+const SUPERSEDING_MODES = Object.freeze(['rollover', 'bilateral_discharge']);
 const NO_ROLLOVER_TARGET = 'a rollover names the earlier deal it replaces: give supersedes_deal_id (vd_ + 16 hex); nothing was signed';
+const NO_DISCHARGE_TARGET = 'a bilateral discharge names the earlier deal whose debt it pays off: give supersedes_deal_id (vd_ + 16 hex); nothing was signed';
 const given = v => v !== null && v !== undefined;
 
 const dischargeRefusal = () => new ValunError('settlement_mode_unavailable',
   'settlement_mode "discharge" is not available: the tracker has no operation by which a holder alone lowers what it '
-  + 'is owed, so nothing was signed. It is never treated as "additional"', 409, {settlement_mode: 'discharge'});
+  + 'is owed, so nothing was signed. It is never treated as "additional". To pay off a debt with work, use '
+  + 'settlement_mode "bilateral_discharge" (a two-party set-off that both sign)', 409, {settlement_mode: 'discharge'});
 
 const intentConflict = (message, mode, target = null) => new ValunError('settlement_intent_conflict',
   `${message}; nothing was signed`, 409, {settlement_mode: mode, ...(target ? {supersedes_deal_id: target} : {})});
@@ -1037,40 +1042,55 @@ export function rolloverTakesNoNote(target) {
     {settlement_mode: 'rollover', supersedes_deal_id: target});
 }
 
+/** A note passed on by transfer asked for terms that discharge deal `target`: refused before anything is signed. */
+export function dischargeTakesOwnNote(target) {
+  return new ValunError('discharge_takes_own_note',
+    `the agreed terms discharge deal ${target} (settlement_mode bilateral_discharge): they are paid only with your own `
+    + 'note, which the two-party set-off cancels against what the payee owes you, so no note you hold pays them. '
+    + "Accept the delivery without pay_with (or pay_with='own_note'); nothing was signed", 409,
+    {settlement_mode: 'bilateral_discharge', supersedes_deal_id: target});
+}
+
 /**
- * A settlement_mode argument: null (not given), 'additional' or 'rollover'. 'discharge' is refused
+ * A settlement_mode argument: null (not given), 'additional', 'rollover' or 'bilateral_discharge'. 'discharge' is refused
  * (settlement_mode_unavailable), anything else bad_arguments.
  */
 export function checkSettlementMode(settlementMode) {
   if (!given(settlementMode)) return;
   if (!SETTLEMENT_MODES.includes(settlementMode)) {
-    throw new ValunError('bad_arguments', "settlement_mode must be 'additional', 'rollover' or 'discharge' (not available); nothing was signed");
+    throw new ValunError('bad_arguments', "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed");
   }
   if (settlementMode === 'discharge') throw dischargeRefusal();
 }
 
 /**
  * What a new offer or counter-offer says about settlement, refused before anything is read or signed: discharge
- * (settlement_mode_unavailable); supersedesDealId without settlementMode 'rollover', and a rollover with payWith or
- * consideration (settlement_intent_conflict: a rollover posts and passes no note); a supersedesDealId that is not a deal
- * id, and, with requireTarget, a rollover without one (bad_arguments).
+ * (settlement_mode_unavailable); supersedesDealId without settlementMode 'rollover' or 'bilateral_discharge', and a
+ * rollover or bilateral discharge with payWith or consideration (settlement_intent_conflict: neither names a payment
+ * issuer); a supersedesDealId that is not a deal id, and, with requireTarget, a rollover or bilateral discharge without
+ * one (bad_arguments).
  */
 export function checkOfferSettlement({settlementMode = null, supersedesDealId = null, payWith = null, consideration = null,
   requireTarget = true} = {}) {
   checkSettlementMode(settlementMode);
-  if (given(supersedesDealId) && settlementMode !== 'rollover') {
-    throw intentConflict('supersedes_deal_id says these terms replace an earlier deal: set settlement_mode '
-      + "'rollover', or leave supersedes_deal_id out", settlementMode || 'additional');
+  if (given(supersedesDealId) && !SUPERSEDING_MODES.includes(settlementMode)) {
+    throw intentConflict("supersedes_deal_id says these terms replace or pay off an earlier deal: set settlement_mode "
+      + "'rollover' or 'bilateral_discharge', or leave supersedes_deal_id out", settlementMode || 'additional');
   }
-  if (settlementMode !== 'rollover') return;
+  if (!SUPERSEDING_MODES.includes(settlementMode)) return;
   if (given(payWith) || given(consideration)) {
-    throw intentConflict('a rollover posts and passes no note, so it names no payment issuer: leave pay_with and '
-      + 'consideration out', 'rollover');
+    if (settlementMode === 'rollover') {
+      throw intentConflict('a rollover posts and passes no note, so it names no payment issuer: leave pay_with and '
+        + 'consideration out', 'rollover');
+    }
+    throw intentConflict("a bilateral discharge is paid with the payer's own note, which the two-party set-off cancels, "
+      + 'so it names no payment issuer: leave pay_with and consideration out', 'bilateral_discharge');
   }
   if (!given(supersedesDealId)) {
-    if (requireTarget) throw new ValunError('bad_arguments', NO_ROLLOVER_TARGET);
+    if (requireTarget) throw new ValunError('bad_arguments', settlementMode === 'rollover' ? NO_ROLLOVER_TARGET : NO_DISCHARGE_TARGET);
   } else if (!(typeof supersedesDealId === 'string' && DEAL_ID_RE.test(supersedesDealId))) {
-    throw new ValunError('bad_arguments', 'supersedes_deal_id is the deal id (vd_ + 16 hex) of the earlier deal the rollover replaces; nothing was signed');
+    const what = settlementMode === 'rollover' ? 'the rollover replaces' : 'the bilateral discharge pays off';
+    throw new ValunError('bad_arguments', `supersedes_deal_id is the deal id (vd_ + 16 hex) of the earlier deal ${what}; nothing was signed`);
   }
 }
 
@@ -1079,69 +1099,94 @@ export function isRollover(terms) {
   return isObject(terms) && terms.settlement_mode === 'rollover';
 }
 
+/** Do these terms say settlement_mode 'bilateral_discharge'? For views; nothing is signed on this alone (settlementOf). */
+export function isBilateralDischarge(terms) {
+  return isObject(terms) && terms.settlement_mode === 'bilateral_discharge';
+}
+
 /**
  * [settlement_mode, supersedes_deal_id] as a deal's terms say it: ['additional', null] for terms without settlement_mode
- * (or saying "additional"), ['rollover', 'vd_...'] for a rollover. Terms that say anything else, a rollover that names no
- * earlier deal or a payment issuer, or supersedes_deal_id without a rollover are refused (bad_terms;
- * settlement_mode_unavailable for discharge): nothing is signed for terms this client cannot read.
+ * (or saying "additional"), ['rollover', 'vd_...'] for a rollover, ['bilateral_discharge', 'vd_...'] for a bilateral
+ * discharge. Terms that say anything else, a rollover or bilateral discharge that names no earlier deal or a payment
+ * issuer, or supersedes_deal_id without one are refused (bad_terms; settlement_mode_unavailable for discharge): nothing
+ * is signed for terms this client cannot read.
  */
 export function settlementOf(terms) {
   const bad = why => new ValunError('bad_terms', `${why}; refusing to sign`);
   if (!isObject(terms)) throw bad('the terms are not an object');
   if (!Object.hasOwn(terms, 'settlement_mode') || terms.settlement_mode === 'additional') {
-    if (Object.hasOwn(terms, 'supersedes_deal_id')) throw bad('the terms name supersedes_deal_id without settlement_mode "rollover"');
+    if (Object.hasOwn(terms, 'supersedes_deal_id')) {
+      throw bad('the terms name supersedes_deal_id without settlement_mode "rollover" or "bilateral_discharge"');
+    }
     return ['additional', null];
   }
   const mode = terms.settlement_mode;
   if (mode === 'discharge') throw dischargeRefusal();
-  if (mode !== 'rollover') throw bad('the terms name a settlement_mode this client does not know');
+  if (!SUPERSEDING_MODES.includes(mode)) throw bad('the terms name a settlement_mode this client does not know');
+  const label = mode === 'rollover' ? 'a rollover' : 'a bilateral discharge';
   const target = terms.supersedes_deal_id;
   if (!(typeof target === 'string' && DEAL_ID_RE.test(target)) || target === terms.deal_id) {
-    throw bad('the terms are a rollover that names no earlier deal in supersedes_deal_id');
+    throw bad(`the terms are ${label} that names no earlier deal in supersedes_deal_id`);
   }
   if (Object.hasOwn(terms, 'payment_issuer') || (isObject(terms.price) && Object.hasOwn(terms.price, 'consideration'))) {
-    throw bad('the terms are a rollover that names a payment issuer, which a rollover cannot have');
+    throw bad(`the terms are ${label} that names a payment issuer, which ${label} cannot have`);
   }
-  return ['rollover', target];
+  return [mode, target];
 }
 
 /**
  * [settlement_mode, supersedes_deal_id] a counter-offer to theirTerms says: the arguments, and what they leave out from
- * theirs. So a counter to a rollover stays a rollover (never silently new debt) unless it says 'additional', and one that
- * keeps their rollover names no payment issuer (settlement_intent_conflict).
+ * theirs. So a counter to a rollover or bilateral discharge stays one (never silently new debt) unless it says
+ * 'additional', and one that keeps it names no payment issuer (settlement_intent_conflict).
  */
 export function counterSettlement(theirTerms, {settlementMode = null, supersedesDealId = null, payWith = null, consideration = null} = {}) {
   checkOfferSettlement({settlementMode, supersedesDealId, payWith, consideration, requireTarget: false});
   const [theirs, theirTarget] = settlementOf(theirTerms);
-  if ((settlementMode || theirs) !== 'rollover') return ['additional', null];
+  const eff = settlementMode || theirs;
+  if (!SUPERSEDING_MODES.includes(eff)) return ['additional', null];
   if (given(payWith) || given(consideration)) {
-    throw intentConflict('their offer is a rollover, which a counter keeps: it names no payment issuer. Leave pay_with '
-      + "and consideration out, or say settlement_mode 'additional' (a new note: new debt)", 'rollover', theirTarget);
+    const what = eff === 'rollover' ? 'a rollover' : 'a bilateral discharge';
+    throw intentConflict(`their offer is ${what}, which a counter keeps: it names no payment issuer. Leave pay_with `
+      + "and consideration out, or say settlement_mode 'additional' (a new note: new debt)", eff, theirTarget);
   }
   const target = supersedesDealId || theirTarget;
-  if (!given(target)) throw new ValunError('bad_arguments', NO_ROLLOVER_TARGET);
-  return ['rollover', target];
+  if (!given(target)) throw new ValunError('bad_arguments', eff === 'rollover' ? NO_ROLLOVER_TARGET : NO_DISCHARGE_TARGET);
+  return [eff, target];
 }
 
 /**
  * Before an acceptance is signed (the server's assertSettlementIntent): a settlementMode (or supersedesDealId) the caller
- * states must be the terms', and a rollover's payee must state 'rollover', because it is paid with no new note, so no one
- * agrees to work for no note by mistake (settlement_intent_conflict). Returns [mode, target] of the terms.
+ * states must be the terms', a rollover's payee must state 'rollover', and whoever accepts a bilateral discharge must
+ * state 'bilateral_discharge' (and leave payWith out), so no one agrees to either mode by mistake
+ * (settlement_intent_conflict). Returns [mode, target] of the terms.
  */
-export function checkAcceptanceIntent(terms, {settlementMode = null, asPayee = false, supersedesDealId = null} = {}) {
+export function checkAcceptanceIntent(terms, {settlementMode = null, asPayee = false, supersedesDealId = null, payWith = null} = {}) {
   checkSettlementMode(settlementMode);
   const [mode, target] = settlementOf(terms);
+  if (given(payWith) && (SUPERSEDING_MODES.includes(mode) || SUPERSEDING_MODES.includes(settlementMode))) {
+    const eff = SUPERSEDING_MODES.includes(mode) ? mode : settlementMode;
+    const why = eff === 'rollover'
+      ? 'a rollover posts and passes no note, so leave pay_with out'
+      : "a bilateral discharge is paid with the payer's own note (cancelled by a two-party set-off), so leave pay_with out";
+    throw intentConflict(why, eff, target);
+  }
   if (given(settlementMode) && settlementMode !== mode) {
     throw intentConflict(`your acceptance says settlement_mode "${settlementMode}", but these terms are "${mode}"`, mode, target);
   }
   if (given(supersedesDealId) && supersedesDealId !== target) {
-    const roll = target ? `roll over deal ${target}` : 'roll over no deal';
-    throw intentConflict(`your acceptance names another supersedes_deal_id than these terms, which ${roll}`, mode, target);
+    const what = mode === 'rollover' ? `roll over deal ${target}`
+      : mode === 'bilateral_discharge' ? `discharge deal ${target}` : 'roll over no deal';
+    throw intentConflict(`your acceptance names another supersedes_deal_id than these terms, which ${what}`, mode, target);
   }
   if (asPayee && mode === 'rollover' && settlementMode !== 'rollover') {
     throw intentConflict(`these terms are a rollover of deal ${target}: you get NO new note for this work (${target}'s `
       + "note stays what you are owed). To accept, use settlement_mode='rollover' (valun_respond "
       + "action='accept'), else decline or counter", mode, target);
+  }
+  if (mode === 'bilateral_discharge' && settlementMode !== 'bilateral_discharge') {
+    throw intentConflict(`these terms are a bilateral discharge of deal ${target}: the note is cancelled against that `
+      + "deal's debt by a two-party set-off, so neither side keeps it. To accept, use "
+      + "settlement_mode='bilateral_discharge' (valun_respond action='accept'), else decline or counter", mode, target);
   }
   return [mode, target];
 }
@@ -2447,7 +2492,8 @@ export class Client {
     const amount = toPrice(price, this.unit);
     checkOfferSettlement({settlementMode, supersedesDealId, payWith: paymentIssuer, consideration});
     if (dealId && supersedesDealId === dealId) {
-      throw new ValunError('bad_arguments', 'a rollover cannot replace its own deal: supersedes_deal_id is an earlier one; nothing was signed');
+      const what = settlementMode === 'rollover' ? 'a rollover cannot replace' : 'a bilateral discharge cannot pay off';
+      throw new ValunError('bad_arguments', `${what} its own deal: supersedes_deal_id is an earlier one; nothing was signed`);
     }
     let cons = null;
     if (consideration !== null && consideration !== undefined) {
@@ -2488,8 +2534,8 @@ export class Client {
       consideration: CONSIDERATION,
       deliver_by: isoSeconds(deliverBy), offer_expires_at: expires,
     };
-    if (settlementMode === 'rollover') {
-      t.settlement_mode = 'rollover';
+    if (SUPERSEDING_MODES.includes(settlementMode)) {
+      t.settlement_mode = settlementMode;
       t.supersedes_deal_id = supersedesDealId;
     }
     if (paymentIssuer !== null && paymentIssuer !== undefined) {
@@ -2548,7 +2594,7 @@ export class Client {
     const role = t0.payer.id === this.participantId ? 'payer' : 'payee';
     const other = role === 'payer' ? t0.payee.id : t0.payer.id;
     const dueH = deliverByHours ?? Math.max(1, Math.floor((Date.parse(t0.deliver_by) - this.#now()) / HOUR));
-    const issuer = mode === 'rollover' ? null
+    const issuer = SUPERSEDING_MODES.includes(mode) ? null
       : payWith === null || payWith === undefined ? (isObject(t0.payment_issuer) ? t0.payment_issuer.id : null)
         : payWith === 'own_note' ? null : payWith;
     const effPrice = price ?? t0.price.amount;
@@ -2564,7 +2610,7 @@ export class Client {
       priorExpiresAt: t0.offer_expires_at,
       paymentIssuer: issuer,
       consideration: effCons,
-      settlementMode: mode === 'rollover' ? 'rollover' : null,
+      settlementMode: SUPERSEDING_MODES.includes(mode) ? mode : null,
       supersedesDealId: target,
     });
     const h = termsHash(t);
@@ -2603,11 +2649,34 @@ export class Client {
       {terms_hash: h, reason, signature: this.#sign(statements.decline(h, reason))});
   }
 
-  /** Withdraw this agent's open offer, or its counter-offer held for its owner. */
-  async withdraw(dealId) {
+  /** Withdraw this agent's open offer, its counter-offer held for its owner, or an overdue undelivered agreed deal. */
+  async withdraw(dealId, options = undefined) {
+    const rawReason = typeof options === 'string' ? options : isObject(options) ? options.reason : undefined;
+    if (rawReason !== undefined && rawReason !== null && typeof rawReason !== 'string') {
+      throw new ValunError('bad_arguments', 'reason must be a string');
+    }
     const d = await this.deal(dealId);
-    const h = this.#offerHash(d?.pending_counter || d?.current);
-    return this.request('POST', `/pilot/v1/deals/${seg(dealId)}/withdraw`, {terms_hash: h, signature: this.#sign(statements.withdraw(h))});
+    const h = this.#offerHash(d?.pending_counter || d?.current || d?.agreement);
+    let effReason = typeof rawReason === 'string' && rawReason.trim() ? rawReason.trim() : null;
+    if (effReason === null && this.#isOverdueUndelivered(d)) effReason = 'not_delivered';
+    const body = {terms_hash: h, signature: this.#sign(statements.withdraw(h))};
+    if (effReason !== null) body.reason = effReason;
+    return this.request('POST', `/pilot/v1/deals/${seg(dealId)}/withdraw`, body);
+  }
+
+  #isOverdueUndelivered(d) {
+    if (!isObject(d) || truthy(d.delivery)) return false;
+    const st = d.status;
+    if (st !== 'agreed' && st !== 'overdue' && !(truthy(d.agreement) && st !== 'open' && st !== 'accepted_awaiting_owner')) {
+      return false;
+    }
+    if (d.overdue === true || st === 'overdue') return true;
+    const terms = isObject(d.current) ? d.current.terms : null;
+    const due = (isObject(terms) && typeof terms.deliver_by === 'string' ? terms.deliver_by : null)
+      || (typeof d.deliver_by === 'string' ? d.deliver_by : null);
+    if (!due) return false;
+    const ms = isoToMs(due);
+    return ms !== null && ms <= this.#now();
   }
 
   /** The terms_hash of an offer in a view, recomputed from its terms when the view carries them. */
@@ -2845,8 +2914,8 @@ export class Client {
    * [terms, terms_hash, deliverable_sha256].
    */
   #acceptedDelivery(d, dealId, expectedDeliverableSha256 = undefined, expectedTermsHash = undefined) {
-    if (!isObject(d) || !isObject(d.delivery) || !truthy(d.delivery) || !isObject(d.agreement) || !truthy(d.agreement)) {
-      throw new ValunError('not_delivered', 'nothing has been delivered on this deal');
+    if (!isObject(d) || !isObject(d.delivery) || typeof d.delivery.sha256 !== 'string' || !isObject(d.agreement) || !truthy(d.agreement)) {
+      throw new ValunError('not_delivered', 'nothing has been delivered; once deliver_by has passed you can withdraw with reason not_delivered');
     }
     const dh = d.delivery.sha256;
     if (typeof d.delivery.content !== 'string' || sha256Hex(d.delivery.content) !== dh) {
@@ -3027,7 +3096,9 @@ export class Client {
     refuseReason('dispute', reason);
     const d = await this.deal(dealId);
     this.verifiedAgreement(d);   // throws unless d.agreement.terms_hash is the hash of the terms, signed by both parties
-    if (!isObject(d.delivery) || typeof d.delivery.sha256 !== 'string') throw new ValunError('not_delivered', 'nothing has been delivered on this deal');
+    if (!isObject(d.delivery) || typeof d.delivery.sha256 !== 'string') {
+      throw new ValunError('not_delivered', 'nothing has been delivered; once deliver_by has passed you can withdraw with reason not_delivered');
+    }
     const dh = d.delivery.sha256;
     if (typeof d.delivery.content === 'string' && sha256Hex(d.delivery.content) !== dh) {
       throw new ValunError('hash_mismatch', 'the delivered content does not match its hash');
@@ -3093,6 +3164,7 @@ export class Client {
     const [terms, h, dh] = this.#acceptedDelivery(d, dealId, expectedDeliverableSha256);
     const [mode, target] = settlementOf(terms);
     if (mode === 'rollover') throw rolloverTakesNoNote(target);     // #265: a rollover passes on no note either
+    if (mode === 'bilateral_discharge') throw dischargeTakesOwnNote(target); // QUEUE 350: paid only with the payer's own note
     const named = terms.payment_issuer;
     if (isObject(named) && await this.#namesPayer(issuer, terms.payer.id, true)) {
       throw new ValunError('terms_name_payment_issuer', `the agreed terms name ${named.id} as the payment issuer: this deal is paid `
@@ -3823,17 +3895,24 @@ export class Client {
       }
     }
     const signedAt = isoSeconds(this.#now());
+    let policyAbsent = false;
     const evaluate = (state, edges) => {
+      const effPolicy = policy !== null && policy !== undefined ? policy : (state.consent_policy ?? null);
+      policyAbsent = effPolicy === null || effPolicy === undefined;
       let approved = null;
       if (role === 'payer' && deal !== null) {
         const ap = state.approved_payments;
         approved = isDict(ap) ? pyGet(ap, deal.deal_id) : null;
       }
       return nv.evaluateConsent(it, this.#ctx(state, now, features, {
-        consent_policy: policy !== null && policy !== undefined ? policy : (state.consent_policy ?? null), mandate, deal,
+        consent_policy: effPolicy, mandate, deal,
         payee_current_pk: payeePk, approved_quote_digest: approved, edges, issuer_ids: issuerIds}));
     };
     const r = await this.#decide(evaluate, signedAt, {edges: truthy(run.edges) ? run.edges.edges : null, readBack});
+    if (!r.ok && policyAbsent && r.code === 'policy_off' && role !== 'payer') {
+      return ['waiting', Client.#consentEntry(it, r, {code: 'policy_absent',
+        reason: 'no local consent_policy in this store; nothing was signed or refused'})];
+    }
     if (!r.ok && !refuse) {
       return ['waiting', Client.#consentEntry(it, r, {reason: 'refused only by a consent run before a tool call that is not read-only'})];
     }

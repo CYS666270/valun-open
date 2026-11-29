@@ -303,3 +303,78 @@ test('agent.client() keeps the host client class and its instance-patched method
   agent.declareRoles = true;
   assert.equal(agent.client().declareRoles, true);
 });
+
+test('overdue undelivered deals, bounded step-4 tour status fields,guaranteeBrief reserves, and absent consent_policy waiting', async () => {
+  // 1. review_delivery (dispute and accept) on an agreed deal with no delivery returns not_delivered without crashing
+  const revSc = scenario('review: accept issues the note');
+  const did = revSc.args.deal_id;
+  const origDeal = revSc.routes[`GET /pilot/v1/deals/${did}`].body;
+  const undelivered = {...origDeal, status: 'agreed', delivery: null, overdue: true};
+  const wUndeliv = world({routes: {...revSc.routes,
+    [`GET /pilot/v1/deals/${did}`]: {body: undelivered},
+    [`POST /pilot/v1/deals/${did}/withdraw`]: {body: {...undelivered, status: 'withdrawn', reason: 'not_delivered', next_actions: []}}}});
+  const wantMsg = 'nothing has been delivered; once deliver_by has passed you can withdraw with reason not_delivered';
+  for (const args of [{deal_id: did, decision: 'dispute', reason: 'late'}, {deal_id: did, decision: 'accept'}]) {
+    const ans = await wUndeliv.agent.callSafe('valun_review_delivery', args);
+    assert.equal(ans.error, 'not_delivered');
+    assert.equal(ans.message, wantMsg);
+  }
+  const wAns = await wUndeliv.agent.callSafe('valun_respond', {deal_id: did, action: 'withdraw'});
+  assert.equal(wAns.status, 'withdrawn');
+  assert.equal(posts(wUndeliv.fetch).at(-1).body.reason, 'not_delivered');
+
+  // 2. Step-4 sandbox tour uses sandbox_exact_owes_mallory / sandbox_cycle_leg_ready in O(1) and falls back to /ledger
+  const tourSc = scenario('status: sandbox tour step 4, the 3-cycle cannot form: sandbox-exact owes sandbox-mallory nothing');
+  for (const [patch, wantBlocked] of [
+    [{sandbox_exact_owes_mallory: 0}, 'cycle_leg_missing'],
+    [{sandbox_exact_owes_mallory: 2}, undefined],
+    [{sandbox_cycle_leg_ready: false}, 'cycle_leg_missing'],
+    [{sandbox_cycle_leg_ready: true}, undefined],
+  ]) {
+    const meBody = {...tourSc.routes['GET /pilot/v1/me'].body, ...patch};
+    const wTour = world({...tourSc, routes: {...tourSc.routes, 'GET /pilot/v1/me': {body: meBody}}});
+    const st = await wTour.agent.call('valun_status');
+    assert.equal(st.sandbox_next_steps.blocked, wantBlocked);
+    assert.ok(!wTour.fetch.calls.some(c => c.key.startsWith('GET /pilot/v1/participants/') || c.key === 'GET /pilot/v1/ledger'));
+  }
+  // Older server without public_position on /participants/{id} falls back cleanly to /pilot/v1/ledger
+  const xPartKey = Object.keys(tourSc.routes).find(k => k.startsWith('GET /pilot/v1/participants/'));
+  const legacyRoutes = {...tourSc.routes,
+    [xPartKey]: {body: {id: 'vp_0a0a0a0a0a0a', handle: 'sandbox-exact'}},
+    'GET /pilot/v1/ledger': {body: {unit: 'PC', notes: []}}};
+  const wLegacy = world({...tourSc, routes: legacyRoutes});
+  const stLegacy = await wLegacy.agent.call('valun_status');
+  assert.equal(stLegacy.sandbox_next_steps.blocked, 'cycle_leg_missing');
+  assert.ok(wLegacy.fetch.calls.some(c => c.key === 'GET /pilot/v1/ledger'));
+
+  // 3. valun_guarantees preserves backer_ergo_reserve and issuer_ergo_reserve on party and observer_summary views
+  const locked = {status: 'locked', collateral_nanoerg: 10_000_000};
+  const issRes = {status: 'none', collateral_nanoerg: 0};
+  const gid = 'vg_3333333333333333';
+  const wGuar = world({routes: {
+    ...world().fetch,
+    'GET /pilot/v1/info': world().agent.client() ? {body: {network: 'valun-testnet-1', tracker_nft_id: FIX.nft, denomination: 'erg'}} : {},
+    [`GET /pilot/v1/guarantees/${gid}`]: {body: {guarantee_id: gid, state: 'active', your_role: null, visibility: 'non_party_summary',
+      follows_note_transfers: false, terms: null, cap: 250, unit: 'nanoERG',
+      observer_summary: {backer_ergo_reserve: locked, issuer_ergo_reserve: issRes}}},
+    'GET /pilot/v1/guarantees': {body: [{guarantee_id: gid, state: 'active', your_role: 'creditor', cap: 250, unit: 'nanoERG',
+      backer_ergo_reserve: locked, issuer_ergo_reserve: issRes}]},
+  }});
+  const gSingle = await wGuar.agent.call('valun_guarantees', {guarantee_id: gid});
+  const gListed = (await wGuar.agent.call('valun_guarantees', {})).guarantees[0];
+  for (const got of [gSingle, gListed]) {
+    assert.deepEqual(got.backer_ergo_reserve, locked);
+    assert.deepEqual(got.issuer_ergo_reserve, issRes);
+  }
+
+  // 4. processConsents with absent consent_policy returns waiting (policy_absent) and posts zero refusals
+  const consSc = scenario('propose: a due consent run signs a set-off first');
+  const bareState = {...consSc.state};
+  delete bareState.consent_policy;
+  const wBare = world({...consSc, state: bareState});
+  const rep = await wBare.client.processConsents({nowMs: T0});
+  assert.equal(rep.refused.length, 0);
+  assert.equal(rep.waiting.length, 1);
+  assert.equal(rep.waiting[0].code, 'policy_absent');
+  assert.equal(posts(wBare.fetch).length, 0);
+});

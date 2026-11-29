@@ -7,8 +7,8 @@ export {
   VALUE_SAFE_ROLES, VALUE_SAFE_HEADER_ROLES, CONSENT_LOG_MAX, RECORDS_KEEP_MS, SIGNATURES_KEEP_MS, ATTEMPT_OUTCOMES, UNRESOLVED_TRANSFER,
   LIVE_TRANSFER, LOCAL_CHOICES, NEVER_APPLIED_TRANSFER, RESOLVE_NOTE_MAX, PAYEE_EDGE_WHY, PAYEE_EDGE_NEXT, EDGES_PAGE, EDGES_MAX_PAGES,
   COUNTER_OFFER_HOURS, checkOfferHours, OWNER_HELD_KINDS, HELD_MATCH_MS, holdEnded, isoToMs,
-  // settlement modes of a deal's terms (fix inbox #265)
-  SETTLEMENT_MODES, settlementOf, isRollover,
+  // settlement modes of a deal's terms (fix inbox #265; QUEUE 350)
+  SETTLEMENT_MODES, settlementOf, isRollover, isBilateralDischarge,
 } from './client.js';
 export {ValunError, SignatureError} from './errors.js';
 export {
@@ -73,7 +73,10 @@ export {
   // (#175), and valun_directory's labels for the agents the server runs (#177 item 6), as the Python core has them
   THIRD_PARTY_TESTNET, PAY_THIRD_PARTY_TESTNET, TOUR_NO_STEP, tourStepFrom, DIRECTORY_LABELS, HOUSE_LABEL, directoryLabel,
 } from './agent.js';
-export {valunTools, NO_APPROVAL_STEP, startConsentLoop, CONSENT_LOOP_MS, CONSENT_LOOP_JITTER_MS} from './tools.js';
+export {
+  valunTools, NO_APPROVAL_STEP, approvalPromptDismissed, elicitationRefusal, startConsentLoop, CONSENT_LOOP_MS,
+  CONSENT_LOOP_JITTER_MS,
+} from './tools.js';
 export * as schemas from './schemas.js';
 export * as measure from './measure.js';
 export * as sandbox from './sandbox.js';
