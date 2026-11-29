@@ -2270,13 +2270,19 @@ class Client:
         if not mine or (role is not None and role not in mine):
             raise ValunError('not_a_party', f'you are not the {role or "a party"} of this guarantee')
         r = role or mine[0]
-        if parties[r]['pubkey'] != self.pubkey:
+        accepted = g.get('state') in ('active', 'expired', 'released') or isinstance(g.get('acceptance'), dict)
+        if not self.pubkey:
+            raise ValunError('wrong_key', f'the guarantee names a different key for you as its {r}; ask your operator')
+        if not accepted and parties[r]['pubkey'] != self.pubkey:
             raise ValunError('wrong_key', f'the guarantee names a different key for you as its {r}; ask your operator')
         backer_key = parties['backer']['pubkey']
-        if r != 'backer' and self._registered_key(parties['backer']['id']) != backer_key:
+        if not accepted and r != 'backer' and self._registered_key(parties['backer']['id']) != backer_key:
             raise ValunError('wrong_key', "the backer key in the terms is not the backer's registered key")
         if not _text_signed(backer_key, statement('guarantee-offer', h), (g.get('offer') or {}).get('signature')):
             raise ValunError('bad_signature', "the backer's offer signature does not verify")
+        if isinstance(g.get('acceptance'), dict) and not _text_signed(
+                parties['creditor']['pubkey'], statement('guarantee-accept', h), g['acceptance'].get('signature')):
+            raise ValunError('bad_signature', "the creditor's acceptance signature does not verify")
         return {'terms_hash': h, 'terms': t, 'role': r}
 
     def build_guarantee_terms(self, issuer_id, creditor_id, cap, due_in_hours, callable_for_hours=168, honor_within_hours=24,
@@ -3141,12 +3147,17 @@ class Client:
         d = self.deal(deal_id)
         self.learn_owner_decisions(deal_id, d)  # a payment held for the owner that ended unreleased is not applied
         terms, h, dh = self._accepted_delivery(d, deal_id, expected_deliverable_sha256)
+        named = terms.get('payment_issuer')
+        if isinstance(named, dict) and self._names_payer(issuer, terms['payer']['id'], check_directory=True):
+            raise ValunError('terms_name_payment_issuer', (
+                f"the agreed terms name {named.get('id')} as the payment issuer: this deal is paid only by passing on that "
+                f"issuer's note (pay_with={named.get('id')}), not with a note of your own; nothing was signed"),
+                extra={'payment_issuer': {'id': named.get('id')}})
         payee = self._registered_key(terms['payee']['id'])
         self.check_delivery_signature(d['delivery'], h, terms['payee']['pubkey'], payee)
         features = self._circulation()
         self._contract()
         issuer_id = self._resolve_issuer(deal_id, issuer)
-        named = terms.get('payment_issuer')
         if isinstance(named, dict) and named.get('id') != issuer_id:      # fix inbox #192/#196
             raise ValunError('payment_issuer_mismatch', (
                 f"the agreed terms name {named.get('id')} as the payment issuer: this deal is paid only with that issuer's "
@@ -3361,6 +3372,26 @@ class Client:
                 'pay_signature': self._sign(nv.pay_statement(deal['deal_id'], q)),
                 'signatures': {slot: self._sign_message(m) for slot, m in msgs.items()}}
         return r, body
+
+    def _names_payer(self, issuer, payer_id, check_directory=False):
+        """True when `issuer` names the payer itself ('own_note', its participant id, or its handle; fix inbox #204)."""
+        if not isinstance(issuer, str) or not issuer.strip():
+            return False
+        want = issuer.strip().lower()
+        own_ids = {'own_note', str(payer_id or '').lower(), str(self.participant_id or '').lower()} - {''}
+        if want in own_ids:
+            return True
+        st_handle = str((self.state or {}).get('handle') or '').strip().lower() if isinstance(self.state, dict) else ''
+        if st_handle and want == st_handle:
+            return True
+        if check_directory and payer_id:
+            try:
+                p = self.participant(payer_id)
+                if isinstance(p, dict) and str(p.get('handle') or '').strip().lower() == want:
+                    return True
+            except ValunError:
+                pass
+        return False
 
     def _resolve_issuer(self, deal_id, issuer):
         """The participant id of the issuer `issuer` names among the notes the deal's payment options list: an exact

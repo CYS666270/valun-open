@@ -241,8 +241,13 @@ class Paying(unittest.TestCase):
         self.assertEqual(e.exception.code, 'terms_name_payment_issuer')
         self.assertEqual(e.exception.extra['payment_issuer'], {'id': ANN_ID})
         self.assertFalse([x for x in net.log if 'template' in x], net.log)
-        r = Agent(net).call_safe('valun_review_delivery', {'deal_id': DEAL, 'decision': 'accept', 'pay_with': 'own_note'})
-        self.assertEqual(r['error'], 'terms_name_payment_issuer')
+        for own_pw in ('own_note', 'alice', ALICE_ID):
+            r = Agent(net).call_safe('valun_review_delivery', {'deal_id': DEAL, 'decision': 'accept', 'pay_with': own_pw})
+            self.assertEqual(r['error'], 'terms_name_payment_issuer', (own_pw, r))
+            p_own, ref_own = Agent(net).prepare_or_refusal('valun_review_delivery',
+                                                           {'deal_id': DEAL, 'decision': 'accept', 'pay_with': own_pw})
+            self.assertIsNone(p_own)
+            self.assertEqual((ref_own['error'], ref_own['cause']), ('approval_unbound', 'terms_name_payment_issuer'), own_pw)
 
     def test_review_without_pay_with_pays_with_the_named_issuer(self):
         net = Server(self.deal())
@@ -368,6 +373,7 @@ class DiscountedConsiderationAndDealView(unittest.TestCase):
         view = offer_view(t)
         rec = {'deals_completed': 5, 'deals_disputed': 1, 'disputed_as_payee': 1, 'disputed_as_payer': 0}
         view['counterparty_record'] = rec
+        view['dispute_disclosure'] = 'Disputed deals stay on both parties public records.'
         view['dispute_retention_notice'] = 'Disputes stay on both parties public records.'
         view['backing_warning'] = 'Issuer reserve is unbacked.'
         d = Agent(Server(view)).call('valun_deal', {'deal_id': DEAL})
@@ -376,6 +382,7 @@ class DiscountedConsiderationAndDealView(unittest.TestCase):
         self.assertIn(f'ann ({ANN_ID}) still owes all of it', d['payment_issuer']['what_it_means'])
         self.assertIn('still owes all of it', d['payment_issuer']['words'])
         self.assertEqual(d['counterparty_record'], rec)
+        self.assertEqual(d['dispute_disclosure'], 'Disputed deals stay on both parties public records.')
         self.assertEqual(d['dispute_retention_notice'], 'Disputes stay on both parties public records.')
         self.assertEqual(d['backing_warning'], 'Issuer reserve is unbacked.')
         self.assertEqual(d['checked_by_your_client']['proposer_signature_valid'], True)

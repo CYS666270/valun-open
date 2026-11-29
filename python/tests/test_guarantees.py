@@ -73,6 +73,9 @@ class World:
         self.log = []
         self.honor_answer = None        # force the honor answer: ('state', s) or ('error', status, code)
         self.template_patch = {}
+        self.keys = dict(KEYS)
+        self.statuses = {h: 'active' for h in IDS}
+        self.view_patch = {}
 
     def info(self):
         return {'network': vc.NETWORK, 'protocol': vc.PROTOCOL, 'unit': 'PC', 'tracker_nft_id': NFT, 'denomination': DENOM,
@@ -86,6 +89,7 @@ class World:
                    issuer_owes_creditor=self.owed, honor_within_hours=g['terms']['honor_within_hours'],
                    callable_now=max(0, min(g['terms']['cap']['amount'] - claimed, self.owed - claimed))
                    if g['state'] == 'active' and not any(c['state'] in ('open', 'failed') for c in g['calls']) else 0)
+        out.update(self.view_patch)
         return out
 
     def handle(self, who, method, path, body=None):
@@ -93,15 +97,17 @@ class World:
         if method == 'GET' and path == '/pilot/v1/info':
             return self.info()
         if method == 'GET' and path == '/pilot/v1/participants':
-            return [{'id': IDS[h], 'handle': h, 'status': 'active', 'pubkey': KEYS[h]['pubkey']} for h in IDS]
+            return [{'id': IDS[h], 'handle': h, 'status': self.statuses[h],
+                     'pubkey': self.keys[h]['pubkey'] if self.keys.get(h) else None} for h in IDS]
         for h in IDS:
             if method == 'GET' and path == f'/pilot/v1/participants/{IDS[h]}':
-                return {'id': IDS[h], 'handle': h, 'status': 'active', 'pubkey': KEYS[h]['pubkey']}
+                return {'id': IDS[h], 'handle': h, 'status': self.statuses[h],
+                        'pubkey': self.keys[h]['pubkey'] if self.keys.get(h) else None}
         if method == 'GET' and path == '/pilot/v1/guarantees':
             return [self.view(g, who) for g in self.g.values() if IDS[who] in (g['terms'][r]['id'] for r in ('backer', 'issuer', 'creditor'))]
         if method == 'POST' and path == '/pilot/v1/guarantees':
             t, h = body['terms'], body['terms_hash']
-            assert vc.terms_hash(t) == h and text_ok(KEYS[who]['pubkey'], vc.statement('guarantee-offer', h), body['signature'])
+            assert vc.terms_hash(t) == h and text_ok(self.keys[who]['pubkey'], vc.statement('guarantee-offer', h), body['signature'])
             g = {'guarantee_id': t['guarantee_id'], 'state': 'offered', 'terms': t, 'terms_hash': h, 'calls': [],
                  'offer': {'by': IDS[who], 'signature': body['signature']}, 'backer': {'id': t['backer']['id'], 'handle': 'bob'},
                  'issuer': {'id': t['issuer']['id'], 'handle': 'alice'}, 'creditor': {'id': t['creditor']['id'], 'handle': 'charlie'}}
@@ -116,29 +122,31 @@ class World:
                 return self.view(g, who)
             if method == 'POST' and rest in (['accept'], ['release'], ['withdraw']):
                 kind = {'accept': 'guarantee-accept', 'release': 'guarantee-release', 'withdraw': 'guarantee-withdraw'}[rest[0]]
-                if body['terms_hash'] != h or not text_ok(KEYS[who]['pubkey'], vc.statement(kind, h), body['signature']):
+                if body['terms_hash'] != h or not text_ok(self.keys[who]['pubkey'], vc.statement(kind, h), body['signature']):
                     raise vc.ValunError('bad_signature', 'does not verify', 403)
                 g['state'] = {'accept': 'active', 'release': 'released', 'withdraw': 'withdrawn'}[rest[0]]
                 return self.view(g, who)
             if method == 'POST' and rest == ['decline']:
-                assert text_ok(KEYS[who]['pubkey'], vc.statement('guarantee-decline', h, vc.sha256_hex(body['reason'])), body['signature'])
+                assert text_ok(self.keys[who]['pubkey'], vc.statement('guarantee-decline', h, vc.sha256_hex(body['reason'])), body['signature'])
                 g['state'] = 'declined'
                 return self.view(g, who)
             if method == 'POST' and rest == ['calls']:
-                assert text_ok(KEYS[who]['pubkey'], vc.statement('guarantee-call', h, body['call_id'], str(body['amount'])), body['signature'])
+                assert text_ok(self.keys[who]['pubkey'], vc.statement('guarantee-call', h, body['call_id'], str(body['amount'])), body['signature'])
                 g['calls'].append({'call_id': body['call_id'], 'amount': body['amount'], 'state': 'open', 'signature': body['signature'],
                                    'honor_by': '2099-01-01T00:00:00.000Z', 'overdue': False})
                 return self.view(g, who)
             if len(rest) == 3 and rest[0] == 'calls' and rest[2] in ('note-template', 'honor'):
                 c = next(x for x in g['calls'] if x['call_id'] == rest[1])
-                pair = f"{BOB['pubkey']}>{CHARLIE['pubkey']}"
+                backer_cur = self.keys['bob']
+                creditor_cur = self.keys['charlie']
+                pair = f"{backer_cur['pubkey']}>{creditor_cur['pubkey']}"
                 cur = self.tracker.get(pair)
                 if method == 'GET':
                     now = int(time.time() * 1000)
                     ts = (now - 1500) - (now - 1500 - 997) % 1000
                     prior = cur['total'] if cur else 0
                     tpl = {'guarantee_id': g['guarantee_id'], 'call_id': c['call_id'], 'terms_hash': h, 'amount': c['amount'],
-                           'issuer_pubkey': BOB['pubkey'], 'recipient_pubkey': CHARLIE['pubkey'], 'prior_total': prior, 'total': prior + c['amount'],
+                           'issuer_pubkey': backer_cur['pubkey'], 'recipient_pubkey': creditor_cur['pubkey'], 'prior_total': prior, 'total': prior + c['amount'],
                            'timestamp': ts, 'tracker_nft_id': NFT, 'denomination': DENOM, 'message_hex': '00',
                            'prior_note': dict(cur) if cur else None, 'prior_timestamp': cur['timestamp'] if cur else 0, 'prior_message_hex': '00'}
                     tpl.update(self.template_patch)
@@ -147,11 +155,11 @@ class World:
                     raise vc.ValunError(self.honor_answer[2], 'forced', self.honor_answer[1])
                 n = body['credit_note']
                 prior, prior_ts = (cur['total'], cur['timestamp']) if cur else (0, 0)
-                assert text_ok(BOB['pubkey'], vc.statement('guarantee-honor', h, c['call_id'], str(c['amount'])), body['signature'])
-                assert vc.verify_note(BOB['pubkey'], CHARLIE['pubkey'], n['total'], n['timestamp'], n['signature'], NFT, DENOM)
-                pa = vb.prior_ack_message(bytes.fromhex(BOB['pubkey']), bytes.fromhex(CHARLIE['pubkey']), prior, prior_ts, n['timestamp'],
+                assert text_ok(backer_cur['pubkey'], vc.statement('guarantee-honor', h, c['call_id'], str(c['amount'])), body['signature'])
+                assert vc.verify_note(backer_cur['pubkey'], creditor_cur['pubkey'], n['total'], n['timestamp'], n['signature'], NFT, DENOM)
+                pa = vb.prior_ack_message(bytes.fromhex(backer_cur['pubkey']), bytes.fromhex(creditor_cur['pubkey']), prior, prior_ts, n['timestamp'],
                                           bytes.fromhex(NFT), DENOM)
-                assert vb.verify(bytes.fromhex(n['prior_signature']), pa, bytes.fromhex(BOB['pubkey']))
+                assert vb.verify(bytes.fromhex(n['prior_signature']), pa, bytes.fromhex(backer_cur['pubkey']))
                 assert n['total'] == prior + c['amount'] and n['prior_total'] == prior and n['prior_timestamp'] == prior_ts
                 state = self.honor_answer[1] if self.honor_answer else 'honored'
                 c['state'] = state
@@ -422,6 +430,61 @@ class Tools(unittest.TestCase):
         self.assertNotIn('x', w['to_answer'][0])
         self.assertIn('valun_call_guarantee', w['how'])
         self.assertEqual(va.brief_status({'guarantees_waiting': w})['guarantees_waiting'], w)
+
+    def test_active_guarantee_survives_backer_revoke_and_key_rotation_215(self):
+        """Fix inbox #215: an unaccepted offer still requires the backer's active registered key, while an already
+        accepted guarantee remains callable when the backer revokes its key (pubkey: None) and callable + honorable
+        under K2 when the backer re-enrolls a new key K2 != K1."""
+        bob_k2 = key('test/g-bob-k2')
+        # 1. Offered (unaccepted) guarantee: accepting fails if backer revoked or rotated.
+        w_unacc = World()
+        gid_unacc = offered(w_unacc, cap=5)
+        w_unacc.keys['bob'], w_unacc.statuses['bob'] = None, 'awaiting_agent'
+        with self.assertRaises(vc.ValunError) as e:
+            client(w_unacc, 'charlie').accept_guarantee(gid_unacc)
+        self.assertEqual(e.exception.code, 'counterparty_inactive')
+        w_unacc.keys['bob'], w_unacc.statuses['bob'] = bob_k2, 'active'
+        with self.assertRaises(vc.ValunError) as e:
+            client(w_unacc, 'charlie').accept_guarantee(gid_unacc)
+        self.assertEqual(e.exception.code, 'wrong_key')
+
+        # 2. Active (accepted) guarantee, backer revokes key (pubkey: None, awaiting_agent): creditor can inspect & call!
+        w = World()
+        gid = offered(w, cap=5)
+        self.agent(w, 'charlie').call('valun_respond_guarantee', {'guarantee_id': gid, 'action': 'accept'})
+        w.owed = 4
+        w.keys['bob'], w.statuses['bob'] = None, 'awaiting_agent'
+        w.view_patch = {'backer_key_revoked': True, 'keys_as_agreed': False, 'warning': 'backer revoked its agent key'}
+        one = self.agent(w, 'charlie').call('valun_guarantees', {'guarantee_id': gid})
+        self.assertEqual(one['checked_by_your_client']['backer_signature_valid'], True)
+        self.assertEqual((one['backer_key_revoked'], one['keys_as_agreed'], one['warning']),
+                         (True, False, 'backer revoked its agent key'))
+        called_res = self.agent(w, 'charlie').call('valun_call_guarantee', {'guarantee_id': gid})
+        self.assertEqual([c['amount'] for c in called_res['guarantee']['calls']], [4])
+        self.assertEqual(called_res['backer_key_revoked'], True)
+        self.assertEqual(called_res['warning'], 'backer revoked its agent key')
+
+        # 3. Backer re-enrolls new key K2 != K1: creditor can still call, and backer honors under K2!
+        w.keys['bob'], w.statuses['bob'] = bob_k2, 'active'
+        w.view_patch = {'backer_key_rotated': True, 'keys_as_agreed': False, 'warning': 'backer rotated its agent key'}
+        bob2_store = MemStore('bob')
+        bob2_store.state['pubkey'] = bob_k2['pubkey']
+        bob2_store.secret = lambda: bob_k2['secret'].hex()
+        bob2_agent = va.ValunAgent(store=bob2_store)
+        bob2_agent.client = lambda require_connection=True: client_for(w, bob2_agent.store)
+
+        p = bob2_agent.prepare('valun_respond_guarantee', {'guarantee_id': gid, 'action': 'honor'})
+        self.assertIn('ISSUE A NOTE of 4 PC to charlie', p['text'])
+        honored = bob2_agent.call('valun_respond_guarantee', p['args'])
+        self.assertEqual([c['state'] for c in honored['guarantee']['calls']], ['honored'])
+        self.assertEqual(honored['backer_key_rotated'], True)
+        self.assertEqual(honored['keys_as_agreed'], False)
+        self.assertEqual(honored['warning'], 'backer rotated its agent key')
+        self.assertIn(f"{bob_k2['pubkey']}>{CHARLIE['pubkey']}", w.tracker)
+        # Subsequent call after rotation also works for creditor:
+        w.owed = 6
+        called2 = self.agent(w, 'charlie').call('valun_call_guarantee', {'guarantee_id': gid})
+        self.assertEqual([c['amount'] for c in called2['guarantee']['calls']], [4, 1])
 
 
 def client_for(w, store):

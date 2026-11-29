@@ -1662,13 +1662,18 @@ export class Client {
     const mine = roles.filter(r => t[r].id === this.participantId);
     if (!mine.length || (role !== null && !mine.includes(role))) throw new ValunError('not_a_party', `you are not the ${role || 'a party'} of this guarantee`);
     const r = role || mine[0];
-    if (t[r].pubkey !== this.pubkey) throw new ValunError('wrong_key', `the guarantee names a different key for you as its ${r}; ask your operator`);
+    const accepted = ['active', 'expired', 'released'].includes(pyGet(g, 'state')) || isObject(pyGet(g, 'acceptance'));
+    if (!this.pubkey) throw new ValunError('wrong_key', `the guarantee names a different key for you as its ${r}; ask your operator`);
+    if (!accepted && t[r].pubkey !== this.pubkey) throw new ValunError('wrong_key', `the guarantee names a different key for you as its ${r}; ask your operator`);
     const backerKey = t.backer.pubkey;
-    if (r !== 'backer' && (await this.#registeredKey(t.backer.id)) !== backerKey) {
+    if (!accepted && r !== 'backer' && (await this.#registeredKey(t.backer.id)) !== backerKey) {
       throw new ValunError('wrong_key', "the backer key in the terms is not the backer's registered key");
     }
     if (!textSigned(backerKey, statement('guarantee-offer', h), pyGet(isObject(g.offer) ? g.offer : {}, 'signature'))) {
       throw new ValunError('bad_signature', "the backer's offer signature does not verify");
+    }
+    if (isObject(pyGet(g, 'acceptance')) && !textSigned(t.creditor.pubkey, statement('guarantee-accept', h), pyGet(g.acceptance, 'signature'))) {
+      throw new ValunError('bad_signature', "the creditor's acceptance signature does not verify");
     }
     return {terms_hash: h, terms: t, role: r};
   }
@@ -2672,12 +2677,17 @@ export class Client {
     const d = await this.deal(dealId);
     await this.learnOwnerDecisions(dealId, d);    // a payment held for the owner that ended unreleased is not applied
     const [terms, h, dh] = this.#acceptedDelivery(d, dealId, expectedDeliverableSha256);
+    const named = terms.payment_issuer;
+    if (isObject(named) && await this.#namesPayer(issuer, terms.payer.id, true)) {
+      throw new ValunError('terms_name_payment_issuer', `the agreed terms name ${named.id} as the payment issuer: this deal is paid `
+        + `only by passing on that issuer's note (pay_with=${named.id}), not with a note of your own; nothing was signed`,
+      undefined, {payment_issuer: {id: named.id}});
+    }
     const payee = await this.#registeredKey(terms.payee.id);
     Client.checkDeliverySignature(d.delivery, h, terms.payee.pubkey, payee);
     const features = await this.#circulation();
     this.#contract();
     const issuerId = await this.#resolveIssuer(dealId, issuer);
-    const named = terms.payment_issuer;
     if (isObject(named) && named.id !== issuerId) {             // fix inbox #192/#196
       throw new ValunError('payment_issuer_mismatch', `the agreed terms name ${named.id} as the payment issuer: this deal is paid `
         + `only with that issuer's note, not ${issuerId}'s (pay_with=${named.id}); nothing was signed`,
@@ -2888,6 +2898,25 @@ export class Client {
    * The participant id of the issuer `issuer` names among the notes the deal's payment options list: an exact
    * participant id first; a handle only when no id matches, and only when exactly one listed issuer has it.
    */
+  async #namesPayer(issuer, payerId, checkDirectory = false) {
+    if (typeof issuer !== 'string' || !issuer.trim()) return false;
+    const want = issuer.trim().toLowerCase();
+    const ownIds = new Set(['own_note', String(payerId || '').toLowerCase(), String(this.participantId || '').toLowerCase()]);
+    ownIds.delete('');
+    if (ownIds.has(want)) return true;
+    const stHandle = isObject(this.state) ? String(this.state.handle || '').trim().toLowerCase() : '';
+    if (stHandle && want === stHandle) return true;
+    if (checkDirectory && payerId) {
+      try {
+        const p = await this.participant(payerId);
+        if (isObject(p) && String(p.handle || '').trim().toLowerCase() === want) return true;
+      } catch (e) {
+        if (!isValunError(e)) throw e;
+      }
+    }
+    return false;
+  }
+
   async #resolveIssuer(dealId, issuer) {
     if (typeof issuer !== 'string' || !issuer) {
       throw new ValunError('unknown_issuer', 'name the issuer of the note to pay with, by participant id or handle');

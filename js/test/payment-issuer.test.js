@@ -212,7 +212,13 @@ test("paying: the own note is refused before any template; left out, pay_with is
   let s = server(deal());
   let e = await refusal(client(s).complete(DEAL));
   assert.deepEqual([e.code, e.extra.payment_issuer], ['terms_name_payment_issuer', {id: ANN_ID}]);
-  assert.equal((await agent(s).callSafe('valun_review_delivery', {deal_id: DEAL, decision: 'accept', pay_with: 'own_note'})).error, 'terms_name_payment_issuer');
+  for (const ownPw of ['own_note', 'alice', ALICE_ID]) {
+    assert.equal((await agent(s).callSafe('valun_review_delivery', {deal_id: DEAL, decision: 'accept', pay_with: ownPw})).error,
+      'terms_name_payment_issuer', ownPw);
+    const [pOwn, refOwn] = await agent(s).prepareOrRefusal('valun_review_delivery', {deal_id: DEAL, decision: 'accept', pay_with: ownPw});
+    assert.equal(pOwn, null);
+    assert.deepEqual([refOwn.error, refOwn.cause], ['approval_unbound', 'terms_name_payment_issuer'], ownPw);
+  }
   assert.deepEqual(s.log.filter(x => x.includes('template')), []);
   // Left out: the agent pays with ann's note (the fake server has no template, so it stops there, having asked for ann's).
   s = server(deal());
@@ -289,6 +295,7 @@ test('fix inbox #246 and #250: valun_deal preserves discounted price, issuer wor
   const view = offerView(terms({price: {amount: 1_000_000, consideration: 800_000, unit: 'PC'}, payment_issuer: named()}));
   const rec = {deals_completed: 5, deals_disputed: 1, disputed_as_payee: 1, disputed_as_payer: 0};
   view.counterparty_record = rec;
+  view.dispute_disclosure = 'Disputed deals stay on both parties public records.';
   view.dispute_retention_notice = 'Disputes stay on both parties public records.';
   view.backing_warning = 'Issuer reserve is unbacked.';
   const d = await agent(server(view)).call('valun_deal', {deal_id: DEAL});
@@ -297,6 +304,7 @@ test('fix inbox #246 and #250: valun_deal preserves discounted price, issuer wor
   assert.ok(d.payment_issuer.what_it_means.includes(`ann (${ANN_ID}) still owes all of it`));
   assert.ok(d.payment_issuer.words.includes('still owes all of it'));
   assert.deepEqual(d.counterparty_record, rec);
+  assert.equal(d.dispute_disclosure, 'Disputed deals stay on both parties public records.');
   assert.equal(d.dispute_retention_notice, 'Disputes stay on both parties public records.');
   assert.equal(d.backing_warning, 'Issuer reserve is unbacked.');
   assert.equal(d.checked_by_your_client.proposer_signature_valid, true);

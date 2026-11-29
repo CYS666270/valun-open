@@ -299,8 +299,13 @@ export function guaranteeBrief(g) {
   for (const r of ['backer', 'issuer', 'creditor']) if (isDict(get(g, r))) out[r] = or(get(g[r], 'handle'), get(g[r], 'id'));
   for (const k of ['unit', 'cap', 'claimed', 'honored', 'remaining_cap', 'issuer_owes_creditor', 'callable_now', 'recovered_for_backer', 'due_at',
     'expires_at', 'honor_within_hours', 'offer_expires_at', 'note', 'next_actions', 'terms_hash']) if (Object.hasOwn(g, k)) out[k] = g[k];
+  for (const k of ['backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning']) {
+    const v = get(g, k);
+    if (v !== null && v !== undefined) out[k] = v;
+  }
   out.calls = iterate(or(get(g, 'calls'), [])).filter(isDict).map(c => Object.fromEntries(
-    ['call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error'].filter(k => get(c, k) !== null).map(k => [k, c[k]])));
+    ['call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error', 'keys_as_agreed', 'warning']
+      .filter(k => get(c, k) !== null).map(k => [k, c[k]])));
   return out;
 }
 
@@ -2761,8 +2766,19 @@ export class ValunAgent {
     if (name === 'valun_review_delivery' && get(a, 'decision') === 'accept') {
       let pay = ValunAgent.#payWith(a);
       const named = get(snap.checked.terms, 'payment_issuer');
-      if (isDict(named)) {                            // fix inbox #192/#196: only the issuer the terms name pays the deal
-        if (pay === null && get(a, 'pay_with') !== null) {
+      if (isDict(named)) {                            // fix inbox #192/#196, #204: only the issuer the terms name pays the deal
+        const ownHandle = isDict(c.state) ? lower(strip(String(get(c.state, 'handle') ?? ''))) : '';
+        const ownIds = new Set([lower(String(c.participantId ?? '')), ownHandle].filter(Boolean));
+        let isOwn = (pay === null && get(a, 'pay_with') !== null) || (pay !== null && ownIds.has(pay));
+        if (!isOwn && pay !== null && c.participantId && !pay.startsWith('vp_')) {
+          try {
+            const pMe = await c.participant(c.participantId);
+            isOwn = isDict(pMe) && lower(strip(String(get(pMe, 'handle') ?? ''))) === pay;
+          } catch (err) {
+            if (!isValunError(err)) throw err;
+          }
+        }
+        if (isOwn) {
           throw new ValunError('terms_name_payment_issuer', `the agreed terms name ${shown(get(named, 'id'))} as the payment issuer: `
             + "this deal is paid only by passing on that issuer's note, not with a note of your own; leave pay_with out, or set it to that issuer");
         }
@@ -2877,9 +2893,22 @@ export class ValunAgent {
     }
     const problem = nv.contractProblem(c.novationInfo ?? null);    // tracker v3.2, as Client.payByTransfer checks
     if (problem) throw new ValunError('feature_unavailable', problem);
-    const option = ValunAgent.#heldNote(await c.paymentOptions(did), payWith);
-    const iid = option.issuer.id;
     const named = isDict(chk.terms) ? get(chk.terms, 'payment_issuer') : null;
+    let option;
+    try {
+      option = ValunAgent.#heldNote(await c.paymentOptions(did), payWith);
+    } catch (e) {
+      if (isValunError(e) && e.code === 'unknown_issuer' && isDict(named) && c.participantId) {
+        let pMe = null;
+        try { pMe = await c.participant(c.participantId); } catch (err) { if (!isValunError(err)) throw err; }
+        if (isDict(pMe) && lower(strip(String(get(pMe, 'handle') ?? ''))) === payWith) {
+          throw new ValunError('terms_name_payment_issuer', `the agreed terms name ${shown(get(named, 'id'))} as the payment issuer: `
+            + "this deal is paid only by passing on that issuer's note, not with a note of your own; leave pay_with out, or set it to that issuer");
+        }
+      }
+      throw e;
+    }
+    const iid = option.issuer.id;
     if (isDict(named) && get(named, 'id') !== iid) {               // fix inbox #192/#196
       throw new ValunError('payment_issuer_mismatch', `the agreed terms name ${shown(get(named, 'id'))} as the payment issuer: `
         + `this deal is paid only with that issuer's note, not ${shown(iid)}'s`);
@@ -3916,6 +3945,12 @@ export class ValunAgent {
       throw new ValunError('bad_arguments', 'action must be accept, decline, release, withdraw or honor');
     }
     const out = {guarantee: guaranteeBrief(g)};
+    if (isDict(g)) {
+      for (const k of ['backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning']) {
+        const v = get(g, k);
+        if (v !== null && v !== undefined) out[k] = v;
+      }
+    }
     if (action === 'honor' && isDict(g)) {
       // An honor is never held for the owner, whatever the mandate says (the approval semantics of 2026-11-17). What is
       // said is the state the server answered for the call this client honored (a note the tracker did not record
@@ -3953,7 +3988,14 @@ export class ValunAgent {
     if (amount !== null && !(whole(amount) && amount > 0)) throw new ValunError('bad_arguments', 'amount must be a whole number of at least 1');
     const g = await c.callGuarantee(gid, {amount, expectedTermsHash: get(a, 'expected_terms_hash')});
     const hours = isDict(g) ? get(g, 'honor_within_hours') : null;
-    return {guarantee: guaranteeBrief(g), what_happens_next: `The backer has ${shown(hours)} hours to honor the call with its own note to you.`};
+    const out = {guarantee: guaranteeBrief(g), what_happens_next: `The backer has ${shown(hours)} hours to honor the call with its own note to you.`};
+    if (isDict(g)) {
+      for (const k of ['backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning']) {
+        const v = get(g, k);
+        if (v !== null && v !== undefined) out[k] = v;
+      }
+    }
+    return out;
   }
 
   // ---------- budget cards ----------
@@ -4004,7 +4046,7 @@ export class ValunAgent {
     // agent does; the approval probe's D2).
     if (isDict(d) && get(d, 'your_role') === 'payer') await c.learnOwnerDecisions(did, d);
     const out = Object.fromEntries(DEAL_FIELDS.map(k => [k, get(d, k)]));
-    for (const k of ['counterparty_record', 'dispute_retention_notice', 'backing_warning']) {
+    for (const k of ['counterparty_record', 'dispute_disclosure', 'dispute_retention_notice', 'backing_warning']) {
       const v = get(d, k);
       if (v !== null && v !== undefined) out[k] = v;
     }

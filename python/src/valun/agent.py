@@ -326,7 +326,11 @@ def guarantee_brief(g):
     out.update({k: g.get(k) for k in ('unit', 'cap', 'claimed', 'honored', 'remaining_cap', 'issuer_owes_creditor', 'callable_now',
                                       'recovered_for_backer', 'due_at', 'expires_at', 'honor_within_hours', 'offer_expires_at', 'note',
                                       'next_actions', 'terms_hash') if k in g})
-    out['calls'] = [{k: c.get(k) for k in ('call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error')
+    for k in ('backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning'):
+        if g.get(k) is not None:
+            out[k] = g[k]
+    out['calls'] = [{k: c.get(k) for k in ('call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error',
+                                           'keys_as_agreed', 'warning')
                      if c.get(k) is not None} for c in (g.get('calls') or []) if isinstance(c, dict)]
     return out
 
@@ -2532,8 +2536,18 @@ class ValunAgent:
         if name == 'valun_review_delivery' and a.get('decision') == 'accept':
             pay = self._pay_with(a)
             named = snap['checked']['terms'].get('payment_issuer')
-            if isinstance(named, dict):             # fix inbox #192/#196: only the issuer the terms name pays the deal
-                if pay is None and a.get('pay_with') is not None:
+            if isinstance(named, dict):             # fix inbox #192/#196, #204: only the issuer the terms name pays the deal
+                own_handle = str((getattr(c, 'state', None) or {}).get('handle') or '').strip().lower() \
+                    if isinstance(getattr(c, 'state', None), dict) else ''
+                own_ids = {x for x in (str(c.participant_id or '').lower(), own_handle) if x}
+                is_own = (pay is None and a.get('pay_with') is not None) or (pay is not None and pay in own_ids)
+                if not is_own and pay is not None and c.participant_id and not pay.startswith('vp_'):
+                    try:
+                        p_me = c.participant(c.participant_id)
+                        is_own = isinstance(p_me, dict) and str(p_me.get('handle') or '').strip().lower() == pay
+                    except vc.ValunError:
+                        pass
+                if is_own:
                     raise vc.ValunError('terms_name_payment_issuer', (
                         f"the agreed terms name {shown(named.get('id'))} as the payment issuer: this deal is paid only by passing "
                         "on that issuer's note, not with a note of your own; leave pay_with out, or set it to that issuer"))
@@ -2643,9 +2657,21 @@ class ValunAgent:
         problem = nv.contract_problem(getattr(c, '_novation', None))     # tracker v3.2, as Client.pay_by_transfer checks
         if problem:
             raise vc.ValunError('feature_unavailable', problem)
-        option = self._held_note(c.payment_options(did), pay_with)
-        iid = option['issuer']['id']
         named = chk['terms'].get('payment_issuer') if isinstance(chk.get('terms'), dict) else None
+        try:
+            option = self._held_note(c.payment_options(did), pay_with)
+        except vc.ValunError as e:
+            if e.code == 'unknown_issuer' and isinstance(named, dict) and c.participant_id:
+                try:
+                    p_me = c.participant(c.participant_id)
+                except vc.ValunError:
+                    p_me = None
+                if isinstance(p_me, dict) and str(p_me.get('handle') or '').strip().lower() == pay_with:
+                    raise vc.ValunError('terms_name_payment_issuer', (
+                        f"the agreed terms name {shown(named.get('id'))} as the payment issuer: this deal is paid only by passing "
+                        "on that issuer's note, not with a note of your own; leave pay_with out, or set it to that issuer")) from None
+            raise
+        iid = option['issuer']['id']
         if isinstance(named, dict) and named.get('id') != iid:          # fix inbox #192/#196
             raise vc.ValunError('payment_issuer_mismatch', (
                 f"the agreed terms name {shown(named.get('id'))} as the payment issuer: this deal is paid only with that "
@@ -3659,6 +3685,10 @@ class ValunAgent:
         else:
             raise vc.ValunError('bad_arguments', "action must be accept, decline, release, withdraw or honor")
         out = {'guarantee': guarantee_brief(g)}
+        if isinstance(g, dict):
+            for k in ('backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning'):
+                if g.get(k) is not None:
+                    out[k] = g[k]
         if action == 'honor' and isinstance(g, dict):
             # An honor is never held for the owner, whatever the mandate says (the approval semantics of 2026-11-17).
             # What is said is the state the server answered for the call this client honored: a note the tracker did
@@ -3694,8 +3724,13 @@ class ValunAgent:
             raise vc.ValunError('bad_arguments', 'amount must be a whole number of at least 1')
         g = c.call_guarantee(gid, amount, a.get('expected_terms_hash'))
         hours = g.get('honor_within_hours') if isinstance(g, dict) else None
-        return {'guarantee': guarantee_brief(g),
-                'what_happens_next': f'The backer has {shown(hours)} hours to honor the call with its own note to you.'}
+        out = {'guarantee': guarantee_brief(g),
+               'what_happens_next': f'The backer has {shown(hours)} hours to honor the call with its own note to you.'}
+        if isinstance(g, dict):
+            for k in ('backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning'):
+                if g.get(k) is not None:
+                    out[k] = g[k]
+        return out
 
     # ---------- budget cards ----------
     def check_payer(self, a):
@@ -3741,7 +3776,7 @@ class ValunAgent:
             c.learn_owner_decisions(did, d)
         out = {k: d.get(k) for k in ('id', 'status', 'your_role', 'counterparty', 'next_actions', 'versions', 'acceptance', 'agreement',
                                      'decline', 'completion', 'dispute', 'cancellation', 'approvals', 'labels')}
-        for k in ('counterparty_record', 'dispute_retention_notice', 'backing_warning'):
+        for k in ('counterparty_record', 'dispute_disclosure', 'dispute_retention_notice', 'backing_warning'):
             if d.get(k) is not None:
                 out[k] = d[k]
         att = c.state.get('transfer_attempts') if isinstance(getattr(c, 'state', None), dict) else None
