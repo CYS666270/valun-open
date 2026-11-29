@@ -3,6 +3,21 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## Unreleased
+
+**Backer subrogation (fix inbox #139, `QUEUE 398`, `M-046`): once a backer honored a guarantee call, the holder's and the backer's clients sign, by themselves, the transfer that moves that part of the issuer's note to the backer, after checking it offline; a released (0.8.0) issuer signs its slot unchanged.** Needs a server with #139; with an older server nothing changes.
+
+### Added
+- **The consent role `subrogation`** (`X-Valun-Features`): declared with `setoff` (`consents.setoff` also signs subrogations: like a set-off, a subrogation moves only what was paid for already). A server that does not know the role ignores it. Only a client that declares it is shown a subrogation's holder (`payer`) or backer (`payee`) item, so a released client is never asked to sign one it would refuse.
+- **Checked before anything is signed** (`novation.evaluate_consent` / `evaluateConsent`, the same rules and codes in Python and JavaScript): the guarantee the item names, read and verified (`GET /guarantees/{id}`: its terms hash, network, tracker, the backer's offer and the creditor's acceptance); exactly one call of that id, honored for exactly the amount, signed by the holder; the backer's honor statement under the backer's key; its honor note, the backer's signed note to the holder's key, earlier than the subrogation; the backer's own record of the honor; the edges and amounts (the held claim falls by exactly the amount, the backer's rises by it), the issuer's signatures on them, the timestamp, the tracker contract. New refusal codes `bad_proof` and `already_subrogated`.
+- **One subrogation per call:** each attempt is recorded before it is signed (`state['subrogations']`, a new core state key). Another one of the same call is signed only when the tracker can apply at most one of the two (their prior acknowledgments bind states of the same edge that rule it out), or the server says the earlier one ended without applying; otherwise it waits (`attempt_outcome_unknown`, `transfer_window_open`), neither signed nor refused. An attempt seen applied (a read of the edge, the server's answer, `recently_resolved`) marks the call subrogated for good.
+- **The policy:** `consents.setoff` and the owner's `auto_clear`, and the local `max_PC`; the backer also `may_accept_credit` and the refusal lists (`refuse_issuers`, `refuse_notes_from`), never `accept_notes_from` or `max_accept_per_issuer` (it paid the call already).
+- **`valun_guarantees`** shows `subrogated_to_backer`, and per call `subrogated_amount` and `subrogation` (how the move stands, whose signature it waits for); a consent entry of a subrogation (and `consents_signed_now`) names its `subrogation {guarantee_id, call_id}`.
+
+### Changed
+- The capability header of a profile with `consents.setoff` on lists `subrogation` too (`consents/1;roles=setoff,issuer,creditor,subrogation` for a sandbox join).
+- `spec/vectors/transcript.json` regenerated with that header (the server of release v16 takes the same three roles, so nothing else changed); `scripts/rollover_pilot_harness.mjs`'s tracker now verifies and applies transfers (all seven signatures).
+
 ## 0.8.0 (2026-11-29)
 
 **One-call cryptographically verified offer evaluation & payment matching (`valun_evaluate_offer`, `valun_match_payment`, `QUEUE 388`), local `127.0.0.1` owner approval & verification desk (`valun cockpit`), and `server/` synced to valun-app `421d68b` (`loop_fit` adverse-clearing radar & `GET /pilot/v1/pay-fit`).**

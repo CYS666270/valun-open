@@ -1832,7 +1832,8 @@ class TourDeclaresItsRoles(Cli):
     request goes through the real Client.request and urllib (wired: the X-Valun-Features header reaches the fake server),
     and the server, as v16, proposes a set-off through S only while S declared the setoff role: a tour whose clients
     declared no role, or withdrew the roles `valun call` declared (consents/1;roles=), never got past step 3."""
-    FULL = 'consents/1;roles=setoff,issuer,creditor'      # a sandbox join signs all three roles
+    FULL = 'consents/1;roles=setoff,issuer,creditor,subrogation'   # a sandbox join signs all three roles (setoff: subrogation too)
+    ROLES = {'setoff', 'issuer', 'creditor', 'subrogation'}
 
     def setUp(self):
         super().setUp()
@@ -1855,8 +1856,8 @@ class TourDeclaresItsRoles(Cli):
         self.assertIn('The tour is complete', out)
         setoffs = [j for j in self.world.journal if j['kind'] == 'setoff' and j['ref'] != 'vs_server']
         self.assertEqual(len({j['ref'] for j in setoffs}), 2)                     # the 2-cycle and the 3-cycle, signed by S
-        self.assertEqual(self.world.s_roles, {'setoff', 'issuer', 'creditor'})
-        self.assertEqual(self.disk()['consent_roles_declared'], 'setoff,issuer,creditor')
+        self.assertEqual(self.world.s_roles, self.ROLES)
+        self.assertEqual(self.disk()['consent_roles_declared'], 'setoff,issuer,creditor,subrogation')
 
     def test_a_fresh_joiners_tour_declares_the_roles_it_signs(self):
         self.join()
@@ -1871,7 +1872,7 @@ class TourDeclaresItsRoles(Cli):
         self.join()
         rc, out = self.run_cli('call', 'valun_status')     # its hook is on: it declares the roles the profile signs
         self.assertEqual(rc, 0, out)
-        self.assertEqual(self.world.s_roles, {'setoff', 'issuer', 'creditor'})
+        self.assertEqual(self.world.s_roles, self.ROLES)
         self.sent()
         self.tour()
         self.assertNotIn('consents/1;roles=', self.sent())

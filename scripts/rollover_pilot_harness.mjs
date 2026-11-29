@@ -1,9 +1,12 @@
 // A local Valun server for the tests against the server's own code (fix inbox #265, settlement modes; QUEUE 388, Ergo
-// reserve views): its pilot code (lib/pilot/*.mjs and lib/http.mjs of a valun-app checkout that has
-// lib/pilot/rollover.mjs), served on 127.0.0.1 over an in-memory Basis tracker that checks the clients' real Schnorr
-// signatures with this repository's JavaScript client. Circulating credit is on. The network is the pilot's (amounts in
-// PC), or valun-testnet-1 (nanoERG) with the tracker marked on chain and a stub list of reserves the test sets; there
-// is no chain and no Ergo node. Nothing leaves this machine.
+// reserve views; fix inbox #139, subrogation): its pilot code (lib/pilot/*.mjs and lib/http.mjs of a valun-app checkout
+// that has lib/pilot/rollover.mjs), served on 127.0.0.1 over an in-memory Basis tracker that checks the clients' real
+// Schnorr signatures with this repository's JavaScript client: a note's, and the seven of a transfer (POST
+// /notes/transfer, version 4: the issuer's two notes, the from-recipient's prior acknowledgment and two notes, the
+// to-recipient's prior acknowledgment and note, over the edges' current states, which must be the priors it names).
+// Circulating credit is on. The network is the pilot's (amounts in PC), or valun-testnet-1 (nanoERG) with the tracker
+// marked on chain and a stub list of reserves the test sets; there is no chain and no Ergo node. Nothing leaves this
+// machine.
 //
 // The server code is found in $VALUN_PILOT_DIR when set; else in a valun-app checkout beside this repository (or beside
 // the folder of this git worktree); else in this repository's server/ copy. Each must have the modules a test needs. The
@@ -15,7 +18,8 @@
 // From another language: node scripts/rollover_pilot_harness.mjs <server dir>, write one JSON line
 // {"participants": [{"handle", "pubkey", "mandate"?}], "network"?} to stdin, read one JSON line {"base", "nft",
 // "denomination", "network", "participants": [{"handle", "id", "token"}]} from stdout; it serves until stdin ends. Over
-// stdin, {"op": "edges"} answers the tracker's notes and the number of notes posted, {"op": "terms", "terms": [...]} the
+// stdin, {"op": "edges"} answers the tracker's notes, the number of notes posted and of transfers applied (transfers),
+// {"op": "terms", "terms": [...]} the
 // server's own canonical JSON and terms_hash of each; on the testnet {"op": "reserves", "reserves": [...] | null} sets
 // the tracker's reserves (null: they cannot be read) and {"op": "rotate", "handle", "pubkey"} gives a participant a new
 // agent key, the old one kept as a past key.
@@ -77,8 +81,35 @@ export async function startPilot({dir = serverDir(), participants, network = 'va
   const {Pilot, PilotStore, PILOT_DENOMINATION, DEFAULT_MANDATE, canonical, termsHash} = core;
   const denomination = testnet ? 'erg' : PILOT_DENOMINATION, caps = testnet ? TESTNET_CAPS : V3_CAPS, scale = testnet ? 1_000_000 : 1;
 
-  const edges = new Map(), posts = [];
+  const edges = new Map(), posts = [], transfers = [];
   let reserves = [];
+  // POST /notes/transfer, as tracker v3.2 and later take it: every signature over the message it signs, the edges at
+  // exactly the prior states named (an absent to-edge: 0 at timestamp 0), T ending in 999 ms and later than both.
+  const transfer = b => {
+    const refused = (status, code, error) => ({status, success: false, code, error, data: null});
+    const A = b?.issuer_pubkey, B = b?.from_recipient_pubkey, C = b?.to_recipient_pubkey, a = b?.amount, T = b?.timestamp;
+    const fk = `${A}>${B}`, tk = `${A}>${C}`, from = edges.get(fk), to = edges.get(tk);
+    const X = from ? Number(from.amount_collected) : 0, pX = from ? from.timestamp : 0;
+    const Y = to ? Number(to.amount_collected) : 0, pY = to ? to.timestamp : 0;
+    if (!from || b.from_prior_total !== X || b.from_prior_timestamp !== pX || b.to_prior_total !== Y || b.to_prior_timestamp !== pY)
+      return refused(409, 'stale_prior', 'the edges are not at the prior states this transfer acknowledges');
+    if (!Number.isSafeInteger(a) || a < 1 || a > X || !Number.isSafeInteger(T) || T % 1000 !== 999 || T <= pX || T <= pY || A === B || A === C || B === C)
+      return refused(400, 'bad_transfer', 'not a transfer this tracker takes');
+    const M = (r, total) => nv.message(A, r, total, T, NFT, denomination);
+    const PA = (r, total, p) => nv.priorMessage(A, r, total, p, T, NFT, denomination);
+    const signed = [[A, M(B, X - a), b.issuer_from_signature], [A, M(C, Y + a), b.issuer_to_signature],
+      [B, PA(B, X, pX), b.from_recipient_prior_signature], [B, M(B, X - a), b.from_recipient_signature],
+      [B, M(C, Y + a), b.from_recipient_to_signature], [C, PA(C, Y, pY), b.to_recipient_prior_signature],
+      [C, M(C, Y + a), b.to_recipient_signature]];
+    for (const [pk, msg, sig] of signed) {
+      if (typeof sig !== 'string' || !verifyHex(sig, msg, pk)) return refused(400, 'invalid_signature', 'a transfer signature does not verify');
+    }
+    transfers.push(b);
+    edges.set(fk, {...from, amount_collected: String(X - a), timestamp: T, signature: b.issuer_from_signature});
+    edges.set(tk, {amount_collected: String(Y + a), amount_redeemed: to?.amount_redeemed ?? '0', timestamp: T, signature: b.issuer_to_signature,
+      confirmation: {status: 'confirmed'}});
+    return {status: 200, success: true, code: null, error: null, data: null};
+  };
   const row = (k, n) => {
     const [issuer, recipient] = k.split('>');
     return {issuer_pubkey: issuer, recipient_pubkey: recipient, denomination, ...n};
@@ -103,7 +134,7 @@ export async function startPilot({dir = serverDir(), participants, network = 'va
         signature: body.signature, confirmation: {status: 'confirmed'}});
       return {status: 200, json: {success: true}};
     },
-    transfer: async () => ({status: 500, success: false, code: 'not_here', error: 'no transfers in this test tracker', data: null}),
+    transfer: async b => transfer(b),
     ...(testnet ? {reserves: async () => {
       if (reserves === null) throw new Error('the reserves cannot be read');
       return structuredClone(reserves);
@@ -136,7 +167,7 @@ export async function startPilot({dir = serverDir(), participants, network = 'va
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   return {
     base: `http://127.0.0.1:${server.address().port}`, nft: NFT, denomination, network, participants: out,
-    edges: () => Object.fromEntries(edges), posts: () => posts.length,
+    edges: () => Object.fromEntries(edges), posts: () => posts.length, transfers: () => transfers.length,
     /** The server's own canonical JSON and terms_hash of each terms object. */
     termsHashes: list => list.map(t => ({canonical: canonical(t), hash: termsHash(t), sha256: sha(utf8(canonical(t)))})),
     /** The tracker's reserves (testnet): a list, or null for a read that fails. */
@@ -167,7 +198,7 @@ async function main() {
     if (!pilot) {
       pilot = await startPilot({dir: serverDir(process.argv[2]), participants: m.participants, network: m.network});
       reply({base: pilot.base, nft: pilot.nft, denomination: pilot.denomination, network: pilot.network, participants: pilot.participants});
-    } else if (m.op === 'edges') reply({edges: pilot.edges(), posts: pilot.posts()});
+    } else if (m.op === 'edges') reply({edges: pilot.edges(), posts: pilot.posts(), transfers: pilot.transfers()});
     else if (m.op === 'terms') reply({terms: pilot.termsHashes(m.terms)});
     else if (m.op === 'reserves') { pilot.setReserves(m.reserves); reply({ok: true}); }
     else if (m.op === 'rotate') { pilot.rotate(m.handle, m.pubkey); reply({ok: true}); }

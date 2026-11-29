@@ -39,10 +39,14 @@ const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d
  * ('pending', 'honored' or 'failed'), total, timestamp}}}}: the calls this client honored or is honoring as a backer, so
  * it never pays beyond the cap it signed, whatever a server shows. sandbox_tour_done (for the agent layer, 0.7.2): the
  * participant id whose sandbox tour valun_status saw done; its sandbox_next_steps then stays done (agent TOUR_DONE_KEY).
+ * subrogations (fix inbox #139): {call_id: {guarantee_id, role ('payer': the holder; 'payee': the backer), amount,
+ * attempts [{transfer_id, edge, prior, prior_timestamp, prior_signature, total, timestamp, signed_at, server_ended?}],
+ * outcome? ('applied'), applied_transfer_id?}}: the subrogations of guarantee calls this client signed (novation.js), so
+ * it never signs a second one of a call that could also apply.
  */
 export const CORE_STATE_KEYS = Object.freeze(['issued', 'records', 'signed', 'novated_edges', 'transfer_attempts', 'approved_payments',
   'consent_policy', 'consent_loop', 'consents_last_run_ms', 'consent_log', 'pins', 'journal_seq', 'consents_last_safe_run_ms',
-  'consent_roles_declared', 'guarantee_honors', 'sandbox_tour_done']);
+  'consent_roles_declared', 'guarantee_honors', 'sandbox_tour_done', 'subrogations']);
 /** Timestamp residues (ts mod 1000) the v3 tracker keeps for other operations: an ordinary note never uses them. */
 export const RESERVED_MS_FROM = 995;
 /** Guarantees (servers listing guarantees/1; fix inbox #18): the terms protocol and the one kind of cover it has. */
@@ -122,9 +126,13 @@ export const GUARANTEE_HONORS_KEY = 'guarantee_honors';
 // Circulating credit (PROTOCOL.md 18; design 4.1, 6.3, 6.6, 11).
 /** 'consents/1;roles=<roles>', sent once GET /info lists circulation/1. */
 export const FEATURES_HEADER = 'X-Valun-Features';
-/** [policy flag, header role] pairs, in header order. */
+/**
+ * [policy flag, header role] pairs, in header order. Fix inbox #139: the set-off flag also signs subrogations (the
+ * holder's and the backer's consent to move what a backer paid for to it: like a set-off, it moves only what was paid
+ * for already), declared as the role 'subrogation'; a server that does not know the role ignores it.
+ */
 export const CONSENT_ROLES = Object.freeze([Object.freeze(['setoff', 'setoff']), Object.freeze(['as_issuer', 'issuer']),
-  Object.freeze(['as_new_creditor', 'creditor'])]);
+  Object.freeze(['as_new_creditor', 'creditor']), Object.freeze(['setoff', 'subrogation'])]);
 /** The consent roles (novation.ROLES) a run before a read-only tool may sign (decision D-3 a), and the same as header roles. */
 export const VALUE_SAFE_ROLES = Object.freeze(['member', 'payee']);
 export const VALUE_SAFE_HEADER_ROLES = Object.freeze(['setoff', 'creditor']);
@@ -223,7 +231,8 @@ const UNCHECKED = Symbol('unchecked');             // resolveAttempt({expectedAt
 
 /**
  * The consent roles a local consent policy signs by itself, as the capability header names them: a subset of
- * ['setoff', 'issuer', 'creditor'], in that order. An absent or malformed policy signs none (design 6.6).
+ * ['setoff', 'issuer', 'creditor', 'subrogation'], in that order (setoff also signs subrogations, fix inbox #139). An
+ * absent or malformed policy signs none (design 6.6).
  */
 export function consentRoles(policy) {
   if (!isDict(policy)) return [];
@@ -3912,10 +3921,15 @@ export class Client {
    * The owner's side is the mandate GET /me shows; the stricter of the two applies (R8). Nothing more is read or sent
    * unless GET /info lists circulation/1. A payer or payee item, which signs a prior acknowledgment PA(...), waits with
    * code feature_unavailable (neither signed nor refused) unless GET /info novation reports the tracker v3.2 contract
-   * (novation.CONTRACT). Resolves to {signed: [entry], refused: [entry], waiting: [entry]}, entry =
+   * (novation.CONTRACT). A subrogation (fix inbox #139; the payer is the holder of an honored guarantee call, the payee
+   * its backer, and nothing pays a deal) is checked against the guarantee it names (#consentSubrogation) and this
+   * client's own records; one that cannot be decided now waits (novation.SUBROGATION_WAIT_CODES), and the end states of
+   * the subrogations this client signed are taken from the answer's recently_resolved (#subrogationsResolved).
+   * Resolves to {signed: [entry], refused: [entry], waiting: [entry]}, entry =
    * {id, kind, role, deal_id, amount, your_net_change_PC, your_total_owed_change_PC, code, reason} (signed entries add
-   * state and rejected; an entry whose request failed adds error). Each decision is appended to consent_log (the last
-   * CONSENT_LOG_MAX), and consents_last_run_ms (or consents_last_safe_run_ms) is set to nowMs.
+   * state and rejected; an entry whose request failed adds error; a subrogation's adds subrogation {guarantee_id,
+   * call_id}). Each decision is appended to consent_log (the last CONSENT_LOG_MAX), and consents_last_run_ms (or
+   * consents_last_safe_run_ms) is set to nowMs.
    */
   async processConsents({policy = null, nowMs = null, valueSafeOnly = false} = {}) {
     this.#secretBytes().fill(0);
@@ -3935,6 +3949,7 @@ export class Client {
       const data = await this.consents();
       const items = isDict(data) ? pyGet(data, 'consents') : null;
       if (!Array.isArray(items)) throw new ValunError('bad_response', 'GET /consents did not answer {consents: [...]}');
+      await this.#subrogationsResolved(data);
       let mandate = null, run = null, readBack = null;
       if (items.some(it => !skipped(it))) {
         mandate = mandateOf(await this.me());
@@ -3972,7 +3987,13 @@ export class Client {
     }
   }
 
-  /** processConsents() for one item: [bucket, entry]. refuse false (a valueSafeOnly run): a refusal waits for a full run. */
+  /**
+   * processConsents() for one item: [bucket, entry]. refuse false (a valueSafeOnly run): a refusal waits for a full run.
+   * A subrogation (fix inbox #139: a payer or payee item whose context names subrogation, no deal) is checked against
+   * the guarantee it names, read and verified here (#consentSubrogation), with this client's own records of its
+   * subrogations and honors; one the evaluator cannot decide now (novation.SUBROGATION_WAIT_CODES) waits instead of
+   * being refused, and one the server answers applied is recorded as subrogated (novation.markSubrogated).
+   */
   async #consent(it, policy, mandate, features, now, run, readBack, refuse = true) {
     if (!isDict(it) || typeof pyGet(it, 'id') !== 'string' || !it.id) {
       return ['waiting', Client.#consentEntry(it, null, {code: 'bad_consent', reason: 'a consent item without an id'})];
@@ -3982,14 +4003,17 @@ export class Client {
     }
     const roles = pyGet(it, 'your_roles');
     const role = Array.isArray(roles) && roles.length === 1 ? roles[0] : null;
-    let deal = null, payeePk = null, issuerIds = null;
+    const context = pyGet(it, 'context');
+    const subrogation = (role === 'payer' || role === 'payee') && isDict(context) && pyGet(context, 'subrogation') !== null;
+    let deal = null, payeePk = null, issuerIds = null, proof = null;
     const problem = role === 'payer' || role === 'payee' ? nv.contractProblem(this.#novation) : null;
     if (problem) {                                // tracker v3.2: a prior slot is signed for that contract only (fail closed)
       return ['waiting', Client.#consentEntry(it, null, {code: 'feature_unavailable', reason: problem + '; nothing was signed or refused'})];
     }
     if (role === 'payer' || role === 'payee') {
       try {
-        [deal, payeePk] = await this.#consentDeal(it, role, run);
+        if (subrogation) proof = await this.#consentSubrogation(it, role, run);
+        else [deal, payeePk] = await this.#consentDeal(it, role, run);
         if (role === 'payee') issuerIds = await this.#consentIssuerIds(run);
       } catch (e) {                               // the deal or the directory could not be read now: decide on a later run
         if (!isValunError(e)) throw e;
@@ -4007,14 +4031,19 @@ export class Client {
         const ap = state.approved_payments;
         approved = isDict(ap) ? pyGet(ap, deal.deal_id) : null;
       }
+      const extra = subrogation ? {subrogation: proof, subrogations: state[nv.SUBROGATIONS_KEY] ?? null,
+        guarantee_honors: state[GUARANTEE_HONORS_KEY] ?? null} : {};
       return nv.evaluateConsent(it, this.#ctx(state, now, features, {
         consent_policy: effPolicy, mandate, deal,
-        payee_current_pk: payeePk, approved_quote_digest: approved, edges, issuer_ids: issuerIds}));
+        payee_current_pk: payeePk, approved_quote_digest: approved, edges, issuer_ids: issuerIds, ...extra}));
     };
     const r = await this.#decide(evaluate, signedAt, {edges: truthy(run.edges) ? run.edges.edges : null, readBack});
-    if (!r.ok && policyAbsent && r.code === 'policy_off' && role !== 'payer') {
+    if (!r.ok && policyAbsent && r.code === 'policy_off' && (role !== 'payer' || subrogation)) {
       return ['waiting', Client.#consentEntry(it, r, {code: 'policy_absent',
         reason: 'no local consent_policy in this store; nothing was signed or refused'})];
+    }
+    if (!r.ok && subrogation && nv.SUBROGATION_WAIT_CODES.includes(r.code)) {
+      return ['waiting', Client.#consentEntry(it, r)];   // undecidable now: neither signed nor refused
     }
     if (!r.ok && !refuse) {
       return ['waiting', Client.#consentEntry(it, r, {reason: 'refused only by a consent run before a tool call that is not read-only'})];
@@ -4069,6 +4098,10 @@ export class Client {
     if (answer === 'applied' && !rejected.length) {   // fix inbox #86: the item applied, so its new states are the edges' now
       await this.#settle(st => this.#appliedStates(st, r.write_ahead.pending, sigs));
     }
+    const sw = r.write_ahead.subrogation ?? null;
+    if (answer === 'applied' && sw !== null) {        // fix inbox #139: the call is subrogated; never sign it again
+      await this.#settle(st => guarded(nv.markSubrogated, st, sw.call_id, it.id));
+    }
     if (rejected.length) {
       return ['waiting', Client.#consentEntry(it, r, {code: 'stale_revision', state: answer, rejected,
         reason: 'an edge was regenerated while you signed; it is signed again on a later run'})];
@@ -4112,6 +4145,57 @@ export class Client {
   }
 
   /**
+   * Fix inbox #139: the guarantee a subrogation consent names (context.subrogation.guarantee_id), read (GET
+   * /guarantees/{id}, once per run) and checked here (verifyGuarantee: its terms hash, protocol, network, tracker and
+   * unit, the backer's offer and the creditor's acceptance signatures; this client its holder, the creditor or a
+   * portable guarantee's holder, for the payer role, its backer for the payee role): {guarantee_id, terms_hash, terms,
+   * role, calls}, for novation to check the call, the honor and the honor note against offline; or {problem: code} when
+   * it does not check out (novation then refuses bad_proof). ValunError when the server cannot be read now (the item then
+   * waits). The Python _consent_subrogation.
+   */
+  async #consentSubrogation(it, role, run) {
+    const sc = it.context.subrogation;
+    const gid = isDict(sc) ? pyGet(sc, 'guarantee_id') : null;
+    if (typeof gid !== 'string' || !nv.GUARANTEE_ID_RE.test(gid)) return {problem: 'bad_consent'};
+    run.guarantees ??= new Map();
+    const key = JSON.stringify([gid, role]);
+    if (run.guarantees.has(key)) return run.guarantees.get(key);
+    let out;
+    try {
+      const g = await this.guarantee(gid);
+      const chk = await this.verifyGuarantee(g, role === 'payer' ? ['creditor', 'holder'] : 'backer');
+      out = {guarantee_id: gid, terms_hash: chk.terms_hash, terms: chk.terms, role: chk.role,
+        calls: Array.isArray(pyGet(g, 'calls')) ? g.calls : []};
+    } catch (e) {
+      if (isValunError(e) && transient(e)) throw e;
+      out = {problem: (isValunError(e) ? serverWord(e.code) : null) || 'bad_response'};
+    }
+    run.guarantees.set(key, out);
+    return out;
+  }
+
+  /**
+   * Fix inbox #139: what GET /consents recently_resolved says of the transfers of the subrogation attempts this client
+   * signed (novation.subrogationEnded: 'applied' marks the call subrogated; another end state is kept as the attempt's
+   * server_ended). Written only when this profile records such an attempt and the answer names it.
+   */
+  async #subrogationsResolved(data) {
+    const subs = this.state[nv.SUBROGATIONS_KEY];
+    const resolved = isDict(data) ? pyGet(data, 'recently_resolved') : null;
+    if (!(isDict(subs) && Object.keys(subs).length && Array.isArray(resolved))) return;
+    const mine = new Set(Object.values(subs).flatMap(rec => (isDict(rec) && Array.isArray(rec.attempts) ? rec.attempts : []))
+      .filter(isDict).map(x => pyGet(x, 'transfer_id')));
+    const ended = {};
+    for (const x of resolved) {
+      if (isDict(x) && pyGet(x, 'kind') === 'transfer' && nv.shownId(pyGet(x, 'id')) && mine.has(x.id)) {
+        const st = serverWord(pyGet(x, 'state'));
+        if (st) ended[x.id] = st;
+      }
+    }
+    if (Object.keys(ended).length) await this.#settle(state => nv.subrogationEnded(state, ended));
+  }
+
+  /**
    * {public key: participant id} of the active participants the public directory lists (one read per run), each key that
    * exactly one of them holds: the ids a payee's issuer lists are checked against (R8). ValunError when the directory
    * cannot be read now.
@@ -4143,6 +4227,8 @@ export class Client {
     const e = {id: nv.shownId(pyGet(item, 'id')), kind: ['transfer', 'setoff'].includes(pyGet(item, 'kind')) ? item.kind : null, role,
       deal_id: nv.shownId(pyGet(s, 'deal_id')), amount: pyGet(s, 'amount'), your_net_change_PC: pyGet(s, 'your_net_change_PC'),
       your_total_owed_change_PC: pyGet(s, 'your_total_owed_change_PC'), code: pyGet(res, 'code'), reason: pyGet(s, 'reason')};
+    const sub = pyGet(s, 'subrogation');          // fix inbox #139: ids the evaluator checked (vg_..., vgc_...)
+    if (isDict(sub)) e.subrogation = {guarantee_id: pyGet(sub, 'guarantee_id'), call_id: pyGet(sub, 'call_id')};
     return Object.assign(e, more);
   }
 
@@ -4346,6 +4432,7 @@ export class Client {
           }
         }
       }
+      nv.subrogationsSeen(state, seen);           // fix inbox #139: a subrogation of mine that applied
       res.pruned = Client.#prune(state, now, Object.fromEntries([...current].map(([e, [st]]) => [e, st])), doubtful);
       state.journal_seq = nextSeq;
       return res;

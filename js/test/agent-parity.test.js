@@ -135,7 +135,8 @@ test('the recorded scenarios cover circulating credit: pay_with, bound notes, ex
   // D-3 a: consents signed before a read-only tool are reported; D-3 b: the empty roles header once, then the record of it
   assert.ok(S.some(s => s.result.consents_signed_now?.length > 0), 'consents_signed_now');
   assert.ok(S.some(s => s.requests.some(r => r.features === 'consents/1;roles=') && s.state_after.consent_roles_declared === ''));
-  assert.ok(S.some(s => s.requests.some(r => r.features === 'consents/1;roles=setoff,issuer,creditor')));
+  // fix inbox #139: the set-off flag also declares subrogation
+  assert.ok(S.some(s => s.requests.some(r => r.features === 'consents/1;roles=setoff,issuer,creditor,subrogation')));
   assert.ok(S.some(s => s.state_after.consent_log?.some(e => e.decision === 'refused')), 'a refused consent');
   assert.ok(S.some(s => s.result.exact_result?.service === 'text-stats'), 'exact_result delivered');
   assert.ok(S.some(s => s.result.sandbox_next_steps?.next_calls?.length > 0), 'sandbox tour next calls');

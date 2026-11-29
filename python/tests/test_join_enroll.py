@@ -491,7 +491,7 @@ class EnrollSettings(Base):
         # ... so its client declares the consent roles it signs, and the server counts it in set-offs (0.7.1: none).
         c = vc.Client(store, SERVER)
         c.info()
-        self.assertEqual(c.features_header(), 'consents/1;roles=setoff,issuer,creditor')
+        self.assertEqual(c.features_header(), 'consents/1;roles=setoff,issuer,creditor,subrogation')   # setoff: subrogation too (#139)
         # the same settings as `valun join --sandbox` writes (in a profile of its own)
         rc, out = self.cli('join', '--sandbox', '--approvals', 'console', '--handle', 'joined-one', '--operator', 'Fitz', '--server', SERVER,
                            '--owner-token-file', os.path.join(self.home, 'owner-j.txt'), profile='j')
