@@ -13,7 +13,9 @@
 // above 0) counts nothing, as Pilot.reservesById and reserveWords have it.
 // Shown only on the testnet, its tracker on chain, with circulating credit on (modes sandbox and on). Anywhere else
 // every function here gives null and the views keep their shape (modes off and bound stay as they were).
-import {ON_TESTNET, PUBLIC_ORIGIN} from './units.mjs';
+// The redemption floor (QUEUE 400, M-048) goes beside them: a deal or guarantee view showing an amount below the smallest
+// redemption says that much on its own cannot be redeemed, so nobody learns it from POST /redemption/build's refusal.
+import {ON_TESTNET, PUBLIC_ORIGIN, REDEMPTION_MIN_NANOERG} from './units.mjs';
 
 export const RESERVE_SOURCE = 'server_read_of_tracker_reserves';
 export const RESERVE_VERIFICATION_NOTE = 'Reported by this Valun server from the Ergo testnet tracker (/pilot/v1/reserves), not cryptographically verified offline by your client; verify box_id on an Ergo testnet node if relying on locked tERG.';
@@ -34,6 +36,21 @@ export const isTokenReserve = r => typeof r?.reserve_token_id === 'string' && r.
 const refunding = r => Number(r?.refund_initiation_height ?? 0) > 0;
 
 export const reservesShown = pilot => ON_TESTNET && !!pilot.chain?.on_chain && typeof pilot.basis?.reserves === 'function' && !!pilot.circulating;
+
+// The redemption floor's words and fields. A view adds the fields only when an amount it shows is below the floor (and
+// reserves are shown there or stand behind it): every other view keeps its shape. The redemption build redeems at least
+// REDEMPTION_MIN_NANOERG of the holder's note of one issuer key; no transfer or set-off has a minimum above 1.
+export const REDEMPTION_FLOOR_NOTE = 'Below the 1,000,000 nanoERG (0.001 tERG) on-chain redemption minimum (miner fee): cannot be redeemed on-chain alone until total claim on that key reaches at least 1,000,000 nanoERG; transfers and set-offs work at any amount.';
+export const belowRedemptionFloor = amount => Number.isSafeInteger(amount) && amount > 0 && amount < REDEMPTION_MIN_NANOERG;
+export const redemptionFloor = () => ({min_redemption_nanoerg: REDEMPTION_MIN_NANOERG, below_min_redemption: true, redemption_floor_warning: REDEMPTION_FLOOR_NOTE});
+// Whether any of `keys` has a reserve box with tERG in it (one being refunded included: the box is still there), from
+// readReserveList's answer: unreadable (null) counts as yes, reserves not shown (undefined) as no.
+export const anyReserveOf = (list, keys) => {
+  if (list === undefined) return false;
+  if (list === null) return true;
+  const mine = new Set(keys.filter(Boolean));
+  return list.some(r => mine.has(r?.owner_pubkey) && !isTokenReserve(r) && wholeOf(r.collateral_amount) > 0);
+};
 
 // How long a view waits for the tracker's reserves before it says they are unknown (pilot.reserveReadMs overrides it).
 // The tracker client waits up to 30 s, as long as a released client waits for the whole answer, so a slow reserve read

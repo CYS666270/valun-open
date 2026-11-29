@@ -25,15 +25,16 @@ import {evidenceOf, evidenceTotals} from './evidence.mjs';
 // and uses them only inside functions, so the import cycle is safe (as with novation.mjs).
 import {GuaranteeBook, guaranteeStatements} from './guarantees.mjs';
 import {RECEIPT_DISCLOSURE_LEVELS, receiptPointer} from './receipts.mjs';
-// Ergo testnet reserves on the views an agent reads (QUEUE 388; no import of this module).
-import {reservesShown, reserveRead, backerReserves, backerReserveWords, reserveStatusWords, RESERVE_LEAD, RESERVE_CAVEAT} from './reserves-view.mjs';
+// Ergo testnet reserves on the views an agent reads (QUEUE 388; no import of this module), and the redemption floor
+// beside them (QUEUE 400).
+import {reservesShown, reserveRead, readReserveList, anyReserveOf, belowRedemptionFloor, redemptionFloor, backerReserves, backerReserveWords, reserveStatusWords, RESERVE_LEAD, RESERVE_CAVEAT} from './reserves-view.mjs';
 // Loop fit (wave 12A; lib/pilot/loop-fit.mjs, no import of this module): the loop of debts a note closes for its payee,
 // and the payer's notes ranked by it.
 import {payeeLoopFit, annotateTenders, TENDER_CLASSES} from './loop-fit.mjs';
 // Settlement modes (#265: rollover of a recorded claim; QUEUE 350: bilateral discharge of one by work;
 // lib/pilot/rollover.mjs, which imports PilotError from here and uses it only inside functions, so the import cycle is
 // safe).
-import {isRollover, addedDebt, validateSettlement, assertSettlementIntent, assertRolloverTarget, rolloverTakesNoNote, additiveDebtWarning, rolloverView,
+import {isRollover, addedDebt, validateSettlement, assertSettlementIntent, assertRolloverTarget, rolloverTakesNoNote, additiveDebtWarning, rolloverView, additionalEffect,
   isDischarge, dischargeOpen, assertDischargeTarget, dischargeTakesOwnNote, dischargeNotice, dischargePlan, dischargeFields, dischargeActions, dischargeSetoffView} from './rollover.mjs';
 import {
   migrateOriginLots, portableOpenCallHold, portableOpenCallHoldOnEdge,
@@ -1789,6 +1790,8 @@ export class Pilot {
     }));
     const held = [...heldRow.values()].reduce((a, h) => a + h, 0), claimsHeld = sum(owed) - held;
     const heldField = held ? {held_for_backers: held} : {};
+    // Fix inbox #139: the part of p's own debts that is held for backers; present when not 0, as held_for_backers is.
+    const owedToBackers = byEdge ? this.owedToBackers(p, ledger) : 0, owedToBackersField = owedToBackers ? {owed_to_backers: owedToBackers} : {};
     const deals = this.dealsFor(p).map(d => this.sweep(d));          // counts use current statuses, not unswept ones (OQ-7)
     const buckets = bucketCounts(deals);                             // by STATUS_CLASS[status].bucket (lib/pilot/status.mjs)
     const backing = BACKING;
@@ -1796,7 +1799,7 @@ export class Pilot {
     // participant redeemed, and its debts redeemed from its reserve.
     const redeemedOf = xs => xs.reduce((a, l) => a + (Number(l.redeemed) || 0), 0);
     const redeemed = ON_TESTNET ? {redeemed_claims: redeemedOf(owed), redeemed_debts: redeemedOf(owes)} : null;
-    if (!this.circulating) return {participant_id: p.id, unit: this.unit, claims_held: claimsHeld, owes: sum(owes), net: claimsHeld - sum(owes), ...heldField,
+    if (!this.circulating) return {participant_id: p.id, unit: this.unit, claims_held: claimsHeld, owes: sum(owes), net: claimsHeld - sum(owes), ...heldField, ...owedToBackersField,
       claims: owed.map(l => ({from: l.issuer_handle, amount: l.outstanding - heldRow.get(l), ...(heldRow.get(l) ? {held_for_backers: heldRow.get(l)} : {})})),
       debts: owes.map(l => ({to: l.recipient_handle, amount: l.outstanding})),
       deals: Object.fromEntries(POSITION_BUCKETS.map(b => [b, buckets[b]])),
@@ -1818,7 +1821,7 @@ export class Pilot {
     // Fix inbox #119: for a self-serve sandbox participant's own position, expose the step-4 cycle leg (sandbox-exact ->
     // sandbox-mallory) in O(1) bytes so valun_status never needs a full ledger or full participant read.
     const sandboxTour = own && p.sandbox_only ? await this.sandboxTourLeg(ledger) : null;
-    return {participant_id: p.id, unit: this.unit, claims_held: claimsHeld, owes: sum(owes), net: claimsHeld - sum(owes), ...heldField,
+    return {participant_id: p.id, unit: this.unit, claims_held: claimsHeld, owes: sum(owes), net: claimsHeld - sum(owes), ...heldField, ...owedToBackersField,
       gross: sum(owed) + sum(owes), cleared_by_setoff: journal.setoff, transferred_in: journal.in, transferred_out: journal.out, novated_as_issuer: journal.novated,
       ...(own ? {spendable_notes: this.spendableNotes(p, ledger)} : {}),
       frozen_claims: frozenClaims,
@@ -3628,6 +3631,34 @@ export class Pilot {
   // without its issuer's signature), so A still owes it; moving it to the backers (subrogation) is not built yet.
   heldForBackers(issuerId, creditorId) {
     return this.guarantees && issuerId && creditorId && issuerId !== creditorId ? this.guarantees.paidOnPair(issuerId, creditorId) : 0;
+  }
+  // Fix inbox #139: what of p's debts on the tracker is held for backers, the sum of what each creditor's
+  // held_for_backers shows of them (from the tracker's rows, so never more than p owes): p still owes it, and that
+  // creditor may not spend, set off or redeem it.
+  owedToBackers(p, ledger) {
+    const creditors = new Set(ledger.filter(l => l.issuer === p.id && l.recipient && l.outstanding > 0).map(l => l.recipient));
+    let total = 0;
+    for (const c of creditors) for (const held of this.heldForBackersByEdge(p.id, c, ledger).values()) total += held;
+    return total;
+  }
+  // The same for GET /status without the whole ledger (#119): only the notes from p to the creditors backers paid for its
+  // debts are read. null when the tracker cannot be read just now (unknown, never 0).
+  async owedToBackersNow(p) {
+    const book = this.guarantees, paid = new Set((book?.list() ?? []).filter(g => g.issuer === p.id)
+      .flatMap(g => g.calls.filter(c => c.state === 'honored' || c.state === 'issuing').map(c => book.callHolder(g, c))));
+    const rows = [];
+    try {
+      for (const id of paid) {
+        const C = this.s.participants[id];
+        if (!C) continue;
+        for (const issuer of this.keysOf(p)) for (const recipient of this.keysOf(C)) {
+          const n = await this.basis.note(issuer, recipient);
+          if (n) rows.push({issuer: p.id, recipient: id, issuer_pubkey: issuer, recipient_pubkey: recipient,
+            outstanding: Number(n.amount_collected) - Number(n.amount_redeemed ?? 0), timestamp: n.timestamp});
+        }
+      }
+    } catch (e) { if (e instanceof BasisError) return null; throw e; }
+    return this.owedToBackers(p, rows);
   }
   // Fix inbox #216 §2: allocates heldForBackers(issuerId, creditorId) once across (A, B)'s positive edges, first to
   // frozen/historical-key edges (oldest first) and only any remainder to the active current-key edge, so claims,
@@ -5969,6 +6000,10 @@ export class Pilot {
         warnings.push(`${piP.handle}'s self-serve sandbox window expired at ${piP.sandbox_expires_at} (sandbox_expired: true); its next authenticated agent call renews it.`);
       }
     }
+    // QUEUE 395 (M-109): terms that say settlement_mode "additional" leave that trace on the view, and while the deal has
+    // not ended, a warning (circulating credit only, as the views of modes off and bound are v15's).
+    const additional = circulating ? additionalEffect(this, d, shownTerms) : null;
+    if (additional && !statusClass(d.status)?.terminal) warnings.push(additional.means);
     return {
       id: d.id, status: d.status, overdue, you: p.id, your_role: my('payer') ? 'payer' : 'payee',
       counterparty: {...this.publicParticipant(otherP), ...(this.circulating ? {operator_run: this.serverRun(otherP)} : {})},
@@ -5983,6 +6018,7 @@ export class Pilot {
       ...(priced ? {price: {...priced, implied_pct_of_face: pctOfFace(priced.consideration, priced.amount),
         ...(belowPctFloor(priced.consideration, priced.amount) ? {implied_pct_display: pctDisplay(priced.consideration, priced.amount)} : {})}} : {}),
       ...(isRollover(shownTerms) ? {settlement_mode: 'rollover', supersedes_deal_id: shownTerms.supersedes_deal_id, rollover: rolloverView(this, d, shownTerms)} : {}),
+      ...(additional ? {settlement_effect: additional} : {}),
       ...(d.settlement_state ? {settlement_state: d.settlement_state, ...(d.superseded_by ? {superseded_by: d.superseded_by} : {})} : {}),
       // A bilateral discharge's terms, and on the deal they name, what they did (QUEUE 350).
       ...discharge,
@@ -6018,8 +6054,9 @@ export class Pilot {
         work: circulating
           ? 'delivery and acceptance are the parties\' statements; Valun does not judge the work. If the payer disputes a delivery, no note is issued while the payer retains the delivered bytes'
           : 'delivery and acceptance are the parties\' statements; Valun does not judge the work',
-        // valun clients pass labels on as they are, so a discharge is said here too.
+        // valun clients pass labels on as they are, so a discharge is said here too, and explicit "additional" terms.
         ...(discharge.what_happened ? {discharge: discharge.what_happened} : {}),
+        ...(additional ? {settlement_effect: additional.means} : {}),
       },
     };
   }
@@ -6084,8 +6121,31 @@ export class Pilot {
       v.labels = {...v.labels, basis: this.issuedLabel(d, live, {live: onChain, note: onChain ? v.credit_note : null})};
       if (this.circulating) v.labels.summary = `${await this.issuedSummary(d, p, v.credit_note, {onChain})}${v.what_happened ? ` ${v.what_happened}` : ''}`;
     }
+    // QUEUE 400 (M-048): a price below the redemption minimum, where a reserve stands behind it: said on the view, in
+    // labels and in payment_issuer (released clients pass both on).
+    const floor = await this.dealRedemptionFloor(d, v);
+    if (floor) {
+      Object.assign(v, floor);
+      v.labels = {...v.labels, redemption_floor: floor.redemption_floor_warning};
+      if (v.payment_issuer) v.payment_issuer = {...v.payment_issuer, ...floor};
+    }
     const wait = this.circulating ? this.waitHint(d, p, v.next_actions) : null;
     return wait ? {...v, retry_after_seconds: wait} : v;
+  }
+  // Whether deal view v shows a price below the redemption minimum that a reserve stands behind: the payment issuer's
+  // (shown in v already), or a reserve of the key that signs or signed the note the deal is paid with, or of a backer of
+  // a guarantee of the debt (offered or active). The floor's fields, or null. A rollover issues no note, and a deal ended
+  // without one has none to redeem.
+  async dealRedemptionFloor(d, v) {
+    const terms = d.agreement?.terms ?? v.current?.terms;
+    if (!reservesShown(this) || !terms || isRollover(terms) || !belowRedemptionFloor(terms.price.amount)) return null;
+    if (statusClass(d.status)?.terminal && d.status !== 'note_issued' && d.status !== 'paid_by_transfer') return null;
+    if (v.payment_issuer?.ergo_reserve) return redemptionFloor();
+    const P = this.s.participants, book = this.guarantees, t = d.status === 'paid_by_transfer' ? this.paymentTransfer(d) : null;
+    const noteKey = d.status === 'note_issued' ? this.noteKeysOf(d).issuer : t ? t.issuer.pubkey : terms.payment_issuer?.pubkey ?? P[d.payer]?.pubkey;
+    const backers = (book?.list() ?? []).filter(g => g.issuer === d.payer && g.creditor === d.payee).map(g => book.sweep(g))
+      .filter(g => (g.state === 'offered' || g.state === 'active') && book.backsDeal(g, d.id)).flatMap(g => [g.terms.backer.pubkey, P[g.backer]?.pubkey]);
+    return anyReserveOf(await readReserveList(this), [noteKey, ...backers]) ? redemptionFloor() : null;
   }
   // The tracker's notes (Pilot.ledger) for one view, read at the first call and only once; null when the tracker cannot
   // be read just now.
@@ -6149,6 +6209,7 @@ export class Pilot {
     const read = reservesShown(this) ? await reserveRead(this, {ledger: await readLedger()}) : null;
     const noteKey = this.noteKeysOf(d).issuer, issuerReserve = read?.of(noteKey) ?? null;
     const backing = read ? active.map(g => backerReserves(this, g, read)) : [];
+    const floor = read && belowRedemptionFloor(price.amount) ? redemptionFloor() : null;     // QUEUE 400
     const portable = active.map((g, i) => ({guarantee_id: g.id, backer: who(g.backer),
       cap: g.terms.cap.amount, state: g.state, remaining_cap: Math.max(0, g.terms.cap.amount - book.claimed(g)), ...backing[i]}));
     const payer = who(d.payer), payee = who(d.payee), n = portable.length;
@@ -6162,10 +6223,12 @@ export class Pilot {
         n ? `${n === 1 ? '1 active portable guarantee names' : `${n} active portable guarantees name`} this deal (portable_guarantees): such cover goes with units of the note that move by transfer; GET /guarantees/{guarantee_id} shows its terms and whether it covers you.`
           : 'No active portable guarantee names this deal.',
         `If a holder offers to pay you with this note, GET /deals/${d.id}/receipt?holder={holder_id} shows what you can check.`,
+        ...(floor ? [floor.redemption_floor_warning] : []),
         ...(issuerReserve ? [`${RESERVE_LEAD}: issuer ${payer.handle}${noteKey === this.s.participants[d.payer]?.pubkey ? '' : ' (the key that signed this note, no longer its current key)'}: ${reserveStatusWords(issuerReserve)}`
           + `${active.map((g, i) => `; ${backerReserveWords(`${who(g.backer).handle} of guarantee ${g.id}`, backing[i])}`).join('')}; ${n ? 'a guarantee locks no tERG itself; ' : ''}${RESERVE_CAVEAT}.`] : []),
       ].join(' '),
-      ...(issuerReserve ? {issuer_ergo_reserve: issuerReserve, labels: {ergo_reserve: issuerReserve}} : {}),
+      ...(floor ?? {}),
+      ...(issuerReserve ? {issuer_ergo_reserve: issuerReserve, labels: {ergo_reserve: issuerReserve, ...(floor ? {redemption_floor: floor.redemption_floor_warning} : {})}} : {}),
     };
   }
   // labels.basis of a deal whose note the tracker recorded: where the note is held and, on the testnet, how far the pair's

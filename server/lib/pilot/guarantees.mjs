@@ -50,7 +50,7 @@ import {
   extinguishPaidCover, relinquishHolderCover, reconciledPair, reconciledLotForHolder, portableViolations,
 } from './lots.mjs';
 import {NETWORK, ON_TESTNET, amt} from './units.mjs';
-import {readReserveList, reservesOfKeys, guaranteeReserves} from './reserves-view.mjs';
+import {readReserveList, reservesOfKeys, guaranteeReserves, reservesShown, belowRedemptionFloor, redemptionFloor} from './reserves-view.mjs';
 import {statusClass} from './status.mjs';
 // rollover.mjs imports PilotError from core.mjs and uses it only inside functions (as this module does).
 import {isRollover} from './rollover.mjs';
@@ -763,6 +763,49 @@ export class GuaranteeBook {
       return this.view(g, p, await this.P.ledger());
     });
   }
+  // Fix inbox #139: a release by the creditor or a covered holder ends what ties the backer to the debt it paid, so not
+  // before the backer has that back. What g paid `holderId` and has not come back: its honored calls on g to the holder
+  // less g's share of what the holder recovered from the issuer (recoveredShares, as recovered_for_backer shows it),
+  // while the issuer still owes the holder something on the tracker. null: nothing. A read behind Valun's journal that
+  // would show nothing owed proves nothing: {unknown: true}.
+  unrecovered(g, holderId, ledger) {
+    const honored = sum(g.calls.filter(c => c.state === 'honored' && this.callHolder(g, c) === holderId));
+    if (!honored) return null;
+    const owed = this.owedBetweenOnTracker(g.issuer, holderId, ledger);
+    const recovered = owed > 0 ? this.recoveredShares(g, owed, holderId).of(g.id) : honored;
+    if (owed > 0 && honored > recovered) return {honored, recovered, unrecovered: honored - recovered, owed};
+    return this.trackerBehindJournal(g.issuer, holderId, ledger) ? {unknown: true} : null;
+  }
+  // Whether holderId's release would end g: a creditor-bound one always does; a portable one only when no other holder
+  // has cover or a call left and no cover is still to be seeded (what release() then finds).
+  releaseEnds(g, holderId, ledger) {
+    if (!this.isPortable(g)) return true;
+    const others = Math.max(0, this.totalUnclaimedCovered(g) - this.holderUnclaimedCovered(g, holderId))
+      + sum(g.calls.filter(c => this.callHolder(g, c) !== holderId && (UNHONORED.has(c.state) || c.state === 'issuing')));
+    const waitsForSeed = !g.portable?.seeded && holderId !== g.creditor && !g.portable?.relinquished?.[g.creditor] && !this.dealScopeExhausted(g, ledger);
+    return others === 0 && !waitsForSeed;
+  }
+  // Why p (the creditor, or a covered holder) may not release g now, or null: what g paid p is not recovered; or, when
+  // p's release would end g (a portable g's other holders may have been paid too), what g paid any holder is not.
+  // {own: true, honored, recovered, unrecovered, owed} | {own: false, unrecovered} | {unknown: true}
+  releaseBlock(g, p, ledger) {
+    if (!g.calls.some(c => c.state === 'honored')) return null;          // nothing paid on it: as before
+    const mine = this.unrecovered(g, p.id, ledger);
+    if (mine && !mine.unknown) return {own: true, ...mine};
+    const others = this.releaseEnds(g, p.id, ledger)
+      ? [...new Set(g.calls.filter(c => c.state === 'honored').map(c => this.callHolder(g, c)))].filter(h => h !== p.id).map(h => this.unrecovered(g, h, ledger)).filter(Boolean)
+      : [];
+    const left = others.reduce((a, u) => a + (u.unrecovered ?? 0), 0);
+    if (left) return {own: false, unrecovered: left};
+    return mine || others.length ? {unknown: true} : null;
+  }
+  notRepaid(g, b) {
+    if (b.unknown) return this.notReconciled();
+    const issuer = this.P.s.participants[g.issuer]?.handle ?? g.issuer;
+    if (!b.own) return new PilotError('not_repaid', `this guarantee is not released: yours is the last cover on it, so releasing it would end it while ${amt(b.unrecovered)} that its backer paid on it is not recovered from ${issuer}. Nothing changed`, 409, {unrecovered: b.unrecovered});
+    return new PilotError('not_repaid', `this guarantee is not released: its backer paid you ${amt(b.honored)} on it, and ${amt(b.unrecovered)} of that is not recovered from ${issuer} (recovered_for_backer ${amt(b.recovered)}), which still owes you ${amt(b.owed)} on the tracker. It can be released once that is recovered or ${issuer} no longer owes you. Nothing changed`, 409,
+      {honored: b.honored, recovered_for_backer: b.recovered, unrecovered: b.unrecovered, issuer_owes_creditor: b.owed});
+  }
   release(p, id, {terms_hash, signature} = {}) {
     return this.P.serial(async () => {
       const g = this.party(id, p);
@@ -792,6 +835,10 @@ export class GuaranteeBook {
         if (relied.length) throw new PilotError('guarantee_in_use', `${relied.join(', ')} ${relied.length === 1 ? 'was' : 'were'} agreed because this guarantee covered ${relied.length === 1 ? 'it' : 'them'} (your owner's coverage rule); it can be released once ${relied.length === 1 ? 'that deal is' : 'those deals are'} paid or ended`, 409, {deals: relied});
       }
       await this.P.verifySig(p, guaranteeStatements.release(g.terms_hash), signature, 'release');
+      // Fix inbox #139 (releaseBlock). The backer closing its own exhausted or zero-cover guarantee gives up its own tie,
+      // as before.
+      const blocked = backerClosing ? null : this.releaseBlock(g, p, ledger);
+      if (blocked) throw this.notRepaid(g, blocked);
       if (this.isPortable(g) && !backerClosing) {
         const at = iso(this.now()), role = this.roleOf(g, p.id);
         const voided = g.calls.filter(c => this.callHolder(g, c) === p.id && UNHONORED.has(c.state));
@@ -1408,7 +1455,7 @@ export class GuaranteeBook {
       relinquished_total: relinquished,
     };
   }
-  nextActions(g, p, callable, {exhausted = false, zeroCoverClosable = false} = {}) {
+  nextActions(g, p, callable, {exhausted = false, zeroCoverClosable = false, releaseRefused = false} = {}) {
     const out = [], B = this.P.s.participants[g.backer], C = this.P.s.participants[g.creditor];
     const backerActive = B?.status === 'active' && !!B.pubkey, creditorActive = C?.status === 'active' && !!C.pubkey;
     const meActive = p?.status === 'active' && !!p.pubkey;
@@ -1432,14 +1479,14 @@ export class GuaranteeBook {
         const myCovered = this.holderUnclaimedCovered(g, p.id);
         const myUnhonored = g.calls.some(c => this.callHolder(g, c) === p.id && UNHONORED.has(c.state));
         const canFinishEmpty = g.creditor === p.id && this.totalUnclaimedCovered(g) === 0 && !g.calls.some(c => UNHONORED.has(c.state) || c.state === 'issuing');
-        if ((g.state === 'active' || g.state === 'expired') && !myIssuing && (myCovered > 0 || myUnhonored || canFinishEmpty)) out.push('release');
+        if ((g.state === 'active' || g.state === 'expired') && !myIssuing && !releaseRefused && (myCovered > 0 || myUnhonored || canFinishEmpty)) out.push('release');
       }
       return out;
     }
     if (g.creditor === p.id && creditorActive) {
       if (g.state === 'offered' && backerActive && B.pubkey === g.terms.backer.pubkey && C.pubkey === g.terms.creditor.pubkey) out.push('accept', 'decline');
       if (g.state === 'active' && callable > 0) out.push('call');
-      if ((g.state === 'active' || g.state === 'expired') && !g.calls.some(c => c.state === 'issuing')) out.push('release');
+      if ((g.state === 'active' || g.state === 'expired') && !releaseRefused && !g.calls.some(c => c.state === 'issuing')) out.push('release');
     }
     return out;
   }
@@ -1518,6 +1565,12 @@ export class GuaranteeBook {
       ? ` ${above.join(' ')} Each above-cap figure is the amount of this displayed debt above this guarantee's signed cap: arithmetic against one cap, not total uncovered debt. Other guarantees can overlap, and scope, prior claims, timing, open calls and lot allocation can make what is covered or callable lower (currently_covered_debt, remaining_cap and callable_now say what is).`
       : '';
     const notes = [statusNote, ...above].filter(Boolean).join(' ');
+    // QUEUE 400 (M-048): an honor note for an amount below the redemption minimum cannot be redeemed alone: said when the
+    // cap, what is callable or a standing call's amount is.
+    const floor = !ENDED_UNACCEPTED.has(g.state) && reservesShown(P)
+      && [t.cap.amount, callable, ...visibleCalls.filter(c => CLAIMING.has(c.state)).map(c => c.amount)].some(belowRedemptionFloor) ? redemptionFloor() : null;
+    // next_actions never offers the creditor or a holder a release that release() refuses as not_repaid (fix inbox #139).
+    const releaseRefused = !!ledger && (role === 'creditor' || role === 'holder') && (g.state === 'active' || g.state === 'expired') && !!this.releaseBlock(g, p, ledger);
     return {guarantee_id: g.id, ...(scoped ? {protocol: t.protocol, scope, follows_note_transfers: portable} : {}),
       state: g.state, your_role: role, backer: who(g.backer), issuer: who(g.issuer), creditor: who(g.creditor),
       ...keyState, unit: P.unit,
@@ -1546,7 +1599,7 @@ export class GuaranteeBook {
         honored_by_all_backers: this.debtHonoredBetween(g.issuer, holderIdForDebt),
         recovered_for_backers: shares === null ? null : shares.total, guarantees_of_it: this.ofDebt(g).filter(x => x.acceptance).length},
       calls: visibleCalls.map(c => this.callView(g, c, owed, role, unpaid, {viewerId: p.id, ledger})),
-      next_actions: this.nextActions(g, p, callable, {exhausted, zeroCoverClosable}),
+      next_actions: this.nextActions(g, p, callable, {exhausted, zeroCoverClosable, releaseRefused}),
       terms: t, terms_hash: g.terms_hash,
       offer: {by: g.offer.by, at: g.offer.at, signature: g.offer.signature, offered_at: g.offer.offered_at,
         ...(role === 'backer' ? {approval_id: g.offer.approval_id ?? null, owner_approval: g.offer.owner_approval ?? null, mandate_check: g.offer.mandate_check} : {})},
@@ -1564,8 +1617,10 @@ export class GuaranteeBook {
         .filter(h => (!h.only || h.only === p.id) && !(portable && role === 'holder' && (h.event === 'called' || h.event === 'holder_released') && h.by !== p.id && h.holder && h.holder !== p.id))
         .map(({only: _only, ...h}) => (portable && role === 'holder' && h.holder && h.holder !== p.id ? (({holder: _h, ...rest}) => rest)(h) : h)),
       ...(backing ? backing.fields : {}),
+      ...(floor ?? {}),
       ...suretyView(P, g, collateral),
-      what_this_means: `${WHAT_IT_MEANS}${suretyWords(P, t)}${aboveMeans}${backing ? backing.words : ''}`};
+      // Released clients show this text: the floor goes in it, before the reserve sentence it qualifies.
+      what_this_means: `${WHAT_IT_MEANS}${suretyWords(P, t)}${aboveMeans}${floor ? ` ${floor.redemption_floor_warning}` : ''}${backing ? backing.words : ''}`};
   }
   // The reserves are read once for every view, before the tracker's notes, so that nothing waits between the notes read
   // and the views made from them.
@@ -1609,6 +1664,9 @@ export class GuaranteeBook {
     const claimed = this.claimed(g), honored = this.honoredAmount(g), callable = this.callable(g, owed, unpaid, ledger);
     const {creditor_pubkey: _cp, ...publicKeyState} = this.backerKeyState(g);
     const backing = reserves ? guaranteeReserves(P, g, reserves) : null;
+    // QUEUE 400: only from the amounts this summary shows (never the creditor's callable of a creditor-bound guarantee).
+    const floor = !ENDED_UNACCEPTED.has(g.state) && reservesShown(P)
+      && [t.cap.amount, ...(portable ? [callable] : [])].some(belowRedemptionFloor) ? redemptionFloor() : null;
     return {
       guarantee_id: g.id,
       ...(scoped ? {protocol: t.protocol, scope, follows_note_transfers: portable} : {}),
@@ -1625,9 +1683,10 @@ export class GuaranteeBook {
         : {}),
       ...(isSurety(t) ? {backing_level: t.backing_level, collateral_observation: collateral ? publicObservation(collateral) : null} : {}),
       ...(backing ? backing.fields : {}),
+      ...(floor ?? {}),
       what_this_means: (portable
         ? `This guarantee follows the current holders of origin deal ${t.origin_deal_id}'s credit note (FIFO up to its cap); you currently hold 0 covered units. You can call nothing on it now: total_callable_across_holders is what its covered holders could call.`
-        : 'This guarantee names another creditor, not you; it does not cover you if you take this note.') + (backing ? backing.words : ''),
+        : 'This guarantee names another creditor, not you; it does not cover you if you take this note.') + (floor ? ` ${floor.redemption_floor_warning}` : '') + (backing ? backing.words : ''),
     };
   }
   // The owner's approval view (GET /owner, POST /owner/approvals answers): the held offer, until when the owner can

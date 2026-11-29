@@ -51,6 +51,10 @@ export const PUBLIC_ORIGIN = override || (LOCAL ? localOrigin() : NETWORKS[NETWO
 // A default or bound written in PC-sized amounts, in this network's unit.
 export const pc = n => n * SCALE;
 
+// The smallest redemption on Ergo testnet: the miner fee the tracker pays for each one (POST /redemption/build refuses
+// less, lib/pilot/http.mjs; the views say so of smaller amounts, lib/pilot/reserves-view.mjs).
+export const REDEMPTION_MIN_NANOERG = 1_000_000;
+
 // Whole nanoERG as tERG: 3000000 -> "0.003".
 export const tergOf = n => (Number(n) / 1e9).toFixed(9).replace(/0+$/, '').replace(/\.$/, '');
 // An amount as people read it: "3 PC" on the pilot; "3000000 nanoERG (0.003 tERG)" on the testnet.

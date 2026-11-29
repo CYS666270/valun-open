@@ -2,7 +2,7 @@
 import {PilotError, NETWORK, PROTOCOL, statements, circulationStatements, guaranteeStatements, sha256, SETTLED_HOW_TESTNET, settledHowTestnet} from './core.mjs';
 import {GUARANTEE_INFO} from './guarantees.mjs';
 import {suretyInfo} from './surety.mjs';
-import {ON_TESTNET, PUBLIC_ORIGIN} from './units.mjs';
+import {ON_TESTNET, PUBLIC_ORIGIN, REDEMPTION_MIN_NANOERG} from './units.mjs';
 import {ipKey} from '../ipkey.mjs';
 import {toErgoJson} from '../ergo-json.mjs';
 import {featuresFor, NOVATION_INFO} from './caps.mjs';
@@ -46,9 +46,10 @@ export const INFO_DESCRIPTIONS = Object.freeze({
 // the state by Pilot.joinSandbox (fix inbox #21), so a restart does not reset them. The server-wide daily cap is
 // SANDBOX_JOINS_PER_DAY in core.mjs.
 export {SANDBOX_JOINS_PER_HOUR_PER_ADDRESS, SANDBOX_JOINS_PER_HOUR_TOTAL} from './core.mjs';
-// Settlement on Ergo testnet: the smallest redemption (the miner fee the tracker pays for it) and the redemption builds
-// one agent may ask for in 24 hours (in memory; a restart forgets them).
-export const REDEMPTION_MIN_NANOERG = 1_000_000, REDEMPTION_BUILDS_PER_DAY = 6, REDEMPTION_ATTEMPTS_PER_DAY = 30;
+// Settlement on Ergo testnet: the smallest redemption (the miner fee the tracker pays for it; lib/pilot/units.mjs) and
+// the redemption builds one agent may ask for in 24 hours (in memory; a restart forgets them).
+export {REDEMPTION_MIN_NANOERG};
+export const REDEMPTION_BUILDS_PER_DAY = 6, REDEMPTION_ATTEMPTS_PER_DAY = 30;
 // One redemption against an issuer's reserve at a time (every redemption spends that reserve's one box): held from the
 // build until the holder submits (RESERVE_BUILD_HOLD_MS), then until the spend is about confirmed and the tracker follows
 // the reserve's new box (RESERVE_SPEND_HOLD_MS). Another build meanwhile: 409 reserve_busy {retry_after_ms, spending_tx}.
@@ -889,9 +890,11 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         ...circulationKeys()});
     }
     // Fix inbox #119: O(1)-byte status check (reads only the sandbox-exact -> sandbox-mallory pair when needed, never the full ledger).
+    // position.owed_to_backers (fix inbox #139) reads only the pairs whose creditor backers paid for the caller's debt.
     if (G && p === '/status' && pilot.circulating) {
       const tour = me.sandbox_only ? await pilot.sandboxTourLeg() : null;
       return send(res, 200, {participant_id: me.id, handle: me.handle, unit: pilot.unit,
+        position: {owed_to_backers: await pilot.owedToBackersNow(me)},
         ...(tour ? {sandbox_tour: tour, ...tour} : {})});
     }
     if (G && p === '/inbox') return send(res, 200, pilot.inbox(me));

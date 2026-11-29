@@ -386,8 +386,10 @@ test('#119: GET /pilot/v1/status and GET /pilot/v1/me expose O(1) sandbox_exact_
   w.resetCounts();
   const st0 = await get('/status', enroll1.agent_token);
   assert.equal(st0.status, 200);
-  assert.ok(st0.bytes < 250, `tiny O(1) payload: ${st0.bytes} bytes`);
+  // 300, not 250: GET /status also says position.owed_to_backers (fix inbox #139), still a fixed few bytes.
+  assert.ok(st0.bytes < 300, `tiny O(1) payload: ${st0.bytes} bytes`);
   assert.deepEqual(w.counts(), {allNotesCalls: 0, singleNoteCalls: 1}, 'zero full ledger reads on GET /status');
+  assert.deepEqual(st0.body.position, {owed_to_backers: 0});
   assert.deepEqual(st0.body.sandbox_tour, {sandbox_exact_owes_mallory: 0, sandbox_cycle_leg_ready: false});
   assert.equal(st0.body.sandbox_exact_owes_mallory, 0);
   assert.equal(st0.body.sandbox_cycle_leg_ready, false);

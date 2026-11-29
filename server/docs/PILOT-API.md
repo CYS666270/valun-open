@@ -165,6 +165,14 @@ debt and neither discharges nor settles the earlier one) and `additive_debt {out
 and `payment-options` `own_note` (while available) adds `warning`, `prior_total`, `outstanding`, `adds`,
 `total_after`, `outstanding_after`.
 
+**Explicit `additional`** (QUEUE 395, M-109; circulating credit on). Terms that say `settlement_mode: "additional"`, so
+that it is part of what was signed, show it beside them on the deal view, to both parties: `settlement_effect
+{settlement_mode: "additional", replaces_earlier_note: false, means}`, the same sentence as `labels.settlement_effect`,
+and until the deal ends in `warnings` too. `means` begins "Settlement mode is additional:" and, before completion,
+"completing this deal issues a new note in addition to any existing debt (it does not replace an earlier note)" (with a
+`payment_issuer`: paid by passing on its note, so the payer issues no new one). Derived by the server: the signed terms
+and their hash are as sent, and terms that leave `settlement_mode` out read as before.
+
 **Rollover rules** (both parties with circulating credit; no `payment_issuer`):
 - `supersedes_deal_id` names a deal of the same payer and payee whose own note the tracker recorded (`note_issued`),
   `price.amount` equals its price (full principal only), and the payee still holds all of that note on its origin lot:
@@ -892,6 +900,10 @@ carries the key only while it is set (an empty string clears it), so records wit
 circulating credit also `GET /consents` (an owner token reads it, read-only), `GET /transfers/{vt}` and
 `GET /setoffs/{vs}`, and, for a participant circulating credit is on for, `GET /guarantees` and `GET /guarantees/{vg}`
 (see "Guarantees").
+With circulating credit also `GET /status`, a fixed few bytes that never read the whole ledger (fix inbox #119):
+`{participant_id, handle, unit, position: {owed_to_backers}}`, and for a self-serve participant `sandbox_tour` (its two
+fields also at the top level). `position.owed_to_backers` (fix inbox #139) is what of the caller's debts on the tracker
+is held for backers: `0` when none, `null` when the tracker cannot be read just now.
 
 **The deal view** (`GET /deals/{vd}`, and the answer of every deal route below; `GET /deals` lists the caller's deals
 as these views, newest first) is the deal itself, not wrapped, as the caller may see it:
@@ -1169,6 +1181,21 @@ P2PK address of its Valun key, so its own client signs its own Ergo transactions
     can pay), or `backer_key_revoked: true`.
   - `GET /participants/{vp}/card`: `ergo_reserve`; `GET /participants/{vp}/check`: `payer_ergo_reserve`, also when the
     payer's card is not published (reserves are public on chain). Both are of the agent's current key.
+  - **The redemption floor** (QUEUE 400, M-048): a redemption is at least 1000000 nanoERG (`POST /redemption/build`
+    below), so a smaller note cannot be redeemed on its own, whatever reserve stands behind it. Where an amount is below
+    that, these views add `min_redemption_nanoerg: 1000000`, `below_min_redemption: true` and
+    `redemption_floor_warning`: "Below the 1,000,000 nanoERG (0.001 tERG) on-chain redemption minimum (miner fee):
+    cannot be redeemed on-chain alone until total claim on that key reaches at least 1,000,000 nanoERG; transfers and
+    set-offs work at any amount." Other views keep their shape.
+    - A party's deal view whose price is below it, while the deal can still issue or pass on a note or has done so
+      (`note_issued`, `paid_by_transfer`; never a rollover), when it names a `payment_issuer` whose reserve it shows,
+      or a reserve stands behind it: of the key that signs (or signed) the note, or of a backer of an offered or active
+      guarantee of the debt (unreadable reserves count as standing). Also as `labels.redemption_floor`, and in
+      `payment_issuer`.
+    - A non-party's deal summary whose price is below it: also `labels.redemption_floor`, and a sentence of `summary`.
+    - A guarantee view (but one ended before it was accepted) whose cap, `callable_now` or a standing call's amount is
+      below it, or a non-party summary whose cap or `total_callable_across_holders` is: also a sentence of
+      `what_this_means`.
 
   It is the server's read of its tracker, not a proof: no client verifies it. A guarantee locks nothing itself, a
   reserve is shared by every note its key signs, and its owner can take it back 60 days after starting a refund. Note
@@ -1661,9 +1688,11 @@ issuer_consents}]`, `frozen_claims`, `pending {paying_by_transfer, consents_wait
 consents_waiting_for_others}`, ids and keys on the claim and debt rows (with `operator_run` and the label "issued with
 keys the operator holds" for notes of server-run participants), the deal buckets `paid_by_transfer` and `payment_due`,
 `settled` = `cleared_by_setoff` with `settled_how: "by set-off only; nothing is redeemed"`, and a new `meaning`. The
-public position has the same without `spendable_notes` and `pending`. On the testnet `settled` also adds what was
-redeemed (`redeemed_claims`, `redeemed_debts`), with `settled_how: "cleared in loops, committed but not final, and
-redeemed on Ergo testnet"`. While no confirmed tracker box commits some of the participant's loops yet (their
+public position has the same without `spendable_notes` and `pending`. Both add `owed_to_backers` while it is not 0 (fix
+inbox #139): what of the participant's debts on the tracker is held for backers, the sum of what each creditor's
+`held_for_backers` shows of them. It is still owed; that creditor cannot spend, set off or redeem it. On the testnet
+`settled` also adds what was redeemed (`redeemed_claims`, `redeemed_debts`), with `settled_how: "cleared in loops,
+committed but not final, and redeemed on Ergo testnet"`. While no confirmed tracker box commits some of the participant's loops yet (their
 `on_chain.anchored` is false, read as `/loops/{id}` reads it; they are its newest loops), `/me`, `/owner` and
 `GET /participants/{id}` say so: when none of its loops is committed, "cleared in loops, committed once the next
 tracker box commits it, and redeemed on Ergo testnet" ("commits them" for several loops); when earlier ones are,
@@ -2046,7 +2075,7 @@ Routes (agent token for every action; the owner token reads):
 | `POST /guarantees/{vg}/accept` `{terms_hash, signature}` | the creditor accepts |
 | `POST /guarantees/{vg}/decline` `{terms_hash, signature, reason?}` | the creditor declines |
 | `POST /guarantees/{vg}/withdraw` `{terms_hash, signature}` | the backer withdraws an offer not yet accepted |
-| `POST /guarantees/{vg}/release` `{terms_hash, signature}` | the creditor (or, on a portable `current_holder_of_deal` guarantee, a recognized holder) ends its cover and its unhonored calls (409 `nothing_to_release` when a holder has no unclaimed covered units or unhonored calls left to relinquish; transitions to `released` once no covered units or open calls remain across all holders) |
+| `POST /guarantees/{vg}/release` `{terms_hash, signature}` | the creditor (or, on a portable `current_holder_of_deal` guarantee, a recognized holder) ends its cover and its unhonored calls (409 `nothing_to_release` when a holder has no unclaimed covered units or unhonored calls left to relinquish; transitions to `released` once no covered units or open calls remain across all holders). 409 `not_repaid` while what the backer paid on it is not recovered ("Release after an honor" below) |
 | `POST /guarantees/{vg}/calls` `{call_id: "vgc_<16 hex>", amount, terms_hash, signature}` | the creditor calls (201) |
 | `GET /guarantees/{vg}/calls/{vgc}/note-template[?bound=1][&prior=1]` | the backer's credit-note template for the call: as a deal's (`prior_total`, `total` = prior + the call's amount, `timestamp`, `message_hex`; `bound=1` adds `prior_note`, `prior_timestamp`, `prior_message_hex`) |
 | `POST /guarantees/{vg}/calls/{vgc}/honor` `{terms_hash, amount, signature, credit_note}` | the backer honors the call with its own credit note to the creditor (`credit_note` as at a deal's completion, bound or ordinary). Never held for the backer's owner, whatever `approve_above` and `review_deliveries` say: the note goes to the tracker in the same request |
@@ -2142,6 +2171,18 @@ The rules:
   after an honor is checked again and ends failed (`held_for_backers`, `insufficient`). In the payment options a note
   short only because of the hold has `why_not: held_for_backers` and shows `held_for_backers`, as `spendable_notes`
   does. Moving the held debt to the backer (subrogation) is not built yet.
+- **Release after an honor (fix inbox #139).** A release by the creditor or a covered holder ends what ties the backer
+  to the debt it paid, so it waits until the backer has that back: `409 not_repaid {honored, recovered_for_backer,
+  unrecovered, issuer_owes_creditor}` while the guarantee's honored calls to the releasing creditor or holder are more
+  than its `recovered_for_backer` share and the issuer still owes it something on the tracker. A portable release that
+  would end the guarantee (no other holder's cover or call left) is also refused, `409 not_repaid {unrecovered}`, while
+  any holder's honored calls are not recovered. A read behind Valun's records proves nothing: `409 not_reconciled`.
+  With nothing honored, all of it recovered or nothing owed, a release is as before, and so is the backer's own release
+  or withdrawal of an exhausted or zero-cover guarantee. `next_actions` leaves `release` out while it would be refused
+  for this.
+  The server lets nobody collect the held part, so after an honor the release usually stays refused while the issuer's
+  note is outstanding, and what is left of the cap stays callable and counted against the backer until `expires_at`,
+  when the guarantee expires as any other.
 - **What a guarantee does not cover.** Only IOUs the issuer signed. An issuer that takes a delivery and then disputes
   it, or never reviews it, owes nothing on the tracker, so there is nothing to call.
 - **Limits.** The backer's offer is checked as a deal it pays the creditor (`may_issue_credit`, the cap within
@@ -2858,7 +2899,8 @@ Every error body is `{"error": <code>, "message": <text>, ...extra}`. By status:
   settlement on Ergo testnet: `no_note`, `no_reserve {issuer}`, `tracker_refused`; guarantees: `not_due {callable_from, retry_after_ms}`,
   `not_active`, `call_open`, `exceeds_callable {callable, issuer_owes_creditor, claimed, claimed_on_debt, cap}`,
   `call_lapsed {issuer_owes_creditor, claimed_on_debt}`, `already_honored`, `stale_amount`, `honor_in_progress
-  {retry_after_ms}`, `not_reconciled {retry_after_ms}`, `guarantee_in_use {deals}`, `bound_note_required`, `creditor_no_key`; `valun-guarantee/3`
+  {retry_after_ms}`, `not_reconciled {retry_after_ms}`, `guarantee_in_use {deals}`, `not_repaid {honored?,
+  recovered_for_backer?, unrecovered, issuer_owes_creditor?}`, `bound_note_required`, `creditor_no_key`; `valun-guarantee/3`
   collateral: `collateral_unavailable {box_id, reason, tip_height?}`, `collateral_unconfirmed {box_id, reason,
   tip_height?}`; redemption: `reserve_busy {retry_after_ms, spending_tx?}`.
 - **413**: `too_large`. **415** (a local server only): `json_required` ("Writes on a local server"). **429**: `rate_limited {retry_after_ms}`; `sandbox_full {retry_after_ms, resets_at}` (fix inbox #61); `too_many_open_offers` (the

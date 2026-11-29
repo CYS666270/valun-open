@@ -209,6 +209,20 @@ export function additiveDebtWarning({payee, price, priorTotal, outstanding}) {
   return `This creates additional debt. It does not settle an earlier note. ${what} It does NOT discharge or settle the earlier claim. To replace an earlier deal's terms without new debt, agree terms with settlement_mode "rollover" and supersedes_deal_id instead.`;
 }
 
+// QUEUE 395 (M-109): what a deal view adds beside terms that say settlement_mode "additional" in so many words, so that
+// whoever reviews them sees it: derived, never in the signed terms (terms that leave it out read as before, and hash as
+// before). {settlement_mode, replaces_earlier_note, means}, or null for any other terms.
+export function additionalEffect(pilot, d, terms) {
+  if (terms?.settlement_mode !== 'additional') return null;
+  const lead = 'Settlement mode is additional:';
+  const means = d.status === 'note_issued' ? `${lead} this deal's note was issued in addition to any existing debt (it replaced no earlier note).`
+    : d.status === 'paid_by_transfer' ? `${lead} this deal was paid by passing on a note, so it issued no new note; it replaced no earlier note.`
+      : statusClass(d.status)?.terminal ? `${lead} this deal ended without a note; it replaced no earlier note.`
+        : terms.payment_issuer ? `${lead} this deal replaces no earlier note. It is paid by passing on ${pilot.s.participants[terms.payment_issuer.id]?.handle ?? terms.payment_issuer.id}'s note, so the payer issues no new note for it.`
+          : `${lead} completing this deal issues a new note in addition to any existing debt (it does not replace an earlier note). Paid instead by passing on a note the payer holds, it issues no new note.`;
+  return {settlement_mode: 'additional', replaces_earlier_note: false, means};
+}
+
 // The `rollover` part of a deal view whose terms (`terms`, as the viewer sees them) are a rollover.
 export function rolloverView(pilot, d, terms) {
   const handle = id => pilot.s.participants[id]?.handle ?? id, I = handle(d.payer), H = handle(d.payee);

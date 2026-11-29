@@ -136,14 +136,19 @@ async function world() {
     await pilot.guarantees.accept(creditor, terms.guarantee_id, {terms_hash: h, signature: sig()});
     return {id: terms.guarantee_id, hash: h};
   };
-  // Basis's call → honor → release.
-  const callHonorRelease = async (backer, creditor, g, amount) => {
+  // `issuer`'s note to `creditor` redeemed in full on chain (the tracker's redeemed reaches its total).
+  const redeem = (issuer, creditor) => { const e = edges.get(`${issuer.pubkey}>${creditor.pubkey}`); e.amount_redeemed = e.amount_collected; };
+  // Basis's call → honor → release. The release waits until the issuer no longer owes what the backer paid (fix inbox
+  // #139: refused as not_repaid before), here by its note being redeemed.
+  const callHonorRelease = async (backer, issuer, creditor, g, amount) => {
     const callId = 'vgc_' + hex(8);
     await pilot.guarantees.call(creditor, g.id, {call_id: callId, amount, terms_hash: g.hash, signature: sig()});
     t += 5000;
     const tpl = await pilot.guarantees.noteTemplate(backer, g.id, callId, {bound: true});
     await pilot.guarantees.honor(backer, g.id, callId, {terms_hash: g.hash, amount: tpl.amount, signature: sig(),
       credit_note: {total: tpl.total, timestamp: tpl.timestamp, signature: sig(), prior_total: tpl.prior_total, prior_timestamp: tpl.prior_timestamp, prior_signature: sig()}});
+    await assert.rejects(pilot.guarantees.release(creditor, g.id, {terms_hash: g.hash, signature: sig()}), e => e.code === 'not_repaid' && e.status === 409);
+    redeem(issuer, creditor);
     const released = await pilot.guarantees.release(creditor, g.id, {terms_hash: g.hash, signature: sig()});
     assert.equal(released.state, 'released');
   };
@@ -207,7 +212,7 @@ test('#266: without public vouches the issuer\'s record and page name no backer,
   bi = rec.public_position.evidence.backing.backed_as_issuer;
   assert.deepEqual([bi.currently_covered_debt, bi.portable_covered_debt, bi.creditor_bound_covered_debt], [1_000_000, 0, 1_000_000], 'covered now, never more than the debt');
   assert.match(await w.page(I), /1 backer guaranteed its notes \(0 calls against them; they cover 0\.001 tERG of what it owes now\)/);
-  await w.callHonorRelease(G, C, early, 1_000_000);
+  await w.callHonorRelease(G, I, C, early, 1_000_000);
   const hidden = async () => {
     rec = await w.record(I); html = await w.page(I);
     // The backer, its guarantees and the deal: nowhere. The creditor: only where the tracker lists who holds I's notes.

@@ -294,8 +294,9 @@ for (const [name, mode, honored, pct] of [['DC1', 'deal', false, 0], ['DC2', 'fl
     }
     await acceptDeal(w, D);
     assert.equal(pilot.s.deals[D.id].status, 'agreed');
-    // An honored call cannot be undone by a release: the cover stays.
-    assert.equal((await releaseG(w, g)).state, 'released');
+    // An honored call cannot be undone by a release, and while alice still owes what fred paid, the release is refused
+    // (fix inbox #139): the cover stays.
+    await assert.rejects(releaseG(w, g), e => e.code === 'not_repaid' && e.status === 409 && e.extra.unrecovered === 10);
     assert.equal(pilot.s.guarantees[g.guarantee_id].calls.find(c => c.id === cid).state, 'honored');
     assert.equal((await probe(w, D, 5)).coverage_pct, 66);
   });
