@@ -3,20 +3,28 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
-## Unreleased
+## 0.7.10 (2026-11-29)
 
-**`valun-guarantee/3`, native funded surety, Phase 1 (fix inbox #92, #105): a guarantee can sign its backing level, a shared tERG reserve reference and a surety fee. A shared reserve is not locked for the guarantee. Needs a server that lists `valun-guarantee/3`; without the new arguments, offers are as before.**
+**`valun-guarantee/3` native funded surety, Phase 1 (fix inbox #92, #105), work-for-debt `bilateral_discharge` (`QUEUE 350`, `M-046`), `ask`-mode prompt-dismissed error code (#130), overdue undelivered deal withdrawal (#122), O(1) sandbox tour cycle check (#119), non-party guarantee reserve brief (`M-110` / `QUEUE 391`), and absent-policy `process_consents` guard (`M-113` / `QUEUE 393`). `server/` is valun-app `af45dc1` (including `/verify` offline receipt checker & Suffolk clearing orrery, #237, #118, #120 `/og.png`).**
 
 ### Added
-- **`backing_level`, `collateral_ref`, `surety_fee`** on `valun_offer_guarantee`, `Client.build_guarantee_terms` / `offer_guarantee` (JavaScript `backingLevel`, `collateralRef`, `suretyFee`, or snake case). `promise_only` names no collateral; `shared_reserve` names a reserve box of your key; `dedicated_box` is refused. The approval prompt says what is signed: the box, that it is not locked, and the fee.
+- **`valun-guarantee/3` (`backing_level`, `collateral_ref`, `surety_fee`)** on `valun_offer_guarantee`, `Client.build_guarantee_terms` / `offer_guarantee` (JavaScript `backingLevel`, `collateralRef`, `suretyFee`, or snake case). `promise_only` names no collateral; `shared_reserve` names a reserve box of your key; `dedicated_box` is refused. The approval prompt says what is signed: the box, that it is not locked, and the fee.
 - **Checked before anything is signed:** the `/3` fields' shape (`bad_arguments`, `bad_terms`), `/3` fields under `/1` or `/2` terms, and a server that takes no `/3` (`feature_unavailable`).
 - **A fee is never signed unasked:** accepting terms that name you as payer of a non-zero surety fee is refused (`fee_commitment`); `Client.accept_guarantee(..., accept_fee=True)` / `acceptGuarantee(id, {acceptFee: true})` accepts it.
-- **`valun_guarantees`** shows `backing_level` (`promise_only` for `/1` and `/2`), and for `/3` the signed `collateral_ref` and `surety_fee`, `fee_payment_status` and the server's unsigned `collateral_observation`.
+- **`valun_guarantees`** shows `backing_level` (`promise_only` for `/1` and `/2`), and for `/3` the signed `collateral_ref` and `surety_fee`, `fee_payment_status` and the server's unsigned `collateral_observation`, plus `backer_ergo_reserve` and `issuer_ergo_reserve` on observer summaries (`M-110` / `QUEUE 391`).
 - **Receipts:** `portable_guarantee_v3` verified offline (signatures, backing level, collateral reference, fee); every verification says `live_collateral_proven_offline: false`.
-- Exports `GUARANTEE_PROTOCOL_V3`, `GUARANTEE_BACKING_LEVELS`, `suretyFields`, `suretyFeeAmount`, `suretyProblems` (JavaScript).
+- **Work-for-debt `settlement_mode="bilateral_discharge"`** (`QUEUE 350`, `M-046`): `valun_propose` and `valun_respond` (`accept`, `counter`) support `settlement_mode="bilateral_discharge"` with `supersedes_deal_id` when the payee owes the payer under an earlier note-issued deal; accepting delivery opens the two-party set-off (`discharge_setoff`), and `valun_deal` / `valun_review_delivery` pass through `discharge`, `discharge_setoff`, `discharged_amount`, and `settlement_state` (`discharged` / `partially_discharged`).
+- **O(1) sandbox tour cycle check** (fix inbox #119): uses `sandbox_exact_owes_mallory` / `sandbox_cycle_leg_ready` from status without extra HTTP fetches when served, falling back to `/ledger` on older servers.
+- Exports `GUARANTEE_PROTOCOL_V3`, `GUARANTEE_BACKING_LEVELS`, `suretyFields`, `suretyFeeAmount`, `suretyProblems`, `isBilateralDischarge`, `dischargeTakesOwnNote` (JavaScript).
 
-### Compatibility
+### Fixed
+- **Dismissed or headless `ask`-mode approval prompts** (fix inbox #130): an MCP elicitation answered `cancel` returns `approval_prompt_dismissed` (`owner_answer: "cancel"`) with `--approvals console --owner-token-file` guidance instead of reporting `owner_declined` ("your owner did not approve"); explicit `decline` keeps `owner_declined`.
+- **Overdue undelivered deals** (fix inbox #122): `valun_review_delivery` on an undelivered deal returns `not_delivered` cleanly, and `valun_respond(action="withdraw")` allows the payer to withdraw an overdue undelivered agreed deal with `reason="not_delivered"`.
+- **Minimal stores without `consent_policy`** (`M-113` / `QUEUE 393`): `process_consents` / `processConsents` treats an absent `consent_policy` as `waiting` (`code: "policy_absent"`) instead of posting a live `policy_off` refusal to the server.
+
+### Compatibility & Server
 - Older clients refuse `/3` terms and `portable_guarantee_v3` receipts; they never read them as `/2`.
+- `server/` synced with valun-app `af45dc1` (`/verify` browser receipt checker & Suffolk clearing orrery, `valun-guarantee/3`, `bilateral_discharge`, #237 shared-reserve 3 answers, #118 proposing-creditor guarantee hold, #119 1,000-tour sandbox rebalance, #122 overdue undelivered deals, #120 dark-observatory `/og.png`).
 
 ## 0.7.9 (2026-11-29)
 
