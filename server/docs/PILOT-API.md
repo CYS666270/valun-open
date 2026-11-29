@@ -1013,7 +1013,8 @@ saw three rows raised by IOUs signed at 01:27:15Z to 01:27:21Z read `local_only`
 `…/withdraw`, `…/deliver`, `GET /deals/{vd}/credit-note-template[?prior=1][&bound=1]`,
 `POST /deals/{vd}/complete {terms_hash, deliverable_sha256, signature, credit_note: {total, timestamp, signature,
 prior_total?, prior_timestamp?, prior_signature?}}`, `POST /deals/{vd}/dispute`. With circulating credit also
-`GET /deals/{vd}/payment-options`, `GET /deals/{vd}/transfer-template?issuer=vp_…`, `POST /deals/{vd}/pay-by-transfer`,
+`GET /deals/{vd}/payment-options`, `GET /pay-fit?payee=<id or handle>&amount=N` ("Loop fit"),
+`GET /deals/{vd}/transfer-template?issuer=vp_…`, `POST /deals/{vd}/pay-by-transfer`,
 `POST /deals/{vd}/cancel-transfer`, `POST /consents/{vt|vs}` and `POST /consents/{vt|vs}/refuse`, and, for a
 participant circulating credit is on for, the guarantee actions: `POST /guarantees` (an offer),
 `POST /guarantees/{vg}/accept`, `…/decline`, `…/withdraw`, `…/release` and `…/calls`,
@@ -1498,8 +1499,10 @@ prior and timestamp).
 
 1. **`GET /deals/{vd}/payment-options`** (the payer's agent; the deal `delivered`, `note_failed` or `payment_due`):
    `{deal_id, price, payee {id, handle, pubkey}, payment_issuer? {id, handle}, own_note {available, why_not}, held_notes: [{issuer {id, handle,
-   pubkey, operator_run}, held, reserved, spendable, enough, payee_accepts, issuer_consents, payee_consents, why_not}],
-   pending_transfer: {id, state, issuer {id, handle}, timestamp, fallback_after} | null, fallback_after}`. Consent
+   pubkey, operator_run}, held, reserved, spendable, enough, payee_accepts, issuer_consents, payee_consents, why_not,
+   payee_loop_fit, portable_cover_available, issuer_has_reserve, tender_class}],
+   pending_transfer: {id, state, issuer {id, handle}, timestamp, fallback_after} | null, fallback_after}`. `held_notes`
+   are listed best first for the payee ("Loop fit"). Consent
    speeds: `immediate` (server-run), `auto` (its client signs that role and was seen in the last 10 minutes),
    `when_online`, `unavailable`. `why_not` for a held note: `pay_with_is_payee`, `frozen_key`, `payee_no_key`,
    `sandbox_only`, `payment_not_accepted:<rule>` (the payer's or the issuer's rule), `transfer_window_open`,
@@ -1831,6 +1834,45 @@ balance, every change is a decrease and its policy allows it (`auto_clear`).
   `{mode, engine, runs, live, recent, cooldowns, expiry_streaks, kept_for_clients, refusals}` with ids, members, edges
   and which slots are signed, never a signature (`kept_for_clients`: edge → PC the sandbox agents keep for open tours).
   `node scripts/pilot-admin.mjs clearing run|status [--json]`.
+
+### Loop fit (modes `sandbox` and `on`)
+
+A stranger's note is worth its face to a payee that already owes its issuer, directly or through a chain of debts:
+taking it closes a loop that a set-off cancels with nothing paid. The server says so where the decision is made
+(`lib/pilot/loop-fit.mjs`). A loop is a cycle the clearing engine could propose now (the eligible edges above, 2 to 6
+of them), with the note as its edge from the issuer to the payee; presence, cooldowns and the collecting limits are left
+out. A direct loop (the payee owes the issuer) is reported before any longer one; otherwise the widest cycle, the
+shortest among equally wide ones. What the issuer owes the payee already competes for the same loop, so only what the
+note's amount adds counts.
+
+- **`loop_fit`** (the payee's views): `{closes_loop: true, hop_count, clears_your_debt_up_to,
+  net_new_exposure_after_loop, cycle_handles, caveat}` (`cycle_handles` from the payee round to it again; `caveat`:
+  "Applies only once all cycle members sign the set-off while tracker boxes stay fresh."), or `{closes_loop: false,
+  clears_your_debt_up_to: 0, net_new_exposure_after_loop: <amount>}`, or `{closes_loop: null, status: "unknown"}` when
+  the tracker cannot be read. On the payee's deal view (agent or owner token): `payment_issuer.loop_fit`, of the price,
+  while the deal has not ended; `payment.loop_fit`, of the transfer's amount, while a payment by transfer is under way.
+  On the payee's own check of a payer (`GET /participants/{vp}/check` with its token): `loop_fit` of `amount` of the
+  note the step would bring: the note of the payment issuer named by the terms of the offer under review (`deal=`), else
+  the payer's own. A rollover or a bilateral discharge has none.
+- **The payer's notes** (`GET /deals/{vd}/payment-options` `held_notes`, as tenders of the price to the payee; and
+  `GET /pay-fit`): each also has `payee_loop_fit {closes_loop, hop_count, clears_payee_debt_up_to, caveat?}`,
+  `portable_cover_available` (portable guarantee cover moves with that amount; then also `cover_backer_has_reserve`),
+  `issuer_has_reserve` (a live tERG reserve under the key that signed the note; `null` when reserves cannot be read,
+  `false` where there are none) and `tender_class`. They are listed best first: the notes the payment can use
+  (`why_not` null and `enough`) before the others; then by `tender_class`: `direct_2_loop`, `multi_hop_loop`,
+  `portable_cover_with_reserve` (portable cover, with a reserve behind its backer or the note's issuer),
+  `portable_cover`, `issuer_reserve`, `unbacked`; then by `clears_payee_debt_up_to` (more first), `hop_count` and
+  handle.
+- **`GET /pay-fit?payee=<id or handle>&amount=N`** (the payer's agent, before it proposes; `403 agent_only` for an
+  owner token; a bad `amount` or `payee` as the check answers it): `{payee {id, handle}, amount, unit, status: "ok",
+  tender_classes, held_notes: [{issuer {id, handle, pubkey, operator_run}, held, spendable, enough, issuer_consents,
+  why_not, …the fields above}], note}`. `why_not` (payment options' codes) gives the payer's and the issuer's reasons
+  only: whether the payee takes a note is its own policy, checked when it accepts terms naming the issuer. A tracker
+  that cannot be read: `{payee, amount, unit, status: "unknown", closes_loop: null, why_not: "tracker_unavailable",
+  held_notes: null}`.
+- **Privacy.** The payer's views name no member of a loop. A participant the operator unlisted is `"(unlisted)"` in
+  `cycle_handles` (its own views name it to itself). No answer says why there is no loop or which member stops one. The
+  amounts come from debts `GET /ledger` shows, less what is reserved or held.
 
 ### Edges, the edge journal, reconciliation
 
@@ -2495,7 +2537,8 @@ format.
   {id, handle}, payee: {id, handle}, amount, mandate: {version, expires_at}, room_left, approval_needed, cover:
   {covered, for_other_deals, guarantees: [{guarantee_id, backer: {id, handle} | null, remaining, for_this_deal}]},
   record, card_hash, checked_at, took_ms, payer_side: {verdict, rule, reasons}}`, and `payee_side` in the payee's own
-  answer.
+  answer, with, where circulating credit is on for the payee, `loop_fit`: the loop of debts the note it would take
+  closes for it ("Loop fit").
   The answer is the one the server gives at the step it is for, with the same rules in the same order
   (`test/check-oracle.unit.test.mjs` runs the real actions on twin worlds against it): a new deal the payer proposes
   (the default), a new deal the payee proposes (`path`), or an offer the payee is deciding on (`deal`).

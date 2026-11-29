@@ -232,8 +232,10 @@ test('(a, b) happy path, server-run issuer and payee: paid_by_transfer in the sa
   const opts = ok(await call('GET', `/deals/${id}/payment-options`, null, B.agent));
   assert.deepEqual([opts.deal_id, opts.price, opts.own_note], [id, 3, {available: true, why_not: null}]);
   const h = opts.held_notes.find(x => x.issuer.id === A.id);
+  // Wave 12A: C owes A nothing, so A's note closes no loop for it; no cover, and no reserve on this network.
   assert.deepEqual(h, {issuer: {id: A.id, handle: A.handle, pubkey: A.pubkey, operator_run: true}, held: 5, reserved: 0, spendable: 5, enough: true, payee_accepts: true,
-    issuer_consents: 'immediate', payee_consents: 'immediate', why_not: null});
+    issuer_consents: 'immediate', payee_consents: 'immediate', why_not: null, payee_loop_fit: {closes_loop: false, hop_count: null, clears_payee_debt_up_to: 0},
+    portable_cover_available: false, issuer_has_reserve: false, tender_class: 'unbacked'});
   assert.equal(opts.pending_transfer, null); assert.equal(opts.fallback_after, null);
   const tpl = await template(B, id, A);
   assert.equal(tpl.timestamp % 1000, 999); assert.ok(tpl.timestamp <= now() - 1500);
@@ -945,7 +947,9 @@ test('pay_by_transfer approval: review_deliveries holds the payment (nobody else
     signatures_withheld: WITHHELD_TEXT};
   assert.deepEqual(r.payment, payment, "the payer's view: the payment block");
   const cv = await view(C, id);
-  assert.deepEqual([cv.payment, cv.next_actions, cv.labels.settlement], [payment, ['wait_for_owner_approval'], SETTLEMENT], "the payee's view");
+  // Wave 12A: the payee's view also says what loop the incoming note closes for it: none, as C owes A nothing.
+  assert.deepEqual([cv.payment, cv.next_actions, cv.labels.settlement],
+    [{...payment, loop_fit: {closes_loop: false, clears_your_debt_up_to: 0, net_new_exposure_after_loop: 3}}, ['wait_for_owner_approval'], SETTLEMENT], "the payee's view");
   // GET /owner: 200, with the pending approval, exactly what it approves, and what each decision does
   const own = ok(await call('GET', '/owner', null, B.owner));
   const ap = own.approvals.find(a => a.deal_id === id && a.state === 'pending'), d0 = pilot.s.deals[id], s = ap.subject;

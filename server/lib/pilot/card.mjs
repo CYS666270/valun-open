@@ -35,6 +35,7 @@ import {PUBLIC_VOUCHES_SHOWN} from './guarantees.mjs';
 import {statusClass} from './status.mjs';
 import {isRollover, isDischarge, addedDebt} from './rollover.mjs';
 import {keyReserveNow} from './reserves-view.mjs';
+import {payeeLoopFit} from './loop-fit.mjs';
 
 export const CARD_VERSION = 1;
 export const OBJECTIVE_MAX = 300;
@@ -632,6 +633,9 @@ const countedWords = counted => (counted.length ? [`Its open ${counted.length ==
 // (unpublishedSide).
 // Without `showCover` the answer is the payer's side, the same for everyone: its verdict, rule and reasons, and a reason
 // saying the payee's own limits were not checked (PAYEE_NOT_CHECKED). approval_needed: the verdict is ask_owner.
+// Wave 12A: the payee's own check, with circulating credit on for it, also says the loop of debts the note it would take
+// closes for it (loop_fit, loop-fit.mjs): the payment issuer's note the deal under review names, else the payer's own; a
+// rollover or a bilateral discharge brings no note to close one with.
 export async function checkPayer(pilot, p, {amount, payee, showCover = false, deal = null, path = null, deliverBy = null}) {
   const started = performance.now();
   if (!showCover) assertCardPublic(p);
@@ -664,11 +668,15 @@ export async function checkPayer(pilot, p, {amount, payee, showCover = false, de
     const both = combined(P, Q, stepOrder(pilot, deal, p, step, {late}));
     top = {...both, reasons: [bothSides(P, Q, both.verdict), ...disputeNote, ...P.reasons, ...countedWords(counted)]};
   }
+  const terms = deal ? pilot.current(deal).terms : null, named = terms?.payment_issuer ?? null;
+  const loopFit = showCover && pilot.circulationFor(payee) && !isRollover(terms) && !isDischarge(terms)
+    ? await payeeLoopFit(pilot, payee.id, named?.id ?? p.id, amount, {ledger, pubkey: named?.pubkey ?? null}) : null;
   return {verdict: top.verdict, reasons: top.reasons, rule: top.rule,
     payer: {id: p.id, handle: p.handle}, payee: {id: payee.id, handle: payee.handle}, amount,
     mandate: card ? {version: card.mandate.version, expires_at: card.mandate.expires_at} : null, room_left: card ? card.room.room_left : null,
     approval_needed: top.verdict === 'ask_owner', cover, record,
     card_hash: card ? card.card_hash : null, checked_at: iso(pilot.now()), took_ms: Math.round(performance.now() - started),
     ...(deal ? {deal_id: deal.id} : {}), ...(counted.length ? {counted_offers: counted} : {}), ...(path !== null ? {path} : {}),
-    payer_side: card ? P : null, ...(Q ? {payee_side: Q} : {}), ...(payerReserve ? {payer_ergo_reserve: payerReserve} : {})};
+    payer_side: card ? P : null, ...(Q ? {payee_side: Q} : {}), ...(payerReserve ? {payer_ergo_reserve: payerReserve} : {}),
+    ...(loopFit ? {loop_fit: loopFit} : {})};
 }

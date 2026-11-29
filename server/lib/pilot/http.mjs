@@ -915,6 +915,12 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     if (pilot.circulationFor(me)) {
       const agentOnly = () => { if (who.role !== 'agent') throw new PilotError('agent_only', 'payments are made and signed by the agent\'s key', 403); };
       if (G && (m = /^\/deals\/(vd_[0-9a-f]{16})\/payment-options$/.exec(p))) { agentOnly(); return send(res, 200, await pilot.paymentOptions(me, m[1])); }
+      // Wave 12A: before proposing, which held note would serve the payee best (Pilot.payFit).
+      if (G && p === '/pay-fit') {
+        agentOnly();
+        const amount = parseAmount(url.searchParams.get('amount'), pilot.unit), payee = findPayee(pilot, url.searchParams.get('payee'), me);
+        return send(res, 200, await pilot.payFit(me, payee, amount));
+      }
       if (G && (m = /^\/deals\/(vd_[0-9a-f]{16})\/transfer-template$/.exec(p))) { agentOnly(); return send(res, 200, await pilot.transferTemplate(me, m[1], url.searchParams.get('issuer'))); }
       // GET /consents (the owner token reads them too): an agent's poll first opens again the set-offs of its pending
       // bilateral discharges, then lets the clearing engine propose set-offs through it (each at most once per 30 s;

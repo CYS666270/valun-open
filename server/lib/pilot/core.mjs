@@ -27,6 +27,9 @@ import {GuaranteeBook, guaranteeStatements} from './guarantees.mjs';
 import {RECEIPT_DISCLOSURE_LEVELS, receiptPointer} from './receipts.mjs';
 // Ergo testnet reserves on the views an agent reads (QUEUE 388; no import of this module).
 import {reservesShown, reserveRead, backerReserves, backerReserveWords, reserveStatusWords, RESERVE_LEAD, RESERVE_CAVEAT} from './reserves-view.mjs';
+// Loop fit (wave 12A; lib/pilot/loop-fit.mjs, no import of this module): the loop of debts a note closes for its payee,
+// and the payer's notes ranked by it.
+import {payeeLoopFit, annotateTenders, TENDER_CLASSES} from './loop-fit.mjs';
 // Settlement modes (#265: rollover of a recorded claim; QUEUE 350: bilateral discharge of one by work;
 // lib/pilot/rollover.mjs, which imports PilotError from here and uses it only inside functions, so the import cycle is
 // safe).
@@ -4092,19 +4095,8 @@ export class Pilot {
       const warning = additiveDebtWarning({payee: C.handle, price, priorTotal, outstanding});
       if (warning) own = {...own, warning, prior_total: priorTotal, outstanding, adds: price, total_after: priorTotal + price, outstanding_after: outstanding + price};
     }
-    const held = [], byIssuer = new Map();
-    if (B.pubkey) {
-      for (const l of ledger) {
-        if (l.recipient !== B.id || l.outstanding <= 0) continue;
-        const A = this.byPubkey(l.issuer_pubkey);
-        if (!A || A.id === B.id) continue;
-        let g = byIssuer.get(A.id);
-        if (!g) { g = {A, activeRow: null, frozenRows: []}; byIssuer.set(A.id, g); }
-        if (A.status === 'active' && A.pubkey && l.issuer_pubkey === A.pubkey && l.recipient_pubkey === B.pubkey) g.activeRow = l;
-        else g.frozenRows.push(l);
-      }
-    }
-    for (const {A, activeRow, frozenRows} of byIssuer.values()) {
+    const held = [];
+    for (const {A, activeRow, frozenRows} of this.heldByIssuer(B, ledger).values()) {
       const frozenSum = frozenRows.reduce((s, r) => s + r.outstanding, 0);
       const bw = this.transferBackingWarning(A.id, B.id, C.id, {viewerRole: 'payer'});
       const pb = activeRow ? this.portableTransferBacking(A.id, B.id, price, {ledger}) : null;
@@ -4126,21 +4118,65 @@ export class Pilot {
       }
     }
     const open = this.transfersOf(d).filter(t => !LIVE_TRANSFER.has(t.state) && t.state !== 'applied' && this.now() <= t.fallback_after).at(-1) ?? null;
+    // Wave 12A: each held note's loop fit for the payee and what else stands behind it, best first (loop-fit.mjs).
+    const tenders = await annotateTenders(this, held, {payerId: B.id, payeeId: C.id, amount: price, ledger});
     // Terms that name a payment issuer (fix inbox #192/#196): only its note pays this deal; payment_issuer names it.
-    return {deal_id: d.id, price, payee: {id: C.id, handle: C.handle, pubkey: C.pubkey}, ...(named ? {payment_issuer: {id: named.id, handle: named.handle}} : {}), own_note: own, held_notes: held,
+    return {deal_id: d.id, price, payee: {id: C.id, handle: C.handle, pubkey: C.pubkey}, ...(named ? {payment_issuer: {id: named.id, handle: named.handle}} : {}), own_note: own, held_notes: tenders,
       pending_transfer: open && {id: open.id, state: open.state, issuer: {id: open.issuer.id, handle: this.s.participants[open.issuer.id]?.handle ?? null}, timestamp: open.timestamp, fallback_after: iso(open.fallback_after)},
       fallback_after: ownBlock?.retry_after_ms ? iso(this.now() + ownBlock.retry_after_ms) : null};
   }
 
+  // The notes B holds of others' (the tracker's rows to B's keys with something outstanding), by issuer: the one between
+  // both current keys (activeRow, which can be passed on) and any under past keys (frozenRows). Pilot.paymentOptions
+  // and Pilot.payFit.
+  heldByIssuer(B, ledger) {
+    const byIssuer = new Map();
+    if (!B.pubkey) return byIssuer;
+    for (const l of ledger) {
+      if (l.recipient !== B.id || l.outstanding <= 0) continue;
+      const A = this.byPubkey(l.issuer_pubkey);
+      if (!A || A.id === B.id) continue;
+      let g = byIssuer.get(A.id);
+      if (!g) { g = {A, activeRow: null, frozenRows: []}; byIssuer.set(A.id, g); }
+      if (A.status === 'active' && A.pubkey && l.issuer_pubkey === A.pubkey && l.recipient_pubkey === B.pubkey) g.activeRow = l;
+      else g.frozenRows.push(l);
+    }
+    return byIssuer;
+  }
+
+  // GET /pay-fit?payee=&amount= (the payer's agent, before it proposes; wave 12A): its held notes as tenders of `amount`
+  // to `payee`, best first (loop-fit.mjs annotateTenders), each with the payer's and the issuer's own reasons it cannot
+  // be passed (why_not). Nothing of the payee's acceptance policy is checked or said before there are terms: the payee
+  // checks it when it accepts terms naming an issuer. A tracker that cannot be read: status unknown, no notes listed.
+  async payFit(B, C, amount) {
+    const head = {payee: {id: C.id, handle: C.handle}, amount, unit: this.unit};
+    const ledger = await this.ledger().catch(e => { if (e instanceof BasisError) return null; throw e; });
+    if (!ledger) return {...head, status: 'unknown', closes_loop: null, why_not: 'tracker_unavailable', held_notes: null};
+    let payerWhy = null;
+    try { this.spendingPayerCheck(B, {id: null}); }
+    catch (e) { if (!(e instanceof PilotError)) throw e; payerWhy = e.extra?.rule ? `${e.code}:${e.extra.rule}` : e.code; }
+    const held = [];
+    for (const {A, activeRow, frozenRows} of this.heldByIssuer(B, ledger).values()) {
+      const row = activeRow ?? frozenRows.at(-1);
+      const c = await this.evalTransferCandidate({issuer: A, payer: B, payee: C, price: amount, deal: {id: null}, row, ledger, payerWhy, payeePolicy: false});
+      held.push({issuer: {id: A.id, handle: A.handle, pubkey: row.issuer_pubkey, operator_run: this.serverRun(A)},
+        held: activeRow ? c.held : frozenRows.reduce((a, r) => a + r.outstanding, 0), spendable: activeRow ? c.spendable : 0, enough: !!activeRow && c.enough,
+        issuer_consents: c.issuer_consents, why_not: c.why_not});
+    }
+    return {...head, status: 'ok', tender_classes: TENDER_CLASSES, held_notes: await annotateTenders(this, held, {payerId: B.id, payeeId: C.id, amount, ledger}),
+      note: `Best first. Whether ${C.handle} accepts a note is its own policy, not checked here: it is when ${C.handle} accepts terms naming the issuer (payment_issuer).`};
+  }
+
   // Shared movability evaluator for paying deal `d` with issuer A's note (paymentOptions and dealView.movability).
-  async evalTransferCandidate({issuer: A, payer: B, payee: C, price, deal: d, row: l = null, ledger, payerWhy = null, named = null, detailedPayee = false}) {
+  // `payeePolicy` false (pay-fit, before there is a deal): the payee's own acceptance is neither checked nor said.
+  async evalTransferCandidate({issuer: A, payer: B, payee: C, price, deal: d, row: l = null, ledger, payerWhy = null, named = null, detailedPayee = false, payeePolicy = true}) {
     const code = e => { if (e instanceof PilotError) return e.extra?.rule ? `${e.code}:${e.extra.rule}` : e.code; throw e; };
     const note = l ? TRACKER_NOTE.get(l) : null;
     const k = A?.pubkey && B?.pubkey ? edgeKey(A.pubkey, B.pubkey) : null;
     const onActivePair = !!l && A?.status === 'active' && !!A.pubkey && B?.status === 'active' && !!B.pubkey && l.issuer_pubkey === A.pubkey && l.recipient_pubkey === B.pubkey;
     const spendable = onActivePair ? this.spendableNote(B, A, note, {ledger}) : 0;
     let payeeAccepts = false, payeeWhy = null;
-    if (A.id !== C.id && C.pubkey) { try { await this.receivingTransferCheck(C, A, price, {ledger, dealId: d.id}); payeeAccepts = true; } catch (e) { payeeWhy = code(e); } }
+    if (payeePolicy && A.id !== C.id && C.pubkey) { try { await this.receivingTransferCheck(C, A, price, {ledger, dealId: d.id}); payeeAccepts = true; } catch (e) { payeeWhy = code(e); } }
     let why = null;
     if (A.id === C.id) why = 'pay_with_is_payee';
     else if (named && named.id !== A.id) why = 'payment_issuer_mismatch';
@@ -4153,7 +4189,7 @@ export class Pilot {
       if (b) why = b.code;
     }
     if (!why) { try { this.novatingIssuerCheck(A, C); } catch (e) { why = code(e); } }
-    if (!why && !payeeAccepts) why = detailedPayee ? (payeeWhy ?? 'payment_not_accepted:payee') : 'payment_not_accepted:payee';
+    if (payeePolicy && !why && !payeeAccepts) why = detailedPayee ? (payeeWhy ?? 'payment_not_accepted:payee') : 'payment_not_accepted:payee';
     // edge_busy: whatever the route refuses with it (assertTransferEdgeFree): a live transfer, a set-off or note wait.
     const busy = x => { try { this.assertTransferEdgeFree(x); return false; } catch (e) { if (e instanceof PilotError && e.code === 'edge_busy') return true; throw e; } };
     if (!why && k && (busy(k) || busy(edgeKey(A.pubkey, C.pubkey)))) why = 'edge_busy';
@@ -5998,12 +6034,14 @@ export class Pilot {
     const gate = this.circulating && (set === 'review' || set === 'pay')
       ? await this.paymentGate(d).catch(e => { if (e instanceof BasisError) return null; throw e; }) : null;
     const v = this.view(d, p, {gate});
+    // Wave 12A: the payee is told the loop of debts the note it is to take would close for it (loop-fit.mjs).
+    const fits = v.your_role === 'payee' && this.circulationFor(p), readLedger = this.ledgerOnce();
     if (v.payment_issuer && !statusClass(d.status)?.terminal) {
-      // With Ergo testnet reserves shown (QUEUE 388): one read of the tracker's notes for the movability and the reserve
-      // summaries, and one of its reserves, shared with the payee's coverage rule (reserveScope).
-      const reserves = reservesShown(this), scope = {}, readLedger = this.ledgerOnce();
+      // With Ergo testnet reserves shown (QUEUE 388): one read of the tracker's notes for the movability, the loop fit
+      // and the reserve summaries, and one of its reserves, shared with the payee's coverage rule (reserveScope).
+      const reserves = reservesShown(this), scope = {};
       const shared = fn => (reserves ? this.reserveScope.run(scope, fn) : fn());
-      v.movability = await shared(async () => this.paymentIssuerMovability(d, v.payment_issuer.id, reserves ? {ledger: await readLedger()} : {}));
+      v.movability = await shared(async () => this.paymentIssuerMovability(d, v.payment_issuer.id, reserves || fits ? {ledger: await readLedger()} : {}));
       const hold = await this.namedIssuerHolding(this.s.participants[d.payer], v.payment_issuer.id, this.current(d).terms.price.amount, {excludeDealId: d.id})
         .catch(e => { if (e instanceof BasisError) return null; throw e; });
       if (hold) {
@@ -6016,11 +6054,18 @@ export class Pilot {
       if (pointer) v.payment_issuer = {...v.payment_issuer, note_receipt: pointer};
       // valun 0.7.8's valun_deal passes every other key of payment_issuer on.
       if (reserves) v.payment_issuer = {...v.payment_issuer, ...(await shared(() => this.paymentIssuerReserves(v.payment_issuer, readLedger)))};
+      if (fits) v.payment_issuer = {...v.payment_issuer, loop_fit: await payeeLoopFit(this, p.id, v.payment_issuer.id, this.current(d).terms.price.amount,
+        {ledger: await readLedger(), pubkey: v.payment_issuer.pubkey})};
     }
     // #231: the same while a payment by transfer of this deal collects its signatures.
     if (v.payment && ['collecting', 'applying'].includes(v.payment.state)) {
       const pointer = receiptPointer(this, {holderId: d.payer, payeeId: d.payee, issuerId: v.payment.issuer.id, dealId: d.id});
       if (pointer) v.payment = {...v.payment, note_receipt: pointer};
+    }
+    // Wave 12A: the payee's incoming payment by transfer, while it is under way (released clients pass `payment` on).
+    if (fits && v.payment && LIVE_TRANSFER.has(v.payment.state)) {
+      const t = this.paymentTransfer(d);
+      v.payment = {...v.payment, loop_fit: await payeeLoopFit(this, p.id, t.issuer.id, t.amount, {ledger: await readLedger(), pubkey: t.issuer.pubkey})};
     }
     // On chain (the testnet): the note's live state (fix inbox #13). With circulating credit: how long to wait (#8).
     // A recorded note also says whether that read happened (live_read, fix inbox #239): false, and its figures stand as
