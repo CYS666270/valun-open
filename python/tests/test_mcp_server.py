@@ -22,6 +22,8 @@ ORIGINAL_ORDER =['valun_status', 'valun_directory', 'valun_inbox', 'valun_deal',
 GUARANTEE_TOOLS = ['valun_guarantees', 'valun_offer_guarantee', 'valun_respond_guarantee', 'valun_call_guarantee']
 # Budget cards: valun_check_payer (read only), after them.
 CARD_TOOLS = ['valun_check_payer']
+# The one-call reads, after it: what to answer about an offer, and which note to offer (both read only).
+ONE_CALL_TOOLS = ['valun_evaluate_offer', 'valun_match_payment']
 
 FAKE = textwrap.dedent('''
     import sys
@@ -87,9 +89,14 @@ class Protocol(unittest.TestCase):
         self.assertEqual(r['result']['serverInfo']['name'], 'valun')
         self.assertIn('tools', r['result']['capabilities'])
         listed = s.request('tools/list')['result']['tools']
-        self.assertEqual([t['name'] for t in listed], ORIGINAL_ORDER + GUARANTEE_TOOLS + CARD_TOOLS)   # the nine, then the new ones
+        self.assertEqual([t['name'] for t in listed], ORIGINAL_ORDER + GUARANTEE_TOOLS + CARD_TOOLS + ONE_CALL_TOOLS)   # the nine, then the new ones
         tools = {t['name']: t for t in listed}
-        self.assertEqual(len(tools), 14)
+        self.assertEqual(len(tools), 16)
+        for name in ONE_CALL_TOOLS:
+            self.assertEqual({k: tools[name]['annotations'][k] for k in ('readOnlyHint', 'destructiveHint', 'idempotentHint')},
+                             {'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True}, name)
+        self.assertEqual(tools['valun_evaluate_offer']['inputSchema']['required'], ['deal_id'])
+        self.assertEqual(tools['valun_match_payment']['inputSchema']['required'], ['payee', 'amount'])
         self.assertTrue(tools['valun_guarantees']['annotations']['readOnlyHint'])
         self.assertEqual({k: tools['valun_check_payer']['annotations'][k] for k in ('readOnlyHint', 'destructiveHint', 'idempotentHint')},
                          {'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True})
@@ -377,7 +384,7 @@ class ApprovalWait(unittest.TestCase):
         s.send({'jsonrpc': '2.0', 'id': 4, 'method': 'ping'})
         self.assertEqual(s.recv(), {'jsonrpc': '2.0', 'id': 4, 'result': {}})
         s.send({'jsonrpc': '2.0', 'id': 5, 'method': 'tools/list'})
-        self.assertEqual(len(s.recv()['result']['tools']), 14)
+        self.assertEqual(len(s.recv()['result']['tools']), 16)
         s.send(tool_call(6, 'valun_inbox', {}))
         self.assertEqual(s.recv()['result']['structuredContent']['called'], 'valun_inbox')
         # a call that is not read-only still waits its turn, and is dropped when the app cancels it: never run
@@ -592,7 +599,7 @@ class ConsentLoop(unittest.TestCase):
                       f'consent_loop_jitter_s=0))')
             s = Session(script=script)
             s.init()
-            self.assertEqual(len(s.request('tools/list')['result']['tools']), 14)
+            self.assertEqual(len(s.request('tools/list')['result']['tools']), 16)
             deadline = time.time() + 10
             while time.time() < deadline:                 # the loop's first run marks the profile (it cannot reach the server)
                 with open(path, encoding='utf-8') as f:

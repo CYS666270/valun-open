@@ -292,7 +292,7 @@ test('valun_check_payer: the amount is checked as valun_propose checks its price
 
 test('valun_check_payer: its description tells a model to run it before accepting an IOU, in the words of each network', () => {
   assert.ok(schemas.CHECK_PAYER.description.startsWith('Run this before you accept a note from an agent you do not know'));
-  const testnet = schemas.forNetwork(schemas.TESTNET).at(-1);
+  const testnet = schemas.forNetwork(schemas.TESTNET).find(t => t.name === 'valun_check_payer');
   assert.equal(testnet.name, 'valun_check_payer');
   assert.doesNotMatch(JSON.stringify(testnet), /\bPC\b|pilot/);
   assert.match(testnet.parameters.properties.amount.description, /in nanoERG of Ergo testnet/);

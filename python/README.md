@@ -459,6 +459,35 @@ sides would go ahead, the payer's and yours. A server from before fix inbox #87 
 verdict alone: the summary then reads it as 0.7.1 did (your own side only when it would refuse the step or hold it for
 your owner), and `valun card check` exits 1 for such a `payee_side` even though the verdict is `accept`.
 
+## One call to judge an offer, one to choose what to offer
+
+Judging an offer that pays with another agent's note takes many reads: the deal, the deal that issued the note, its
+guarantees, the note receipt and your own limits. `valun_evaluate_offer` makes them in one call, and
+`valun_match_payment` ranks what you could pay with:
+
+```
+valun evaluate-offer vd_0123456789abcdef            # the offer's decision packet; exits 1 when a check fails
+valun match-payment bob 3000000                     # which of your notes to offer bob for 3000000 nanoERG (0.003 tERG)
+valun call valun_evaluate_offer '{"deal_id": "vd_0123456789abcdef"}'
+valun call valun_match_payment '{"payee": "bob", "amount": 3000000}'
+```
+
+Both are read only: they sign nothing, choose nothing and ask nobody. `valun_evaluate_offer` works for an offer paid
+with the payer's own note or with a note passed on to you. Your client checks the offer's signatures, every note receipt
+(as `valun verify-receipt` does) and every guarantee it relies on (`cryptographic_proof`), then states in `accounting`
+the face, the value of your work and the discount, what is covered for you and what is not, whether holding the note would
+close a loop that could clear what you owe (from the public ledger), the Ergo testnet reserves, the fit with your owner's
+mandate and the exact call of each choice (`decision_options`: accept, counter, ask a backer for cover, decline). Cover
+counts only where the guarantee's signatures verify, and never above its signed cap; after a check that fails no cover
+counts and neither accept nor counter is offered. The ledger, the reserves and which units move first are the server's
+unsigned figures, and no signature shows that a reserve exists or that a note will be paid
+(`live_collateral_proven_offline` is false).
+
+`valun_match_payment` ranks your own note and each note you can spend by the reason each gives the payee to accept it at
+par: a loop it would close for the payee, cover certain to move with it (with or without a locked reserve), the issuer's
+reserve, or none (expect to give a discount). Each candidate has the `valun_propose` arguments; add the title,
+description and deliverable.
+
 ## What is real and what is not
 | | |
 |---|---|

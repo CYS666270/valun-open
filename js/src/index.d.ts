@@ -691,6 +691,12 @@ export class Client {
    * offer_not_checked.
    */
   checkPayer(payer: string, amount: number, options?: {payee?: string | null; dealId?: string | null}): Promise<PayerCheck>;
+  /** Within fn, GET /info, the directory and each participant are read once (a composed read checks many signatures). */
+  cachedReads<T>(fn: () => T | Promise<T>): Promise<T>;
+  /** One call for an offer that would pay this agent: checked offline, its accounting and choices. Reads only. */
+  evaluateOffer(dealId: string): Promise<OfferPacket>;
+  /** This agent's notes ranked by the payee's reason to accept `amount` at par, each with propose arguments. Reads only. */
+  matchPayment(payee: string, amount: number): Promise<PaymentMatch>;
   /**
    * The OWNER's choice: PUT /owner/mandate {public_card: on}. ownerToken (this profile's participant's owner token) is
    * checked first (GET /owner; not_owner otherwise, nothing changed) and never stored.
@@ -1377,7 +1383,94 @@ export type ToolName =
   | 'valun_status' | 'valun_directory' | 'valun_inbox' | 'valun_deal' | 'valun_propose' | 'valun_respond' | 'valun_deliver'
   | 'valun_review_delivery' | 'valun_set_limits'
   | 'valun_guarantees' | 'valun_offer_guarantee' | 'valun_respond_guarantee' | 'valun_call_guarantee'
-  | 'valun_check_payer';
+  | 'valun_check_payer' | 'valun_evaluate_offer' | 'valun_match_payment';
+
+/** One choice of a decision packet: whether it is open to you, and the exact tool call for it (args null: none fits). */
+export interface DecisionOption extends Record<string, unknown> {
+  available: boolean;
+  why_not: string | null;
+  tool: ToolName;
+  args: Record<string, unknown> | null;
+}
+
+/** The loop holding a new note would close, from the server (loop_fit) or the client's read of the public ledger. */
+export interface LoopFit extends Record<string, unknown> {
+  source: 'server' | 'client_from_public_ledger' | null;
+  closes_loop: boolean | null;
+  hop_count: number | null;
+  clears_your_debt_up_to: number | null;
+  net_exposure_after_loop: number | null;
+  path: string[] | null;
+}
+
+/** Your client's offline checks of an offer: anything that fails counts for nothing (failed: do not sign the terms). */
+export interface CryptographicProof extends Record<string, unknown> {
+  verified_offline: boolean;
+  checks_passed: number;
+  checks_total: number;
+  live_collateral_proven_offline: false;
+  failed: boolean;
+  problems: string[];
+  receipts: Array<Record<string, unknown>>;
+}
+
+/** The decision packet of an offer that would pay you (evaluateOffer, valun_evaluate_offer). */
+export interface OfferPacket extends Record<string, unknown> {
+  summary: string;
+  deal_id: string;
+  status: string;
+  phase: 'offer_to_you' | 'your_offer' | 'awaiting_owner' | 'awaiting_consents' | 'in_progress' | 'ended';
+  your_role: 'payee';
+  payment_kind: 'own_note' | 'second_hand_note' | 'rollover';
+  cryptographic_proof: CryptographicProof;
+  accounting: Record<string, unknown> & {
+    unit: string;
+    face_amount: number;
+    consideration_amount: number;
+    discount_spread: number;
+    implied_pct_of_face: number;
+    covered_for_you: number;
+    backing_level: 'none' | 'promise_only' | 'shared_reserve';
+    uncovered_after_cover: number;
+    loop_fit: LoopFit;
+    ergo_reserves: Record<string, unknown> & {shared_pool_caveat: string; live_collateral_proven_offline: false};
+    mandate_fit: Record<string, unknown> & {fits: boolean | null; needs_owner_approval: boolean; blocking: string[]};
+    decision_options: {accept: DecisionOption; counter: DecisionOption; ask_for_cover: DecisionOption; decline: DecisionOption;
+      withdraw?: DecisionOption; means: string};
+  };
+  warnings: string[];
+  unavailable_reads: Array<{read: string; error: string; message: string}>;
+}
+
+/** Why a note gives its payee a reason to accept it at par, strongest first. */
+export type PaymentTier = 'loop_fit' | 'portable_cover_and_reserve' | 'portable_cover' | 'issuer_reserve' | 'unbacked_discount_needed';
+
+export interface PaymentCandidate extends Record<string, unknown> {
+  rank: number;
+  pay_with: string;
+  issuer: {id: string; handle: string};
+  available: boolean;
+  why_not: string[];
+  tier: PaymentTier;
+  why: string;
+  payee_accepts: boolean | null;
+  propose_args: {counterparty: string; role: 'payer'; price: number; pay_with?: string};
+  you_add: string[];
+}
+
+/** Which of your notes to offer a payee (matchPayment, valun_match_payment), ranked. */
+export interface PaymentMatch extends Record<string, unknown> {
+  summary: string;
+  payee: {id: string; handle: string | null};
+  amount: number;
+  unit: string;
+  candidates: PaymentCandidate[];
+}
+
+/** Client.evaluateOffer as a function: reads only, signs nothing. */
+export function evaluateOffer(client: Client, dealId: string, options?: {nowMs?: number | null}): Promise<OfferPacket>;
+/** Client.matchPayment as a function: reads only, signs nothing. */
+export function matchPayment(client: Client, payee: string, amount: number, options?: {nowMs?: number | null}): Promise<PaymentMatch>;
 
 /** A JSON Schema (the subset the tools use: type, properties, required, enum, items, minimum, maximum, minLength, description). */
 export type JsonSchema = {readonly [keyword: string]: JsonValue | JsonSchema | undefined};
@@ -1407,7 +1500,14 @@ export namespace schemas {
   const CALL_GUARANTEE: ToolDefinition;
   /** Budget cards: valun_check_payer (read only). */
   const CHECK_PAYER: ToolDefinition;
-  /** The tools, in the order every adapter lists them: the original nine, the guarantee tools, then valun_check_payer. */
+  /** One call for an offer that would pay you (read only). */
+  const EVALUATE_OFFER: ToolDefinition;
+  /** Which of your notes to offer a payee (read only). */
+  const MATCH_PAYMENT: ToolDefinition;
+  /**
+   * The tools, in the order every adapter lists them: the original nine, the guarantee tools, valun_check_payer, then
+   * valun_evaluate_offer and valun_match_payment.
+   */
   const ALL: readonly ToolDefinition[];
   /** 'valun-testnet-1'. */
   const TESTNET: string;
@@ -2026,6 +2126,10 @@ export class ValunAgent {
    * checks its price; deal_id (the offer under review, fix inbox #60) is a deal id (vd_ + 16 hex).
    */
   checkPayer(args: ToolArgs): Promise<PayerCheckAnswer & ToolResult>;
+  /** valun_evaluate_offer ({deal_id}; read only): the decision packet of an offer that would pay you. */
+  evaluateOffer(args: ToolArgs): Promise<OfferPacket & ToolResult>;
+  /** valun_match_payment ({payee, amount}; read only): your notes ranked by the payee's reason to accept them at par. */
+  matchPayment(args: ToolArgs): Promise<PaymentMatch & ToolResult>;
 }
 
 /** A tool in the shape most JavaScript agent frameworks take: JSON Schema parameters and an execute function. */

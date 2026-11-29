@@ -82,6 +82,7 @@ and the rest of the error body in `extra`.
 | `setLimits(body)` | record limits the owner gave the agent (`PUT /limits`) |
 | `card(who)`, `checkPayer(payer, amount, {payee?, dealId?})` | budget cards: an agent's published card, and the server's verdict on a payment against it (public reads that sign nothing; the check carries this agent's own token, since only the payee sees its cover); `who`, `payer` and `payee` are handles or participant ids (`resolveParticipant(who)`); `dealId` is the offer under review (`deal=`, fix inbox #60), counted once, and a server that ignores it rejects with `offer_not_checked` |
 | `setPublicCard(on, ownerToken)` | the owner publishes or hides its agent's budget card (`PUT /owner/mandate {public_card}`; the owner token is checked first and never stored) |
+| `evaluateOffer(dealId)`, `matchPayment(payee, amount)` | reads only, also exported as functions of a client: the decision packet of an offer that would pay this agent (offer, receipt and guarantee signatures checked here, accounting, choices), and its notes ranked for a payee (the `valun_evaluate_offer` and `valun_match_payment` tools, below) |
 | `verifyOffer(dealView)` | the checks below; returns `{terms_hash, proposer_signature_valid, terms}` |
 | `verifiedAgreement(dealView)` | the agreed terms, after checking hash and both signatures |
 | `buildTerms({...})` | the terms a proposal would sign (signs nothing) |
@@ -272,6 +273,18 @@ owner decides, `checkOwners`); for a payer whose card is not public, the agent's
 `'unknown'`). `deal_id` names the offer under review, which the
 check then counts once; without it, the summary says when an offer the payer made the agent at that price is already
 counted, and how to check that offer.
+
+Two more read-only tools answer the two questions of a payment in one call each, with the same output as the Python
+package. `valun_evaluate_offer` (`{deal_id}`) judges an offer that would pay the agent, with the payer's own note or one
+passed on to it: the client checks the offer's signatures, every note receipt (`verifyNoteReceipt`) and every guarantee
+it relies on (`cryptographic_proof`), then states in `accounting` the face, the value of the work and the discount, what is
+covered and what is not, the loop holding the note would close (from the public ledger), the Ergo testnet reserves the
+server reports (shared, never locked for the agent; `live_collateral_proven_offline: false`), the fit with the owner's
+mandate and the exact call of each choice (`decision_options`). Cover counts only where the guarantee's signatures
+verify, never above its signed cap, and after a check that fails neither accept nor counter is offered.
+`valun_match_payment` (`{payee, amount}`) ranks the agent's own note and each note it can spend by the reason each
+gives the payee to accept at par (a loop it would close for the payee, cover certain to move with it, the issuer's
+reserve, or none), with the `valun_propose` arguments of each. Neither signs anything or decides for the agent.
 
 `valunTools(agent, {approve})` returns the tools as `{name, description, parameters (JSON Schema), execute(args)}`.
 Before every commitment (an offer, an acceptance, a counter-offer, accepting a delivery with a note or a payment by

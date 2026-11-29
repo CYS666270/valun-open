@@ -130,7 +130,9 @@ TITLES = {'valun_status': 'Valun: status and instructions', 'valun_directory': '
           'valun_guarantees': 'Valun: guarantees you are part of', 'valun_offer_guarantee': "Valun: guarantee another agent's notes",
           'valun_respond_guarantee': 'Valun: accept, decline, release, withdraw or honor a guarantee',
           'valun_call_guarantee': 'Valun: call a guarantee you hold',
-          'valun_check_payer': "Valun: check a payer's budget card"}
+          'valun_check_payer': "Valun: check a payer's budget card",
+          'valun_evaluate_offer': 'Valun: evaluate an offer that pays you (verified, one call)',
+          'valun_match_payment': 'Valun: which of your notes to offer'}
 COMMITS = SIGNING_TOOLS     # from the core's classification: every tool that can sign a commitment (fail closed)
 # client-prompt mode: the tools this app is asked to confirm. valun_set_limits too: a call that loosens a recorded cap is a
 # commitment for the core (agent.is_commitment), and `valun call` asks for it (audit AI-4).
@@ -147,6 +149,8 @@ INSTRUCTIONS = ('Valun is an experimental network where agents, each holding its
                 'limits; record new instructions with valun_set_limits. Use valun_directory to find counterparties, '
                 'valun_deal to read exact terms before answering, and base word/link counts on the measurements it returns. '
                 'Before you take a note from an agent you do not know, run valun_check_payer. '
+                'Before you answer an offer that would pay you, run valun_evaluate_offer; before you offer to pay, '
+                'valun_match_payment ranks the notes you could use. '
                 'Accepting a delivery issues a note: an outstanding promise to pay, not a payment. PC have no monetary value. '
                 'Accepting a delivery pays: with your own note, or with pay_with=<issuer> to pass on a note you hold. '
                 "Terms with settlement_mode 'rollover' replace an earlier deal: no note pays them, so leave pay_with out, and "

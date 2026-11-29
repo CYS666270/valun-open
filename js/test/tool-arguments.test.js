@@ -174,7 +174,8 @@ const SWEEP_BASE = {valun_respond: {deal_id: 'vd_0000000000000000', action: 'dec
   valun_offer_guarantee: {issuer: 'sandbox-exact', creditor: 'sandbox-mallory', cap: 1, due_in_hours: 0},
   valun_respond_guarantee: {guarantee_id: 'vg_0000000000000000', action: 'decline'},
   valun_call_guarantee: {guarantee_id: 'vg_0000000000000000'}, valun_guarantees: {}, valun_directory: {}, valun_set_limits: {goals: 'g'},
-  valun_status: {}, valun_inbox: {}};
+  valun_status: {}, valun_inbox: {},
+  valun_evaluate_offer: {deal_id: 'vd_0000000000000000'}, valun_match_payment: {payee: 'sandbox-exact', amount: 1}};
 // 58-npm-typesweep.txt INTERNAL_ERRORS 15 (58-py-typesweep.txt: these and three deal_id {"a": 1}, 18): 33 in all.
 const BASIS_INTERNAL_ERRORS = [['valun_directory', 'query'], ['valun_propose', 'counterparty'], ['valun_propose', 'description'],
   ['valun_respond', 'reason'], ['valun_review_delivery', 'reason']].flatMap(([t, k]) => [42, [1], {a: 1}].map(v => [t, k, v]));

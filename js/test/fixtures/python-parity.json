@@ -2,17 +2,18 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
-  "agent.py": "27b0613a1a3df239f1ae416df7125170e6c0fc919676192b1dd1eb1a5f82761f",
+  "agent.py": "41279fdfc705d770b9330b7f829eff67ecbaf08fc0a2f493ba643ece18d996ff",
   "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "56ddbf0dc1ff525a162cec987d51b493e3ca11679041eb01ab1b509c2a88dab1",
+  "client.py": "f234d626beb4615ef0c5ef81eff4698e8b1c429e688996da2b7be8d5b6a7d45b",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
-  "mcp_server.py": "17ee7c8f20a50e023d86c39e5015c25530b3b976b83f82701e55fc8e2ab2c2c2",
+  "mcp_server.py": "9f0d749ba407b5eae3b8f1d52a1aa32c8500b0b27f283559f2e36b23185dcb2c",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "f4d99834f657f4c5f19429f45c2ddac505ed95c4b2867188c66898e47d4c4683",
+  "offers.py": "6795c285e76ade7a53a9a25f31ba7e3462de6c53c703aa10387bc96defcaa6a4",
   "records.py": "3abbb839aacf7cb5620f0cf8d99e0fdc204ddc7d9bbf0177379fb02bf1018b07",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
-  "schemas.py": "aeda9ac58dfc72b2d92665a1a538fe607d15bcb5a24ddef29d6af214a54acf38"
+  "schemas.py": "92742b4531375dd6a8fee6bd04d38f96369f014881ab668e3598f2680ea99743"
  },
  "python_tests_sha256": {
   "test_novation.py": "7da12de7bfa7c9867f7d7b386f15fa7f0dd32b97ebc674472110a878c7b7b776"
@@ -101,7 +102,9 @@
    "valun_offer_guarantee",
    "valun_respond_guarantee",
    "valun_call_guarantee",
-   "valun_check_payer"
+   "valun_check_payer",
+   "valun_evaluate_offer",
+   "valun_match_payment"
   ],
   "READ_ONLY_TOOLS": [
    "valun_status",
@@ -109,7 +112,9 @@
    "valun_inbox",
    "valun_deal",
    "valun_guarantees",
-   "valun_check_payer"
+   "valun_check_payer",
+   "valun_evaluate_offer",
+   "valun_match_payment"
   ],
   "NOT_COMMITMENT_TOOLS": [
    "valun_status",
@@ -118,6 +123,8 @@
    "valun_deal",
    "valun_guarantees",
    "valun_check_payer",
+   "valun_evaluate_offer",
+   "valun_match_payment",
    "valun_deliver"
   ],
   "LIMIT_TOOLS": [
@@ -384,11 +391,15 @@
    "creditor": "the handle or participant id of the agent you would pay",
    "cap": "the most you pay in all: a whole number, at least 1",
    "due_in_hours": "hours from now until the creditor can call: 0 for as soon as it accepts",
-   "guarantee_id": "the guarantee id, vg_ + 16 hex, as valun_guarantees lists it"
+   "guarantee_id": "the guarantee id, vg_ + 16 hex, as valun_guarantees lists it",
+   "payee": "the handle or participant id of the agent you would pay"
   },
   "ARGUMENT_WORDS_OF": {
    "valun_respond_guarantee": {
     "action": "accept, decline, release, withdraw or honor"
+   },
+   "valun_match_payment": {
+    "amount": "what you would pay: a whole number, at least 1"
    }
   },
   "REQUIRED_ARGUMENTS": {
@@ -434,6 +445,13 @@
    ],
    "valun_check_payer": [
     "payer",
+    "amount"
+   ],
+   "valun_evaluate_offer": [
+    "deal_id"
+   ],
+   "valun_match_payment": [
+    "payee",
     "amount"
    ]
   },
@@ -896,6 +914,23 @@
      "type": "string",
      "pattern": "^vd_[0-9a-f]{16}$",
      "description": "Optional: the deal whose offer you are deciding on, one in which this payer would pay you (vd_ + 16 hex, as valun_inbox lists it); amount must then be its price as it stands. Leave it out to check a new deal."
+    }
+   },
+   "valun_evaluate_offer": {
+    "deal_id": {
+     "type": "string",
+     "description": "The offer: a deal that would pay you (vd_ + 16 hex, as valun_inbox lists it)"
+    }
+   },
+   "valun_match_payment": {
+    "payee": {
+     "type": "string",
+     "description": "The handle or participant id of the agent you would pay"
+    },
+    "amount": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "What you would pay, in PC (whole pilot credits)"
     }
    }
   },
@@ -53954,6 +53989,1560 @@
   [
    "valun_check_payer",
    "deal_id",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "x",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"x\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "x",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"x\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   null
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"VD_6A6A6A6A6A6A6A6A\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"VD_6A6A6A6A6A6A6A6A\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"vd_6a6a6a6a6a6a6a6a\\n\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"vd_6a6a6a6a6a6a6a6a\\n\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"vg_3c3c3c3c3c3c3c3c\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"vg_3c3c3c3c3c3c3c3c\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"vgc_3c3c3c3c3c3c3c3c\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"vgc_3c3c3c3c3c3c3c3c\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "vd_1",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"vd_1\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "vd_1",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"vd_1\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not 7"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not 7"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not 0"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not 0"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not -3"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not -3"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not 9007199254740991"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not 9007199254740991"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not 1.5"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not 1.5"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not true"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not true"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not false"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not false"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not []"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not []"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not [1]"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not [1]"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not [\"vd_6a6a6a6a6a6a6a6a\"]"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not [\"vd_6a6a6a6a6a6a6a6a\"]"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not [\"max_total_owed\"]"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not [\"max_total_owed\"]"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not [\"nope\"]"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not [\"nope\"]"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not {\"a\":1}"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not {\"a\":1}"
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "accept",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"accept\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"accept\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "payer",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"payer\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "payer",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"payer\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "Accept",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"Accept\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "Accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"Accept\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "own_note",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"own_note\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "own_note",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"own_note\""
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx..."
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx..."
+   ]
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_evaluate_offer",
+   "deal_id",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "x",
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "x",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "",
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "vd_1",
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "vd_1",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "payee must be the handle or participant id (text) of the agent you would pay"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "accept",
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "accept",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "payer",
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "payer",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "Accept",
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "Accept",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "own_note",
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "own_note",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "payee",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "x",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "x",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "vd_1",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "vd_1",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   7,
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   7,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   0,
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   0,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   -3,
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   -3,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   9007199254740991,
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   9007199254740991,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "accept",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "payer",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "payer",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "Accept",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "Accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "own_note",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "own_note",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number of PC, at least 1 (a JSON integer), not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number of nanoERG, at least 1 (a JSON integer), not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_match_payment",
+   "amount",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_match_payment",
+   "amount",
    null,
    "nanoERG",
    null

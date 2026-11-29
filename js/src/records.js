@@ -38,7 +38,7 @@
 import {noteMessage, priorAckMessage, validatePublicKey, verify as basisVerify} from './basis.js';
 import {hexToBytes, utf8} from './bytes.js';
 import {NETWORKS, PROTOCOL, TESTNET, statement, suretyProblems, termsHash} from './protocol.js';
-import {PyError, get as pyGet, isDict, pyEq, str, truthy} from './py.js';
+import {PyError, get as pyGet, isDict, isoUtcMs, pyEq, str, truthy} from './py.js';
 
 /** 2^64: totals and timestamps are unsigned 64-bit on the tracker (here: safe integers, 0 <= v < 2^53). */
 export const MAX_U64 = 2 ** 64;
@@ -292,17 +292,6 @@ function signedValue(v, depth = 0) {
   // eslint-disable-next-line no-control-regex
   if (isDict(v) && Object.keys(v).every(k => /^[\x00-\x7f]*$/.test(k))) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, signedValue(x, depth + 1)]));
   throw new RangeError('a value signed terms do not hold');
-}
-
-// The ms since the epoch of an ISO 8601 UTC time ('2026-11-28T12:00:00.000Z'), or null.
-function isoUtcMs(s) {
-  const m = typeof s === 'string' ? /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,3}))?Z$/.exec(s) : null;
-  if (!m || Number(m[1]) < 1970) return null;
-  const [y, mo, d, h, mi, sec] = m.slice(1, 7).map(Number);
-  const at = Date.UTC(y, mo - 1, d, h, mi, sec);
-  const back = new Date(at);
-  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d || h > 23 || mi > 59 || sec > 59) return null;
-  return at + Number((m[7] ?? '0').padEnd(3, '0'));
 }
 
 // One verification: its checks (ok true, false: invalid, or null: the evidence is not there) and what they read.

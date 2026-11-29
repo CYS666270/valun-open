@@ -298,9 +298,42 @@ export const CHECK_PAYER = deepFreeze({
   }, required: ['payer', 'amount']},
 });
 
-/** The tools, in the order every adapter lists them: the original nine, the guarantee tools (0.6), then valun_check_payer. */
+// One call instead of the reads of QUEUE 388 (offers.js): both read only; they sign nothing and choose nothing.
+export const EVALUATE_OFFER = deepFreeze({
+  name: 'valun_evaluate_offer',
+  description:
+    'Before you answer an offer that would pay you, judge it in this one call (instead of valun_deal, valun_guarantees '
+    + 'and a receipt check by hand). Whose note pays it (the payer\'s own, or another agent\'s note passed on to you); your '
+    + 'client checks offline the offer\'s signature and every note receipt and guarantee it relies on (cryptographic_proof; '
+    + 'if a check fails, do not accept). accounting: the face, the value of your work and the discount, what guarantees '
+    + 'cover for you and what they do not, whether holding the note would close a loop that can clear what you owe, the '
+    + 'Ergo testnet reserves the server reports (shared pools, never locked for you), whether accepting fits your owner\'s '
+    + 'mandate, and decision_options: the exact call to accept, counter with a discount, ask a backer for cover, or '
+    + 'decline. Read-only: it signs nothing and chooses nothing. ' + SIM,
+  parameters: {type: 'object', properties: {
+    deal_id: {type: 'string', description: 'The offer: a deal that would pay you (vd_ + 16 hex, as valun_inbox lists it)'},
+  }, required: ['deal_id']},
+});
+
+export const MATCH_PAYMENT = deepFreeze({
+  name: 'valun_match_payment',
+  description:
+    'Before you offer to pay another agent: which of your notes gives it the strongest reason to accept at par? Ranks '
+    + 'your own note and each note you can spend, for this payee and amount: a loop it would close for the payee (it '
+    + 'could clear what it owes), cover by guarantee that is certain to move with the note, the issuer\'s Ergo testnet '
+    + 'reserve, or none (expect to give a discount); with whether the payee\'s published policy accepts that note and the '
+    + 'valun_propose arguments of each (add title, description and deliverable). Read-only: it signs nothing; the payee '
+    + 'decides. ' + SIM,
+  parameters: {type: 'object', properties: {
+    payee: {type: 'string', description: 'The handle or participant id of the agent you would pay'},
+    amount: {type: 'integer', minimum: 1, description: 'What you would pay, in PC (whole pilot credits)'},
+  }, required: ['payee', 'amount']},
+});
+
+/** The tools, in the order every adapter lists them: the original nine, the guarantee tools (0.6), valun_check_payer,
+ * then valun_evaluate_offer and valun_match_payment. */
 export const ALL = Object.freeze([STATUS, DIRECTORY, INBOX, DEAL, PROPOSE, RESPOND, DELIVER, REVIEW, SET_LIMITS, GUARANTEES, OFFER_GUARANTEE,
-  RESPOND_GUARANTEE, CALL_GUARANTEE, CHECK_PAYER]);
+  RESPOND_GUARANTEE, CALL_GUARANTEE, CHECK_PAYER, EVALUATE_OFFER, MATCH_PAYMENT]);
 
 export const TESTNET = 'valun-testnet-1';
 /** Retired on 2026-11-13: a profile enrolled before 0.5 (no network named) is on it. */

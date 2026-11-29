@@ -494,7 +494,7 @@ export const LIMIT_FIELDS = Object.freeze({
 });
 export const TOOL_NAMES = Object.freeze(schemas.ALL.map(t => t.name));
 export const READ_ONLY_TOOLS = Object.freeze(['valun_status', 'valun_directory', 'valun_inbox', 'valun_deal', 'valun_guarantees',
-  'valun_check_payer']);
+  'valun_check_payer', 'valun_evaluate_offer', 'valun_match_payment']);
 // The read-only tools before which an agent with consentsOnReads signs the value-safe consents (decision D-3 a), and the
 // keys of each entry of their consents_signed_now.
 export const CONSENTS_ON_READ_TOOLS = Object.freeze(['valun_status', 'valun_inbox']);
@@ -600,7 +600,7 @@ const whole = v => typeof v === 'number' && Number.isSafeInteger(v);
 // valun_deal's receipt_verification (#231): when the payer offers to pay you with another participant's note, the
 // receipts the server points to (payment_issuer.note_receipt, payment.note_receipt), read and checked offline. At most
 // this many. The Python core's note_receipt_pointer and note_receipt_verification.
-const RECEIPTS_READ_MAX = 8;
+export const RECEIPTS_READ_MAX = 8;
 const RECEIPT_VERIFICATION_MEANS = 'Your client read each receipt and checked it offline. Its signatures show what keys signed; that the payer holds the '
   + 'units, what can move and the cover are the server\'s unsigned statement, which can change before you are paid. '
   + 'matches_this_offer: the receipt is of this payer and of the note issuer of this payment, on the deal\'s tracker. '
@@ -608,7 +608,7 @@ const RECEIPT_VERIFICATION_MEANS = 'Your client read each receipt and checked it
   + 'valun verify-receipt).';
 const dictAt = (o, k) => (isDict(o) && isDict(get(o, k)) ? o[k] : {});
 
-function noteReceiptPointer(d) {
+export function noteReceiptPointer(d) {
   for (const key of ['payment_issuer', 'payment']) {
     const v = get(d, key);
     if (isDict(v) && isDict(get(v, 'note_receipt'))) return v.note_receipt;
@@ -616,9 +616,49 @@ function noteReceiptPointer(d) {
   return null;
 }
 
+/**
+ * Why the receipt r (claims: verifyNoteReceipt's server_claims) of deal `origin` is not one of the payment these terms
+ * name, of the note issuer `issuerId`: one line each, [] when it is one (or nothing could be read from it, which its own
+ * errors say). The Python core's receipt_offer_problems.
+ */
+export function receiptOfferProblems(r, claims, origin, terms, issuerId) {
+  if (!claims) return [];
+  const payer = dictAt(terms, 'payer'), price = dictAt(terms, 'price');
+  const pi = isDict(get(terms, 'payment_issuer')) ? terms.payment_issuer : null;
+  const other = [];
+  if (claims.slice.origin_deal_id !== origin) other.push('it is the receipt of another deal');
+  if (claims.holder.id !== get(payer, 'id')) other.push('its holder is not the payer of this deal');
+  else if (claims.holder.pubkey !== get(payer, 'pubkey')) {
+    other.push('its holder key is not the payer\'s key in these terms (units under a replaced key cannot be passed on)');
+  }
+  if (claims.issuer.id !== issuerId) other.push('its issuer is not the note issuer of this payment');
+  else if (pi && claims.issuer.pubkey !== get(pi, 'pubkey')) other.push('its issuer key is not the payment_issuer key these terms name');
+  if (claims.slice.unit !== get(price, 'unit') || get(r, 'network') !== get(terms, 'network')) other.push('it is of another network or unit than this deal');
+  const originTerms = get(dictAt(dictAt(r, 'origin'), 'agreement'), 'terms');
+  if (isDict(originTerms) && ['tracker_nft_id', 'denomination'].some(k => get(originTerms, k) !== get(terms, k))) {
+    other.push('its note is on another tracker than this deal\'s');
+  }
+  return other;
+}
+
+/**
+ * One receipt's entry of receipt_verification: `it` ({origin_deal_id, units_offered}) with verifyNoteReceipt's outcome v
+ * and why it does not match the offer (receiptOfferProblems). The Python core's note_receipt_item.
+ */
+export function noteReceiptItem(v, it, other) {
+  const claims = v.server_claims;
+  return {...it, status: v.status, matches_this_offer: claims !== null && other.length === 0,
+    problems: [...v.errors, ...other], unavailable: v.signature_checks.filter(x => x.ok === null).map(x => x.check),
+    server_says: claims === null ? null : {slice_units: claims.slice.amount,
+      ...Object.fromEntries(['movable_units', 'covered_units', 'backing_type', 'guarantee_state', 'cover_by_signed_dates', 'stale'].map(k => [k, claims[k]])),
+      ...(Object.hasOwn(claims, 'collateral_observation') ? {collateral_observation: claims.collateral_observation} : {})},
+    reserve_proof: v.reserve_proof,
+    ...(claims && claims.backing_type === 'portable_guarantee_v3' ? {live_collateral_proven_offline: false} : {})};
+}
+
 async function noteReceiptVerification(c, d, pointer, nowMs) {
   const terms = dictAt(dictAt(d, 'current'), 'terms');
-  const payer = dictAt(terms, 'payer'), price = dictAt(terms, 'price');
+  const payer = dictAt(terms, 'payer');
   const pi = isDict(get(terms, 'payment_issuer')) ? terms.payment_issuer : null;
   const issuerId = pi ? get(pi, 'id') : get(dictAt(dictAt(d, 'payment'), 'issuer'), 'id');
   const entries = Array.isArray(get(pointer, 'receipts')) ? pointer.receipts : [];
@@ -643,28 +683,7 @@ async function noteReceiptVerification(c, d, pointer, nowMs) {
       continue;
     }
     const v = verifyNoteReceipt(r, {nowMs});
-    const claims = v.server_claims, other = [];
-    if (claims) {
-      if (claims.slice.origin_deal_id !== origin) other.push('it is the receipt of another deal');
-      if (claims.holder.id !== payer.id) other.push('its holder is not the payer of this deal');
-      else if (claims.holder.pubkey !== get(payer, 'pubkey')) {
-        other.push('its holder key is not the payer\'s key in these terms (units under a replaced key cannot be passed on)');
-      }
-      if (claims.issuer.id !== issuerId) other.push('its issuer is not the note issuer of this payment');
-      else if (pi && claims.issuer.pubkey !== get(pi, 'pubkey')) other.push('its issuer key is not the payment_issuer key these terms name');
-      if (claims.slice.unit !== get(price, 'unit') || get(r, 'network') !== get(terms, 'network')) other.push('it is of another network or unit than this deal');
-      const originTerms = get(dictAt(dictAt(r, 'origin'), 'agreement'), 'terms');
-      if (isDict(originTerms) && ['tracker_nft_id', 'denomination'].some(k => get(originTerms, k) !== get(terms, k))) {
-        other.push('its note is on another tracker than this deal\'s');
-      }
-    }
-    out.receipts.push({...it, status: v.status, matches_this_offer: claims !== null && other.length === 0,
-      problems: [...v.errors, ...other], unavailable: v.signature_checks.filter(x => x.ok === null).map(x => x.check),
-      server_says: claims === null ? null : {slice_units: claims.slice.amount,
-        ...Object.fromEntries(['movable_units', 'covered_units', 'backing_type', 'guarantee_state', 'cover_by_signed_dates', 'stale'].map(k => [k, claims[k]])),
-        ...(Object.hasOwn(claims, 'collateral_observation') ? {collateral_observation: claims.collateral_observation} : {})},
-      reserve_proof: v.reserve_proof,
-      ...(claims && claims.backing_type === 'portable_guarantee_v3' ? {live_collateral_proven_offline: false} : {})});
+    out.receipts.push(noteReceiptItem(v, it, receiptOfferProblems(r, v.server_claims, origin, terms, issuerId)));
     for (const x of v.limitations) if (!out.limitations.includes(x)) out.limitations.push(x);
   }
   return out;
@@ -747,8 +766,10 @@ export const ARGUMENT_WORDS = Object.freeze({
   cap: 'the most you pay in all: a whole number, at least 1',
   due_in_hours: 'hours from now until the creditor can call: 0 for as soon as it accepts',
   guarantee_id: 'the guarantee id, vg_ + 16 hex, as valun_guarantees lists it',
+  payee: 'the handle or participant id of the agent you would pay',
 });
-export const ARGUMENT_WORDS_OF = Object.freeze({valun_respond_guarantee: Object.freeze({action: 'accept, decline, release, withdraw or honor'})});
+export const ARGUMENT_WORDS_OF = Object.freeze({valun_respond_guarantee: Object.freeze({action: 'accept, decline, release, withdraw or honor'}),
+  valun_match_payment: Object.freeze({amount: 'what you would pay: a whole number, at least 1'})});
 /** The arguments each tool requires: its schema's `required`, what the model reads (toolArguments refuses a call without one). */
 export const REQUIRED_ARGUMENTS = Object.freeze(Object.fromEntries(schemas.ALL.map(t => [t.name, Object.freeze([...(t.parameters.required ?? [])])])));
 
@@ -883,6 +904,8 @@ const SAID = {
   valun_check_payer: {payer: 'payer must be the handle or participant id (text) of the agent that would owe you',
     amount: (v, unit) => countMessage('amount', v, unit),
     deal_id: v => `deal_id must be the id of the offer you are deciding on, vd_ + 16 hex as valun_inbox lists it, not ${shownValue(v)}`},
+  valun_match_payment: {payee: 'payee must be the handle or participant id (text) of the agent you would pay',
+    amount: (v, unit) => countMessage('amount', v, unit)},
 };
 
 /** valun_offer_guarantee deals: 1 to GUARANTEE_MAX_DEALS different deal ids (the client's own check, items first). */
@@ -1768,7 +1791,7 @@ function rolloverPay(target, price, who, unit = UNIT) {
 }
 
 /** Whether consideration is above 0 and under 0.01% of face (fix inbox #267; the server's belowPctFloor). */
-const belowPctFloor = (consideration, face) => consideration > 0 && consideration * 10000 < face;
+export const belowPctFloor = (consideration, face) => consideration > 0 && consideration * 10000 < face;
 
 /** The tracker a credit note goes to, in an approval text. */
 /**
@@ -2488,7 +2511,8 @@ export class ValunAgent {
       valun_deliver: a => this.deliver(a), valun_review_delivery: a => this.review(a), valun_set_limits: a => this.setLimits(a),
       valun_guarantees: a => this.guarantees(a), valun_offer_guarantee: a => this.offerGuarantee(a),
       valun_respond_guarantee: a => this.respondGuarantee(a), valun_call_guarantee: a => this.callGuarantee(a),
-      valun_check_payer: a => this.checkPayer(a),
+      valun_check_payer: a => this.checkPayer(a), valun_evaluate_offer: a => this.evaluateOffer(a),
+      valun_match_payment: a => this.matchPayment(a),
     });
   }
 
@@ -4610,6 +4634,27 @@ export class ValunAgent {
     const out = {summary: checkSummary(v)};
     for (const [k, x] of Object.entries(v)) if (k !== 'summary') out[k] = x;
     return out;
+  }
+
+  // ---------- one call (offers.js; QUEUE 388) ----------
+  /** valun_evaluate_offer (read only): the decision packet of an offer that would pay this agent (Client.evaluateOffer). */
+  async evaluateOffer(a) {
+    const c = this.client();
+    const [did] = required(a, ['deal_id'], false);
+    return c.evaluateOffer(did);
+  }
+
+  /**
+   * valun_match_payment (read only): which of this agent's notes to offer `payee` for `amount` (Client.matchPayment).
+   * The amount is checked as valun_propose checks its price, before anything is read.
+   */
+  async matchPayment(a) {
+    const c = this.client();
+    const [payee] = required(a, ['payee'], false);
+    if (typeof payee !== 'string' || !strip(payee)) {
+      throw new ValunError('bad_arguments', 'payee must be the handle or participant id (text) of the agent you would pay');
+    }
+    return c.matchPayment(payee, count('amount', get(a, 'amount'), c.unit ?? UNIT));
   }
 
   async deal(a) {
