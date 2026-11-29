@@ -269,7 +269,9 @@ function shapeProblems(r) {
     if (!HASH_RE.test(a.terms_hash) || !isText(a.proposer_signature) || !isText(a.acceptor_signature)) bad.push('origin.agreement signatures');
   }
   const i = o?.issuance;
-  if (isObj(i) && (!KEY_RE.test(i.issuer_pubkey) || !KEY_RE.test(i.recipient_pubkey) || !isCount(i.total) || !isCount(i.timestamp) || !isText(i.signature))) bad.push('origin.issuance');
+  // Since M-115 the note also names the tracker and denomination it is signed for (an older server's note does not).
+  if (isObj(i) && (!KEY_RE.test(i.issuer_pubkey) || !KEY_RE.test(i.recipient_pubkey) || !isCount(i.total) || !isCount(i.timestamp) || !isText(i.signature)
+    || (Object.hasOwn(i, 'tracker_nft_id') && !HASH_RE.test(i.tracker_nft_id)) || (Object.hasOwn(i, 'denomination') && !isText(i.denomination)))) bad.push('origin.issuance');
   if (!Array.isArray(r.transfer_chain)) bad.push('transfer_chain');
   const b = r.backing;
   if (!isObj(b) || !isText(b.type)) bad.push('backing');
@@ -324,6 +326,11 @@ export async function verifyReceipt(input) {
   const agreement = isObj(r.origin?.agreement) ? r.origin.agreement : null;
   const t = isObj(agreement?.terms) ? agreement.terms : null;
   const issuance = isObj(r.origin?.issuance) ? r.origin.issuance : null;
+  // The tracker and denomination the note is checked over: the deal's, else (its two parties keep the deal private,
+  // M-115) the ones the note names.
+  const named = issuance && Object.hasOwn(issuance, 'tracker_nft_id') ? issuance : null;
+  const noteNet = t ? {nft: t.tracker_nft_id, denomination: t.denomination}
+    : named && HASH_RE.test(named.tracker_nft_id) && isText(named.denomination) ? {nft: named.tracker_nft_id, denomination: named.denomination} : null;
   const backing = isObj(r.backing) ? r.backing : null;
   const portable = backing?.type === PORTABLE_BACKING;
   const g = portable && isObj(backing.terms) ? backing.terms : null;
@@ -350,14 +357,18 @@ export async function verifyReceipt(input) {
       : yes('Issuer, holder, slice, signed origin, transfer chain, backing and server attestation, each in its form.');
   });
   check('network', 'protocol', 'match', 'One network and tracker throughout', () => {
-    if (!t) return gap(NO_DEAL);
+    if (!t && !named) return gap(NO_DEAL);
+    const ref = t ?? {network: r.network, tracker_nft_id: named.tracker_nft_id, denomination: named.denomination};
     const bad = [];
-    if (t.protocol !== 'valun-deal/1') bad.push(`the deal names protocol ${show(t.protocol)}`);
-    if (t.network !== r.network) bad.push(`the deal is on ${show(t.network)}, the receipt says ${show(r.network)}`);
-    if (g && (g.network !== t.network || g.tracker_nft_id !== t.tracker_nft_id || g.denomination !== t.denomination))
+    if (t && t.protocol !== 'valun-deal/1') bad.push(`the deal names protocol ${show(t.protocol)}`);
+    if (t && t.network !== r.network) bad.push(`the deal is on ${show(t.network)}, the receipt says ${show(r.network)}`);
+    if (t && named && (named.tracker_nft_id !== t.tracker_nft_id || named.denomination !== t.denomination))
+      bad.push('the note names another tracker or denomination than the deal');
+    if (g && (g.network !== ref.network || g.tracker_nft_id !== ref.tracker_nft_id || g.denomination !== ref.denomination))
       bad.push('the guarantee names another network, tracker or denomination');
     return bad.length ? no(`${bad.join('; ')}.`)
-      : yes(`${t.network}, denomination ${t.denomination}.`, [['tracker NFT', String(t.tracker_nft_id)]]);
+      : yes(`${ref.network}, denomination ${ref.denomination}${t ? '' : ', as the note names them (the deal’s terms are not in this receipt)'}.`,
+        [['tracker NFT', String(ref.tracker_nft_id)]]);
   });
   check('complete', 'protocol', 'shape', 'Every signed proof is disclosed', () => {
     const gaps = [];
@@ -395,7 +406,13 @@ export async function verifyReceipt(input) {
       : yes(`${named.length} keys named, ${new Set(named.map(([, k]) => k)).size} distinct, each on the curve.`);
   });
   check('issuer_key', 'issuer', 'match', 'One issuer key in receipt, deal and note', () => {
-    if (!t || !issuance) return gap(t ? NO_NOTE : NO_DEAL);
+    if (!t || !issuance) {
+      if (!issuance) return gap(t ? NO_NOTE : NO_DEAL);
+      const values = [['receipt', String(r.issuer?.pubkey)], ['note', String(issuance.issuer_pubkey)]];
+      return issuance.issuer_pubkey === r.issuer?.pubkey
+        ? yes(`One key, ${who(r, r.issuer)}, is the receipt’s issuer and signs the note. The deal that names its payer is not in this receipt.`, values)
+        : no('The receipt and the note do not name one issuer key.', values);
+    }
     const values = [['receipt', String(r.issuer?.pubkey)], ['deal payer', String(t.payer?.pubkey)], ['note', String(issuance.issuer_pubkey)]];
     const same = r.issuer?.id === t.payer?.id && r.issuer?.pubkey === t.payer?.pubkey && issuance.issuer_pubkey === t.payer?.pubkey;
     return same ? yes(`One key, ${who(r, t.payer)}, pays the deal and signs the note.`, values)
@@ -415,16 +432,17 @@ export async function verifyReceipt(input) {
   }
   check('issuance_signature', 'issuer', 'sig', 'Issuer signed the 80-byte note message', () => {
     if (!issuance) return gap(NO_NOTE);
-    if (!t) return gap('the agreement, which names the tracker and denomination, is not in this receipt');
+    if (!noteNet) return gap('the agreement, which names the tracker and denomination, is not in this receipt');
     if (!SIG_RE.test(issuance.signature)) return no('not a 65-byte signature in lowercase hex');
     if (!isCount(issuance.total) || !isCount(issuance.timestamp)) return no('the note’s total or timestamp is not a whole number');
     const message = noteMessage({issuer: issuance.issuer_pubkey, recipient: issuance.recipient_pubkey, total: issuance.total,
-      timestamp: issuance.timestamp, nft: t.tracker_nft_id, denomination: t.denomination});
+      timestamp: issuance.timestamp, nft: noteNet.nft, denomination: noteNet.denomination});
     const result = schnorrVerify(fromHex(issuance.issuer_pubkey), message.bytes, fromHex(issuance.signature));
     const values = [['debt key', message.debtKey], ['message', toHex(message.bytes)], ['signed at', `${isoTime(issuance.timestamp)} (${issuance.timestamp})`],
       ...(result.challenge ? [['challenge e', result.challenge]] : [])];
-    return result.ok ? yes(`Signed by ${who(r, t.payer)}: running total ${issuance.total}, owed to ${who(r, t.payee)}.`, values)
-      : no(`The note signature does not verify: ${result.why}.`, values);
+    if (!result.ok) return no(`The note signature does not verify: ${result.why}.`, values);
+    return yes(t ? `Signed by ${who(r, t.payer)}: running total ${issuance.total}, owed to ${who(r, t.payee)}.`
+      : `Signed by the note’s issuer key: running total ${issuance.total}, over the tracker and denomination the note names.`, values);
   });
   check('issuance_total', 'issuer', 'match', 'The note’s running total holds this face', () => {
     if (!t || !issuance) return gap(t ? NO_NOTE : NO_DEAL);
@@ -651,6 +669,8 @@ export const SPECIMEN = {
       "recipient_pubkey": "0243b218b4c9723291d512f01ae94056547a07b4e6718faf4a35a83a703dce0d15",
       "total": 250,
       "timestamp": 1795953613997,
+      "tracker_nft_id": "da3bec12b593215d3da9f0c912ff271ab7ee0c7acce7c5f40bc3939e00aaba99",
+      "denomination": "erg",
       "signature": "03de3ec20422372bcc21c1c9908083b69a780fdc5a34c260e4d03ae32e5fd7dab4640e8afa1df24679376b5d33c681f9b5b0cfa66e9a1ce263ad7dd1b16b9e7b4e"
     }
   },

@@ -926,11 +926,13 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
       }
       if (G && (m = /^\/deals\/(vd_[0-9a-f]{16})\/transfer-template$/.exec(p))) { agentOnly(); return send(res, 200, await pilot.transferTemplate(me, m[1], url.searchParams.get('issuer'))); }
       // GET /consents (the owner token reads them too): an agent's poll first opens again the set-offs of its pending
-      // bilateral discharges, then lets the clearing engine propose set-offs through it (each at most once per 30 s;
-      // neither Pilot.proposeDischarges nor Clearing.proposeFor ever throws).
+      // bilateral discharges, then lets the clearing engine propose set-offs through it, then opens the subrogations of
+      // the honored guarantee calls it is a party to (fix inbox #139; each at most once per 30 s; none of
+      // Pilot.proposeDischarges, Clearing.proposeFor and Pilot.proposeSubrogations ever throws).
       if (G && p === '/consents') {
         if (who.role === 'agent') await pilot.proposeDischarges(me);
         if (who.role === 'agent' && pilot.clearing) await pilot.clearing.proposeFor(me);
+        if (who.role === 'agent') await pilot.proposeSubrogations(me);
         return send(res, 200, pilot.consentsFor(me));
       }
       if (G && (m = /^\/transfers\/(vt_[0-9a-f]{16})$/.exec(p))) return send(res, 200, pilot.transferFor(me, m[1]));

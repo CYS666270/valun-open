@@ -3,9 +3,11 @@
 // verify; every receipt is checked as a stranger would (terms hash, the parties' statements, the note message, the
 // guarantee statements). Covered:
 //   1. a genuine receipt of the original creditor, the uniform 404, and the route's token rules;
-//   2. the offer: a payee gets it only while the holder offers it, proofs only once the others opted in, pointers on
-//      the deal views and the transfer view;
+//   2. the offer: a payee gets it only while the holder offers it, the note at once and the agreement only once the
+//      others opted in, pointers on the deal views and the transfer view;
 //   3. the 100 face / 60 cap split to two holders (40 + 20 covered), FIFO lots, portable guarantee proofs;
+//   M-115: under every default, a stranger offered the note can check the note and the portable guarantee, and gets
+//      nothing of the deal's terms;
 //   4. a creditor-bound (non-portable) guarantee, and expiry and release ending cover;
 //   5. tampered terms and signatures failing verification, and nothing private in any receipt or pointer;
 //   6. unreconciled edges, keys and circulation off.
@@ -67,14 +69,28 @@ function stranger(r) {
   if (!verifyMock(issuance.issuer_pubkey, noteHex(issuance.issuer_pubkey, issuance.recipient_pubkey, issuance.total, issuance.timestamp), issuance.signature)) bad.push('issuance');
   if (issuance.issuer_pubkey !== t.payer.pubkey || issuance.issuer_pubkey !== r.issuer.pubkey || issuance.recipient_pubkey !== t.payee.pubkey) bad.push('parties');
   if (t.deal_id !== r.slice.origin_deal_id || t.network !== r.network || r.slice.amount > t.price.amount || t.price.unit !== r.slice.unit) bad.push('slice');
-  if (r.backing.type === 'portable_guarantee_v2' && r.backing.terms) {
-    const b = r.backing, gh = termsHash(b.terms);
-    if (gh !== b.terms_hash) bad.push('guarantee_hash');
-    if (b.terms.protocol !== GUARANTEE_PROTOCOL_V2 || b.terms.scope !== 'current_holder_of_deal' || b.terms.origin_deal_id !== r.slice.origin_deal_id || b.terms.issuer.id !== r.issuer.id) bad.push('guarantee_scope');
-    if (!verifyMock(b.terms.backer.pubkey, textHex(guaranteeStatements.offer(gh)), b.offer_signature)) bad.push('offer_signature');
-    if (!verifyMock(b.terms.creditor.pubkey, textHex(guaranteeStatements.accept(gh)), b.accept_signature)) bad.push('accept_signature');
-    if (b.covered_units > Math.min(r.slice.amount, b.terms.cap.amount)) bad.push('covered_units');
-  }
+  return [...bad, ...coverProblems(r)];
+}
+// What a stranger can check without the agreement (M-115): the issuer's note under the receipt's issuer key, over the
+// tracker and unit it names; and a portable guarantee's hash, scope and both signatures (coverProblems).
+function noteProblems(r) {
+  const i = r.origin.issuance, bad = [];
+  if (!i) return ['issuance withheld'];
+  if (i.issuer_pubkey !== r.issuer.pubkey) bad.push('issuer');
+  if (i.tracker_nft_id !== NFT || i.denomination !== PILOT_DENOMINATION) bad.push('tracker');
+  if (!verifyMock(i.issuer_pubkey, noteHex(i.issuer_pubkey, i.recipient_pubkey, i.total, i.timestamp), i.signature)) bad.push('issuance');
+  if (r.slice.amount > i.total) bad.push('slice');
+  return [...bad, ...coverProblems(r)];
+}
+function coverProblems(r) {
+  const b = r.backing, bad = [];
+  if (b.type !== 'portable_guarantee_v2' || !b.terms) return bad;
+  const gh = termsHash(b.terms);
+  if (gh !== b.terms_hash) bad.push('guarantee_hash');
+  if (b.terms.protocol !== GUARANTEE_PROTOCOL_V2 || b.terms.scope !== 'current_holder_of_deal' || b.terms.origin_deal_id !== r.slice.origin_deal_id || b.terms.issuer.id !== r.issuer.id) bad.push('guarantee_scope');
+  if (!verifyMock(b.terms.backer.pubkey, textHex(guaranteeStatements.offer(gh)), b.offer_signature)) bad.push('offer_signature');
+  if (!verifyMock(b.terms.creditor.pubkey, textHex(guaranteeStatements.accept(gh)), b.accept_signature)) bad.push('accept_signature');
+  if (b.covered_units > Math.min(r.slice.amount, b.terms.cap.amount)) bad.push('covered_units');
   return bad;
 }
 
@@ -238,8 +254,9 @@ test('1: the original creditor gets a complete receipt of its own slice; everyon
   assert.deepEqual(r.slice, {lot_id: D, origin_deal_id: D, amount: 50, unit: w.pilot.unit});
   assert.deepEqual(Object.keys(r.origin.agreement).sort(), ['acceptor_signature', 'proposer_signature', 'terms', 'terms_hash']);
   assert.deepEqual(r.origin.agreement.terms, w.pilot.deal(D).agreement.terms, 'the whole signed terms, nothing redacted');
-  assert.deepEqual(Object.keys(r.origin.issuance).sort(), ['issuer_pubkey', 'recipient_pubkey', 'signature', 'timestamp', 'total']);
+  assert.deepEqual(Object.keys(r.origin.issuance).sort(), ['denomination', 'issuer_pubkey', 'recipient_pubkey', 'signature', 'timestamp', 'total', 'tracker_nft_id']);
   assert.equal(r.origin.issuance.total, 50);
+  assert.deepEqual([r.origin.issuance.tracker_nft_id, r.origin.issuance.denomination], [NFT, PILOT_DENOMINATION], 'the tracker and unit it is signed for');
   assert.deepEqual(r.transfer_chain, []);
   assert.deepEqual(r.backing, {type: 'none'});
   const a = r.server_attestation;
@@ -315,7 +332,12 @@ test('2: the payee of the holder\'s offer gets the slice; signed proofs once the
   const r = ok(await w.get(pointer.receipts[0].receipt_url.slice('/pilot/v1'.length), {who: C}));
   assert.equal(r.server_attestation.access, 'offeree');
   assert.equal(r.complete, false);
-  assert.deepEqual(r.origin, {agreement: null, issuance: null}, 'the issuer has not opted in: A and B signed those terms');
+  assert.equal(r.origin.agreement, null, 'the issuer has not opted in: A and B signed those terms');
+  // M-115: the issuer's note says nothing of their deal, so C gets it as the holder does, and can check it.
+  assert.deepEqual(r.origin.issuance, ok(await w.receipt(D, B, {who: B})).origin.issuance);
+  assert.deepEqual(noteProblems(r), []);
+  assert.deepEqual(r.server_attestation.undisclosed, ['origin.agreement']);
+  assert.equal(JSON.stringify(r).includes(SECRET) || JSON.stringify(r).includes('"service"'), false, 'nothing of the deal\'s terms');
   assert.equal(r.slice.amount, 20, 'the whole slice of the lot');
   assert.equal(r.server_attestation.movable_units, 20);
   is404(await w.receipt(D, B, {who: X}), 'not offered to X');
@@ -355,6 +377,7 @@ test('2: the payee of the holder\'s offer gets the slice; signed proofs once the
   // C now holds 7 units of D's lot: its own receipt, with the proofs only while A and B (who signed D) allow holders.
   const mine = ok(await w.receipt(D, C, {who: C}));
   assert.deepEqual([mine.slice.amount, mine.holder.id, mine.server_attestation.holder_is_original_creditor, mine.complete], [7, C.id, false, false]);
+  assert.deepEqual([mine.origin.agreement, mine.origin.issuance.recipient_pubkey, noteProblems(mine)], [null, B.pubkey, []], 'the note A wrote to B, not their terms');
   w.optIn('offerees', B);
   const theirs = ok(await w.receipt(D, C, {who: C}));
   assert.equal(theirs.complete, true);
@@ -371,19 +394,25 @@ test('3: 100 face with 60 covered, 40 to C and 40 to D: covered 40 + 20 + 0, por
 
   const pi = {payment_issuer: {id: A.id, pubkey: A.pubkey}};
   const E = await w.propose(B, C, 40, {extra: pi});
-  // Offered 40 of the older lot: C may read that lot only, and the guarantee's terms only once G, A (and B, by offering) allow.
+  // Offered 40 of the older lot: C may read that lot only. The accepted portable guarantee's terms and signatures are C's
+  // to read in GET /guarantees/{id} already (M-108), so they are in (M-115); A and B's terms only once A allows (and B,
+  // by offering).
   is404(await w.receipt(newer, B, {who: C}), 'FIFO would not move the newer lot');
   const quiet = ok(await w.receipt(D, B, {who: C}));
-  assert.deepEqual(quiet.backing, {type: 'portable_guarantee_v2', terms: null, terms_hash: null, offer_signature: null, accept_signature: null, covered_units: 60});
-  assert.deepEqual(quiet.server_attestation.undisclosed, ['origin.agreement', 'origin.issuance', 'backing']);
-  w.optIn('offerees', A, G);
+  const summary = ok(await w.get(`/guarantees/${g.id}`, {who: C}));
+  assert.equal(summary.visibility, 'non_party_summary');
+  assert.deepEqual(quiet.backing, {type: 'portable_guarantee_v2', terms: summary.terms, terms_hash: summary.terms_hash, offer_signature: summary.offer.signature,
+    accept_signature: summary.acceptance.signature, covered_units: 60});
+  assert.deepEqual([quiet.origin.agreement, quiet.complete, quiet.server_attestation.undisclosed], [null, false, ['origin.agreement']]);
+  assert.deepEqual(noteProblems(quiet), []);
+  w.optIn('offerees', A);
   const shown = ok(await w.receipt(D, B, {who: C}));
   assert.equal(shown.complete, true);
   assert.deepEqual(shown.backing.terms, g.terms);
   assert.deepEqual([shown.backing.covered_units, shown.server_attestation.covered_units, shown.server_attestation.guarantee_state], [60, 60, 'active']);
   assert.deepEqual(stranger(shown), []);
   await w.pilot.withdraw(B, E.dealId, {terms_hash: E.termsHash, signature: signStmt(B, statements.withdraw(E.termsHash))});
-  w.optIn('parties', A, G);
+  w.optIn('parties', A);
 
   await w.passOn(A, B, C, 40);
   await w.passOn(A, B, D2, 40);
@@ -392,11 +421,12 @@ test('3: 100 face with 60 covered, 40 to C and 40 to D: covered 40 + 20 + 0, por
   assert.deepEqual([rc.backing.covered_units, rd.backing.covered_units], [40, 20]);
   assert.deepEqual(rb.backing, {type: 'none'}, "B's last 20 units carry no cover");
   assert.ok(rc.backing.covered_units + rd.backing.covered_units + rb.server_attestation.covered_units <= g.terms.cap.amount);
-  // A covered holder sees the guarantee already (its own guarantee view), so its proof is in; the agreement is not.
+  // A covered holder sees the guarantee already (its own guarantee view), so its proof is in; so is the note (M-115);
+  // the agreement is not.
   assert.deepEqual(rc.backing.terms, g.terms);
   assert.equal(rc.backing.offer_signature, g.offer.signature);
   assert.equal(rc.backing.accept_signature, g.acceptance.signature);
-  assert.deepEqual(rc.origin, {agreement: null, issuance: null});
+  assert.deepEqual([rc.origin.agreement, rc.origin.issuance.recipient_pubkey, noteProblems(rc)], [null, B.pubkey, []]);
   w.optIn('offerees', A, B);
   const full = ok(await w.receipt(D, D2, {who: D2}));
   assert.deepEqual(stranger(full), []);
@@ -416,6 +446,43 @@ test('3: 100 face with 60 covered, 40 to C and 40 to D: covered 40 + 20 + 0, por
   w.advance(6 * DAY);
   assert.deepEqual(ok(await w.receipt(D, D2, {who: D2})).backing, {type: 'none'});
   assert.equal(w.pilot.s.guarantees[g.id].state, 'expired');
+});
+
+test('M-115: a stranger offered the note, every default kept, gets the note and the portable proof to check, never the deal\'s terms', async () => {
+  const w = makeWorld();
+  const [A, B, C, G, X] = ['m-issuer', 'm-holder', 'm-stranger', 'm-backer', 'm-other'].map(w.person);
+  const D = await w.issue(A, B, 30);
+  const g = await w.portable(G, A, B, D, 20);
+  const own = ok(await w.receipt(D, B, {who: B}));
+  await w.propose(B, C, 25, {extra: {payment_issuer: {id: A.id, pubkey: A.pubkey}}});
+  const r = ok(await w.receipt(D, B, {who: C}));
+  assert.deepEqual([r.server_attestation.access, r.complete, r.server_attestation.undisclosed], ['offeree', false, ['origin.agreement']]);
+  assert.equal(r.origin.agreement, null);
+  assert.deepEqual([r.origin.issuance, r.backing], [own.origin.issuance, own.backing], 'the note and the guarantee proof, as the holder has them');
+  assert.deepEqual(noteProblems(r), []);
+  const tamper = f => { const x = structuredClone(r); f(x); return noteProblems(x); };
+  assert.ok(tamper(x => { x.origin.issuance.total += 1; }).includes('issuance'));
+  assert.ok(tamper(x => { x.origin.issuance.tracker_nft_id = 'ff'.repeat(32); }).includes('tracker'));
+  assert.ok(tamper(x => { x.issuer.pubkey = B.pubkey; }).includes('issuer'));
+  assert.ok(tamper(x => { x.backing.terms.cap.amount = 30; }).includes('guarantee_hash'));
+  // Nothing of A and B's deal: its service, its delivery, its signed terms or their hash.
+  const said = JSON.stringify(r);
+  for (const secret of [SECRET, '"service"', 'synthetic job', w.pilot.deal(D).agreement.terms_hash, 'proposer_signature']) assert.equal(said.includes(secret), false, secret);
+  // The proof is what C reads of the guarantee in GET /guarantees/{id}, and the book says so as that route does.
+  const summary = ok(await w.get(`/guarantees/${g.id}`, {who: C}));
+  assert.deepEqual([summary.visibility, summary.terms, summary.terms_hash, summary.offer.signature, summary.acceptance.signature],
+    ['non_party_summary', r.backing.terms, r.backing.terms_hash, r.backing.offer_signature, r.backing.accept_signature]);
+  const bound = await w.guarantee(G, A, B, 5, {protocol: GUARANTEE_PROTOCOL, covers: COVERS_DEALS, deals: [D]});
+  const book = w.pilot.guarantees;
+  assert.deepEqual([book.summaryShowsTerms(g, C), book.summaryShowsTerms(g, X), book.summaryShowsTerms(g, null), book.summaryShowsTerms(bound, C)],
+    [true, true, false, false]);
+  assert.equal('terms' in ok(await w.get(`/guarantees/${bound.id}`, {who: C})), false, 'a creditor-bound guarantee\'s terms stay with its parties');
+  // Who gets a receipt is unchanged, and so is what a public one shows.
+  is404(await w.receipt(D, B, {who: X}), 'not offered to X');
+  w.optIn('public', B);
+  const pub = ok(await w.receipt(D, B));
+  assert.deepEqual([pub.origin, pub.backing.terms, pub.server_attestation.undisclosed],
+    [{agreement: null, issuance: null}, null, ['origin.agreement', 'origin.issuance', 'backing']]);
 });
 
 test('4: a creditor-bound guarantee is named as not portable, never with its terms; release ends the portable kind', async () => {

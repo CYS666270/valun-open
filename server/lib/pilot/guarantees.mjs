@@ -17,9 +17,12 @@
 // within honor_within_hours. Past that it is overdue, and the record shows it. The issuer's IOU to the creditor stays as
 // it is (Basis changes no note without its issuer's signature), but once backers pay, the same amount of it is held (fix
 // inbox #107, Pilot.heldForBackers): the server no longer lets the creditor spend, set off or redeem that part, so the creditor
-// is not paid twice. What the creditor still recovers from the issuer beyond the part the backer did not pay is shown as
-// the backer's (recovered_for_backer: shown, not enforced); moving the held debt to the backer (subrogation) is not built
-// yet, so the backer does not take over the claim (WHAT_IT_MEANS says so to every party).
+// is not paid twice. Then the backer takes over that part (fix inbox #139, lib/pilot/subrogation.mjs): a transfer of the
+// issuer's note from the creditor (or the calling holder) to the backer that all three sign, opened once the holder's
+// and the backer's clients sign it by themselves; once the tracker applies it, the call records subrogated_amount, the
+// hold and the holder's claim fall by it together, and the issuer owes it to the backer (subrogated_to_backer). What the
+// creditor recovers from the issuer beyond the part the backers did not pay, before that, is shown as the backers'
+// (recovered_for_backer, with what was subrogated: shown, not enforced).
 // On the testnet the backer's note is redeemable against the backer's own tERG reserve, like any of its notes.
 //
 // What a guarantee is not: a score, or a credit limit Valun grants. The backer's own limits apply to it (its open cap
@@ -56,6 +59,8 @@ import {statusClass} from './status.mjs';
 import {isRollover} from './rollover.mjs';
 // valun-guarantee/3 (surety.mjs imports PilotError and BACKING_LEVELS and uses them only inside functions).
 import {isSurety, validateSurety, startCheck, requireCollateral, observeCollateral, publicObservation, suretyView, suretyWords} from './surety.mjs';
+// Subrogation (fix inbox #139): used only inside functions (subrogation.mjs imports core.mjs, which imports this module).
+import {unsubrogated, subrogatedOf, subrogationView, proposeAfterHonor} from './subrogation.mjs';
 
 export const GUARANTEE_PROTOCOL = 'valun-guarantee/1';
 export const GUARANTEE_PROTOCOL_V2 = 'valun-guarantee/2';
@@ -116,7 +121,7 @@ export const guaranteeStatements = {
 export const COVERS_TEXT = 'What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed. This includes notes issued after the guarantee was accepted: the cap, not what is owed today, is the backer\'s exposure.';
 export const COVERS_DEALS_TEXT = 'What the issuer still owes the creditor for the deals the terms name, up to the cap in all, between due_at and expires_at: each deal\'s price once its note is issued, less what the issuer repaid since (set-offs, transfers out and redemptions of its notes to the creditor, which retire the oldest amount owed first), so notes issued after a deal\'s note never count toward it. A call claims at most that less what earlier calls claimed.';
 export const COVERS_PORTABLE_TEXT = 'What the issuer still owes the current holders of origin_deal_id\'s credit note (allocated FIFO across partial transfers, set-offs and redemptions), up to one conserved cap across all holders, between due_at and expires_at. Unclaimed covered units plus claiming calls never exceed the cap; set-offs and redemptions retire FIFO units and extinguish their cover without refilling.';
-const WHAT_IT_MEANS = `A guarantee is the backer's signed promise to pay the creditor, up to the cap, what the issuer still owes the creditor after due_at, if the creditor calls before expires_at. The backer pays a call with its own note to the creditor for that amount, within honor_within_hours: a note like any other${ON_TESTNET ? ', redeemable on Ergo testnet against the backer\'s tERG reserve if it posted one' : ''}. Once a backer pays, the same amount of the issuer's note is held, so the creditor isn't paid twice: the creditor can't spend, set off or redeem that part (held_for_backers). The backer doesn't take over the claim (no subrogation yet): the issuer's note stays the creditor's, and recovered_for_backer, what the creditor recovered from the issuer beyond the part the backers did not pay, is only shown; nothing moves it to the backer. It is not a score and grants no credit limit.`;
+const WHAT_IT_MEANS = `A guarantee is the backer's signed promise to pay the creditor, up to the cap, what the issuer still owes the creditor after due_at, if the creditor calls before expires_at. The backer pays a call with its own note to the creditor for that amount, within honor_within_hours: a note like any other${ON_TESTNET ? ', redeemable on Ergo testnet against the backer\'s tERG reserve if it posted one' : ''}. Once a backer pays, the same amount of the issuer's note is held, so the creditor isn't paid twice: the creditor can't spend, set off or redeem that part (held_for_backers). Then the backer takes over that part of the claim (subrogation): a transfer of the issuer's note from the creditor to the backer, which the issuer, the creditor and the backer all sign. Valun opens it once the creditor's and the backer's clients say they sign it by themselves (the consent role subrogation) and their owners allow set-offs; the issuer's client signs it as any transfer of its own debt. Until the tracker applies it the part stays held, and the issuer's note stays the creditor's. Then the issuer owes that part to the backer instead (subrogated_to_backer): a note, not coins, until the issuer clears it with the backer or the backer redeems it. recovered_for_backer counts that, and what the creditor recovered from the issuer beyond the part the backers did not pay before it, which is only shown. It is not a score and grants no credit limit.`;
 
 // GET /info guarantees: the protocol, supported protocols & scopes, what it covers, the bounds and the statements' meaning.
 export const GUARANTEE_INFO = Object.freeze({
@@ -134,6 +139,12 @@ export const GUARANTEE_INFO = Object.freeze({
 const iso = t => new Date(t).toISOString();
 const isInt = (v, min, max) => Number.isSafeInteger(v) && v >= min && v <= max;
 const sum = xs => xs.reduce((a, c) => a + c.amount, 0);
+// Fix inbox #139: what calls claim of the holder's debt as it stands on the tracker now. A subrogated call's amount moved
+// to its backer with the debt it paid for (subrogation.mjs), so it is part of neither the holder's debt nor its claims:
+// it still counts toward the cap (claimed) and toward what backers paid (honored), but not toward what is held for
+// backers, what is claimed on the debt or what the holder's units carry (lots.mjs lotClaims leaves it out too).
+const sumRetained = xs => xs.reduce((a, c) => a + unsubrogated(c), 0);
+const sumSubrogated = xs => xs.reduce((a, c) => a + subrogatedOf(c), 0);
 
 export class GuaranteeBook {
   constructor(pilot) { this.pilot = pilot; }
@@ -185,6 +196,10 @@ export class GuaranteeBook {
   }
   claimed(g) { return sum(g.calls.filter(c => CLAIMING.has(c.state))); }
   honoredAmount(g) { return sum(g.calls.filter(c => c.state === 'honored')); }
+  // The same, less what was subrogated to the backer (fix inbox #139): what still claims the holder's debt as it is now.
+  claimedRetained(g) { return sumRetained(g.calls.filter(c => CLAIMING.has(c.state))); }
+  honoredRetained(g) { return sumRetained(g.calls.filter(c => c.state === 'honored')); }
+  subrogatedAmount(g, calls = g.calls) { return sumSubrogated(calls.filter(c => c.state === 'honored')); }
   openCall(g) { return g.calls.find(c => c.state === 'open' || c.state === 'issuing' || c.state === 'failed') ?? null; }
   openCallForHolder(g, holderId) {
     return g.calls.find(c => this.callHolder(g, c) === holderId && (c.state === 'open' || c.state === 'issuing' || c.state === 'failed')) ?? null;
@@ -197,7 +212,12 @@ export class GuaranteeBook {
   ofDebt(g) { return this.list().filter(x => x.issuer === g.issuer && x.creditor === g.creditor); }
   debtClaimedBetween(issuerId, holderId) {
     return this.list().filter(x => x.issuer === issuerId)
-      .reduce((a, x) => a + sum(x.calls.filter(c => CLAIMING.has(c.state) && this.callHolder(x, c) === holderId)), 0);
+      .reduce((a, x) => a + sumRetained(x.calls.filter(c => CLAIMING.has(c.state) && this.callHolder(x, c) === holderId)), 0);
+  }
+  // Fix inbox #139: what backers took over by subrogation of `issuerId`'s debt to `holderId`, over every guarantee.
+  debtSubrogatedBetween(issuerId, holderId) {
+    return this.list().filter(x => x.issuer === issuerId)
+      .reduce((a, x) => a + sumSubrogated(x.calls.filter(c => c.state === 'honored' && this.callHolder(x, c) === holderId)), 0);
   }
   debtHonoredBetween(issuerId, holderId) {
     return this.list().filter(x => x.issuer === issuerId)
@@ -208,15 +228,16 @@ export class GuaranteeBook {
   // Fix inbox #107: what backers paid holder/creditor `creditorId` for `issuerId`'s debt, over every guarantee (honored
   // calls and honors being recorded, including portable calls honored to `call.holder`). That much of the issuer's IOU
   // to `creditorId` is held for backers (Pilot.heldForBackers) so `creditorId` cannot spend, set off, or redeem it twice.
+  // A call subrogated to its backer (fix inbox #139) counts no more: its amount left the holder's claim with it.
   paidOnPair(issuerId, creditorId) {
     return this.list().filter(g => g.issuer === issuerId)
-      .reduce((a, g) => a + sum(g.calls.filter(c => (c.state === 'honored' || c.state === 'issuing') && this.callHolder(g, c) === creditorId)), 0);
+      .reduce((a, g) => a + sumRetained(g.calls.filter(c => (c.state === 'honored' || c.state === 'issuing') && this.callHolder(g, c) === creditorId)), 0);
   }
-  // What the creditor recovered from the issuer beyond the part the backers did not pay (honored on the debt less what the
-  // issuer still owes), shared among the backers in proportion to what each paid (largest remainder, earliest first).
-  // Shown, not enforced: the tracker moves no note without its issuer's signature.
+  // What the creditor recovered from the issuer beyond the part the backers did not pay (paid on the debt and not
+  // subrogated, less what the issuer still owes), shared among the backers in proportion to what each paid of it
+  // (largest remainder, earliest first). Shown, not enforced: the tracker moves no note without its issuer's signature.
   recoveredShares(g, owed, holderId = g.creditor) {
-    const honFor = x => sum(x.calls.filter(c => c.state === 'honored' && this.callHolder(x, c) === holderId));
+    const honFor = x => sumRetained(x.calls.filter(c => c.state === 'honored' && this.callHolder(x, c) === holderId));
     const gs = this.list().filter(x => x.issuer === g.issuer && honFor(x) > 0).sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
     const H = gs.reduce((a, x) => a + honFor(x), 0), R = Math.max(0, H - owed), out = new Map();
     if (!R) return {total: 0, honored: H, of: () => 0};
@@ -261,16 +282,39 @@ export class GuaranteeBook {
     return lists.some(l => l.partial) ? null : lists.flat();
   }
   // What is unpaid of each named deal (Map deal id -> amount), or null for a guarantee not in the deal mode.
+  // A subrogation (fix inbox #139) is no repayment of the oldest debt: it takes the very units its call paid for, of the
+  // deals the call named. So what moved of a deal comes off that deal, and what moved of a later deal's note on the pair
+  // is not debt added after this one.
   unpaidByDeal(g, ledger) {
     if (g.terms.covers !== COVERS_DEALS) return null;
     const out = new Map(g.terms.deals.map(id => [id, 0]));
     const owed = this.owedOnTracker(g, ledger), entries = this.pairEntries(g);
     if (entries === null) return out;
+    const moved = this.subrogatedByDeal(g.issuer, g.creditor), noteAt = id => this.P.s.deals[id]?.credit_note?.note?.timestamp;
     for (const id of g.terms.deals) {
       const d = this.P.s.deals[id], n = d?.credit_note;
       if (!d || d.status !== 'note_issued' || n?.state !== 'recorded' || !Number.isSafeInteger(n.note?.timestamp)) continue;
       const after = entries.filter(e => e.timestamp > n.note.timestamp && e.delta > 0).reduce((a, e) => a + e.delta, 0);
-      out.set(id, Math.min(n.amount, Math.max(0, owed - after)));
+      const laterMoved = [...moved].reduce((a, [other, units]) => a + (other !== id && noteAt(other) > n.note.timestamp ? units : 0), 0);
+      out.set(id, Math.max(0, Math.min(n.amount - (moved.get(id) ?? 0), owed - Math.max(0, after - laterMoved))));
+    }
+    return out;
+  }
+  // What subrogations took of each deal between `issuerId` (payer) and `holderId` (payee) on the pair, by the units their
+  // calls named: Map deal id -> units (calls of the floating mode name none).
+  subrogatedByDeal(issuerId, holderId) {
+    const out = new Map(), add = (id, n) => { if (n > 0) out.set(id, (out.get(id) ?? 0) + n); };
+    for (const x of this.list()) {
+      if (x.issuer !== issuerId) continue;
+      for (const c of x.calls) {
+        if (!(subrogatedOf(c) > 0) || this.callHolder(x, c) !== holderId) continue;
+        if (this.isPortable(x)) add(x.terms.origin_deal_id, subrogatedOf(c));
+        else if (c.deal_units) for (const [id, n] of Object.entries(c.deal_units)) add(id, n);
+      }
+    }
+    for (const id of [...out.keys()]) {
+      const d = this.P.s.deals[id];
+      if (!d || d.payer !== issuerId || d.payee !== holderId) out.delete(id);
     }
     return out;
   }
@@ -291,20 +335,22 @@ export class GuaranteeBook {
   // whenever the pair carried other debt (dealsUnpaid reads the tracker, which no backer's payment changes), and a
   // portable call and a deal-mode one each paid it (G4). Conservative for partly overlapping lists: the other
   // guarantee's calls count in full against this one's deals.
-  dealModeClaimed(g) {
-    const mine = new Set(g.terms.deals || []);
+  // `retained` (fix inbox #139): only what is not subrogated, for a comparison with what the holder holds now.
+  dealModeClaimed(g, {retained = false} = {}) {
+    const mine = new Set(g.terms.deals || []), of = retained ? sumRetained : sum;
     return this.ofDebt(g).filter(x => x.terms.covers === COVERS_DEALS && (x.id === g.id || (x.terms.deals || []).some(id => mine.has(id))))
-      .reduce((a, x) => a + this.claimed(x), 0);
+      .reduce((a, x) => a + of(x.calls.filter(c => CLAIMING.has(c.state))), 0);
   }
-  // Portable calls on any of the deals g names (by `holderId`, or anyone).
+  // Portable calls on any of the deals g names (by `holderId`, what is not subrogated of them; or anyone, all of them).
   portableClaimsOn(g, holderId = null) {
-    const mine = new Set(g.terms.deals || []);
+    const mine = new Set(g.terms.deals || []), of = holderId === null ? sum : sumRetained;
     return this.list().filter(x => this.isPortable(x) && x.issuer === g.issuer && mine.has(x.terms.origin_deal_id))
-      .reduce((a, x) => a + sum(x.calls.filter(c => CLAIMING.has(c.state) && (holderId === null || this.callHolder(x, c) === holderId))), 0);
+      .reduce((a, x) => a + of(x.calls.filter(c => CLAIMING.has(c.state) && (holderId === null || this.callHolder(x, c) === holderId))), 0);
   }
   dealsClaimed(g) { return this.dealModeClaimed(g) + this.portableClaimsOn(g); }
-  // What the creditor itself claimed of them: what its own holdings of the deals no longer back for it.
-  dealsClaimedByCreditor(g) { return this.dealModeClaimed(g) + this.portableClaimsOn(g, g.creditor); }
+  // What the creditor itself claimed of them: what its own holdings of the deals no longer back for it (a subrogated call
+  // left with the units it paid for).
+  dealsClaimedByCreditor(g) { return this.dealModeClaimed(g, {retained: true}) + this.portableClaimsOn(g, g.creditor); }
   // The face of a named deal (its recorded note), 0 with none.
   dealFace(id) {
     const d = this.P.s.deals[id];
@@ -312,14 +358,15 @@ export class GuaranteeBook {
   }
   dealsFace(g) { return (g.terms.deals || []).reduce((a, id) => a + this.dealFace(id), 0); }
   // What claiming calls took of deal `dealId`: portable calls on it, and deal-mode calls naming it (what each recorded on
-  // it; all of one that recorded nothing). By `holderId`, or anyone.
+  // it; all of one that recorded nothing). By `holderId` (what it still holds of them: a subrogated call left with its
+  // units, fix inbox #139), or anyone (every claim on the deal's face, subrogated or not: those units were paid for).
   claimedOnDeal(dealId, {holderId = null} = {}) {
     let total = 0;
     for (const g of this.list()) {
       const portable = this.isPortable(g);
       if (portable ? g.terms.origin_deal_id !== dealId : !(g.terms.covers === COVERS_DEALS && (g.terms.deals || []).includes(dealId))) continue;
       for (const c of g.calls) {
-        if (!CLAIMING.has(c.state) || (holderId !== null && this.callHolder(g, c) !== holderId)) continue;
+        if (!CLAIMING.has(c.state) || (holderId !== null && (this.callHolder(g, c) !== holderId || unsubrogated(c) === 0))) continue;
         total += !portable && c.deal_units ? c.deal_units[dealId] ?? 0 : c.amount;
       }
     }
@@ -768,12 +815,14 @@ export class GuaranteeBook {
   // less g's share of what the holder recovered from the issuer (recoveredShares, as recovered_for_backer shows it),
   // while the issuer still owes the holder something on the tracker. null: nothing. A read behind Valun's journal that
   // would show nothing owed proves nothing: {unknown: true}.
+  // What was subrogated to the backer (fix inbox #139) is back with it, as the issuer's note: recovered for this rule.
   unrecovered(g, holderId, ledger) {
-    const honored = sum(g.calls.filter(c => c.state === 'honored' && this.callHolder(g, c) === holderId));
-    if (!honored) return null;
+    const paid = g.calls.filter(c => c.state === 'honored' && this.callHolder(g, c) === holderId);
+    const honored = sum(paid), subrogated = sumSubrogated(paid);
+    if (!honored || subrogated >= honored) return null;
     const owed = this.owedBetweenOnTracker(g.issuer, holderId, ledger);
-    const recovered = owed > 0 ? this.recoveredShares(g, owed, holderId).of(g.id) : honored;
-    if (owed > 0 && honored > recovered) return {honored, recovered, unrecovered: honored - recovered, owed};
+    const recovered = (owed > 0 ? this.recoveredShares(g, owed, holderId).of(g.id) : honored - subrogated) + subrogated;
+    if (owed > 0 && honored > recovered) return {honored, recovered, unrecovered: honored - recovered, owed, ...(subrogated ? {subrogated} : {})};
     return this.trackerBehindJournal(g.issuer, holderId, ledger) ? {unknown: true} : null;
   }
   // Whether holderId's release would end g: a creditor-bound one always does; a portable one only when no other holder
@@ -803,8 +852,8 @@ export class GuaranteeBook {
     if (b.unknown) return this.notReconciled();
     const issuer = this.P.s.participants[g.issuer]?.handle ?? g.issuer;
     if (!b.own) return new PilotError('not_repaid', `this guarantee is not released: yours is the last cover on it, so releasing it would end it while ${amt(b.unrecovered)} that its backer paid on it is not recovered from ${issuer}. Nothing changed`, 409, {unrecovered: b.unrecovered});
-    return new PilotError('not_repaid', `this guarantee is not released: its backer paid you ${amt(b.honored)} on it, and ${amt(b.unrecovered)} of that is not recovered from ${issuer} (recovered_for_backer ${amt(b.recovered)}), which still owes you ${amt(b.owed)} on the tracker. It can be released once that is recovered or ${issuer} no longer owes you. Nothing changed`, 409,
-      {honored: b.honored, recovered_for_backer: b.recovered, unrecovered: b.unrecovered, issuer_owes_creditor: b.owed});
+    return new PilotError('not_repaid', `this guarantee is not released: its backer paid you ${amt(b.honored)} on it, and ${amt(b.unrecovered)} of that is not recovered from ${issuer} (recovered_for_backer ${amt(b.recovered)}), which still owes you ${amt(b.owed)} on the tracker. It can be released once that has moved to the backer (subrogation), is recovered, or ${issuer} no longer owes you. Nothing changed`, 409,
+      {honored: b.honored, recovered_for_backer: b.recovered, unrecovered: b.unrecovered, issuer_owes_creditor: b.owed, ...(b.subrogated ? {subrogated_to_backer: b.subrogated} : {})});
   }
   release(p, id, {terms_hash, signature} = {}) {
     return this.P.serial(async () => {
@@ -963,9 +1012,9 @@ export class GuaranteeBook {
       if (this.openCall(g)) throw new PilotError('call_open', `call ${this.openCall(g).id} is still open; it must be honored (or lapse) before another call`, 409);
       const callable = this.callable(g, owed, unpaid, ledger);
       if (amount > callable) {
-        const claimed = this.claimed(g), onDebt = this.debtClaimed(g);
-        const others = this.ofDebt(g).filter(x => x.id !== g.id && this.claimed(x) > 0).map(x => ({guarantee_id: x.id, claimed: this.claimed(x)}));
-        const via = others.length ? ` (${others.map(o => `${amt(o.claimed)} via ${o.guarantee_id}`).join(', ')}${claimed ? `, ${amt(claimed)} via this one` : ''})` : '';
+        const claimed = this.claimed(g), onDebt = this.debtClaimed(g), mineOnDebt = this.claimedRetained(g);
+        const others = this.ofDebt(g).filter(x => x.id !== g.id && this.claimedRetained(x) > 0).map(x => ({guarantee_id: x.id, claimed: this.claimedRetained(x)}));
+        const via = others.length ? ` (${others.map(o => `${amt(o.claimed)} via ${o.guarantee_id}`).join(', ')}${mineOnDebt ? `, ${amt(mineOnDebt)} via this one` : ''})` : '';
         const honorDebt = this.honorDebt(g), onDeals = unpaid !== null ? this.dealsClaimed(g) : null;
         const dealsText = unpaid === null ? '' : `, what is unpaid of the deals it guarantees is ${amt(unpaid)}${onDeals ? `, of which calls on the guarantees of those deals claimed ${amt(onDeals)}` : ''}`;
         throw new PilotError('exceeds_callable', `at most ${amt(callable)} can be called now: the cap left is ${amt(g.terms.cap.amount - claimed)}${dealsText}, and the issuer owes you ${amt(owed)} that this guarantee covers${honorDebt ? ` (on the tracker ${amt(owed + honorDebt)}, of which ${amt(honorDebt)} are its own payments to you as a backer, which a guarantee of what it owes does not cover)` : ''}, of which earlier calls on what it owes you claimed ${amt(onDebt)}${via}`, 409,
@@ -1251,7 +1300,12 @@ export class GuaranteeBook {
     }
     // No check that could throw here: the tracker has the note, and the record of it must be saved.
     P.save(); P.store.audit({type: `guarantee.call_${c.state}`, guarantee: g.id, call: c.id});
-    if (held) await P.clearingAfterIncrease([edgeKey(issuer, recipient)]);
+    if (held) {
+      await P.clearingAfterIncrease([edgeKey(issuer, recipient)]);
+      // Fix inbox #139: the paid part of the issuer's note is opened for the backer at once where the three can sign it
+      // (subrogation.mjs; never throws); else at a later consent poll.
+      await proposeAfterHonor(P, g, c);
+    }
     return c;
   }
   // Pilot.recover() (lock held): every call left issuing is decided by read-back, or sent again. '<vgc id>:<state>'.
@@ -1398,8 +1452,9 @@ export class GuaranteeBook {
     // open, failed or issuing call) only on a guarantee the deal's acceptance holds against release (ids, review F6):
     // the creditor's agent could release any other and void its open call, and with it the cover its owner required.
     const held = new Set(parts.map(x => x.id));
-    const paidFace = debt.reduce((a, g) => a + this.claimed(g), 0);
-    const paid = Math.floor(debt.reduce((a, g) => a + (held.has(g.id) ? this.claimed(g) : this.honoredAmount(g)) * r(g.backer), 0) + 1e-9);
+    // A subrogated call (fix inbox #139) left the debt with what it paid for: it neither pays toward it nor limits it.
+    const paidFace = debt.reduce((a, g) => a + this.claimedRetained(g), 0);
+    const paid = Math.floor(debt.reduce((a, g) => a + (held.has(g.id) ? this.claimedRetained(g) : this.honoredRetained(g)) * r(g.backer), 0) + 1e-9);
     if (debtAfter === null) return {amount: Math.floor(openValue + 1e-9), already_paid: paid, cover: Math.floor(openValue + 1e-9) + paid, ids: parts.map(x => x.id)};
     // What the guarantees can still be called for: the debt with the deal, less what the issuer owes C as a backer (its
     // honor notes to C, which no guarantee of its own debt covers: owed()), less every claim on the debt.
@@ -1509,7 +1564,14 @@ export class GuaranteeBook {
       ...(c.tracker_note && (!portable || role === 'backer' || role === 'issuer' || viewerId === holderId)
         ? {note: {issuer_pubkey: c.keys.issuer, recipient_pubkey: c.keys.recipient, total: c.tracker_note.amount_collected, timestamp: c.tracker_note.timestamp,
           ...(canSeeNoteSigs ? {signature: c.tracker_note.signature} : {}), confirmation: c.tracker_note.confirmation}, ...(canSeeNoteSigs ? {honor_signature: c.honor_signature} : {})} : {}),
-      ...(c.state === 'failed' ? {error: c.error} : {}), ...(c.lapsed_at ? {lapsed_at: c.lapsed_at, issuer_owed_at_lapse: c.issuer_owed_at_lapse} : {})};
+      ...(c.state === 'failed' ? {error: c.error} : {}), ...(c.lapsed_at ? {lapsed_at: c.lapsed_at, issuer_owed_at_lapse: c.issuer_owed_at_lapse} : {}),
+      // Fix inbox #139: how the move of the paid part to the backer stands (subrogation.mjs subrogationView).
+      ...this.subrogationFields(g, c, viewerId)};
+  }
+  subrogationFields(g, c, viewerId) {
+    if (c.state !== 'honored') return {};
+    const v = subrogationView(this.P, g, c, viewerId);
+    return {...(subrogatedOf(c) ? {subrogated_amount: subrogatedOf(c)} : {}), ...(v ? {subrogation: v} : {})};
   }
   // `reserves` (viewFor, viewsFor; the testnet on chain): the Ergo testnet reserves of the backer's and the issuer's
   // keys, also said in what_this_means (reserves-view.mjs guaranteeReserves). `collateral` (/3; viewFor, and the action
@@ -1553,6 +1615,7 @@ export class GuaranteeBook {
     const keyState = this.backerKeyState(g);
     const coversText = portable ? COVERS_PORTABLE_TEXT : t.covers === COVERS_DEALS ? COVERS_DEALS_TEXT : COVERS_TEXT;
     const visibleCalls = portable && role === 'holder' ? g.calls.filter(c => this.callHolder(g, c) === p.id) : g.calls;
+    const subrogatedShown = this.subrogatedAmount(g, visibleCalls);
     // #265 (M-109): the part of a debt shown here above this guarantee's signed cap, on the same basis as that debt (null
     // when it is unknown); a portable cover's later holder also gets it for what the issuer owes it. Each is arithmetic
     // against this one cap, said in status_note and what_this_means when it is not 0.
@@ -1593,11 +1656,15 @@ export class GuaranteeBook {
       ...(holderView ? {issuer_owes_you: owedToViewer, uncovered_owed_to_you_above_cap: aboveCap(owedToViewer)} : {}),
       ...(ledger && this.honorDebt(g) ? {issuer_owes_on_tracker: this.owedOnTracker(g, ledger), issuer_honor_debt: this.honorDebt(g)} : {}),
       callable_now: callable, callable_from: t.due_at,
-      recovered_for_backer: shares === null ? null : shares.of(g.id),
+      // Fix inbox #139: what moved to the backer as the issuer's note (subrogated_to_backer, of the calls shown), with what
+      // the creditor recovered beyond the part the backers did not pay (shown, not enforced).
+      subrogated_to_backer: subrogatedShown,
+      recovered_for_backer: shares === null ? null : shares.of(g.id) + subrogatedShown,
       // The debt this guarantee covers, with every guarantee of it (fix inbox #19): amounts only, no other backer named.
       debt: {issuer_owes_creditor: owedToViewer, claimed_by_all_guarantees: this.debtClaimedBetween(g.issuer, holderIdForDebt),
         honored_by_all_backers: this.debtHonoredBetween(g.issuer, holderIdForDebt),
-        recovered_for_backers: shares === null ? null : shares.total, guarantees_of_it: this.ofDebt(g).filter(x => x.acceptance).length},
+        subrogated_to_backers: this.debtSubrogatedBetween(g.issuer, holderIdForDebt),
+        recovered_for_backers: shares === null ? null : shares.total + this.debtSubrogatedBetween(g.issuer, holderIdForDebt), guarantees_of_it: this.ofDebt(g).filter(x => x.acceptance).length},
       calls: visibleCalls.map(c => this.callView(g, c, owed, role, unpaid, {viewerId: p.id, ledger})),
       next_actions: this.nextActions(g, p, callable, {exhausted, zeroCoverClosable, releaseRefused}),
       terms: t, terms_hash: g.terms_hash,
@@ -1646,6 +1713,13 @@ export class GuaranteeBook {
       throw new PilotError('not_found', `unknown guarantee ${id}`, 404);
     }
     return this.publicSummary(g, ledger, {reserves, collateral});
+  }
+  // Whether GET /guarantees/{id} shows p g's signed terms and both signatures even if p is no party of g: as viewFor and
+  // publicSummary decide (M-108), an accepted portable guarantee, to anyone guarantees are available to (in mode sandbox,
+  // only a sandbox backer's). A note receipt counts that as seen already (lib/pilot/receipts.mjs, M-115).
+  summaryShowsTerms(g, p) {
+    return this.available(p) && this.isPortable(g) && !!g.acceptance && !!g.offer?.offered_at
+      && !(this.P.mode === 'sandbox' && !this.P.inSandbox(this.P.s.participants[g.backer]));
   }
   // #245 (M-098): non-parties see that an offered guarantee exists and its key state without leaking private creditor terms.
   // #262(a): nothing is callable by a non-party, so there is no callable_now (it read as cover for the viewer):

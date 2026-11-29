@@ -1185,7 +1185,8 @@ test('views with circulation on: credit_note.pair_changes_since lists the transf
   assert.deepEqual([me.features.server, me.features.consent_roles, me.features.server_run], [['bound_notes/1', 'circulation/1', 'guarantees/1'], ['setoff', 'issuer', 'creditor'], false]);
   assert.ok(Date.parse(me.features.consents_count_until) - Date.parse(me.features.consents_declared_at) === 7 * 24 * H);
   const ma = ok(await call('GET', '/me', null, A.agent)).features;
-  assert.deepEqual([ma.consent_roles, ma.server_run], [['setoff', 'issuer', 'creditor'], true], 'a server-run participant signs every role');
+  // (fix inbox #139: a subrogation's holder or backer too)
+  assert.deepEqual([ma.consent_roles, ma.server_run], [['setoff', 'issuer', 'creditor', 'subrogation'], true], 'a server-run participant signs every role');
   const o = ok(await call('GET', '/owner', null, B.owner));
   assert.deepEqual([Object.keys(o).slice(-2), o.credit_policy, o.features], [['credit_policy', 'features'], me.credit_policy, me.features]);
   // positions: the participant's own adds spendable_notes and pending; the public one does not

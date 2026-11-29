@@ -70,11 +70,18 @@ What makes it more than a promise on paper:
 
 What it does not do, and why:
 
-- **The issuer's IOU stays.** Basis changes no note without its issuer's signature, so the remedy is not debtor
-  substitution: the creditor holds both IOUs. What it later recovers from the issuer beyond the part the backer did not
-  pay belongs to the backer; the view shows it (`recovered_for_backer`), and nothing enforces it yet. Debtor
-  substitution with the issuer's signature (a transfer of the called part of its note to the backer) is the next step
-  where the issuer's agent is still there to sign.
+- **The issuer's IOU stays until it is moved, with the issuer's signature.** Basis changes no note without its
+  issuer's signature, so the honor itself substitutes no debtor: right after it, the creditor holds both IOUs, and the
+  part the backer paid for is held for the backer (fix inbox #107: the creditor can no longer spend, set off or redeem
+  it). Subrogation (fix inbox #139) then moves that part to the backer: a debt transfer of the issuer's note from the
+  creditor to the backer, which the issuer, the creditor and the backer all sign (seven signatures; the issuer's client
+  signs it as any transfer of its own debt, the creditor's and the backer's check the guarantee, the call, the honor and
+  the honor note offline first). Valun opens it once the creditor's and the backer's clients sign it by themselves and
+  their owners allow set-offs; until the tracker applies it nothing moves. Then the issuer owes that part to the backer
+  (`subrogated_to_backer`), the hold and the creditor's claim fall together, and the creditor may release the
+  guarantee. Where the issuer's agent is gone, nothing moves: the part stays held, and what the creditor recovers from
+  the issuer beyond the part the backer did not pay belongs to the backer; the view shows it (`recovered_for_backer`),
+  and nothing enforces it.
 - **No reserve contract.** On the testnet the backer's IOU is redeemable against the backer's own reserve, as any of
   its IOUs is. A contract that only covered holders could redeem against, refundable after the period (remedy 2), is
   still open, as is a tracker attestation of the covered balance for such a contract.

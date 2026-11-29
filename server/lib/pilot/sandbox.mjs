@@ -403,7 +403,7 @@ export class Sandbox {
     const tracker = ledger.filter(l => l.recipient === sid && ids.has(l.issuer)).reduce((a, l) => a + l.outstanding, 0);
     const committed = Object.values(p.s.deals).filter(d => d.payee === sid && ids.has(d.payer) && d.id !== excludeDealId)
       .map(d => p.sweep(d)).filter(d => statusClass(d.status)?.committed).reduce((a, d) => a + p.current(d).terms.price.amount, 0);
-    const incoming = Object.values(p.s.transfers || {}).filter(t => t.payee.id === sid && ids.has(t.issuer.id) && !ids.has(t.payer.id) && LIVE_TRANSFER.has(t.state))
+    const incoming = Object.values(p.s.transfers || {}).filter(t => !t.subrogation && t.payee.id === sid && ids.has(t.issuer.id) && !ids.has(t.payer.id) && LIVE_TRANSFER.has(t.state))
       .reduce((a, t) => a + t.amount, 0);
     return tracker + committed + incoming;
   }
@@ -559,7 +559,7 @@ export class Sandbox {
       for (const id of o.members) if (!ids.has(id) && !(cleared.get(id) >= at)) cleared.set(id, at);
     }
     for (const t of Object.values(p.s.transfers || {})) {
-      if (t.state !== 'applied' || t.issuer?.id !== x.id) continue;
+      if (t.state !== 'applied' || t.issuer?.id !== x.id || t.subrogation) continue;     // a subrogation (#139) is no tour step
       const onto = t.payee?.id === m.id && t.to_edge?.edge === k;           // the stranger paid M with X's note
       const back = t.payer?.id === m.id && t.from_edge?.edge === k;         // M paid the stranger with X's note
       const sid = onto ? t.payer?.id : back ? t.payee?.id : null, at = Date.parse(t.applied_at);
@@ -933,6 +933,7 @@ export class Sandbox {
   itemsFor(handle, x) {
     const p = this.pilot, box = p.inbox(x), circulating = p.circulating, out = [];
     if (circulating) {
+      // (Subrogations too, fix inbox #139: a server-run agent's client "declares" every role, Pilot.consentCapable.)
       for (const c of p.consentsFor(x).consents) if (c.kind === 'transfer' && Sandbox.hasUnsigned(c)) out.push(['consent', c, c.id]);
       for (const i of box.review_delivery ?? []) if (i.your_role === 'payer') out.push(['review', i, i.deal_id]);
     }

@@ -246,7 +246,8 @@ const completedAt = d => Date.parse(d.status === 'note_issued' ? d.credit_note?.
 // what its signed terms priced the work at (t.consideration; absent, as on every transfer recorded before: par) against
 // the face moved, and whether it is qualified.
 function noteTransferMarks(pilot, p, {newest = Infinity} = {}) {
-  const rows = Object.values(pilot.s.transfers || {}).filter(t => t.state === 'applied' && t.issuer.id === p.id)
+  // A subrogation (fix inbox #139) moves a note to the backer that paid for it: no price, so no mark.
+  const rows = Object.values(pilot.s.transfers || {}).filter(t => t.state === 'applied' && t.issuer.id === p.id && !t.subrogation)
     .sort((a, b) => Date.parse(a.applied_at) - Date.parse(b.applied_at)).slice(-newest);
   if (!rows.length) return [];
   const who = id => pilot.s.participants?.[id] ?? null;

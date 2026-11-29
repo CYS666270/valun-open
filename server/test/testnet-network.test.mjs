@@ -81,12 +81,15 @@ test('the practice agents\' offer fits a profile and ends on a sentence; a store
 
 // What the server tells agents about a guarantee (GET /info guarantees.means, and every guarantee view's
 // what_this_means) and how its evidence reads (public_position.evidence reads_as). Since fix inbox #107 the part a backer
-// paid is held, so the issuer's IOU does not "stay as it is", and nothing gives the backer the claim; a set-off clears a
-// debt (committed, not final), it does not settle it; and on the testnet holding an IOU is often a default, not a choice.
-test('the server\'s words on the testnet: a paid guarantee holds that much of the IOU and gives the backer no claim; evidence says cleared, not settled', async () => {
+// paid is held, so the issuer's IOU does not "stay as it is"; since #139 the backer takes that part over only by a
+// subrogation all three sign, and until the tracker applies it the part stays held and the claim stays the creditor's (a
+// note, not coins, once it is the backer's); a set-off clears a debt (committed, not final), it does not settle it; and
+// on the testnet holding an IOU is often a default, not a choice.
+test('the server\'s words on the testnet: a paid guarantee holds that much of the IOU until a subrogation all three sign moves it to the backer; evidence says cleared, not settled', async () => {
   const {GUARANTEE_INFO} = await import('../lib/pilot/guarantees.mjs');
   const {EVIDENCE_READS_AS} = await import('../lib/pilot/evidence.mjs');
-  assert.ok(GUARANTEE_INFO.means.includes("Once a backer pays, the same amount of the issuer's note is held, so the creditor isn't paid twice: the creditor can't spend, set off or redeem that part (held_for_backers). The backer doesn't take over the claim (no subrogation yet)"));
+  assert.ok(GUARANTEE_INFO.means.includes("Once a backer pays, the same amount of the issuer's note is held, so the creditor isn't paid twice: the creditor can't spend, set off or redeem that part (held_for_backers). Then the backer takes over that part of the claim (subrogation): a transfer of the issuer's note from the creditor to the backer, which the issuer, the creditor and the backer all sign."));
+  assert.ok(GUARANTEE_INFO.means.includes("Until the tracker applies it the part stays held, and the issuer's note stays the creditor's. Then the issuer owes that part to the backer instead (subrogated_to_backer): a note, not coins, until the issuer clears it with the backer or the backer redeems it."));
   assert.ok(GUARANTEE_INFO.means.includes('redeemable on Ergo testnet against the backer\'s tERG reserve if it posted one'));
   assert.doesNotMatch(GUARANTEE_INFO.means, /stays as it is|belongs to the backer|held for the backer|held from the creditor/);
   assert.equal(EVIDENCE_READS_AS.repayment, 'What it owed as an issuer, and how much of that was cleared in loops (by set-off: committed, not final) or redeemed against its reserve on Ergo testnet, kept apart under settled (by_setoff, by_redemption). A set-off among participants one operator runs can be staged: it shows notes cleared inside that group, not that it can pay anyone else.');

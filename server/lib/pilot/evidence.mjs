@@ -57,6 +57,18 @@ export function byKind(pilot, ids) {
   return Object.fromEntries(order.filter(k => out[k]).map(k => [k, out[k]]));
 }
 
+// What subrogations (fix inbox #139) moved onto each edge: a backer taking back, as the issuer's note, what it paid for
+// the issuer's debt is no promise taken by transfer (taken_by_transfer, the exchange graph). Map edge key -> PC.
+export function subrogatedInByEdge(pilot) {
+  const out = new Map();
+  for (const t of Object.values(pilot.s.transfers || {})) {
+    if (t.subrogation && t.state === 'applied') out.set(t.to_edge.edge, (out.get(t.to_edge.edge) ?? 0) + t.amount);
+  }
+  return out;
+}
+// What edge k took in by transfer, less what subrogations moved onto it.
+const takenOn = (k, e, subrogated) => Math.max(0, (e.transferred_in_PC ?? 0) - (subrogated.get(k) ?? 0));
+
 // Who is linked to whom by completed exchanges: a deal whose delivery was accepted (payer and payee), and a promise taken
 // by transfer (its issuer and the new holder, who took the issuer's IOU without a deal with it). id -> Set of ids.
 export function exchangeGraph(pilot) {
@@ -66,8 +78,8 @@ export function exchangeGraph(pilot) {
     (g.get(b) ?? g.set(b, new Set()).get(b)).add(a);
   };
   for (const d of Object.values(pilot.s.deals)) if (ACCEPTED.has(d.status)) link(d.payer, d.payee);
-  const keys = pilot.pubkeyMap();
-  for (const [k, e] of Object.entries(pilot.s.edges || {})) if ((e.transferred_in_PC ?? 0) > 0) {
+  const keys = pilot.pubkeyMap(), subrogated = subrogatedInByEdge(pilot);
+  for (const [k, e] of Object.entries(pilot.s.edges || {})) if (takenOn(k, e, subrogated) > 0) {
     const [i, r] = k.split('>');
     link(keys.get(i)?.id, keys.get(r)?.id);
   }
@@ -87,18 +99,19 @@ export function evidenceOf(pilot, p, {ledger, deals, graph = null} = {}) {
   const sold = deals.filter(d => d.payee === p.id), bought = deals.filter(d => d.payer === p.id);
   const accepted = sold.filter(d => ACCEPTED.has(d.status)), paid = sold.filter(d => PAID.has(d.status));
   const buyers = new Set(accepted.map(d => d.payer));
-  const keys = pilot.keysOf(p), keyMap = pilot.pubkeyMap();
+  const keys = pilot.keysOf(p), keyMap = pilot.pubkeyMap(), subrogated = subrogatedInByEdge(pilot);
   let owedEver = 0, bySetoff = 0, taken = 0;
   const settledWith = new Set(), holders = new Set(), takers = new Set(), holdersNow = new Set();
   for (const [k, e] of Object.entries(pilot.s.edges || {})) {
     const [i, r] = k.split('>');
     if (!keys.has(i)) continue;
-    const who = keyMap.get(r)?.id ?? null;
+    const who = keyMap.get(r)?.id ?? null, took = takenOn(k, e, subrogated);
     owedEver += e.issued_PC ?? 0;
     bySetoff += e.setoff_PC ?? 0;
     if ((e.setoff_PC ?? 0) > 0 && who) settledWith.add(who);
+    // A backer that took over its note by subrogation (#139) has held it too.
     if (((e.issued_PC ?? 0) > 0 || (e.transferred_in_PC ?? 0) > 0) && who) holders.add(who);
-    if ((e.transferred_in_PC ?? 0) > 0) { taken += e.transferred_in_PC; if (who) takers.add(who); }
+    if (took > 0) { taken += took; if (who) takers.add(who); }
   }
   let outstanding = 0, redeemed = 0;
   for (const l of ledger) if (l.issuer === p.id) {
@@ -165,12 +178,13 @@ export function evidenceTotals(pilot, ledger) {
   const accepted = deals.filter(d => ACCEPTED.has(d.status)), paid = deals.filter(d => PAID.has(d.status));
   const unpaid = deals.filter(d => UNPAID_ACCEPTED.has(d.status));
   let owedEver = 0, bySetoff = 0, taken = 0;
-  for (const e of Object.values(pilot.s.edges || {})) { owedEver += e.issued_PC ?? 0; bySetoff += e.setoff_PC ?? 0; taken += e.transferred_in_PC ?? 0; }
+  const subrogated = subrogatedInByEdge(pilot);
+  for (const [k, e] of Object.entries(pilot.s.edges || {})) { owedEver += e.issued_PC ?? 0; bySetoff += e.setoff_PC ?? 0; taken += takenOn(k, e, subrogated); }
   let outstanding = 0, redeemed = 0;
   for (const l of ledger) { outstanding += l.outstanding; redeemed += Number(l.redeemed) || 0; }
   const graph = exchangeGraph(pilot), groups = groupsOf(pilot, graph);
   const settled = bySetoff + (ON_TESTNET ? redeemed : 0);
-  const transfers = Object.values(pilot.s.transfers || {}).filter(t => t.state === 'applied');
+  const transfers = Object.values(pilot.s.transfers || {}).filter(t => t.state === 'applied' && !t.subrogation);
   return {
     unit: pilot.unit,
     participants_with_exchanges: graph.size, participants_by_kind: byKind(pilot, graph.keys()),

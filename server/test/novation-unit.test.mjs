@@ -162,6 +162,8 @@ test('parseFeatures: consents/1 with the roles it lists (known ones, in a fixed 
   assert.deepEqual(parseFeatures('consents/1;roles=setoff,issuer,creditor'), {consents: true, roles: ['setoff', 'issuer', 'creditor']});
   assert.deepEqual(parseFeatures('consents/1; roles=creditor,setoff'), {consents: true, roles: ['setoff', 'creditor']});
   assert.deepEqual(parseFeatures('consents/1;roles=issuer,payer,admin'), {consents: true, roles: ['issuer']});
+  // Fix inbox #139: a client that signs subrogations says so; a server before that role kept only the others.
+  assert.deepEqual(parseFeatures('consents/1;roles=subrogation,setoff,issuer,creditor'), {consents: true, roles: ['setoff', 'issuer', 'creditor', 'subrogation']});
   assert.deepEqual(parseFeatures('consents/1'), {consents: true, roles: []});
   assert.deepEqual(parseFeatures('consents/1;roles='), {consents: true, roles: []});
   for (const bad of [undefined, null, '', 'consents/2;roles=issuer', 'circulation/1', 'consents/1;roles=Issuer', 'consents/1;other=1', 'x'.repeat(201), 42, ['consents/1']])

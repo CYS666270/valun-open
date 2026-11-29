@@ -264,6 +264,33 @@ test('receipts the server makes verify offline with no read: the specimen 20/20,
       assert.equal(V.partyOf(r, r.origin.agreement.terms.payer).from, 'handle');
       assert.match(v.checks.find(c => c.id === 'proposer_signature').detail, /^Signed by the key this receipt calls s-issuer, /);
     }
+    // M-115: a stranger offered a note, every default kept: the note (over the tracker and denomination it names) and the
+    // cover check; every check that needs the deal's terms is missing, and the whole is never a pass.
+    const [M, N, O, K] = ['m-issuer', 'm-holder', 'm-payee', 'm-backer'].map(w.person);
+    const lent = await w.issue(M, N, 30);
+    await w.portable(K, M, N, lent, 20);
+    await w.propose(N, O, 25, {extra: {payment_issuer: {id: M.id, pubkey: M.pubkey}}});
+    const offered = await w.receipt(lent, N, O);
+    assert.deepEqual([offered.origin.agreement, offered.server_attestation.undisclosed], [null, ['origin.agreement']]);
+    const statusOf = async (r, ids) => { const v = await V.verifyReceipt(r); return [v.ok, ids.map(id => v.checks.find(c => c.id === id).status)]; };
+    const checked = ['network', 'keys', 'issuer_key', 'issuance_signature', 'cover_hash', 'cover_scope', 'backer_signature', 'creditor_signature', 'cover_cap'];
+    const needsDeal = ['complete', 'terms_hash', 'proposer_signature', 'acceptor_signature', 'issuance_total', 'first_holder', 'lot', 'slice_amount'];
+    assert.deepEqual(await statusOf(offered, [...checked, ...needsDeal]), [false, [...checked.map(() => 'pass'), ...needsDeal.map(() => 'missing')]]);
+    assert.match((await V.verifyReceipt(offered)).checks.find(c => c.id === 'issuance_signature').detail, /over the tracker and denomination the note names/);
+    const forged = structuredClone(offered);
+    forged.origin.issuance.total += 1;
+    assert.deepEqual(await statusOf(forged, ['issuance_signature']), [false, ['fail']]);
+    const moved = structuredClone(offered);
+    moved.origin.issuance.tracker_nft_id = 'ee'.repeat(32);
+    assert.deepEqual(await statusOf(moved, ['issuance_signature', 'network']), [false, ['fail', 'fail']]);
+    const stolen = structuredClone(offered);
+    stolen.issuer.pubkey = N.pubkey;
+    assert.deepEqual(await statusOf(stolen, ['issuer_key']), [false, ['fail']]);
+    // An older server's note names no tracker: without the deal's terms it cannot be checked, never passed.
+    const older = structuredClone(offered);
+    delete older.origin.issuance.tracker_nft_id;
+    delete older.origin.issuance.denomination;
+    assert.deepEqual(await statusOf(older, ['issuance_signature', 'fields']), [false, ['missing', 'pass']]);
     // Anyone reading a public slice whose parties have not opted in: incomplete, never a pass.
     w.optIn('parties', A, B, G);
     w.optIn('public', C);

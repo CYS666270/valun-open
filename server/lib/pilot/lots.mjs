@@ -43,6 +43,9 @@ const DEAL_RE = /^vd_[0-9a-f]{16}$/;
 const DEAL_MODE = 'issuer_payment_for_deals';           // guarantees.mjs COVERS_DEALS (guarantees.mjs imports this module)
 
 const cmpStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+// Fix inbox #139: a call subrogated to its backer moved the units it paid for to the backer (consumeSubrogationLots):
+// it claims nothing of any holder's units any more (it still counts toward its guarantee's cap and the deal's face).
+const subrogatedWhole = c => (c.subrogated_amount ?? 0) >= c.amount;
 const lotOrder = (a, b) => (a.created_seq - b.created_seq) || cmpStr(a.lot_id, b.lot_id);
 const total = xs => xs.reduce((a, x) => a + x, 0);
 const bump = (map, k, n) => map.set(k, (map.get(k) ?? 0) + n);
@@ -95,7 +98,7 @@ export function lotClaims(pilot, lot) {
     const portable = isPortableGuarantee(g);
     if (portable ? g.terms.origin_deal_id !== dealId : !(isDealModeGuarantee(g) && g.terms.deals?.includes(dealId))) continue;
     for (const c of g.calls || []) {
-      if (!CLAIMING.has(c.state)) continue;
+      if (!CLAIMING.has(c.state) || subrogatedWhole(c)) continue;
       const parts = Array.isArray(c.lot_units) ? c.lot_units.filter(p => p.lot_id === lot.lot_id) : null;
       const units = parts ? total(parts.map(p => p.units)) : c.amount;
       out.push({g, c, portable, holder: callHolder(g, c), units, claimed: portable ? c.amount : units, parts});
@@ -143,11 +146,12 @@ function placeClaims(pilot, lot, holderId, claims) {
   return taken;
 }
 
-// Units of each of the holder's slices that may not move (rule 5).
-function frozenBySlice(pilot, lot, holderId) {
+// Units of each of the holder's slices that may not move (rule 5). `except`: a call whose own units are moving (a
+// subrogation of it, consumeSubrogationLots).
+function frozenBySlice(pilot, lot, holderId, except = null) {
   if (!lot.origin_deal_id) return new Map();
   const carried = lotCarriesCover(pilot, lot);
-  const frozen = lotClaims(pilot, lot).filter(k => k.holder === holderId && (k.portable || PAID_CALL.has(k.c.state) || carried));
+  const frozen = lotClaims(pilot, lot).filter(k => k.holder === holderId && k.c !== except && (k.portable || PAID_CALL.has(k.c.state) || carried));
   return placeClaims(pilot, lot, holderId, frozen);
 }
 
@@ -175,7 +179,7 @@ export function paidSliceHolds(pilot, issuerId, holderId) {
   for (const g of guaranteesOf(pilot)) {
     if (g.issuer !== issuerId) continue;
     for (const c of g.calls || []) {
-      if (!PAID_CALL.has(c.state) || callHolder(g, c) !== holderId) continue;
+      if (!PAID_CALL.has(c.state) || callHolder(g, c) !== holderId || subrogatedWhole(c)) continue;
       for (const p of c.lot_units || []) bump(out, edgeKey(p.issuer_pubkey, p.holder_pubkey), p.units);
     }
   }
@@ -305,14 +309,14 @@ function trimCover(pilot, lot, holderId) {
 // ---------- FIFO movements ----------
 
 // The lots of `issuerPubkey` in which `holderId` holds units on `holderPubkey`, oldest first, each with those slices and
-// how many units of each may move.
-function holderLots(pilot, issuerPubkey, holderId, holderPubkey = null) {
+// how many units of each may move (`except`: as frozenBySlice).
+function holderLots(pilot, issuerPubkey, holderId, holderPubkey = null, except = null) {
   const match = s => s.holder_id === holderId && (!holderPubkey || !s.holder_pubkey || s.holder_pubkey === holderPubkey) && s.units > 0;
   return Object.values(pilot.s.origin_lots || {})
     .filter(l => l.issuer_pubkey === issuerPubkey && l.slices.some(match))
     .sort(lotOrder)
     .map(lot => {
-      const frozen = frozenBySlice(pilot, lot, holderId);
+      const frozen = frozenBySlice(pilot, lot, holderId, except);
       return {lot, parts: lot.slices.filter(match).map(slice => ({slice, free: slice.units - Math.min(slice.units, frozen.get(slice) ?? 0)}))};
     });
 }
@@ -426,6 +430,7 @@ function consumeTransferLots(pilot, {issuerPubkey, fromPubkey, toPubkey, amount,
   const tr = ref ? pilot.s.transfers?.[ref] : null;
   const fromId = participantIdForKey(pilot, fromPubkey, tr?.payer?.id ?? null);
   const toId = participantIdForKey(pilot, toPubkey, tr?.payee?.id ?? null);
+  if (tr?.subrogation && fromId && toId) return consumeSubrogationLots(pilot, tr, {issuerPubkey, fromPubkey, toPubkey, fromId, toId, amount, seq});
   const movedByGuarantee = new Map();
   let movingCoveredDebt = 0;
   if (!(amount > 0)) return null;
@@ -460,6 +465,71 @@ function consumeTransferLots(pilot, {issuerPubkey, fromPubkey, toPubkey, amount,
   }
   repairBroken(pilot, issuerPubkey);
   return buildPortableTransferSummary(pilot, movedByGuarantee, movingCoveredDebt);
+}
+
+// A subrogation (fix inbox #139, lib/pilot/subrogation.mjs) moves to the backer the units its backer paid for, not the
+// oldest: the slices its call claimed first (portable and deal-mode calls record them), then (a floating call records
+// none) units no other claim holds, those no portable cover is on first, so that the holder keeps the cover of what no
+// backer paid it for. No cover moves to the backer (it paid for these units); what the holder's cover then exceeds of
+// its units is extinguished (trimCover). Held units of other claims move only when nothing else is left (the tracker
+// recorded it), with an alarm. The call's slices are recorded as moved (subrogated_lot_units). Returns null: no portable
+// backing moves.
+function consumeSubrogationLots(pilot, tr, {issuerPubkey, fromPubkey, toPubkey, fromId, toId, amount, seq}) {
+  const g = pilot.s.guarantees?.[tr.subrogation.guarantee_id], call = g?.calls?.find(c => c.id === tr.subrogation.call_id) ?? null;
+  const touched = new Set(), moved = [];
+  let left = amount, forced = false;
+  const take = (lot, slice, n) => {
+    if (!(n > 0)) return;
+    slice.units -= n; addSliceUnits(lot, toId, toPubkey, n); touched.add(lot); left -= n;
+    const m = moved.find(x => x.lot_id === lot.lot_id && x.holder_pubkey === (slice.holder_pubkey ?? fromPubkey));
+    if (m) m.units += n; else moved.push({lot_id: lot.lot_id, issuer_pubkey: lot.issuer_pubkey, holder_pubkey: slice.holder_pubkey ?? fromPubkey, units: n});
+  };
+  const mine = s => s.holder_id === fromId && (!s.holder_pubkey || s.holder_pubkey === fromPubkey) && s.units > 0;
+  // 1. The slices the call claimed.
+  for (const p of call?.lot_units ?? []) {
+    const lot = pilot.s.origin_lots?.[p.lot_id];
+    if (!lot || lot.issuer_pubkey !== issuerPubkey || p.holder_pubkey !== fromPubkey) continue;
+    let want = Math.min(left, p.units);
+    for (const slice of lot.slices.filter(mine)) {
+      if (!(want > 0)) break;
+      const n = Math.min(want, slice.units);
+      take(lot, slice, n); want -= n;
+    }
+  }
+  // 2. Units no other claim holds: uncovered ones first, then covered ones (their cover stays, and is trimmed).
+  for (const coveredToo of [false, true]) {
+    for (const {lot, parts} of holderLots(pilot, issuerPubkey, fromId, fromPubkey, call)) {
+      if (!(left > 0)) break;
+      const covered = Math.max(0, ...Object.values(lot.cover ?? {}).map(h => h[fromId] ?? 0));
+      let room = coveredToo ? Infinity : Math.max(0, unitsOf(lot, fromId) - covered);
+      for (const {slice, free} of parts) {
+        const n = Math.min(left, free, slice.units, room);
+        if (n > 0) { take(lot, slice, n); room -= n; }
+      }
+    }
+  }
+  // 3. What else is left: held units (the tracker recorded the movement; never refused or dropped).
+  if (left > 0) {
+    for (const lot of Object.values(pilot.s.origin_lots || {}).filter(l => l.issuer_pubkey === issuerPubkey).sort(lotOrder)) {
+      for (const slice of lot.slices.filter(mine)) {
+        if (!(left > 0)) break;
+        const n = Math.min(left, slice.units);
+        if (n > 0) { shrinkClaims(pilot, lot, fromId, slice.holder_pubkey, n); take(lot, slice, n); forced = true; }
+      }
+    }
+  }
+  if (forced) alarm(pilot, `subrogation ${tr.id} moved units that other guarantee calls held`);
+  if (left > 0) {
+    alarm(pilot, `subrogation ${tr.id} moved ${left} more than the ledger holds for ${fromPubkey} on ${issuerPubkey}; recorded as uncovered units of the backer`);
+    createIssueLot(pilot, {seq, issuer_pubkey: issuerPubkey, recipient_pubkey: toPubkey, delta: left, ref: null});
+  }
+  if (call) {
+    call.subrogated_lot_units = [...(call.subrogated_lot_units ?? []), ...moved];
+    if (Array.isArray(call.lot_units)) call.lot_units = [];
+  }
+  for (const lot of touched) trimCover(pilot, lot, fromId);
+  repairBroken(pilot, issuerPubkey);
+  return null;
 }
 
 // Retire `amount` from `holderId` (`holderPubkey`) on `issuerPubkey` in FIFO order (set-off or redemption).
@@ -705,7 +775,7 @@ function backfillClaimSlices(pilot) {
   const todo = [];
   for (const g of guaranteesOf(pilot)) {
     if (!isPortableGuarantee(g) && !isDealModeGuarantee(g)) continue;
-    for (const c of g.calls || []) if (CLAIMING.has(c.state) && c.lot_units === undefined) todo.push({g, c});
+    for (const c of g.calls || []) if (CLAIMING.has(c.state) && c.lot_units === undefined && !subrogatedWhole(c)) todo.push({g, c});
   }
   todo.sort((a, b) => Number(PAID_CALL.has(b.c.state)) - Number(PAID_CALL.has(a.c.state)) || cmpStr(a.c.called_at ?? '', b.c.called_at ?? ''));
   let changed = false;

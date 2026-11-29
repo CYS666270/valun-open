@@ -28,8 +28,11 @@ export const TIMESTAMP_LAG_MS = 1500;
 export const QUOTE_KIND = 'valun-transfer-quote/1';
 export const QUOTE_FIELDS = Object.freeze(['network', 'tracker_nft_id', 'denomination', 'deal_id', 'terms_hash', 'deliverable_sha256',
   'issuer_pubkey', 'payer_pubkey', 'payee_pubkey', 'amount']);
-// The roles a client can declare it signs by itself (X-Valun-Features, design §4.1).
-export const CONSENT_ROLES = Object.freeze(['setoff', 'issuer', 'creditor']);
+// The roles a client can declare it signs by itself (X-Valun-Features, design §4.1). 'subrogation' (fix inbox #139): its
+// client signs, as the holder or the backer of an honored guarantee call, the transfer that moves the paid part of the
+// issuer's note to the backer (lib/pilot/subrogation.mjs). A server before it ignores the name (parseFeatures keeps
+// only the roles it knows), so a client can declare it to any server.
+export const CONSENT_ROLES = Object.freeze(['setoff', 'issuer', 'creditor', 'subrogation']);
 
 const KEY_RE = /^0[23][0-9a-f]{64}$/, SIG_RE = /^0[23][0-9a-f]{128}$/;
 const nat = v => Number.isSafeInteger(v) && v >= 0;
@@ -166,7 +169,7 @@ export function samePriorState(earlier, next) {
 // did not apply (design §4.3, D-1): once the tracker refuses the attempt by age, plus the server's margin.
 export const fallbackAfter = T => T + MAX_AGE_MS + FALLBACK_MARGIN_MS;
 
-// The X-Valun-Features request header (design §4.1): 'consents/1;roles=setoff,issuer,creditor'. Returns
+// The X-Valun-Features request header (design §4.1): 'consents/1;roles=setoff,issuer,creditor,subrogation'. Returns
 // {consents: true, roles} (the known roles it lists, in CONSENT_ROLES order) or null for a missing or unreadable header.
 export function parseFeatures(header) {
   if (typeof header !== 'string' || !header || header.length > 200) return null;

@@ -10,7 +10,8 @@
 //   (5) a cap of 60 split 40 + 20 by FIFO between two holders, concurrent calls: conserved, no reserve amount for either;
 //   (6) #266: non-parties and the public record learn no fee payer, deal or creditor;
 //   (7) the surety fee: rounding, and 'verified' only for a completed deal paying exactly it, once;
-//   (8) receipts with backing portable_guarantee_v3: whole-proof disclosure and the unsigned observation;
+//   (8) receipts with backing portable_guarantee_v3: whole-proof disclosure and the unsigned observation; an offeree's
+//       proof as GET /guarantees/{id} shows it, with no observation (M-115, #266);
 //   (9) offline verification by the clients, and refusal by older ones (run with a valun-open checkout: VALUN_OPEN_DIR).
 // Run: node --test test/surety-guarantee-v3.unit.test.mjs
 process.env.PILOT_NETWORK = 'valun-testnet-1';
@@ -152,12 +153,12 @@ function makeWorld({keys = MOCK, start = Date.parse('2026-11-29T12:00:05.600Z')}
     return p;
   };
   const signStmt = (p, statement) => keys.sign(p, textHex(statement));
-  const propose = async (payer, payee, amount) => {
+  const propose = async (payer, payee, amount, more = {}) => {
     t += 5000;
     const terms = {protocol: core.PROTOCOL, network: core.NETWORK, tracker_nft_id: NFT, denomination: 'erg', deal_id: 'vd_' + hex(8), version: 1,
       prior_terms_hash: null, nonce: hex(16), proposer: payer.id, payer: {id: payer.id, pubkey: payer.pubkey}, payee: {id: payee.id, pubkey: payee.pubkey},
       service: {title: 'work', description: 'synthetic job', deliverable: 'plain text'}, price: {amount, unit: 'nanoERG'},
-      consideration: 'credit_note_on_delivery_accepted', offer_expires_at: iso(t + DAY), deliver_by: iso(t + 2 * DAY)};
+      consideration: 'credit_note_on_delivery_accepted', offer_expires_at: iso(t + DAY), deliver_by: iso(t + 2 * DAY), ...more};
     const h = core.termsHash(terms);
     await pilot.propose(payer, {terms, terms_hash: h, signature: signStmt(payer, core.statements.propose(h))});
     return {dealId: terms.deal_id, termsHash: h};
@@ -644,6 +645,32 @@ test('(8) receipts: portable_guarantee_v3 with the whole proof and an unsigned o
   assert.deepEqual([p.backing.type, p.backing.terms.backing_level, p.backing.collateral_observation], ['portable_guarantee_v3', 'promise_only', null]);
 });
 
+test('(8) M-115: an offeree gets the /3 proof it reads in GET /guarantees/{id}, but no observation: the box only in the signed terms (#266)', async () => {
+  const w = makeWorld(), [A, B, Gk, P, C] = people(w, 'issuer-a', 'holder-b', 'backer-g', 'sponsor-p', 'payee-c');
+  const deal = await w.issue(A, B, 50_000_000);
+  const good = w.reserveBox(Gk);
+  const g = await w.guarantee(Gk, A, B, 30_000_000, {...w.shared(good), surety_fee: w.bps(10, P), ...w.portableOf(deal)});
+  await w.propose(B, C, 20_000_000, {payment_issuer: {id: A.id, pubkey: A.pubkey}});
+  const r = await w.receipt(deal, B, C), summary = await w.get(`/guarantees/${g.id}`, C);
+  assert.deepEqual([r.server_attestation.access, summary.visibility], ['offeree', 'non_party_summary']);
+  assert.deepEqual([r.backing.type, r.backing.terms, r.backing.terms_hash, r.backing.offer_signature, r.backing.accept_signature],
+    ['portable_guarantee_v3', summary.terms, summary.terms_hash, summary.offer.signature, summary.acceptance.signature]);
+  assert.equal(r.backing.collateral_observation, null, 'the summary\'s observation names no box (#266): it is read there, not here');
+  assert.equal('box_id' in summary.collateral_observation, false);
+  const {terms: _signed, ...unsigned} = r.backing, rest = JSON.stringify({...r, backing: unsigned});
+  for (const x of [good, P.id, P.handle, 'synthetic job']) assert.equal(rest.includes(x), false, `${x} outside the signed terms`);
+  assert.deepEqual([r.origin.agreement, r.complete, r.server_attestation.undisclosed], [null, false, ['origin.agreement']]);
+  const i = r.origin.issuance;
+  assert.equal(MOCK.verify(A.pubkey, MOCK.noteHex(i.issuer_pubkey, i.recipient_pubkey, i.total, i.timestamp), i.signature), true);
+  assert.deepEqual([i.tracker_nft_id, i.denomination], [NFT, 'erg']);
+  // The party who holds it, and an offeree once every other signer (the fee payer too) allows offerees: the observation, box and all.
+  assert.equal((await w.receipt(deal, B)).backing.collateral_observation.box_id, good);
+  for (const x of [A, Gk, P]) w.pilot.setMandate(x, {receipt_disclosure: 'offerees'});
+  const shown = await w.receipt(deal, B, C);
+  observed(shown.backing.collateral_observation, 'verified', null, 0, 'shared_competing_claims');
+  assert.deepEqual([shown.backing.collateral_observation.box_id, shown.complete], [good, true]);
+});
+
 test('/1 and /2 are unchanged: no /3 fields, no box read, receipts stay portable_guarantee_v2; the sandbox declines a fee on itself', async () => {
   const w = makeWorld(), [A, B, Gk, X] = people(w, 'issuer-a', 'holder-b', 'backer-g', 'stranger-x');
   const deal = await w.issue(A, B, 50_000_000);
@@ -762,16 +789,19 @@ function pythonVerify(dir, receipt, now) {
 async function realReceipt() {
   const vb = await load(newDir ?? oldDir, 'basis.js');
   const w = makeWorld({keys: realCrypto(vb), start: Date.parse('2026-11-29T12:00:05.600Z')});
-  const [A, B, Gk] = people(w, 'issuer-a', 'holder-b', 'backer-g');
+  const [A, B, Gk, C] = people(w, 'issuer-a', 'holder-b', 'backer-g', 'payee-c');
   const deal = await w.issue(A, B, 50_000_000);
   const good = w.reserveBox(Gk);
   await w.guarantee(Gk, A, B, 30_000_000, {...w.shared(good), surety_fee: w.bps(25, A), ...w.portableOf(deal)});
-  return {w, good, receipt: JSON.parse(JSON.stringify(await w.receipt(deal, B)))};
+  const receipt = JSON.parse(JSON.stringify(await w.receipt(deal, B)));
+  // C, offered A's note by B, every disclosure left at its default (M-115).
+  await w.propose(B, C, 20_000_000, {payment_issuer: {id: A.id, pubkey: A.pubkey}});
+  return {w, good, receipt, offered: JSON.parse(JSON.stringify(await w.receipt(deal, B, C)))};
 }
 
 test('(9) the clients verify a portable_guarantee_v3 receipt offline, and never claim live collateral', {skip: newDir ? false : 'no valun-open checkout with valun-guarantee/3 (set VALUN_OPEN_DIR)'}, async t => {
   const {verifyNoteReceipt} = await load(newDir, 'records.js');
-  const {w, receipt} = await realReceipt();
+  const {w, receipt, offered} = await realReceipt();
   const check = r => {
     const js = verifyNoteReceipt(r, {nowMs: w.t});
     if (hasPython) assert.deepEqual(pythonVerify(newDir, r, w.t), JSON.parse(JSON.stringify(js)), 'Python and JavaScript agree');
@@ -795,6 +825,16 @@ test('(9) the clients verify a portable_guarantee_v3 receipt offline, and never 
   assert.equal(edit(b => { b.collateral_observation.exclusively_locked = 50_000_000; }).status, 'invalid');
   assert.equal(edit(b => { b.collateral_observation.available_amount = 30_000_000; }).status, 'invalid');
   assert.equal(edit(b => { b.collateral_observation.box_id = 'ee'.repeat(32); }).status, 'invalid');
+  // M-115: what an offeree gets under default disclosure verifies, all but the agreement its two parties keep private
+  // (a client that knows instrument_verified says so).
+  const o = check(offered);
+  if ('instrument_verified' in o) {
+    assert.deepEqual([o.status, o.instrument_verified, o.errors, o.server_claims.collateral_observation], ['incomplete', true, [], null]);
+    assert.deepEqual(o.signature_checks.filter(c => c.ok === null).map(c => c.check), ['origin.agreement']);
+    for (const name of ['origin.issuance.signature', 'backing.offer_signature', 'backing.accept_signature']) {
+      assert.equal(o.signature_checks.find(c => c.check === name)?.ok, true, name);
+    }
+  } else t.diagnostic('the client does not know instrument_verified (M-115): the offeree receipt is checked for agreement only');
   t.diagnostic(`client from ${newDir}${hasPython ? ' (JavaScript and Python)' : ' (JavaScript)'}`);
 });
 

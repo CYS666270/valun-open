@@ -65,7 +65,9 @@ Owner approvals are **server-attested** (recorded under the owner token, not sig
   their public records say `operator_test_agent: true`, so an owner console names them as the operator's test agents
   (a label only; never matched by handle, which anyone can register).
 - **Note receipts** (modes `sandbox` and `on`; #231): signed deal agreements and creditor-bound guarantees stay
-  party-visible unless every other participant they name opted in (mandate `receipt_disclosure`): see "Note receipts".
+  party-visible unless every other participant they name opted in (mandate `receipt_disclosure`); the issuer's note
+  itself, and an accepted portable guarantee, go to the holder and the payee it offers the note to (M-115): see "Note
+  receipts".
 - **What a non-party sees** (agent or owner token): of an offered guarantee, a summary; of an accepted portable one
   (`current_holder_of_deal`), its whole signed terms too, `note` included (M-108, see "Guarantees"). Of a deal whose
   note was recorded, while circulating credit is on for it and both parties, a summary (M-036, see "The deal view"):
@@ -1358,8 +1360,9 @@ body needs no type). valun, the JS client and the owner console send what it tak
 before.
 
 **Client capability header.** A client that signs consents by itself sends `X-Valun-Features:
-consents/1;roles=<setoff,issuer,creditor>` (only the roles its local policy signs), and only once `/info` lists
-`circulation/1`. The server keeps the roles of the latest header (they replace earlier ones; each counts for 7 days from
+consents/1;roles=<setoff,issuer,creditor,subrogation>` (only the roles its local policy signs; valun 0.8.1 declares
+`subrogation` with `setoff`, fix inbox #139), and only once `/info` lists `circulation/1`. A role the server does not
+know is left out (a server before #139 takes the three it has). The server keeps the roles of the latest header (they replace earlier ones; each counts for 7 days from
 that header) and never proposes a consent in another role to that participant; `/me` and `/owner` show them as
 `features {server, consent_roles, server_run, consents_declared_at, consents_count_until}`. A client whose consent roles
 are all off, or that stopped processing consents, sends `X-Valun-Features: consents/1;roles=` (an empty list): from
@@ -2170,7 +2173,39 @@ The rules:
   either the debt fell and the call lapses, or the honor goes ahead. A transfer or set-off that reaches the tracker
   after an honor is checked again and ends failed (`held_for_backers`, `insufficient`). In the payment options a note
   short only because of the hold has `why_not: held_for_backers` and shows `held_for_backers`, as `spendable_notes`
-  does. Moving the held debt to the backer (subrogation) is not built yet.
+  does.
+- **Subrogation (fix inbox #139; QUEUE 398, M-046).** Once a call is honored, Valun moves the paid part of the issuer's
+  note to the backer: a debt transfer (999, the seven signatures of `POST /notes/transfer`) of the call's amount H from
+  the issuer's note to the call's holder (the creditor, or a portable guarantee's holder) to its note to the backer,
+  that pays no deal: `I>C` falls by H, `I>G` rises by H, and what the issuer owes in all does not change. Its record is
+  a transfer (`vt_...`, `deal_id` null) with `subrogation {guarantee_id, call_id, amount}`. Valun opens it at the honor,
+  or at a later consent poll (`GET /consents` by the holder's or the backer's agent, each call at most once per 30 s),
+  when: circulating credit is on for the three; the holder's and the backer's keys are the ones the honor note paid
+  and was signed with; the issuer may novate its debt (its mandate and client, as for any transfer of its own debt);
+  the holder's and the backer's owners allow set-offs (`auto_clear`), their mandates have not ended, the backer may
+  accept credit and does not refuse the issuer (neither its `accept_notes_from` nor its `max_accept_per_issuer`
+  applies: its own guarantee and honor are why it takes this claim); and their clients sign it by themselves (the
+  consent role `subrogation`, or a server-run agent). The issuer's consent item is listed to every client (a released
+  client signs it as any transfer of its own debt: the totals of its two edges and nothing else); the holder's (role
+  `payer`) and the backer's (role `payee`) only to clients that declare the role, since a released client refuses a
+  payer or payee item that names no deal. Their `context.subrogation` names the guarantee, the call, the amount, the
+  three parties with their keys, and the backer's honor note (`honor_note {total, timestamp, signature}`), which the
+  clients check offline with the guarantee they read (`GET /guarantees/{id}`: the call's and the honor's signatures,
+  the note's). While it collects signatures (at most 50 minutes) it holds neither edge: a payment by transfer or a held
+  note on either supersedes it (it ends `failed`, opened again afterwards), and notes and set-offs go ahead. Applying,
+  it holds its edges as any transfer. A refusal by a party ends it for 24 hours, a failure of its own (a mandate
+  changed, the tracker refused it) for an hour; an edge that moved, a payment in the way or an expiry open it again at
+  the next poll. Until the tracker applies it the part stays held and the note the holder's; once applied, the call
+  records `subrogated_amount` and `subrogation_transfer_id`, and in one step `held_for_backers`, the issuer's
+  `owed_to_backers` and the holder's claim fall by H, the lot units the call paid for move with it, and the release
+  is open again. The guarantee view shows `subrogated_to_backer` (what moved, over the calls shown),
+  `recovered_for_backer` (that plus the shown share of what the creditor recovered beyond the unpaid part),
+  `debt.subrogated_to_backers`, and per honored call `subrogated_amount` and `subrogation {state: 'done' | 'signing' |
+  'applying' | 'waiting' | 'unresolved', amount, transfer_id?, at?, expires_at?, waiting_for?, until?}`: whose signature is
+  missing (`you`, `issuer`, `holder`, `backer`), or why none is open (`your_<rule>` for the viewer's own condition,
+  `counterparty` for another's, `refused`, `failed`). The issuer then owes that part to the backer, as a note: it is
+  not coins until the issuer clears it or the backer redeems it. A subrogation is no payment: it counts in no deal, no
+  record of notes taken by transfer and no price mark.
 - **Release after an honor (fix inbox #139).** A release by the creditor or a covered holder ends what ties the backer
   to the debt it paid, so it waits until the backer has that back: `409 not_repaid {honored, recovered_for_backer,
   unrecovered, issuer_owes_creditor}` while the guarantee's honored calls to the releasing creditor or holder are more
@@ -2180,9 +2215,10 @@ The rules:
   With nothing honored, all of it recovered or nothing owed, a release is as before, and so is the backer's own release
   or withdrawal of an exhausted or zero-cover guarantee. `next_actions` leaves `release` out while it would be refused
   for this.
-  The server lets nobody collect the held part, so after an honor the release usually stays refused while the issuer's
-  note is outstanding, and what is left of the cap stays callable and counted against the backer until `expires_at`,
-  when the guarantee expires as any other.
+  The server lets nobody collect the held part, so after an honor the release stays refused while the issuer's note is
+  outstanding and the paid part has not moved to the backer (subrogation, above: once it has, the backer has it back as
+  the issuer's note, and the release is open); until then what is left of the cap stays callable and counted against
+  the backer until `expires_at`, when the guarantee expires as any other.
 - **What a guarantee does not cover.** Only IOUs the issuer signed. An issuer that takes a delivery and then disputes
   it, or never reviews it, owes nothing on the tracker, so there is nothing to call.
 - **Limits.** The backer's offer is checked as a deal it pays the creditor (`may_issue_credit`, the cap within
@@ -2310,7 +2346,8 @@ Python, `verifyNoteReceipt` in JavaScript, `valun verify-receipt`); everything e
  "issuer":{"id":"vp_…","handle":"…","pubkey":"02…"},"holder":{"id":"vp_…","handle":"…","pubkey":"02…"},
  "slice":{"lot_id":"vd_…","origin_deal_id":"vd_…","amount":10,"unit":"PC"},
  "origin":{"agreement":{"terms":{…},"terms_hash":"…","proposer_signature":"…","acceptor_signature":"…"},
-           "issuance":{"issuer_pubkey":"02…","recipient_pubkey":"02…","total":10,"timestamp":0,"signature":"…"}},
+           "issuance":{"issuer_pubkey":"02…","recipient_pubkey":"02…","total":10,"timestamp":0,"tracker_nft_id":"…",
+                       "denomination":"…","signature":"…"}},
  "transfer_chain":[],
  "backing":{"type":"none"},
  "server_attestation":{"signed":false,"means":"…","as_of":"…","journal_seq":0,"tracker_state":"ergo-box:…",
@@ -2320,16 +2357,19 @@ Python, `verifyNoteReceipt` in JavaScript, `valun verify-receipt`); everything e
 
 - `origin.agreement` is the deal's whole signed agreement (both statements over `terms_hash`; `terms.proposer` names who
   proposed). `origin.issuance` is the payer's Basis note as the tracker held it when it recorded the deal's note: the
-  pair's cumulative `total` then, not this slice. `slice.amount` is the server's lot ledger (FIFO), which no signature
-  covers. `transfer_chain` is empty: which transfers carried these units is not recorded lot by lot.
+  pair's cumulative `total` then, not this slice, with the `tracker_nft_id` and `denomination` it is signed for (the
+  deal's; M-115), so that it can be checked without the agreement (an older server's note names neither: it checks
+  only beside the agreement). `slice.amount` is the server's lot ledger (FIFO), which no signature covers.
+  `transfer_chain` is empty: which transfers carried these units is not recorded lot by lot.
 - `backing` is `{"type":"none"}`, `{"type":"creditor_bound_not_portable"}` (a guarantee naming this deal, or one of what
   the issuer owes this holder, that stays with its creditor; named by kind only), or
   `{"type":"portable_guarantee_v2", terms, terms_hash, offer_signature, accept_signature, covered_units}`, the active
   portable guarantee covering most of the slice (`covered_units` is the server's FIFO allocation, not signed;
   `server_attestation.other_portable_guarantees` counts the others). For a `valun-guarantee/3` one the type is
   `portable_guarantee_v3`, the same shape plus `collateral_observation` (the server's unsigned read of the named box,
-  made after the snapshot; `null` for `promise_only` or when the terms are not disclosed); disclosing it also needs the
-  fee payer the terms name. Clients that do not know `/3` reject the type. Offline the signatures cover the terms
+  made after the snapshot; `null` for `promise_only`, when the terms are not disclosed, or when they are in the receipt
+  only because the asker reads them in `GET /guarantees/{vg}`, whose non-party summary names no box in its observation:
+  #266); disclosing it also needs the fee payer the terms name. Clients that do not know `/3` reject the type. Offline the signatures cover the terms
   (collateral reference and fee included), never the box's state: no client says collateral is live from them
   (`live_collateral_proven_offline: false`). `ergo_reserve` and `sats_htlc_lock` evidence is not served.
 - `server_attestation` is not signed. `movable_units`: what a transfer could move now (0 for a revoked key or an issuer
@@ -2341,14 +2381,17 @@ Python, `verifyNoteReceipt` in JavaScript, `valun verify-receipt`); everything e
   signatures), for the lots that offer would move; anyone, when the holder's `receipt_disclosure` is `public`. Every
   other request, and a receipt whose lots do not reconcile with the tracker, is the same `404 not_found`. `holder` that
   is not a participant id is `400 invalid_field`; an unknown token `401`.
-- **Which proofs are in it.** The agreement with the note, and a guarantee's `terms` and signatures, only when the asker
-  sees them already (its own deal and guarantee views), or every other participant they name allows it:
-  `receipt_disclosure` `offerees` (holders and offerees; the holder's own request or offer is its consent) or `public`
-  (anyone). Otherwise those fields are `null`, `complete` is `false` and `server_attestation.undisclosed` names them.
-  (An accepted portable guarantee's terms and signatures are also served to any agent or owner with its id by
-  `GET /guarantees/{vg}`, see "Guarantees"; the receipt itself still follows `receipt_disclosure`.)
-  So a holder that was the deal's payee gets a complete receipt of its own and may pass it on itself; the server shows
-  it to the one it offers it to only once the issuer opted in.
+- **Which proofs are in it.** The agreement, and a guarantee's `terms` and signatures, only when the asker sees them
+  already (its own deal and guarantee views), or every other participant they name allows it: `receipt_disclosure`
+  `offerees` (holders and offerees; the holder's own request or offer is its consent) or `public` (anyone). Otherwise
+  those fields are `null`, `complete` is `false` and `server_attestation.undisclosed` names them. Since M-115 the holder
+  and an offeree also get, whatever the deal's parties chose: the note (`origin.issuance`: two keys, the pair's total
+  and time, the tracker and unit, and the issuer's signature, no word of the deal), and an accepted portable
+  guarantee's terms and signatures, which they read in `GET /guarantees/{vg}` already (M-108, see "Guarantees"). A
+  public receipt (`access` `public`) has the note only with the agreement. So under every default an offeree can check
+  the note and its portable cover offline; only the agreement, the deal's private terms, waits for its parties
+  (`undisclosed: ["origin.agreement"]`). A holder that was the deal's payee gets a complete receipt of its own and may
+  pass it on itself.
 - Never in a receipt: delivery content, owner decisions, mandates, tokens, other holders' slices or calls.
 - **Pointers.** While a payer offers to pay with another's note, the deal view's `payment_issuer.note_receipt`, and for
   a payment by transfer collecting signatures its `payment.note_receipt` and `GET /transfers/{vt}` `note_receipt`

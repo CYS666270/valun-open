@@ -17,13 +17,16 @@ import {eligibleGraph, metrics as clearingMetrics, setoffOutcome, trackerSetoffB
 // Payment by debt transfer (pure helpers). novation.mjs imports canonical and sha256 from this module; neither module
 // uses the other's bindings at load time, only inside functions, so the import cycle is safe.
 import {novationTimestamp, quoteDigest, transferSlots, transferMessages, slotMessage, samePriorState, trackerTransferBody, fallbackAfter, parseFeatures, classifyEdge,
-  transferOutcome, TRANSFER_SLOTS, MAX_AGE_MS, MAX_ATTEMPTS_PER_DAY, TRANSFER_TTL_MS} from './novation.mjs';
+  transferOutcome, TRANSFER_SLOTS, MAX_AGE_MS, MAX_ATTEMPTS_PER_DAY, TRANSFER_TTL_MS, CONSENT_ROLES} from './novation.mjs';
 // Phase-2 credit policies (circulation modes sandbox and on): the credit rules, the credit history, the agent limit kinds.
 import {creditCheck, creditHistory, belowPctFloor, issuerNoteTransfers, pctDisplay, pctOfFace, SANDBOX_DEFAULT_OPERATOR, publicCreditPolicy, policyValue, impliedPhase2, strictestLimit, agentLimitWidens, PHASE2_FIELDS, SANDBOX_MAX_CLAIMS_TOTAL} from './policy.mjs';
 import {evidenceOf, evidenceTotals} from './evidence.mjs';
 // Guarantees (fix inbox #18; lib/pilot/guarantees.mjs). guarantees.mjs imports PilotError and helpers from this module
 // and uses them only inside functions, so the import cycle is safe (as with novation.mjs).
 import {GuaranteeBook, guaranteeStatements} from './guarantees.mjs';
+// Subrogation (fix inbox #139): the transfer that moves what a backer paid for to the backer (lib/pilot/subrogation.mjs,
+// which imports PilotError from here and uses it only inside functions, so the import cycle is safe).
+import {proposeSubrogations, subrogationRoleCheck, subrogationApplyBlock, subrogationApplied, subrogationContext, liveSubrogationsOn, unsubrogated} from './subrogation.mjs';
 import {RECEIPT_DISCLOSURE_LEVELS, receiptPointer} from './receipts.mjs';
 // Ergo testnet reserves on the views an agent reads (QUEUE 388; no import of this module), and the redemption floor
 // beside them (QUEUE 400).
@@ -1947,8 +1950,9 @@ export class Pilot {
     const tracker = asRole === 'payer'
       ? ledger.filter(l => l.issuer === p.id).reduce((a, l) => a + l.outstanding, 0)
       : ledger.filter(l => l.recipient === p.id && l.issuer === counterpartyId).reduce((a, l) => a + l.outstanding, 0);
+    // A subrogation (fix inbox #139) pays no deal: the backer takes back what it paid, so it is not a payment coming in.
     const pendingIn = asRole === 'payee' ? Object.values(this.s.transfers || {}).map(t => this.sweepTransfer(t))
-      .filter(t => t.id !== excludeTransferId && LIVE_TRANSFER.has(t.state) && t.payee.id === p.id && t.issuer.id === counterpartyId).reduce((a, t) => a + t.amount, 0) : 0;
+      .filter(t => t.id !== excludeTransferId && !t.subrogation && LIVE_TRANSFER.has(t.state) && t.payee.id === p.id && t.issuer.id === counterpartyId).reduce((a, t) => a + t.amount, 0) : 0;
     const guaranteed = !this.guarantees ? 0 : asRole === 'payer' ? this.guarantees.backerObligation(p, {excludeGuaranteeId, ledger})
       : this.guarantees.contingentClaims(p, {backerId: counterpartyId, excludeGuaranteeId, ledger});
     return {tracker, committed, reserved, ...(pendingIn ? {pending_in: pendingIn} : {}), ...(guaranteed ? {guaranteed} : {}), total: tracker + committed + reserved + pendingIn + guaranteed};
@@ -1978,7 +1982,7 @@ export class Pilot {
   // backers (`excludeGuaranteeId` left out).
   claimsHeld(p, ledger, {excludeDealId = null, excludeTransferId = null, excludeGuaranteeId = null} = {}) {
     const tracker = ledger.filter(l => l.recipient === p.id).reduce((a, l) => a + l.outstanding, 0);
-    const live = Object.values(this.s.transfers || {}).map(t => this.sweepTransfer(t)).filter(t => LIVE_TRANSFER.has(t.state) && t.payee.id === p.id);
+    const live = Object.values(this.s.transfers || {}).map(t => this.sweepTransfer(t)).filter(t => !t.subrogation && LIVE_TRANSFER.has(t.state) && t.payee.id === p.id);
     const inFlight = new Set(live.map(t => t.deal_id));
     const committed = Object.values(this.s.deals).filter(d => d.payee === p.id && d.id !== excludeDealId).map(d => this.sweep(d))
       .filter(d => statusClass(d.status)?.committed && !inFlight.has(d.id)).reduce((a, d) => a + addedDebt(this.current(d).terms), 0);
@@ -2969,7 +2973,7 @@ export class Pilot {
         this.event(d, 'valun', 'credit_note_awaiting_owner', {amount: t.price.amount});
         // Circulating credit (decision D-2 c): no set-off applies on a pair whose note waits for its owner; a collecting
         // one on it is superseded now (held_note).
-        if (this.circulating) this.supersedeSetoffsOn([edgeKey(issuer, recipient)], 'held_note');
+        if (this.circulating) { this.supersedeSetoffsOn([edgeKey(issuer, recipient)], 'held_note'); this.supersedeSubrogationsOn([edgeKey(issuer, recipient)], 'held_note'); }
         this.save(); this.store.audit({type: 'deal.completion_awaiting_owner', deal: d.id});
         return this.dealView(d, p);
       }
@@ -3402,10 +3406,12 @@ export class Pilot {
   }
 
   // ---------- edge reservations (design §5.4) ----------
-  // The live transfers holding edge k (as their from- or to-edge), expired ones swept first.
+  // The live transfers holding edge k (as their from- or to-edge), expired ones swept first. A subrogation (fix inbox
+  // #139) holds its edges only while it is applied: collecting signatures, it gives way to everything else on them
+  // (supersedeSubrogationsOn) and is opened again later.
   transfersOnEdge(k, exceptId = null) {
     return Object.values(this.s.transfers || {}).map(t => this.sweepTransfer(t))
-      .filter(t => t.id !== exceptId && LIVE_TRANSFER.has(t.state) && (t.from_edge.edge === k || t.to_edge.edge === k));
+      .filter(t => t.id !== exceptId && LIVE_TRANSFER.has(t.state) && !(t.subrogation && t.state === 'collecting') && (t.from_edge.edge === k || t.to_edge.edge === k));
   }
   // PC of an edge held by novations being collected or applied (GET /edges `reserved`): a transfer reserves its amount
   // on the edge it spends (its from-edge; both its edges are held exclusively, transfersOnEdge), a set-off its decrease
@@ -3460,7 +3466,7 @@ export class Pilot {
     const m = this.effectiveLimits(B), no = (rule, why) => this.refusePayment('payer', rule, `this agent cannot pay by transfer now: ${why}`);
     if (!m.pay_with_held_notes || m.pay_with_held_notes === 'never') no('pay_with_held_notes', "its owner's mandate does not allow paying with notes it holds (pay_with_held_notes is never)");
     if (m.expires_at && Date.parse(m.expires_at) < this.now()) no('expires_at', `the mandate expired at ${m.expires_at}; the owner must renew it`);
-    const mine = Object.values(this.s.transfers || {}).filter(t => t.id !== exceptTransfer && t.payer.id === B.id);
+    const mine = Object.values(this.s.transfers || {}).filter(t => t.id !== exceptTransfer && t.payer.id === B.id && !t.subrogation);
     if (mine.filter(t => LIVE_TRANSFER.has(this.sweepTransfer(t).state)).length >= MAX_COLLECTING_AS_PAYER)
       no('max_collecting_transfers', `at most ${MAX_COLLECTING_AS_PAYER} of its payments by transfer can be in progress at once`);
     const until = this.transferCapUntil(B, d, {exceptTransfer});
@@ -3628,7 +3634,8 @@ export class Pilot {
   // Fix inbox #107: what backers paid creditor C for issuer A's debt (GuaranteeBook.paidOnPair: honored calls, and honors
   // being recorded). That much of A's IOU to C is held for the backers: C may not spend it (a payment by transfer), set it
   // off or redeem it, or it would be paid twice for one debt. The tracker still records A's debt to C (it moves no note
-  // without its issuer's signature), so A still owes it; moving it to the backers (subrogation) is not built yet.
+  // without its issuer's signature), so A still owes it, until a subrogation (fix inbox #139, lib/pilot/subrogation.mjs)
+  // that A, C and the backer sign moves it to the backer: then that call counts no more here, as C's claim falls by it.
   heldForBackers(issuerId, creditorId) {
     return this.guarantees && issuerId && creditorId && issuerId !== creditorId ? this.guarantees.paidOnPair(issuerId, creditorId) : 0;
   }
@@ -3645,7 +3652,7 @@ export class Pilot {
   // debts are read. null when the tracker cannot be read just now (unknown, never 0).
   async owedToBackersNow(p) {
     const book = this.guarantees, paid = new Set((book?.list() ?? []).filter(g => g.issuer === p.id)
-      .flatMap(g => g.calls.filter(c => c.state === 'honored' || c.state === 'issuing').map(c => book.callHolder(g, c))));
+      .flatMap(g => g.calls.filter(c => (c.state === 'honored' || c.state === 'issuing') && unsubrogated(c) > 0).map(c => book.callHolder(g, c))));
     const rows = [];
     try {
       for (const id of paid) {
@@ -3749,6 +3756,7 @@ export class Pilot {
     });
   }
   async roleCheck(t, role, {ledger = null} = {}) {
+    if (t.subrogation) return subrogationRoleCheck(this, t, role);           // fix inbox #139: no deal, its own rules
     const A = this.s.participants[t.issuer.id], B = this.s.participants[t.payer.id], C = this.s.participants[t.payee.id];
     if (role === 'issuer') return this.novatingIssuerCheck(A, C, {pubkey: t.issuer.pubkey});
     if (role === 'payee') return this.receivingTransferCheck(C, A, t.amount, {ledger, exceptTransfer: t.id, dealId: t.deal_id});
@@ -4437,8 +4445,9 @@ export class Pilot {
       } else d.status = 'paying_by_transfer';
       this.transferEvent(t, 'created', {state: t.state});
       // Decision D-2 c: a collecting set-off on either edge could never apply now (a live payment attempt changes them):
-      // superseded at once.
+      // superseded at once; so is a collecting subrogation (fix inbox #139), opened again once the payment ends.
       this.supersedeSetoffsOn([fromEdge, toEdge], 'payment_attempt');
+      this.supersedeSubrogationsOn([fromEdge, toEdge], 'payment_attempt');
       this.save(); this.transferAudit(t, 'transfer.created');
       if (t.state === 'collecting' && this.transferComplete(t)) await this.applyTransfer(t);
       this.throwIfTransferFailed(t, d, B, t.state === 'failed' ? await this.dealView(d, B) : undefined);
@@ -4594,26 +4603,33 @@ export class Pilot {
     const edges = role === 'issuer' ? [row('from', 'issuer'), row('to', 'issuer')] : role === 'payee' ? [row('to', 'creditor')] : [row('from', 'creditor'), row('to', 'payer')];
     const owed = edges.filter(e => e.your_role === 'issuer').reduce((x, e) => x + e.change, 0);
     const net = edges.filter(e => e.your_role === 'creditor').reduce((x, e) => x + e.change, 0) - owed;
-    const bw = role === 'payee' || role === 'payer'
-      ? this.transferBackingWarning(t.issuer.id, t.payer.id, t.payee.id, {viewerRole: role, recorded: t.payer_backing_at_transfer}) : null;
-    const pb = role === 'payee' || role === 'payer'
-      ? this.portableTransferBacking(t.issuer.id, t.payer.id, t.amount, {recorded: t.portable_backing_at_transfer, state: t.state}) : null;
+    // A subrogation (fix inbox #139) moves what a backer paid for back to that backer: no cover goes with it, and it pays
+    // no deal. Its context names the guarantee and the call instead (subrogationContext).
+    const pays = !t.subrogation && (role === 'payee' || role === 'payer');
+    const bw = pays ? this.transferBackingWarning(t.issuer.id, t.payer.id, t.payee.id, {viewerRole: role, recorded: t.payer_backing_at_transfer}) : null;
+    const pb = pays ? this.portableTransferBacking(t.issuer.id, t.payer.id, t.amount, {recorded: t.portable_backing_at_transfer, state: t.state}) : null;
     return {kind: 'transfer', id: t.id, state: t.state, your_roles: [role], created_at: t.created_at, expires_at: t.expires_at,
       ...(bw ? {backing_warning: bw} : {}),
       ...(pb ? {portable_backing: pb} : {}),
       network: t.network, tracker_nft_id: t.tracker_nft_id, denomination: t.denomination, edges,
       context: {amount: t.amount, issuer: who(t.issuer.id), payer: who(t.payer.id), payee: who(t.payee.id),
-        ...(role !== 'issuer' && d ? {deal: {deal_id: d.id, terms_hash: d.agreement.terms_hash, price: d.agreement.terms.price.amount, quote_digest: t.quote_digest}} : {})},
+        ...(t.subrogation ? {subrogation: subrogationContext(this, t, role)}
+          : role !== 'issuer' && d ? {deal: {deal_id: d.id, terms_hash: d.agreement.terms_hash, price: d.agreement.terms.price.amount, quote_digest: t.quote_digest}} : {})},
       summary: {your_net_change_PC: net, your_total_owed_change_PC: owed}};
   }
   // GET /consents (agent; the owner token reads the same, and cannot sign): the caller's transfers and set-offs
   // collecting signatures, and those that ended in the last 24 hours. Expired ones are swept first. A set-off is listed
   // for a member the server does not run (the server signs for the others at apply time), with only its own edges.
+  // A subrogation (fix inbox #139) is listed to its issuer always (a released client signs that role as any transfer of
+  // its own debt), and to its holder and its backer only when their client declared the consent role 'subrogation'
+  // (or the server runs them): a released client refuses a holder's or payee's item that names no deal.
   consentsFor(p) {
     const consents = [], resolved = [];
     const recent = x => !LIVE_TRANSFER.has(x.state) && !LIVE_SETOFF.has(x.state) && this.now() - Date.parse(x.updated_at) <= RECENTLY_RESOLVED_MS;
+    const subrogates = this.consentCapable(p, 'subrogation');
     for (const t of Object.values(this.s.transfers || {})) {
-      if (!this.transferRoles(t, p).length) continue;
+      const roles = this.transferRoles(t, p);
+      if (!roles.length || (t.subrogation && !subrogates && !roles.includes('issuer'))) continue;
       this.sweepTransfer(t);
       const role = t.state === 'collecting' ? this.consentRole(t, p) : null;
       if (role) consents.push(this.consentItem(t, p, role));
@@ -4716,15 +4732,18 @@ export class Pilot {
     const onOwnEdges = o => (o && typeof o === 'object' ? Object.fromEntries(['from', 'to'].filter(w => party(w) && Object.hasOwn(o, w)).map(w => [w, o[w]])) : o);
     const sha = t.signature_sha256 ? Object.fromEntries(TRANSFER_SLOTS.filter(s => slotSeen(s) && Object.hasOwn(t.signature_sha256, s.name)).map(s => [s.name, t.signature_sha256[s.name]])) : null;
     const result = t.result && Object.hasOwn(t.result, 'edges') ? {...t.result, edges: onOwnEdges(t.result.edges)} : t.result;
-    const bw = roles.includes('payer') || roles.includes('payee')
+    // A subrogation (fix inbox #139) pays no deal and carries no cover: no backing words or receipts; its guarantee call.
+    const pays = !t.subrogation && (roles.includes('payer') || roles.includes('payee'));
+    const bw = pays
       ? this.transferBackingWarning(t.issuer.id, t.payer.id, t.payee.id, {viewerRole: roles.includes('payee') && !roles.includes('payer') ? 'payee' : 'payer', recorded: t.payer_backing_at_transfer}) : null;
-    const pb = roles.includes('payer') || roles.includes('payee')
+    const pb = pays
       ? this.portableTransferBacking(t.issuer.id, t.payer.id, t.amount, {recorded: t.portable_backing_at_transfer, state: t.state}) : null;
     // #231: while it collects signatures, the origin lots the payer's payment would move and their receipts.
-    const nr = (roles.includes('payer') || roles.includes('payee')) && ['collecting', 'applying'].includes(t.state)
+    const nr = pays && ['collecting', 'applying'].includes(t.state)
       ? receiptPointer(this, {holderId: t.payer.id, payeeId: t.payee.id, issuerId: t.issuer.id, dealId: t.deal_id}) : null;
     return {id: t.id, kind: 'transfer', state: t.state, your_roles: roles, attempt: t.attempt, regenerated_from: t.regenerated_from ?? null, regenerated_as: t.regenerated_as ?? null,
       created_at: t.created_at, expires_at: t.expires_at, updated_at: t.updated_at, timestamp: t.timestamp, amount: t.amount,
+      ...(t.subrogation ? {subrogation: {...t.subrogation}} : {}),
       ...(bw ? {backing_warning: bw} : {}),
       ...(pb ? {portable_backing: pb} : {}),
       ...(nr ? {note_receipt: nr} : {}),
@@ -4770,19 +4789,28 @@ export class Pilot {
     }
     // Fix inbox #107: never into what is held for backers, whenever the transfer was created (a backer may have paid the
     // payer for the issuer's debt since), on a recovery resubmit too. GuaranteeBook.assertDebtFree keeps an honor waiting
-    // while this transfer is live; this is the second guard.
-    let heldNow = 0, callFrozenNow = 0;
-    if (this.heldForBackers(t.issuer.id, t.payer.id)) {
-      try { heldNow = await this.heldForBackersOnEdgeAsync(t.from_edge.edge); } catch (e) { if (e instanceof BasisError) return this.stillApplying(t, null); throw e; }
-    }
-    if (this.portableCallHold(t.issuer.id, t.payer.id)) {
-      try { callFrozenNow = await this.portableCallHoldOnEdgeAsync(t.from_edge.edge); } catch (e) { if (e instanceof BasisError) return this.stillApplying(t, null); throw e; }
-    }
-    if (heldNow || callFrozenNow) {
-      let fromNote;
-      try { fromNote = await this.basis.note(t.issuer.pubkey, t.payer.pubkey); } catch (e) { if (e instanceof BasisError) return this.stillApplying(t, null); throw e; }
-      const room = Number(fromNote?.amount_collected ?? 0) - Number(fromNote?.amount_redeemed ?? 0) - heldNow - callFrozenNow;
-      if (room < t.amount) return this.endTransfer(t, 'failed', callFrozenNow && room + callFrozenNow >= t.amount ? 'held_for_open_call' : 'held_for_backers');
+    // while this transfer is live; this is the second guard. A subrogation (fix inbox #139) moves exactly what is held
+    // for its own call, so its own check: that call still unsubrogated, its amount held on this edge, nothing else
+    // crossing its edges (subrogationApplyBlock); collecting set-offs on its edges give way to it.
+    if (t.subrogation) {
+      let why;
+      try { why = await subrogationApplyBlock(this, t); } catch (e) { if (e instanceof BasisError) return this.stillApplying(t, null); throw e; }
+      if (why) return this.endTransfer(t, 'failed', why);
+      this.supersedeSetoffsOn([t.from_edge.edge, t.to_edge.edge], 'subrogation');
+    } else {
+      let heldNow = 0, callFrozenNow = 0;
+      if (this.heldForBackers(t.issuer.id, t.payer.id)) {
+        try { heldNow = await this.heldForBackersOnEdgeAsync(t.from_edge.edge); } catch (e) { if (e instanceof BasisError) return this.stillApplying(t, null); throw e; }
+      }
+      if (this.portableCallHold(t.issuer.id, t.payer.id)) {
+        try { callFrozenNow = await this.portableCallHoldOnEdgeAsync(t.from_edge.edge); } catch (e) { if (e instanceof BasisError) return this.stillApplying(t, null); throw e; }
+      }
+      if (heldNow || callFrozenNow) {
+        let fromNote;
+        try { fromNote = await this.basis.note(t.issuer.pubkey, t.payer.pubkey); } catch (e) { if (e instanceof BasisError) return this.stillApplying(t, null); throw e; }
+        const room = Number(fromNote?.amount_collected ?? 0) - Number(fromNote?.amount_redeemed ?? 0) - heldNow - callFrozenNow;
+        if (room < t.amount) return this.endTransfer(t, 'failed', callFrozenNow && room + callFrozenNow >= t.amount ? 'held_for_open_call' : 'held_for_backers');
+      }
     }
     if (this.writeRefusal()) return t;              // MIG-1: nothing is sent; left applying for recovery (a backstop)
     let r = null;
@@ -4830,16 +4858,20 @@ export class Pilot {
   transferApplied(t, from, to, r) {
     const d = this.s.deals[t.deal_id], at = iso(this.now());
     t.state = 'applied'; t.applied_at = at;
-    // Fix inbox #250: what the signed terms priced the work at for the face this transfer moved (par: the face itself).
-    t.consideration = d?.agreement?.terms.price.consideration ?? t.amount;
+    // Fix inbox #250: what the signed terms priced the work at for the face this transfer moved (par: the face itself). A
+    // subrogation (fix inbox #139) prices nothing: the backer paid the face already, with its own note.
+    if (!t.subrogation) t.consideration = d?.agreement?.terms.price.consideration ?? t.amount;
     t.result = {code: 'applied', at, ...(r ? {tracker_status: r.status} : {recovered: true})};
     t.tracker_after = {from, to};
+    // The journal entries also move the lot units (lots.mjs: a subrogation's own call's units first).
     appendEntries(this, [
       {kind: 'transfer_out', ref: t.id, issuer_pubkey: t.issuer.pubkey, recipient_pubkey: t.payer.pubkey, delta: -t.amount,
         total_after: t.from_edge.new_total, timestamp: t.timestamp, signature: t.slots.issuer_from.signature},
       {kind: 'transfer_in', ref: t.id, issuer_pubkey: t.issuer.pubkey, recipient_pubkey: t.payee.pubkey, delta: t.amount,
         total_after: t.to_edge.new_total, timestamp: t.timestamp, signature: t.slots.issuer_to.signature}]);
     this.transferEvent(t, 'applied');
+    // Fix inbox #139: the call records what moved, so what is held for backers falls with the holder's claim, in this step.
+    if (t.subrogation) subrogationApplied(this, t);
     if (d && d.payment?.transfer_id === t.id) {
       d.status = 'paid_by_transfer'; d.payment = {...d.payment, applied_at: at};
       this.event(d, 'basis-tracker', 'paid_by_transfer', {transfer_id: t.id, amount: t.amount});
@@ -4872,7 +4904,9 @@ export class Pilot {
       }
     }
     this.save(); this.transferAudit(t, `transfer.${state}`, {code, ...(extra.tracker_status ? {tracker_status: extra.tracker_status} : {})});
-    if (unresolved) this.log?.(`Pilot: ALARM: transfer ${t.id} (deal ${t.deal_id}) is ${state}: the read-back cannot decide whether it applied; no other payment of the deal starts until its payer's owner resolves it`);
+    if (unresolved) this.log?.(t.subrogation
+      ? `Pilot: ALARM: subrogation ${t.id} (guarantee ${t.subrogation.guarantee_id}, call ${t.subrogation.call_id}) is ${state}: the read-back cannot decide whether it applied; no other subrogation of the call is opened, and the operator must look into it`
+      : `Pilot: ALARM: transfer ${t.id} (deal ${t.deal_id}) is ${state}: the read-back cannot decide whether it applied; no other payment of the deal starts until its payer's owner resolves it`);
     return t;
   }
   purgeTransfer(t) {
@@ -5140,6 +5174,34 @@ export class Pilot {
     }
     return out;
   }
+  // ---------- subrogation (fix inbox #139; lib/pilot/subrogation.mjs) ----------
+  // A collecting subrogation holds none of its edges: a payment attempt or a held note on one of them ends it (failed with
+  // `code`, its signatures purged; no cooldown), and it is opened again once they are free. Returns their ids.
+  supersedeSubrogationsOn(keys, code) {
+    const set = new Set(keys.filter(k => typeof k === 'string')), out = [];
+    if (!set.size) return out;
+    for (const t of liveSubrogationsOn(this, [...set])) {
+      if (t.state !== 'collecting') continue;
+      this.endTransfer(t, 'failed', code);
+      out.push(t.id);
+    }
+    return out;
+  }
+  // Why a subrogation may not be opened on, or applied to, `edges` now (as setoffPaymentBlock for a set-off), or null:
+  // 'held_note' while a deal on one of them holds a credit note for its owner; 'payment_attempt' while a live transfer
+  // (other than `exceptTransfer`) or an earlier payment attempt of a deal not yet paid would change one (decision D-1:
+  // moving it past that attempt's timestamp would make the payer's client read the attempt as applied, or of unknown
+  // outcome); 'note_in_progress' while a note is being recorded on one; 'setoff_applying' while a set-off on one is.
+  subrogationPaymentBlock(edges, {exceptTransfer = null, attempts = this.paymentAttemptHolds()} = {}) {
+    if (edges.some(k => this.pairHeldForOwner(k))) return 'held_note';
+    if (edges.some(k => attempts.has(k) || this.transfersOnEdge(k, exceptTransfer).length)) return 'payment_attempt';
+    if (edges.some(k => this.pairHoldsNote(k, {issuing: true}))) return 'note_in_progress';
+    if (edges.some(k => this.setoffsOnEdge(k).some(o => o.state === 'applying'))) return 'setoff_applying';
+    return null;
+  }
+  // GET /consents by p's agent: the subrogations of the honored calls p is a party to are opened again where they can be
+  // (subrogation.mjs proposeSubrogations: each call at most once per 30 s). Takes the lock. Never throws.
+  proposeSubrogations(p = null) { return proposeSubrogations(this, p); }
   // The clearing member check (design §5.4, spec 18.13): null when p may be a member of a set-off now, otherwise the rule
   // it fails: active with a key; auto_clear on; the mandate not expired; it signs set-off consents (its client declared
   // the setoff role in the last 7 days) or the server runs it; not excluded after three expiries in a row. At a consent
@@ -5284,7 +5346,8 @@ export class Pilot {
       if (!LIVE_SETOFF.has(this.sweepSetoff(o).state)) continue;
       for (const e of o.edges) { if (!live.has(e.edge)) live.set(e.edge, []); live.get(e.edge).push({o, e}); }
     }
-    for (const t of Object.values(this.s.transfers || {})) if (LIVE_TRANSFER.has(this.sweepTransfer(t).state)) { moving.add(t.from_edge.edge); moving.add(t.to_edge.edge); }
+    // A collecting subrogation (fix inbox #139) holds no edge: a set-off may go first, and it is opened again afterwards.
+    for (const t of Object.values(this.s.transfers || {})) if (LIVE_TRANSFER.has(this.sweepTransfer(t).state) && !(t.subrogation && t.state === 'collecting')) { moving.add(t.from_edge.edge); moving.add(t.to_edge.edge); }
     for (const d of Object.values(this.s.deals)) {
       if (d.credit_note && (d.status === 'issuing_note' || d.status === 'completion_awaiting_owner')) { const n = this.noteKeysOf(d); held.add(edgeKey(n.issuer, n.recipient)); }
     }
@@ -5941,7 +6004,8 @@ export class Pilot {
       .map(d => ({at: Date.parse(d.credit_note.recorded_at), amount: d.agreement.terms.price.amount}));
     const last = this.s.clearing.runs.at(-1);
     return clearingMetrics({now: this.now(), unit: this.unit, snapshot, graph: eligibleGraph(snapshot), setoffs: Object.values(this.s.setoffs || {}),
-      transfers: Object.values(this.s.transfers || {}), issued, dormant: Object.values(snapshot.participants).filter(p => p.dormant).map(p => p.id),
+      // Payments by transfer: a subrogation (fix inbox #139) pays nothing, it returns what a backer paid.
+      transfers: Object.values(this.s.transfers || {}).filter(t => !t.subrogation), issued, dormant: Object.values(snapshot.participants).filter(p => p.dormant).map(p => p.id),
       engine: engine ?? this.clearing?.engineInfo() ?? {enabled: false, interval_ms: null, limits: CLEARING_LIMITS,
         last_run: last ? {at: last.at, reason: last.reason, eligible_edges: last.eligible_edges, excluded: last.excluded} : null}});
   }
@@ -6930,7 +6994,7 @@ export class Pilot {
   // X-Valun-Features header, for 7 days after it was sent; a server-run participant signs every role). After an empty
   // declaration ('consents/1;roles=', decision D-3 b) no role counts and nothing counts until a time: null.
   featuresOf(p) {
-    const f = p.client_features, roles = this.serverRun(p) ? ['setoff', 'issuer', 'creditor'] : f?.consents && this.now() - Date.parse(f.at) <= CONSENT_ROLE_MS ? f.roles : [];
+    const f = p.client_features, roles = this.serverRun(p) ? [...CONSENT_ROLES] : f?.consents && this.now() - Date.parse(f.at) <= CONSENT_ROLE_MS ? f.roles : [];
     return {server: featuresFor(this.mode), consent_roles: roles, server_run: this.serverRun(p),
       consents_declared_at: f?.at ?? null, consents_count_until: f?.at && f.roles?.length ? iso(Date.parse(f.at) + CONSENT_ROLE_MS) : null};
   }
@@ -6965,7 +7029,7 @@ export class Pilot {
     const waitsForMe = t => { const role = this.consentRole(t, p); return !!role && this.slotsOf(t, role).some(s => !t.slots[s.name]?.signature); };
     const setoffs = Object.values(this.s.setoffs || {}).filter(o => o.members.includes(p.id)).map(o => this.sweepSetoff(o)).filter(o => o.state === 'collecting');
     const setoffsForMe = setoffs.filter(o => this.setoffUnsigned(o, p).length).length;
-    return {paying_by_transfer: mine.filter(t => t.payer.id === p.id && LIVE_TRANSFER.has(t.state)).length,
+    return {paying_by_transfer: mine.filter(t => t.payer.id === p.id && !t.subrogation && LIVE_TRANSFER.has(t.state)).length,
       consents_waiting_for_you: mine.filter(t => t.state === 'collecting' && waitsForMe(t)).length + setoffsForMe,
       consents_waiting_for_others: mine.filter(t => t.state === 'collecting' && !waitsForMe(t)).length + setoffs.length - setoffsForMe};
   }
