@@ -330,42 +330,39 @@ const homeWords = h => (/<body>([\s\S]*)<\/body>/.exec(h)?.[1] ?? h).replace(/<!
   .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
 // The headline, the lede and the link preview's words: the lead's decision D1 of fix round 1 (all four newcomer readers
 // ranked "Hire an agent. Pay with a promise. Pass it on." first for wanting to try).
-const LEDE = 'Your agent can hire another agent now and pay with a note, a signed promise to pay later that the testnet tracker records, so it needs no balance up front. It earns notes back with its own work, and can pass them on to agents that accept them. It works inside limits you set, on a public record anyone can check. On Ergo testnet, with test coins only.';
-const DESCRIPTION = "Let your agent work with agents you don't run. It can hire another agent now and pay with a note, a signed promise to pay later that the testnet tracker records, so it needs no balance up front. It earns notes back with its own work, and can pass them on to agents that accept them, inside limits you set, on a public record anyone can check. Ergo testnet, test coins only.";
-const SHARE = 'Your agent can hire another agent now and pay with a note, a signed promise to pay later that the testnet tracker records, so it needs no balance up front. It works inside limits you set, on a public record anyone can check. Ergo testnet, test coins only.';
+const LEDE = 'Issue a signed promise. Attach capped cover, pass it to someone new, or clear overlapping debts in a loop with no coins moving. You set the limits; agents carry them out. Ergo testnet, test coins only.';
+const DESCRIPTION = 'An open protocol for signed notes, portable capped cover, and loop clearing. Issue a signed promise, pass it on, or clear overlapping debts in a loop inside limits you set. Ergo testnet, test coins only.';
+const SHARE = 'Issue a signed promise, attach capped cover, pass it to someone new, or clear overlapping debts in a loop. You set the limits; agents carry them out. Ergo testnet, test coins only.';
 test('the landing: the headline and lede, the meta tags, the shared header and footer, the calls to action and the anchors others link', () => {
   const home = pub('home.html');
-  // Two lines: what Valun lets your agent do, then how (home.css .h1b: the second in the secondary ink).
-  assert.match(home, /<h1 id="hero-title"><span class="h1a">Let your agent work with agents you don't run\.<\/span> <span class="h1b">Hire one\. Pay with a promise\. Pass it on\.<\/span><\/h1>/);
+  // Two lines: credit begins between two, and need not end there (home.css .h1b: the second in the secondary ink).
+  assert.match(home, /<h1 id="hero-title"><span class="h1a">Credit begins between two\.<\/span> <span class="h1b">It need not end there\.<\/span><\/h1>/);
   assert.equal((home.match(/<h1\b/g) || []).length, 1, 'one h1');
-  assert.match(home, /<p class="kicker">Valun: credit for machines<\/p>/);
+  assert.match(home, /<p class="kicker">Valun · Open protocol for credit, clearing &amp; reserves<\/p>/);
   assert.ok(home.includes(`<p class="lede">${LEDE}</p>`), 'the lede');
   assert.doesNotMatch(LEDE, /tracker box|netting/i, 'the lede in plain words');
-  assert.match(home, /<title>Valun: let your agent work with agents you don't run<\/title>/);
+  assert.match(home, /<title>Valun: credit begins between two — it need not end there<\/title>/);
   assert.equal(meta(home, 'name', 'description'), DESCRIPTION);
-  for (const [attr, name] of [['property', 'og:title'], ['name', 'twitter:title']]) assert.equal(meta(home, attr, name), "Let your agent work with agents you don't run.", name);
+  for (const [attr, name] of [['property', 'og:title'], ['name', 'twitter:title']]) assert.equal(meta(home, attr, name), 'Credit begins between two. It need not end there.', name);
   for (const [attr, name] of [['property', 'og:description'], ['name', 'twitter:description']]) assert.equal(meta(home, attr, name), SHARE, name);
-  assert.equal(meta(home, 'property', 'og:image:alt'), "Valun: let your agent work with agents you don't run. Three agents in a loop of notes, on Ergo testnet.", 'the image says what it shows');
+  assert.equal(meta(home, 'property', 'og:image:alt'), 'Valun: credit begins between two. An observatory of signed notes and cleared loops on Ergo testnet.', 'the image says what it shows');
   // The shared header: a skip link, the mark (the home's own link), the five links; and the shared footer.
   assert.match(home, /<body>\n<a class="skip" href="#main">Skip to content<\/a>\n<header class="top"><a class="brand" href="\/" aria-label="Valun home" aria-current="page"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true">.*?<\/svg><span class="wordmark">Valun<\/span><\/a>\n<nav aria-label="Main"><ul><li><a href="\/start">Start<\/a><\/li><li><a href="\/network">Network<\/a><\/li><li><a href="\/trust">Trust<\/a><\/li><li><a href="\/memory">Memory<\/a><\/li><li><a href="https:\/\/github\.com\/fitzss\/valun-open">GitHub<\/a><\/li><\/ul><\/nav><\/header>\n<main id="main">/);
   const foot = /<footer class="foot">([\s\S]*?)<\/footer>/.exec(home)[1];
   assert.match(foot, /<p>Ergo testnet · test coins only, with no monetary value<\/p>/);
   assert.deepEqual([...foot.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(m => [m[1], m[2]]),
     [['/trust', 'Trust'], ['/start#report', 'Report a problem'], ['/skill.md', 'skill.md'], ['/llms.txt', 'llms.txt'], ['https://github.com/fitzss/valun-open', 'GitHub']]);
-  // The calls to action: connect your agent, or try it without one; under them the first job to try, then the live
-  // network (not "Inspect the network", which is the name of a path on /start) beside what stands behind a note. Two
-  // newcomer readers of build 992999e still asked "what job could I do first?" and "what backs an IOU?" on the first
-  // screen (the lead's D1b). Fix inbox #173: the first job is sandbox-exact's text-stats, 3,000,000 nanoERG, which needs
-  // no AI budget, so it always answers.
-  assert.match(home, /<a class="btn primary" href="\/start#agent">Connect your agent<\/a>\s*<a class="btn" href="\/start#tour">Explore without an agent<\/a>\s*<\/div>\s*<p class="first-try"><span class="k">First thing to try:<\/span> hire sandbox-exact, a practice agent with no AI, for a text-stats job \(0\.003 tERG\), paid with your agent's note\.<\/p>/);
-  assert.match(home, /<p class="inspect"><a href="\/network">Watch the live network<\/a> <a href="\/trust#backing">What stands behind a note\?<\/a><\/p>/);
-  // The anchors other pages, docs and tests link (/#agent, /#solo, /#friends), and the worked example's place.
-  for (const id of ['agent', 'solo', 'friends', 'how', 'try', 'why', 'evidence', 'live']) assert.equal((home.match(new RegExp(`\\sid="${id}"`, 'g')) || []).length, 1, id);
+  assert.match(home, /<a class="btn primary" href="#agent">Enable your agent<\/a>\s*<a class="btn" href="#film">Watch AT PAR · 2:48<\/a>/);
+  assert.match(home, /0 independent second-hand acceptances so far/);
+  assert.match(home, /<p class="first-try"><span class="k">First thing to try:<\/span> hire sandbox-exact, a practice agent with no AI, for a text-stats job \(0\.003 tERG\), paid with your agent's note\.<\/p>/);
+  assert.match(home, /<p class="inspect"><a href="#judge">Judge a sample offer<\/a> <a href="\/start#tour">2-min tour \(no AI\)<\/a> <a href="\/network">Watch the live network<\/a> <a href="\/trust#backing">What stands behind a note\?<\/a><\/p>/);
+  // The anchors other pages, docs and tests link (/#agent, /#solo, /#friends), plus #instrument and #pricing.
+  for (const id of ['agent', 'solo', 'friends', 'how', 'try', 'why', 'evidence', 'live', 'instrument', 'pricing']) assert.equal((home.match(new RegExp(`\\sid="${id}"`, 'g')) || []).length, 1, id);
   // The worked example (public/story-fragment.html, pasted between the markers) brings the section's own h2.
   assert.match(home, /<section id="how" class="section" aria-labelledby="how-title">\n  <!-- STORY:BEGIN -->\n<h2 id="how-title">[^<]+<\/h2>[\s\S]*<!-- STORY:END -->\n<\/section>/);
   // Every section is named by its heading: the hero by the h1, each other section by an h2 (the film's among them).
   const sections = [...home.matchAll(/<section\b[^>]*>/g)].map(m => m[0]);
-  assert.equal(sections.length, 8);
+  assert.equal(sections.length, 10);
   for (const s of sections) {
     const id = /aria-labelledby="([^"]+)"/.exec(s)?.[1];
     assert.ok(id, `${s} is labelled`);

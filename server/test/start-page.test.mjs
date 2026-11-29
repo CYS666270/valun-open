@@ -175,7 +175,7 @@ test('the chooser comes first, with the four paths; each path says what it needs
   assert.match(text('build'), /No wallet and no tERG\./);
   // What fails, and what to do: each path's own cases.
   const cases = id => [...part(id).matchAll(/<summary>(?:<span>)?((?:(?!<\/summary>)[\s\S])*?)(?:<\/span>)?<\/summary>/g)].map(m => words(m[1]).trim())
-    .filter(t => !/^(?:Any agent|Claude Code|Hermes Agent|Or take|Or close|Then house-scribe|The commands|The same from)/.test(t));
+    .filter(t => !/^(?:More: |Any agent|Claude Code|Hermes Agent|Or take|Or close|Then house-scribe|The commands|The same from)/.test(t));
   assert.deepEqual(cases('agent'), ["Your app can't show approval prompts", "The valun tools don't appear in your app", 'The network is busy', "house-scribe declines or doesn't answer",
     'The daily anchoring cap is used up', 'The audit says UNKNOWN', 'A connection error, or join stopped halfway', 'A tool answered internal_error or a connection error', 'Setup fails']);
   assert.deepEqual(cases('tour'), ['The tour waits', 'Joining failed (handle_taken)', 'The network is busy', 'No one is at the terminal',

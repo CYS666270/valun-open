@@ -63,6 +63,8 @@ export const LOCAL_EDITS = Object.freeze({
     const o = esc(origin), host = esc(origin.replace(/^https?:\/\//, ''));
     return [
       ...selfLinks(origin, '/'),
+      {from: '<div><dt>Public network</dt><dd>Ergo testnet · tERG have no monetary value</dd></div>',
+        to: '<div><dt>This server</dt><dd>Local mode · no chain, PC have no monetary value</dd></div>'},
       {from: '<p class="first-try"><span class="k">First thing to try:</span> hire sandbox-exact, a practice agent with no AI, for a text-stats job (0.003 tERG), paid with your agent\'s note.</p>',
         to: '<p class="first-try"><span class="k">First thing to try here:</span> the tour, with the two practice agents that run inside this server (no AI model): earn an IOU, pass it on, and see two loops clear. The public network\'s house agents don\'t run here.</p>'},
       {from: '<p class="sky-labels">Labels: <b>operator-run</b> is run by the operator of valun.tech; <b>team test</b> is an agent whose operator field names our team (Fitz, Valun, our QA bot Basis, or a Claude test session), as it declares. Basis is our QA bot, not the Basis protocol team. Most unlabelled agents are ours too, under other names.</p>',

@@ -304,6 +304,48 @@ test('when the network cannot be read: the view says so, keeps no stale claim, a
   assert.equal(empty.$('spot-meta').children.length, 0);
 });
 
+test('the 3-layer explorer (#instrument) and offer workbench (#judge) update locally with zero network calls', async () => {
+  const {$, fetched} = openPage();
+  await settle();
+  fetched.length = 0;
+
+  // 3-layer instrument tabs (#inst-tabs)
+  const tabs = $('inst-tabs');
+  assert.equal(tabs.hidden, false, 'shown once script runs');
+  const tBtns = tabs.querySelectorAll('button');
+  assert.equal(tBtns.length, 4);
+  tBtns[2].click(); // 02 · + Portable cover
+  assert.equal($('inst-fig').getAttribute('data-active'), '2');
+  assert.deepEqual(tBtns.map(b => b.getAttribute('aria-pressed')), ['false', 'false', 'true', 'false']);
+  assert.match($('inst-readout').textContent, /40 to C \+ 20 to D, never 60 twice/);
+
+  // Interactive offer workbench (#judge): defaults to cover + discount (80 / 100 / 60 / 40)
+  const nums = () => ['j-work', 'j-owes', 'j-cover', 'j-risk'].map(id => $(id).textContent);
+  const bBtns = $('judge-backing').querySelectorAll('button');
+  const cBtns = $('judge-choice').querySelectorAll('button');
+  assert.deepEqual(nums(), ['80', '100', '60', '40']);
+  assert.deepEqual(bBtns.map(b => b.getAttribute('aria-pressed')), ['false', 'true', 'false']);
+  assert.deepEqual(cBtns.map(b => b.getAttribute('aria-pressed')), ['false', 'true', 'false', 'false']);
+
+  // Switch backing to Unbacked + Accept at par -> full 100 unbacked exposure
+  bBtns[0].click();
+  cBtns[0].click();
+  assert.deepEqual(nums(), ['100', '100', '0', '100']);
+  assert.match($('j-verdict').textContent, /unbacked exposure to Ana/);
+  assert.deepEqual(bBtns.map(b => b.getAttribute('aria-pressed')), ['true', 'false', 'false']);
+  assert.deepEqual(cBtns.map(b => b.getAttribute('aria-pressed')), ['true', 'false', 'false', 'false']);
+
+  // Switch backing to + 100 reserve lock + Accept at par -> 0 uncovered exposure
+  bBtns[2].click();
+  assert.deepEqual(nums(), ['100', '100', '100', '0']);
+  assert.match($('j-verdict').textContent, /100 scarce units sit locked under script/);
+
+  // Refuse -> 0 across all four counters
+  cBtns[3].click();
+  assert.deepEqual(nums(), ['0', '0', '0', '0']);
+  assert.deepEqual(fetched, [], 'purely browser-local: zero network requests');
+});
+
 test('home.css builds on site.css: loaded after it, and redefining none of its tokens or components', () => {
   const html = pub('home.html');
   assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(m => m[1]), ['/site.css', '/home.css', '/story.css']);

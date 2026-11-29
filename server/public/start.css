@@ -224,3 +224,18 @@ details.alt > :not(summary) { margin-left: 1.35rem; }
   .compat th[scope="row"] { width: 40%; }
   .limits th[scope="row"] { width: 7.2em; }
 }
+
+/* observatory card framing for path facts, host setups, and folded fact details */
+.facts > div { background: var(--panel); border: 1px solid var(--rule); border-radius: 2px; padding: 0.9rem 1.05rem; margin-bottom: 0.6rem; }
+.facts > div:first-child { padding-top: 0.9rem; }
+.fact-fold { border-top: 0; border-bottom: 0; padding: 0.25rem 0 0; margin: 0.2rem 0 0; }
+.fact-fold:last-of-type { border-bottom: 0; }
+.fact-fold summary { font: 400 0.78rem/1.4 var(--mono); color: var(--dust); padding: 0.25rem 0; min-height: 44px; }
+.fact-fold summary:hover { color: var(--line); }
+.fact-fold > p { margin: 0.35rem 0 0; font-size: 0.92rem; color: var(--dust); }
+.hosts details { background: var(--panel); border: 1px solid var(--rule); border-radius: 2px; padding: 0.35rem 0.95rem; margin-bottom: 0.65rem; }
+.hosts details[open] { border-color: var(--rule-strong); padding-bottom: 1rem; }
+@media (min-width: 720px) {
+  .facts { column-gap: 1rem; }
+  .facts > div:nth-child(2) { padding-top: 0.9rem; }
+}

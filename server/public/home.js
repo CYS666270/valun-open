@@ -629,4 +629,55 @@ export function wrapCommand(code, doc = document) {
   return text;
 }
 
-if (typeof document !== 'undefined' && typeof window !== 'undefined') { film(); start(); }
+
+const LAYER_READOUTS = Object.freeze({
+  all: 'What a stranger sees: who signed the 120-unit note, how much capped cover travels with it, and whether scarce coins are locked for collection.',
+  '1': '01 · Signed note alone: Issuer A owes 120 inside owner limits, with 0 locked collateral. A stranger relies on A alone—often priced at a discount or refused.',
+  '2': '02 · With portable cover: Backer G caps 60 across eligible holders (40 to C + 20 to D, never 60 twice), leaving 60 uncovered on A.',
+  '3': '03 · With a reserve lock: Scarce coins sit under script or timelock so an eligible holder has a direct collection path up to the locked cap.',
+});
+function instrument() {
+  const tabs = document.getElementById('inst-tabs'), fig = document.getElementById('inst-fig'), out = document.getElementById('inst-readout');
+  if (!tabs || !fig || !out) return;
+  const btns = [...tabs.querySelectorAll('button')];
+  btns.forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.layer || 'all';
+    fig.setAttribute('data-active', k);
+    btns.forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+    out.textContent = LAYER_READOUTS[k] || LAYER_READOUTS.all;
+  }));
+  tabs.hidden = false;
+}
+
+
+const JUDGE_OUTCOMES = Object.freeze({
+  'none:par': ['100', '100', '0', '100', "You deliver 100 of work and hold 100 of unbacked exposure to Ana—sensible only when you already know Ana or owe Ana in a loop."],
+  'none:discount': ['80', '100', '0', '100', "Bo transfers Ana's 100 note for 80 of your work. Ana still owes you 100 at maturity; your 20 spread prices Ana's unbacked risk."],
+  'none:ask': ['0 (draft)', '0', '0', '0', "You pause before starting work and ask for a backer you recognize to attach capped cover behind Ana's note."],
+  'none:refuse': ['0', '0', '0', '0', "You decline. Bo keeps Ana's note, no work starts, and unbacked stranger paper stops at your boundary."],
+  'cover:par': ['100', '100', '60', '40', "You accept at full face: Ana owes you 100, Backer G covers up to 60 if Ana stalls, and 40 remains uncovered."],
+  'cover:discount': ['80', '100', '60', '40', "Bo transfers Ana's 100 note for 80 of your work. Backer G covers up to 60 if Ana stalls, and your 20 discount prices the remaining 40 exposure."],
+  'cover:ask': ['0 (draft)', '0', '60 offered', '0', "60 is already covered, so you counter by asking G (or a second backer) to cover the remaining 40 before you start."],
+  'cover:refuse': ['0', '0', '0', '0', "Even with 60 covered, you decline to carry the remaining 40 exposure or rely on Backer G's promise."],
+  'reserve:par': ['100', '100', '100', '0', "100 scarce units sit locked under script for eligible claims, giving you a collection path up to the full 100 face."],
+  'reserve:discount': ['80', '100', '100', '0', "With 100 locked under script, Bo rarely needs to concede a 20 discount unless the lock's deadline is tight or collection takes extra steps."],
+  'reserve:ask': ['0 (draft)', '0', '100 locked', '0', "Full reserve lock is already attached; you inspect the lock's expiry and collection conditions before saying yes."],
+  'reserve:refuse': ['0', '0', '0', '0', "Participation stays voluntary—even a fully locked claim can be declined if you prefer direct payment."],
+});
+function judge() {
+  const bGroup = document.getElementById('judge-backing'), cGroup = document.getElementById('judge-choice');
+  if (!bGroup || !cGroup) return;
+  let backing = 'cover', choice = 'discount';
+  const bBtns = [...bGroup.querySelectorAll('button')], cBtns = [...cGroup.querySelectorAll('button')];
+  const render = () => {
+    const [w, o, c, r, v] = JUDGE_OUTCOMES[`${backing}:${choice}`] || JUDGE_OUTCOMES['cover:discount'];
+    const set = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+    set('j-work', w); set('j-owes', o); set('j-cover', c); set('j-risk', r); set('j-verdict', v);
+    bBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.backing === backing)));
+    cBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.choice === choice)));
+  };
+  bBtns.forEach(b => b.addEventListener('click', () => { backing = b.dataset.backing || 'cover'; render(); }));
+  cBtns.forEach(b => b.addEventListener('click', () => { choice = b.dataset.choice || 'discount'; render(); }));
+}
+
+if (typeof document !== 'undefined' && typeof window !== 'undefined') { film(); instrument(); judge(); start(); }
