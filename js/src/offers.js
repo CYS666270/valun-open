@@ -1076,7 +1076,9 @@ class Offer {
       operator: or(g_(d_(g_(this.d, 'counterparty')), 'operator'), g_(this.payerRecord, 'operator')),
       operator_run: g_(this.payerRecord, 'operator_run') === true,
       record: or(g_(this.d, 'counterparty_record'), g_(d_(g_(this.payerRecord, 'public_position')), 'deals'))};
+    const termsSource = this.status === 'open' ? 'current_offer' : truthy(g_(this.d, 'agreement')) ? 'agreed_terms' : 'current_version';
     const out = {summary: this.summary(proof, loop, fit), deal_id: this.dealId, status: this.status, phase: this.phase,
+      offer_open: this.phase === 'offer_to_you', evaluated_terms_source: termsSource,
       your_role: 'payee', payment_kind: this.kind,
       ...(this.settlement ? {settlement_mode: this.settlement} : {}),
       offer, cryptographic_proof: proof, accounting, counterparty};
@@ -1163,6 +1165,7 @@ export function briefEvaluation(out) {
   const nir = d_(g_(out, 'note_issuer_record'));
   return {
     brief: true, summary: g_(out, 'summary'), deal_id: g_(out, 'deal_id'), status: g_(out, 'status'), phase: g_(out, 'phase'),
+    offer_open: g_(out, 'offer_open'), evaluated_terms_source: g_(out, 'evaluated_terms_source'),
     your_role: g_(out, 'your_role'), payment_kind: g_(out, 'payment_kind'),
     ...(Object.hasOwn(out, 'settlement_mode') ? {settlement_mode: out.settlement_mode} : {}),
     offer: {from: g_(of, 'from'), note_issuer: {id: g_(ni, 'id'), handle: g_(ni, 'handle')},
