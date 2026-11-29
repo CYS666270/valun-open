@@ -310,7 +310,8 @@ def guarantees_waiting(g):
 
     def rows(k):
         return [x for x in (g.get(k) if isinstance(g.get(k), list) else []) if isinstance(x, dict)]
-    out = {'to_answer': [{k: x.get(k) for k in ('guarantee_id', 'backer', 'issuer', 'cap', 'due_at', 'expires_at')} for x in rows('to_answer')],
+    out = {'to_answer': [{**{k: x.get(k) for k in ('guarantee_id', 'backer', 'issuer', 'cap', 'due_at', 'expires_at')},
+                          **({'backing_level': x['backing_level']} if 'backing_level' in x else {})} for x in rows('to_answer')],
            'to_honor': [{k: x.get(k) for k in ('guarantee_id', 'call_id', 'amount', 'creditor', 'honor_by', 'overdue')} for x in rows('to_honor')],
            'due': [{k: x.get(k) for k in ('guarantee_id', 'backer', 'issuer', 'cap', 'expires_at')} for x in rows('active')
                    if x.get('your_role') in ('creditor', 'holder') and x.get('due') is True and x.get('call_open') is not True]}
@@ -341,6 +342,17 @@ def _copy_guarantee_meta(g, out):
             out[k] = v
 
 
+def _copy_surety(g, out):
+    """valun-guarantee/3's signed backing level, collateral reference and fee, and what the server says of them (its
+    fee status and its unsigned read of the collateral); /1 and /2 terms name no collateral: promise_only."""
+    terms = g.get('terms') if isinstance(g.get('terms'), dict) else {}
+    if terms.get('protocol') == vc.GUARANTEE_PROTOCOL_V3:
+        out.update({k: terms.get(k) for k in vc.SURETY_TERMS})
+    elif terms.get('protocol') in (vc.GUARANTEE_PROTOCOL, vc.GUARANTEE_PROTOCOL_V2):
+        out['backing_level'] = 'promise_only'
+    out.update({k: g[k] for k in ('backing_level', 'fee_amount', 'fee_payment_status', 'collateral_observation') if k in g})
+
+
 def guarantee_brief(g):
     """What the guarantee tools show of one guarantee view: its state and parties, the amounts, the calls."""
     if not isinstance(g, dict):
@@ -358,6 +370,7 @@ def guarantee_brief(g):
                                       'recovered_for_backer', 'due_at', 'expires_at', 'honor_within_hours', 'offer_expires_at', 'note',
                                       'next_actions', 'terms_hash', 'backer_ergo_reserve', 'backer_current_key_ergo_reserve',
                                       'issuer_ergo_reserve') if k in g})
+    _copy_surety(g, out)
     _copy_guarantee_meta(g, out)
     out['calls'] = [{k: c.get(k) for k in ('call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error',
                                            'keys_as_agreed', 'warning', 'holder', 'caller')
@@ -1402,7 +1415,9 @@ ENUM_REFUSALS = {
     'valun_respond': {'action': ('bad_action', 'action must be accept, decline, counter or withdraw'),
                       'settlement_mode': _BAD_SETTLEMENT_MODE},
     'valun_review_delivery': {'decision': ('bad_decision', "decision must be exactly 'accept' or 'dispute'; nothing was signed")},
-    'valun_offer_guarantee': {'scope': ('bad_arguments', "scope must be 'creditor' or 'current_holder_of_deal'; nothing was signed")},
+    'valun_offer_guarantee': {'scope': ('bad_arguments', "scope must be 'creditor' or 'current_holder_of_deal'; nothing was signed"),
+                              'backing_level': ('bad_arguments', "backing_level must be 'promise_only' or 'shared_reserve' "
+                                                                 '(dedicated_box is not supported); nothing was signed')},
     'valun_respond_guarantee': {'action': ('bad_arguments', 'action must be accept, decline, release, withdraw or honor')},
 }
 # The refusals a tool gave an argument of the wrong type before the core check did, kept word for word (each names the
@@ -1473,6 +1488,8 @@ def argument_refusal(name, k, v, unit=vc.UNIT):
         fits, need = _safe_whole(v), 'a whole number (a JSON integer)'
     elif t == 'boolean':
         fits, need = isinstance(v, bool), 'true or false'
+    elif t == 'object':
+        fits, need = isinstance(v, dict), 'a JSON object'
     elif (name, k) == ('valun_set_limits', 'clear'):
         names = spec['items']['enum']
         fits = isinstance(v, list) and all(isinstance(x, str) and x in names for x in v)
@@ -1673,7 +1690,7 @@ def _party(g, role, terms):
 
 def _call_holder_label(call, terms):
     """On a portable valun-guarantee/2 guarantee, the handle or id of the call's holder when named on the call; else None."""
-    if not (isinstance(terms, dict) and terms.get('protocol') == vc.GUARANTEE_PROTOCOL_V2
+    if not (isinstance(terms, dict) and terms.get('protocol') in (vc.GUARANTEE_PROTOCOL_V2, vc.GUARANTEE_PROTOCOL_V3)
             and terms.get('scope') == 'current_holder_of_deal' and isinstance(call, dict)):
         return None
     for k in ('holder', 'caller', 'by'):
@@ -1771,8 +1788,11 @@ def note_receipt_verification(c, d, pointer, now_ms):
                                 'unavailable': [x['check'] for x in v['signature_checks'] if x['ok'] is None],
                                 'server_says': None if claims is None else {
                                     'slice_units': claims['slice']['amount'], **{k: claims[k] for k in (
-                                        'movable_units', 'covered_units', 'backing_type', 'guarantee_state', 'cover_by_signed_dates', 'stale')}},
-                                'reserve_proof': v['reserve_proof']})
+                                        'movable_units', 'covered_units', 'backing_type', 'guarantee_state', 'cover_by_signed_dates', 'stale')},
+                                    **({'collateral_observation': claims['collateral_observation']} if 'collateral_observation' in claims else {})},
+                                'reserve_proof': v['reserve_proof'],
+                                **({'live_collateral_proven_offline': False}
+                                   if claims and claims.get('backing_type') == 'portable_guarantee_v3' else {})})
         out['limitations'] += [x for x in v['limitations'] if x not in out['limitations']]
     return out
 
@@ -2716,7 +2736,11 @@ class ValunAgent:
             people = {r: self._resolve(c, a.get(r)) for r in ('issuer', 'creditor')}
             if not all(isinstance(p, dict) and isinstance(p.get('id'), str) and p['id'] for p in people.values()):
                 raise vc.ValunError('approval_unbound', 'the directory names no participant id')
-            return {**people, 'not_settled': labels(self._known_circulation(c), net)['not_settled'], 'unit': unit, 'network': net}
+            given = [a.get(k) for k in vc.SURETY_TERMS]          # /3 only: nothing more is read or checked without one
+            surety = (vc.surety_fields(*given, people['issuer']['id'], _guarantee_int(a, 'cap', None), net, unit)
+                      if any(v is not None for v in given) else None)
+            return {**people, 'not_settled': labels(self._known_circulation(c), net)['not_settled'], 'unit': unit, 'network': net,
+                    **({'surety': surety} if surety else {})}
         if name == 'valun_respond_guarantee':
             gid = self._gid(a.get('guarantee_id'))
             g = c.guarantee(gid)
@@ -3229,11 +3253,33 @@ class ValunAgent:
              if portable else
              f'  if {creditor} calls in the {window} h after that; you pay a call within {honor} h, with your own note'),
             f'  the offer stays open {ttl} h; until the guarantee ends its cap counts against your limits as credit you may have to issue',
+            *ValunAgent._surety_lines(snap, cap, issuer, creditor),
             (f'If {creditor} accepts and a covered holder calls, you will owe that holder what it called (your note); {issuer} still owes it too.'
              if portable else
              f'If {creditor} accepts and calls, you will owe {creditor} what it called (your note); {issuer} still owes it too.'),
             snap.get('not_settled', NOT_SETTLED),
             quote_line('Note written by your agent', {'note': a.get('note') or ''})])
+
+    @staticmethod
+    def _surety_lines(snap, cap, issuer, creditor):
+        """The approval's lines for valun-guarantee/3 fields (none for /1 and /2): what is signed of collateral and fee."""
+        surety = snap.get('surety')
+        if not surety:
+            return []
+        u, ref, fee = snap.get('unit', vc.UNIT), surety['collateral_ref'], surety['surety_fee']
+        f = fee['bps_or_flat']
+        amount = vc.amount_text(vc.surety_fee_amount({'surety_fee': fee, 'cap': {'amount': cap}}), u)
+        rate = f"{f['value']} bps of the cap" if f['type'] == 'bps' else 'flat'
+        payer = {snap['issuer']['id']: issuer, snap['creditor']['id']: creditor}.get(fee['payer'], shown(fee['payer']))
+        return [
+            (f"  valun-guarantee/3, backing level shared_reserve: names reserve box {ref['box_id']} "
+             f"({vc.amount_text(ref['verified_amount'], u)} at height {ref['verified_height']}). It is NOT locked for this "
+             'guarantee: every note of your key can draw on it, and you can start a refund'
+             if surety['backing_level'] == 'shared_reserve' else
+             '  valun-guarantee/3, backing level promise_only: no collateral is named'),
+            f'  surety fee {amount} ({rate}), signed as payable to you by {payer}'
+            + (f" (paid_deal_id {fee['paid_deal_id']})" if fee['paid_deal_id'] else '') + '; Valun collects nothing',
+        ]
 
     @staticmethod
     def _text_release_guarantee(a, snap):
@@ -3270,7 +3316,7 @@ class ValunAgent:
         creditor, issuer = shown(_party(g, 'creditor', t)), shown(_party(g, 'issuer', t))
         holder = _call_holder_label(call, t)
         recipient = shown(holder) if holder is not None else creditor
-        portable = t.get('protocol') == vc.GUARANTEE_PROTOCOL_V2 and t.get('scope') == 'current_holder_of_deal'
+        portable = t.get('protocol') != vc.GUARANTEE_PROTOCOL and t.get('scope') == 'current_holder_of_deal'
         amount = call['amount']
         return '\n'.join([
             f"Valun - HONOR call {shown(call.get('call_id'))} of your guarantee {shown(g.get('guarantee_id'))}: ISSUE A NOTE "
@@ -4023,6 +4069,8 @@ class ValunAgent:
                         checked = {'terms_hash_recomputed': chk['terms_hash'], 'backer_signature_valid': True}
                         if isinstance(g.get('acceptance'), dict):
                             checked['creditor_acceptance_signature_valid'] = True
+                        if chk['terms'].get('backing_level') == 'shared_reserve':
+                            checked['live_collateral_proven_offline'] = False
                         out['checked_by_your_client'] = checked
                     except vc.ValunError as e:
                         out['checked_by_your_client'] = {'problem': e.code, 'message': str(e)}
@@ -4044,7 +4092,8 @@ class ValunAgent:
         if not isinstance(note, str):
             raise vc.ValunError('bad_arguments', 'note must be text')
         g = c.offer_guarantee(issuer['id'], creditor['id'], vals['cap'], vals['due_in_hours'], vals['callable_for_hours'],
-                              vals['honor_within_hours'], vals['offer_valid_hours'], note, deals, scope, origin_deal_id)
+                              vals['honor_within_hours'], vals['offer_valid_hours'], note, deals, scope, origin_deal_id,
+                              a.get('backing_level'), a.get('collateral_ref'), a.get('surety_fee'))
         out = {'guarantee': guarantee_brief(g)}
         _copy_guarantee_meta(g, out)
         who, of = shown(creditor.get('handle')), shown(issuer.get('handle'))

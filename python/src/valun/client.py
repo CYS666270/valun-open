@@ -121,6 +121,11 @@ GUARANTEE_COVERS_DEAL = 'issuer_payment_for_deal'
 GUARANTEE_SCOPES = ('creditor', 'current_holder_of_deal')
 GUARANTEE_ALLOCATION_FIFO = 'fifo'
 GUARANTEE_MAX_DEALS = 10
+# valun-guarantee/3 (fix inbox #92, #105; Phase 1): /2 terms that also sign a backing level, a collateral reference and a
+# surety fee. A shared reserve is not locked for the guarantee.
+GUARANTEE_PROTOCOL_V3 = 'valun-guarantee/3'
+GUARANTEE_BACKING_LEVELS = ('promise_only', 'shared_reserve')
+SURETY_TERMS = ('backing_level', 'collateral_ref', 'surety_fee')
 _DEAL_ID_RE = re.compile(r'vd_[0-9a-f]{16}')
 _ORIGIN_DEAL_ID_RE = re.compile(r'vd_[A-Za-z0-9_.:-]{1,61}\Z')
 GUARANTEE_HONORS_KEY = 'guarantee_honors'    # state[...][guarantee_id] = {cap, calls: {call_id: {amount, state, total, timestamp}}}
@@ -283,6 +288,67 @@ def _check_deal_ids(deals, code):
     if (not isinstance(deals, list) or not 1 <= len(deals) <= GUARANTEE_MAX_DEALS or len(set(deals)) != len(deals)
             or not all(isinstance(d, str) and _DEAL_ID_RE.fullmatch(d) for d in deals)):
         raise ValunError(code, f'deals must be 1 to {GUARANTEE_MAX_DEALS} different deal ids (vd_ + 16 hex)')
+
+
+def surety_fee_amount(terms):
+    """The fee valun-guarantee/3 terms name: flat, or ceil(cap x bps / 10000), once."""
+    f = terms['surety_fee']['bps_or_flat']
+    return f['amount'] if f['type'] == 'flat' else (terms['cap']['amount'] * f['value'] + 9999) // 10000
+
+
+def surety_problems(terms, network, unit):
+    """What is wrong with the fields valun-guarantee/3 adds to signed terms (backing_level, collateral_ref, surety_fee):
+    a list, empty when they are well formed. It says nothing about the box itself."""
+    def count(v):
+        return _nat(v) and v <= 2 ** 53 - 1
+
+    def shaped(o, *keys):
+        return isinstance(o, dict) and set(o) == set(keys)
+
+    def text(pattern, v):
+        return isinstance(v, str) and re.fullmatch(pattern, v) is not None
+
+    problems = []
+    level, ref = terms.get('backing_level'), terms.get('collateral_ref')
+    if level not in GUARANTEE_BACKING_LEVELS:
+        problems.append("backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported)")
+    elif level == 'promise_only':
+        if ref is not None or 'collateral_ref' not in terms:
+            problems.append('collateral_ref must be null for promise_only')
+    elif network != TESTNET or not (
+            shaped(ref, 'chain', 'box_id', 'contract_hash', 'verified_amount', 'verified_height', 'encumbrance_mode')
+            and ref['chain'] == 'ergo-testnet' and text(r'[0-9a-f]{64}', ref['box_id'])
+            and text(r'[0-9a-f]{64}', ref['contract_hash']) and count(ref['verified_amount'])
+            and count(ref['verified_height']) and ref['verified_height'] > 0 and ref['encumbrance_mode'] == 'shared'):
+        problems.append('shared_reserve needs collateral_ref {chain: ergo-testnet, box_id, contract_hash (64 hex), '
+                        'verified_amount (nanoERG), verified_height, encumbrance_mode: shared} on the testnet')
+    fee = terms.get('surety_fee')
+    f = fee.get('bps_or_flat') if isinstance(fee, dict) else None
+    priced = ((shaped(f, 'type', 'value') and f['type'] == 'bps' and count(f['value']) and f['value'] <= 10000)
+              or (shaped(f, 'type', 'amount', 'unit') and f['type'] == 'flat' and count(f['amount']) and f['unit'] == unit))
+    if not (shaped(fee, 'bps_or_flat', 'payer', 'paid_deal_id') and priced and text(r'vp_[0-9a-f]{12}', fee['payer'])
+            and (fee['paid_deal_id'] is None or text(r'vd_[0-9a-f]{16}', fee['paid_deal_id']))):
+        problems.append(f'surety_fee must be {{bps_or_flat: {{type: bps, value: 0 to 10000}} or {{type: flat, amount, unit: {unit}}}, '
+                        'payer (a participant id), paid_deal_id (null or a deal id)}')
+    return problems
+
+
+def surety_fields(backing_level, collateral_ref, surety_fee, issuer_id, cap, network, unit):
+    """The valun-guarantee/3 fields of an offer from its arguments, or None when none is given (the offer is then
+    valun-guarantee/1 or /2). Without surety_fee the fee is zero, naming the issuer. Refused before anything is signed
+    (bad_arguments)."""
+    if backing_level is None and collateral_ref is None and surety_fee is None:
+        return None
+    if backing_level is None:
+        raise ValunError('bad_arguments', "collateral_ref and surety_fee need backing_level ('promise_only' or "
+                                          "'shared_reserve'); nothing was signed")
+    fee = surety_fee if surety_fee is not None else {'bps_or_flat': {'type': 'bps', 'value': 0}, 'payer': issuer_id,
+                                                     'paid_deal_id': None}
+    fields = {'backing_level': backing_level, 'collateral_ref': collateral_ref, 'surety_fee': fee}
+    problems = surety_problems({**fields, 'cap': {'amount': cap, 'unit': unit}}, network, unit)
+    if problems:
+        raise ValunError('bad_arguments', f"{'; '.join(problems)}; nothing was signed")
+    return fields
 
 
 def check_guarantee_scope(scope, origin_deal_id, deals=None):
@@ -2497,13 +2563,15 @@ class Client:
 
     def _guarantees_offered(self):
         # GET /info itself (it pins a profile not pinned yet), not _features(), which serves such a profile as 0.3 did.
-        if 'guarantees/1' not in _features_of(self.info()):
+        info = self.info()
+        if 'guarantees/1' not in _features_of(info):
             raise ValunError('feature_unavailable', 'this Valun server offers no guarantees (GET /info features has no '
                                                     'guarantees/1); nothing was signed')
+        return info
 
     def verify_guarantee(self, g, role=None):
         """The terms of a guarantee view, checked before anything is signed for it: they hash to terms_hash, are
-        valun-guarantee/1 or valun-guarantee/2 for this network and its tracker, cover the agreed debt or origin deal up
+        valun-guarantee/1, /2 or /3 for this network and its tracker, cover the agreed debt or origin deal up
         to a whole cap in this network's unit, name this agent (as `role`, when given; or 'holder' on an accepted
         current_holder_of_deal guarantee) with its current key, and the backer's offer signature verifies under the
         backer key the terms name, which must be the backer's registered key. Returns {'terms_hash', 'terms', 'role'}."""
@@ -2514,13 +2582,15 @@ class Client:
         if h != g.get('terms_hash'):
             raise ValunError('hash_mismatch', "the guarantee's terms do not hash to its terms_hash; refusing to sign")
         proto = t.get('protocol')
-        if proto not in (GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOL_V2) or t.get('network') != self.network:
+        if proto not in (GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOL_V2, GUARANTEE_PROTOCOL_V3) or t.get('network') != self.network:
             raise ValunError('wrong_network', 'the guarantee is for a different network or protocol')
         info = self._network_info()
         if t.get('tracker_nft_id') != info['tracker_nft_id'] or t.get('denomination') != info['denomination']:
             raise ValunError('wrong_tracker', 'the guarantee names a different tracker or unit than this network')
         cap = t.get('cap') if isinstance(t.get('cap'), dict) else {}
         cap_ok = _nat(cap.get('amount')) and cap['amount'] > 0 and cap.get('unit') == self.unit
+        if proto != GUARANTEE_PROTOCOL_V3 and any(k in t for k in SURETY_TERMS):
+            raise ValunError('bad_terms', f'{proto} terms cannot carry valun-guarantee/3 fields')
         if proto == GUARANTEE_PROTOCOL:
             if t.get('covers') not in (GUARANTEE_COVERS, GUARANTEE_COVERS_DEALS) or not cap_ok:
                 raise ValunError('bad_terms', 'the guarantee does not cover issuer_debt_to_creditor or issuer_payment_for_deals up to a whole cap in this network\'s unit')
@@ -2533,7 +2603,7 @@ class Client:
         else:
             scope = t.get('scope')
             if not isinstance(scope, str) or scope not in GUARANTEE_SCOPES or not cap_ok:
-                raise ValunError('bad_terms', "valun-guarantee/2 terms must name scope 'creditor' or 'current_holder_of_deal' and a whole cap in this network's unit")
+                raise ValunError('bad_terms', f"{proto} terms must name scope 'creditor' or 'current_holder_of_deal' and a whole cap in this network's unit")
             if scope == 'current_holder_of_deal':
                 oid = t.get('origin_deal_id')
                 if (not isinstance(oid, str) or not _ORIGIN_DEAL_ID_RE.fullmatch(oid)
@@ -2542,16 +2612,20 @@ class Client:
                     raise ValunError('bad_terms', "current_holder_of_deal terms must name origin_deal_id ('vd_...'), covers 'issuer_payment_for_deal' and allocation 'fifo'")
             else:
                 if t.get('covers') not in (GUARANTEE_COVERS, GUARANTEE_COVERS_DEALS) or 'origin_deal_id' in t or 'allocation' in t:
-                    raise ValunError('bad_terms', "creditor-scoped valun-guarantee/2 terms cannot name origin_deal_id or allocation and must cover issuer_debt_to_creditor or issuer_payment_for_deals")
+                    raise ValunError('bad_terms', f"creditor-scoped {proto} terms cannot name origin_deal_id or allocation and must cover issuer_debt_to_creditor or issuer_payment_for_deals")
                 if t.get('covers') == GUARANTEE_COVERS_DEALS:
                     _check_deal_ids(t.get('deals'), 'bad_terms')
                 elif 'deals' in t:
                     raise ValunError('bad_terms', 'the guarantee names deals but does not cover issuer_payment_for_deals')
+        if proto == GUARANTEE_PROTOCOL_V3:
+            problems = surety_problems(t, self.network, self.unit)
+            if problems:
+                raise ValunError('bad_terms', '; '.join(problems))
         parties = {r: t.get(r) for r in ('backer', 'issuer', 'creditor')}
         if not all(isinstance(x, dict) and isinstance(x.get('id'), str) and _is_pubkey(x.get('pubkey')) for x in parties.values()):
             raise ValunError('bad_terms', 'the guarantee must name a backer, an issuer and a creditor, each with its key')
         accepted = g.get('state') in ('active', 'expired', 'released') or isinstance(g.get('acceptance'), dict)
-        portable = proto == GUARANTEE_PROTOCOL_V2 and t.get('scope') == 'current_holder_of_deal'
+        portable = proto != GUARANTEE_PROTOCOL and t.get('scope') == 'current_holder_of_deal'
         mine = [r for r, x in parties.items() if x['id'] == self.participant_id]
         if not mine and portable and accepted and self.participant_id and g.get('your_role') == 'holder':
             mine = ['holder']
@@ -2578,12 +2652,14 @@ class Client:
         return {'terms_hash': h, 'terms': t, 'role': r}
 
     def build_guarantee_terms(self, issuer_id, creditor_id, cap, due_in_hours, callable_for_hours=168, honor_within_hours=24,
-                              offer_valid_hours=24, note='', deals=None, scope=None, origin_deal_id=None):
+                              offer_valid_hours=24, note='', deals=None, scope=None, origin_deal_id=None,
+                              backing_level=None, collateral_ref=None, surety_fee=None):
         """The terms of a guarantee this agent offers as backer: the issuer's and the creditor's registered keys, the cap
         in this network's unit, callable from due_in_hours from now for callable_for_hours, honored within
         honor_within_hours, open for offer_valid_hours (never past the expiry). With `deals` (1 to 10 deal ids, in which
         the issuer pays the creditor), it covers only what is unpaid of those deals (fix inbox #29). With
-        scope='current_holder_of_deal' and origin_deal_id='vd_...', builds valun-guarantee/2 portable cover (#195b)."""
+        scope='current_holder_of_deal' and origin_deal_id='vd_...', builds valun-guarantee/2 portable cover (#195b).
+        With backing_level (and collateral_ref, surety_fee: surety_fields), valun-guarantee/3 of either scope."""
         check_guarantee_scope(scope, origin_deal_id, deals)
         if deals is not None:
             _check_deal_ids(deals, 'bad_arguments')
@@ -2596,11 +2672,12 @@ class Client:
         if issuer_id == creditor_id or self.participant_id in (issuer_id, creditor_id):
             raise ValunError('bad_arguments', 'the issuer, the creditor and you (the backer) must be three different participants')
         portable = scope == 'current_holder_of_deal'
+        surety = surety_fields(backing_level, collateral_ref, surety_fee, issuer_id, cap, self.network, self.unit)
         info = self._network_info()
         now = datetime.now(timezone.utc)
         due = now + timedelta(hours=due_in_hours)
         expires = due + timedelta(hours=callable_for_hours)
-        return {'protocol': GUARANTEE_PROTOCOL_V2 if portable else GUARANTEE_PROTOCOL,
+        return {'protocol': GUARANTEE_PROTOCOL_V3 if surety else GUARANTEE_PROTOCOL_V2 if portable else GUARANTEE_PROTOCOL,
                 'network': self.network, 'tracker_nft_id': info['tracker_nft_id'],
                 'denomination': info['denomination'], 'guarantee_id': 'vg_' + secrets.token_hex(8), 'nonce': secrets.token_hex(16),
                 'backer': {'id': self.participant_id, 'pubkey': self.pubkey},
@@ -2609,16 +2686,27 @@ class Client:
                 'cap': {'amount': int(cap), 'unit': self.unit},
                 'covers': GUARANTEE_COVERS_DEAL if portable else (GUARANTEE_COVERS_DEALS if deals is not None else GUARANTEE_COVERS),
                 **({'scope': 'current_holder_of_deal', 'origin_deal_id': origin_deal_id, 'allocation': GUARANTEE_ALLOCATION_FIFO} if portable else {}),
+                **({'scope': 'creditor'} if surety and not portable else {}),
                 **({'deals': list(deals)} if deals is not None else {}),
+                **(surety or {}),
                 'due_at': _iso(due), 'expires_at': _iso(expires), 'honor_within_hours': int(honor_within_hours),
                 'offer_expires_at': _iso(min(now + timedelta(hours=offer_valid_hours), expires)), 'note': note}
 
     def offer_guarantee(self, issuer_id, creditor_id, cap, due_in_hours, callable_for_hours=168, honor_within_hours=24,
-                        offer_valid_hours=24, note='', deals=None, scope=None, origin_deal_id=None):
-        """Offer a guarantee as its backer (build_guarantee_terms), signed with statement guarantee-offer."""
-        self._guarantees_offered()
+                        offer_valid_hours=24, note='', deals=None, scope=None, origin_deal_id=None,
+                        backing_level=None, collateral_ref=None, surety_fee=None):
+        """Offer a guarantee as its backer (build_guarantee_terms), signed with statement guarantee-offer. With
+        backing_level 'promise_only' or 'shared_reserve', valun-guarantee/3: shared_reserve also takes collateral_ref
+        (chain and contract_hash as GET /info guarantees.collateral gives them, the box_id of a reserve of your key, its
+        value, the node's block height now, encumbrance_mode 'shared'), which the server checks. Nothing locks the box
+        for the guarantee."""
+        info = self._guarantees_offered()
         t = self.build_guarantee_terms(issuer_id, creditor_id, cap, due_in_hours, callable_for_hours, honor_within_hours,
-                                       offer_valid_hours, note, deals, scope, origin_deal_id)
+                                       offer_valid_hours, note, deals, scope, origin_deal_id,
+                                       backing_level, collateral_ref, surety_fee)
+        offered = info.get('guarantees') if isinstance(info.get('guarantees'), dict) else {}
+        if t['protocol'] == GUARANTEE_PROTOCOL_V3 and GUARANTEE_PROTOCOL_V3 not in (offered.get('supported_protocols') or []):
+            raise ValunError('feature_unavailable', 'this Valun server takes no valun-guarantee/3 offers; nothing was signed')
         h = terms_hash(t)
         return self.request('POST', '/pilot/v1/guarantees', {'terms': t, 'terms_hash': h, 'signature': self._sign(statement('guarantee-offer', h))})
 
@@ -2630,10 +2718,17 @@ class Client:
             raise ValunError('stale_terms', 'the guarantee is not the one you reviewed; read it again (valun_guarantees) first')
         return g, chk
 
-    def accept_guarantee(self, guarantee_id, expected_terms_hash=None):
-        """Accept a guarantee offered to this agent as its creditor (it commits the creditor to nothing)."""
+    def accept_guarantee(self, guarantee_id, expected_terms_hash=None, accept_fee=False):
+        """Accept a guarantee offered to this agent as its creditor (it commits the creditor to nothing). Terms
+        (valun-guarantee/3) that name this agent as payer of a surety fee are refused unless accept_fee: signing them
+        would agree to pay it."""
         _g, chk = self._checked_guarantee(guarantee_id, 'creditor', expected_terms_hash)
-        h = chk['terms_hash']
+        t, h = chk['terms'], chk['terms_hash']
+        if (not accept_fee and t.get('protocol') == GUARANTEE_PROTOCOL_V3 and t['surety_fee']['payer'] == self.participant_id
+                and surety_fee_amount(t) > 0):
+            raise ValunError('fee_commitment', f'these terms name you as payer of a surety fee of '
+                                               f'{amount_text(surety_fee_amount(t), self.unit)}: accepting would agree to pay '
+                                               'it, so nothing was signed (decline it, or ask your owner)')
         return self.request('POST', f'/pilot/v1/guarantees/{_seg(guarantee_id)}/accept', {'terms_hash': h, 'signature': self._sign(statement('guarantee-accept', h))})
 
     def decline_guarantee(self, guarantee_id, reason=''):
@@ -2701,7 +2796,7 @@ class Client:
         if c.get('state') not in ('open', 'failed') or not isinstance(cid, str) or not re.fullmatch(r'vgc_[0-9a-f]{16}', cid) or not (_nat(amount) and amount > 0):
             raise ValunError('wrong_state', f'call {cid} is {c.get("state")}; nothing to honor')
         call_text = statement('guarantee-call', h, cid, str(amount))
-        portable = t.get('protocol') == GUARANTEE_PROTOCOL_V2 and t.get('scope') == 'current_holder_of_deal'
+        portable = t.get('protocol') != GUARANTEE_PROTOCOL and t.get('scope') == 'current_holder_of_deal'
         if not portable:
             creditor_id = t['creditor']['id']
             recipient_pk = self._registered_key(creditor_id)

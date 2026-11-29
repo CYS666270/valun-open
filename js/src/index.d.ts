@@ -44,6 +44,40 @@ export interface Terms {
 /** What completing a deal does to what is owed (#265). 'discharge' is not available on any server. */
 export type SettlementMode = 'additional' | 'rollover' | 'discharge';
 export const SETTLEMENT_MODES: readonly SettlementMode[];
+
+// valun-guarantee/3 (fix inbox #92, #105; Phase 1): /2 terms that also sign a backing level, a collateral reference and a
+// surety fee. A shared reserve is not locked for the guarantee.
+export const GUARANTEE_PROTOCOL_V3: 'valun-guarantee/3';
+export type GuaranteeBackingLevel = 'promise_only' | 'shared_reserve';
+export const GUARANTEE_BACKING_LEVELS: readonly GuaranteeBackingLevel[];
+export interface CollateralRef {
+  chain: 'ergo-testnet';
+  box_id: string;
+  contract_hash: string;
+  /** The box's value in nanoERG at verified_height; not an allocation or a collectible amount. */
+  verified_amount: number;
+  verified_height: number;
+  encumbrance_mode: 'shared';
+}
+export interface SuretyFee {
+  bps_or_flat: {type: 'bps'; value: number} | {type: 'flat'; amount: number; unit: string};
+  payer: string;
+  paid_deal_id: string | null;
+}
+/** The server's unsigned read of a shared reserve: never an amount for one holder, nothing locked. */
+export interface CollateralObservation {
+  status: 'verified' | 'unavailable' | 'unconfirmed' | 'unknown';
+  checked_at: string;
+  tip_height: number | null;
+  box_id?: string;
+  available_amount: 0 | null;
+  exclusively_locked: 0 | null;
+  reason: string;
+}
+export function suretyFields(backingLevel: unknown, collateralRef: unknown, suretyFee: unknown, issuerId: string, cap: number, network: string,
+  unit: string): {backing_level: GuaranteeBackingLevel; collateral_ref: CollateralRef | null; surety_fee: SuretyFee} | null;
+export function suretyFeeAmount(terms: {cap: {amount: number}; surety_fee: SuretyFee}): number;
+export function suretyProblems(terms: Record<string, unknown>, network: string, unit: string): string[];
 /** Do these terms say settlement_mode 'rollover'? For views; nothing is signed on this alone (settlementOf). */
 export function isRollover(terms: unknown): boolean;
 /**
@@ -681,8 +715,9 @@ export class Client {
   buildGuaranteeTerms(request: OfferGuaranteeRequest): Promise<GuaranteeTerms>;
   /** Offer a guarantee as its backer (statement guarantee-offer). */
   offerGuarantee(request: OfferGuaranteeRequest): Promise<GuaranteeView>;
-  /** Accept one as its creditor (it commits the creditor to nothing). */
-  acceptGuarantee(guaranteeId: string, options?: {expectedTermsHash?: string}): Promise<GuaranteeView>;
+  /** Accept one as its creditor (it commits the creditor to nothing). Terms naming you as payer of a /3 surety fee are
+   * refused (fee_commitment) unless acceptFee. */
+  acceptGuarantee(guaranteeId: string, options?: {expectedTermsHash?: string; acceptFee?: boolean}): Promise<GuaranteeView>;
   declineGuarantee(guaranteeId: string, reason?: string): Promise<GuaranteeView>;
   withdrawGuarantee(guaranteeId: string): Promise<GuaranteeView>;
   /** End an accepted one as its creditor: it can no longer be called. */
@@ -937,7 +972,8 @@ export namespace records {
 // ---------------------------------------------------------------------------------------------------------------------
 // Note receipts (valun-note-receipt/1)
 // ---------------------------------------------------------------------------------------------------------------------
-export type NoteReceiptBackingType = 'none' | 'creditor_bound_not_portable' | 'portable_guarantee_v2' | 'ergo_reserve' | 'sats_htlc_lock';
+export type NoteReceiptBackingType = 'none' | 'creditor_bound_not_portable' | 'portable_guarantee_v2' | 'portable_guarantee_v3' | 'ergo_reserve'
+  | 'sats_htlc_lock';
 export interface NoteReceiptParty { id: string; handle: string; pubkey: string }
 /** One holder's slice of one deal's note, as GET /deals/{id}/receipt gives it. Unsigned parts are the server's word. */
 export interface NoteReceipt {
@@ -954,7 +990,9 @@ export interface NoteReceipt {
   };
   transfer_chain: Array<Record<string, unknown>>;
   backing: {type: NoteReceiptBackingType; terms?: Record<string, unknown> | null; terms_hash?: string | null;
-    offer_signature?: string | null; accept_signature?: string | null; covered_units?: number; evidence?: unknown};
+    offer_signature?: string | null; accept_signature?: string | null; covered_units?: number; evidence?: unknown;
+    /** portable_guarantee_v3 only: the server's unsigned read of the collateral (null: none, or not disclosed). */
+    collateral_observation?: CollateralObservation | null};
   server_attestation: {signed: false; as_of: string; journal_seq: number; tracker_state: string | null; movable_units: number;
     covered_units: number; guarantee_state: string | null; [key: string]: unknown};
 }
@@ -971,9 +1009,14 @@ export interface NoteReceiptVerification {
     holder: {id: string; handle: string | null; pubkey: string}; slice: NoteReceipt['slice']; backing_type: NoteReceiptBackingType;
     as_of: string | null; age_seconds: number | null; stale: boolean; journal_seq: number | null; tracker_state: string | null;
     movable_units: number | null; covered_units: number | null; guarantee_state: string | null;
-    cover_by_signed_dates: 'within_window' | 'before_due' | 'expired' | null; contradictions: string[]};
-  /** 'unverified': reserve or HTLC evidence, which nothing verifies yet (never treat it as funded). */
+    cover_by_signed_dates: 'within_window' | 'before_due' | 'expired' | null; contradictions: string[];
+    /** portable_guarantee_v3 only; unsigned. */
+    collateral_observation?: Record<string, unknown> | null};
+  /** 'unverified': reserve or HTLC evidence, or a signed shared reserve reference, which nothing verifies yet (never treat
+   * it as funded). */
   reserve_proof: 'unavailable' | 'unverified';
+  /** Always false: signatures never show a box's state. */
+  live_collateral_proven_offline: false;
   limitations: string[];
 }
 /**
@@ -1166,9 +1209,13 @@ export function utf8(text: string): Bytes;
 // ---------------------------------------------------------------------------------------------------------------------
 // Agent tools: the nine Valun tools of the Python reference (agent.py, schemas.py, measure.py, sandbox.py)
 // ---------------------------------------------------------------------------------------------------------------------
-/** valun-guarantee/1 or valun-guarantee/2 terms (fix inbox #18, #195b). */
+/** valun-guarantee/1, /2 or /3 terms (fix inbox #18, #195b, #92). */
 export interface GuaranteeTerms {
-  protocol: 'valun-guarantee/1' | 'valun-guarantee/2';
+  protocol: 'valun-guarantee/1' | 'valun-guarantee/2' | 'valun-guarantee/3';
+  /** valun-guarantee/3 only: the signed backing level, collateral reference (null for promise_only) and surety fee. */
+  backing_level?: GuaranteeBackingLevel;
+  collateral_ref?: CollateralRef | null;
+  surety_fee?: SuretyFee;
   network: string;
   tracker_nft_id: string;
   denomination: string;
@@ -1210,6 +1257,11 @@ export interface GuaranteeView extends Record<string, unknown> {
   scope?: 'creditor' | 'current_holder_of_deal';
   origin_deal_id?: string;
   your_covered_units?: number | null;
+  /** valun-guarantee/3 views. */
+  backing_level?: GuaranteeBackingLevel;
+  fee_amount?: number;
+  fee_payment_status?: 'verified' | 'unverified';
+  collateral_observation?: CollateralObservation | null;
   follows_note_transfers?: boolean;
   portable_backing?: Record<string, unknown> | null;
   calls: Array<Record<string, unknown>>;
@@ -1232,6 +1284,15 @@ export interface OfferGuaranteeRequest {
   originDealId?: string | null;
   /** Snake-case alias for originDealId. */
   origin_deal_id?: string | null;
+  /** valun-guarantee/3 (any of the three makes /3; backingLevel is then required). Snake-case aliases too. */
+  backingLevel?: GuaranteeBackingLevel | null;
+  backing_level?: GuaranteeBackingLevel | null;
+  /** Required with 'shared_reserve' (testnet). */
+  collateralRef?: CollateralRef | null;
+  collateral_ref?: CollateralRef | null;
+  /** Default: no fee, naming the issuer. */
+  suretyFee?: SuretyFee | null;
+  surety_fee?: SuretyFee | null;
 }
 
 /** A participant as a budget card or a check names it. */

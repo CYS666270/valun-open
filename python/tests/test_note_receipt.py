@@ -73,7 +73,9 @@ class Vectors(unittest.TestCase):
 
     def test_the_outcome_keeps_server_claims_apart_and_says_its_limits(self):
         r = records.verify_note_receipt(RECEIPTS['holder_by_transfer'], now_ms=NOW)
-        self.assertEqual(set(r), {'valid', 'status', 'signature_checks', 'errors', 'server_claims', 'reserve_proof', 'limitations'})
+        self.assertEqual(set(r), {'valid', 'status', 'signature_checks', 'errors', 'server_claims', 'reserve_proof',
+                                  'live_collateral_proven_offline', 'limitations'})
+        self.assertIs(r['live_collateral_proven_offline'], False)
         claims = r['server_claims']
         self.assertIs(claims['signed'], False)
         self.assertEqual((claims['covered_units'], claims['movable_units'], claims['slice']['amount']), (40_000, 40_000, 40_000))

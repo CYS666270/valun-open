@@ -44,6 +44,50 @@ export function retiredPilot(state, serverNetwork) {
   return profileNetwork(state) === NETWORK && typeof serverNetwork === 'string' && serverNetwork !== NETWORK;
 }
 export const PROTOCOL = 'valun-deal/1';
+
+// valun-guarantee/3 (fix inbox #92, #105; Phase 1): /2 terms that also sign a backing level, a collateral reference and a
+// surety fee. A shared reserve is not locked for the guarantee. The Python client's surety_problems and surety_fee_amount.
+export const GUARANTEE_PROTOCOL_V3 = 'valun-guarantee/3';
+export const GUARANTEE_BACKING_LEVELS = Object.freeze(['promise_only', 'shared_reserve']);
+
+/** The fee valun-guarantee/3 terms name: flat, or ceil(cap x bps / 10000), once. */
+export function suretyFeeAmount(terms) {
+  const f = terms.surety_fee.bps_or_flat;
+  return f.type === 'flat' ? f.amount : Number((BigInt(terms.cap.amount) * BigInt(f.value) + 9999n) / 10000n);
+}
+
+/**
+ * What is wrong with the fields valun-guarantee/3 adds to signed terms (backing_level, collateral_ref, surety_fee): a
+ * list, empty when they are well formed. It says nothing about the box itself.
+ */
+export function suretyProblems(terms, network, unit) {
+  const isObj = o => o !== null && typeof o === 'object' && !Array.isArray(o);
+  const own = (o, k) => (isObj(o) && Object.hasOwn(o, k) ? o[k] : null);
+  const count = v => Number.isSafeInteger(v) && v >= 0;
+  const shaped = (o, ...keys) => isObj(o) && Object.keys(o).sort().join() === keys.sort().join();
+  const text = (re, v) => typeof v === 'string' && re.test(v);
+  const problems = [];
+  const level = own(terms, 'backing_level'), ref = own(terms, 'collateral_ref');
+  if (!GUARANTEE_BACKING_LEVELS.includes(level)) {
+    problems.push("backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported)");
+  } else if (level === 'promise_only') {
+    if (ref !== null || !Object.hasOwn(terms, 'collateral_ref')) problems.push('collateral_ref must be null for promise_only');
+  } else if (network !== TESTNET || !(shaped(ref, 'chain', 'box_id', 'contract_hash', 'verified_amount', 'verified_height', 'encumbrance_mode')
+      && ref.chain === 'ergo-testnet' && text(/^[0-9a-f]{64}$/, ref.box_id) && text(/^[0-9a-f]{64}$/, ref.contract_hash)
+      && count(ref.verified_amount) && count(ref.verified_height) && ref.verified_height > 0 && ref.encumbrance_mode === 'shared')) {
+    problems.push('shared_reserve needs collateral_ref {chain: ergo-testnet, box_id, contract_hash (64 hex), '
+      + 'verified_amount (nanoERG), verified_height, encumbrance_mode: shared} on the testnet');
+  }
+  const fee = own(terms, 'surety_fee'), f = own(fee, 'bps_or_flat');
+  const priced = (shaped(f, 'type', 'value') && f.type === 'bps' && count(f.value) && f.value <= 10000)
+    || (shaped(f, 'type', 'amount', 'unit') && f.type === 'flat' && count(f.amount) && f.unit === unit);
+  if (!(shaped(fee, 'bps_or_flat', 'payer', 'paid_deal_id') && priced && text(/^vp_[0-9a-f]{12}$/, fee.payer)
+      && (fee.paid_deal_id === null || text(/^vd_[0-9a-f]{16}$/, fee.paid_deal_id)))) {
+    problems.push(`surety_fee must be {bps_or_flat: {type: bps, value: 0 to 10000} or {type: flat, amount, unit: ${unit}}, `
+      + 'payer (a participant id), paid_deal_id (null or a deal id)}');
+  }
+  return problems;
+}
 export const UNIT = 'PC';
 /** An amount as people read it, in its network's unit: '3 PC' on the pilot; '3000000 nanoERG (0.003 tERG)' on the
  *  testnet (exact: whole nanoERG to tERG by integer arithmetic). Anything but a whole number is shown as is, as

@@ -2,17 +2,17 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
-  "agent.py": "06ae65cf63a8a14b0136b59be45ea308d07c282d4ff1d180981f068e680afff8",
+  "agent.py": "cc494a5d29a0a03a7039d2d3dedccaa79e657a8a49fd20b993b71f41fc3b1ad5",
   "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "d355d616b291eb9cb0cde54a393bd9171a36b0dc3a70ce989a003967d293f67a",
+  "client.py": "4397389cd7eb864201061e4632ab489a38c646d617205afad0151b6577182d7b",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "mcp_server.py": "941e2b2bd72300f641ff8dc2c51a2f7325adc283c0a581217da11c90ced43e96",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "f4d99834f657f4c5f19429f45c2ddac505ed95c4b2867188c66898e47d4c4683",
-  "records.py": "1107302090d3737f70dfe0dfa0c69a171eefd4de3cad6b8caa8cf64d95e75249",
+  "records.py": "3abbb839aacf7cb5620f0cf8d99e0fdc204ddc7d9bbf0177379fb02bf1018b07",
   "sandbox.py": "4c32b047422d0c79d022507a64f1a380f4770e39cc0bfbb263a6c16c52ef6255",
-  "schemas.py": "32dc802a2246ea74c35506e14edf0054304c3fa92d7b45c23b78ae5bb11c6b01"
+  "schemas.py": "c683e29e9e207c414a6808c8b5fd93358b8bf165db73cc3ebe94b657bafaf4ca"
  },
  "base": "https://valun.invalid",
  "t0_ms": 1793966400000,
@@ -65359,6 +65359,7 @@
       "note": "backs frank for the briefs",
       "next_actions": [],
       "terms_hash": "6c73b31e3661a65bc909cc876137f3dcd32042c696c4191bd5036cdf97b57b73",
+      "backing_level": "promise_only",
       "calls": []
      },
      {
@@ -65383,6 +65384,7 @@
       "note": "backs frank for the briefs",
       "next_actions": [],
       "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+      "backing_level": "promise_only",
       "calls": []
      }
     ],
@@ -65567,6 +65569,7 @@
     "note": "backs frank for the briefs",
     "next_actions": [],
     "terms_hash": "6c73b31e3661a65bc909cc876137f3dcd32042c696c4191bd5036cdf97b57b73",
+    "backing_level": "promise_only",
     "calls": [],
     "terms": {
      "protocol": "valun-guarantee/1",
@@ -65802,6 +65805,7 @@
     "note": "backs frank for the briefs",
     "next_actions": [],
     "terms_hash": "6c73b31e3661a65bc909cc876137f3dcd32042c696c4191bd5036cdf97b57b73",
+    "backing_level": "promise_only",
     "calls": [],
     "terms": {
      "protocol": "valun-guarantee/1",
@@ -66083,6 +66087,7 @@
      "note": "backs frank for the briefs",
      "next_actions": [],
      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+     "backing_level": "promise_only",
      "calls": []
     },
     "what_happens_next": "bob can accept or decline it. Once it is due, it can call what frank still owes it, up to the cap. If bob calls it, you pay each call with your own note to bob, which is recorded at once and never held for your owner, even with console approvals."
@@ -66408,6 +66413,7 @@
      "note": "backs frank for the briefs",
      "next_actions": [],
      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+     "backing_level": "promise_only",
      "calls": []
     },
     "what_happens_next": "Your signed guarantee offer waits for your owner before bob can see it. Your owner approves or rejects it in the owner console, https://valun.invalid/pilot#owner (guarantee vg_2b2b2b2b2b2b2b2b) before 2026-11-07T12:00:00.000Z. Its cap of 5 PC counts against your total-owed limit while it waits. Tell your owner that approving is their last step: If bob calls it, you pay each call with your own note to bob, which is recorded at once and never held for your owner, even with console approvals.",
@@ -66858,6 +66864,7 @@
      "note": "backs frank for the briefs",
      "next_actions": [],
      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+     "backing_level": "promise_only",
      "calls": []
     },
     "what_happens_next": "bob can accept or decline it. Once it is due, it can call what frank still owes it, up to the cap. If bob calls it, you pay each call with your own note to bob, which is recorded at once and never held for your owner, even with console approvals."
@@ -68087,6 +68094,7 @@
      "note": "backs frank for the briefs",
      "next_actions": [],
      "terms_hash": "6c73b31e3661a65bc909cc876137f3dcd32042c696c4191bd5036cdf97b57b73",
+     "backing_level": "promise_only",
      "calls": []
     }
    },
@@ -68568,6 +68576,7 @@
      "note": "backs frank for the briefs",
      "next_actions": [],
      "terms_hash": "6c73b31e3661a65bc909cc876137f3dcd32042c696c4191bd5036cdf97b57b73",
+     "backing_level": "promise_only",
      "calls": []
     }
    },
@@ -68870,6 +68879,7 @@
      "note": "backs frank for the briefs",
      "next_actions": [],
      "terms_hash": "6c73b31e3661a65bc909cc876137f3dcd32042c696c4191bd5036cdf97b57b73",
+     "backing_level": "promise_only",
      "calls": []
     },
     "what_happened": "You released the guarantee: it ends, and its calls not yet honored are void. A release is never held for your owner in the owner console."
@@ -69248,6 +69258,7 @@
      "note": "backs frank for the briefs",
      "next_actions": [],
      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+     "backing_level": "promise_only",
      "calls": [
       {
        "call_id": "vgc_3c3c3c3c3c3c3c3c",
@@ -70459,6 +70470,7 @@
      "note": "backs frank for the briefs",
      "next_actions": [],
      "terms_hash": "6c73b31e3661a65bc909cc876137f3dcd32042c696c4191bd5036cdf97b57b73",
+     "backing_level": "promise_only",
      "calls": [
       {
        "call_id": "vgc_0101010101010101",
@@ -94480,6 +94492,138 @@
    "bind_requests": []
   },
   {
+   "name": "arguments: valun_offer_guarantee backing_level=\"Accept\", of another type",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "sandbox-exact",
+    "creditor": "sandbox-mallory",
+    "cap": 1,
+    "due_in_hours": 0,
+    "backing_level": "Accept"
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "unknown_participant"
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    }
+   ]
+  },
+  {
+   "name": "arguments: valun_offer_guarantee backing_level=7, of another type",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "sandbox-exact",
+    "creditor": "sandbox-mallory",
+    "cap": 1,
+    "due_in_hours": 0,
+    "backing_level": 7
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "unknown_participant"
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    }
+   ]
+  },
+  {
    "name": "arguments: valun_respond_guarantee guarantee_id=\"vg_1\", of another type",
    "tool": "valun_respond_guarantee",
    "args": {
@@ -103635,6 +103779,7 @@
      "note": "backs frank for the briefs",
      "next_actions": [],
      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+     "backing_level": "promise_only",
      "calls": [
       {
        "call_id": "vgc_3c3c3c3c3c3c3c3c",
@@ -104118,6 +104263,7 @@
      "note": "backs frank for the briefs",
      "next_actions": [],
      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+     "backing_level": "promise_only",
      "calls": [
       {
        "call_id": "vgc_3c3c3c3c3c3c3c3c",
@@ -114093,6 +114239,7 @@
      "note": "portable cover",
      "next_actions": [],
      "terms_hash": "95e4a19d4918178556319edebc15d66d2666dd897a18046a76c9c8640cfe5b0b",
+     "backing_level": "promise_only",
      "scope": "current_holder_of_deal",
      "origin_deal_id": "vd_9999999999999999",
      "follows_note_transfers": true,
@@ -114759,6 +114906,7 @@
      "release"
     ],
     "terms_hash": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112",
+    "backing_level": "promise_only",
     "scope": "current_holder_of_deal",
     "origin_deal_id": "vd_9999999999999999",
     "your_covered_units": 3,
@@ -115135,6 +115283,7 @@
       "release"
      ],
      "terms_hash": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112",
+     "backing_level": "promise_only",
      "scope": "current_holder_of_deal",
      "origin_deal_id": "vd_9999999999999999",
      "your_covered_units": 3,
@@ -115506,6 +115655,7 @@
       "release"
      ],
      "terms_hash": "eb34145cc0eb96b38633668cf4925b4523e9d53d4df4ce6c726e80c74a709112",
+     "backing_level": "promise_only",
      "scope": "current_holder_of_deal",
      "origin_deal_id": "vd_9999999999999999",
      "your_covered_units": 0,
@@ -115920,6 +116070,7 @@
      "note": "portable cover",
      "next_actions": [],
      "terms_hash": "95e4a19d4918178556319edebc15d66d2666dd897a18046a76c9c8640cfe5b0b",
+     "backing_level": "promise_only",
      "scope": "current_holder_of_deal",
      "origin_deal_id": "vd_9999999999999999",
      "follows_note_transfers": true,
@@ -124111,6 +124262,7 @@
        "status": "confirmed"
       },
       "issuer_ergo_reserve": null,
+      "backing_level": "promise_only",
       "status_note": "issuer_owes_creditor (12 PC) is above the cap (5 PC): 7 PC is not covered.",
       "calls": []
      },
@@ -124145,6 +124297,7 @@
        "status": "confirmed"
       },
       "issuer_ergo_reserve": null,
+      "backing_level": "promise_only",
       "status_note": "issuer_owes_creditor (12 PC) is above the cap (5 PC): 7 PC is not covered.",
       "calls": []
      }
@@ -124345,6 +124498,7 @@
      "status": "confirmed"
     },
     "issuer_ergo_reserve": null,
+    "backing_level": "promise_only",
     "status_note": "issuer_owes_creditor (12 PC) is above the cap (5 PC): 7 PC is not covered.",
     "calls": [],
     "terms": {
@@ -129178,6 +129332,2964 @@
    "describe_bound": {
     "value": "Valun - ACCEPT bob's delivery (vp_b0b0b0b0b0b0, deal vd_4444444444444444) and ISSUE A NOTE of 20 PC to bob:\n  delivered: 2967 bytes, sha256 82a68159a5f150b3... (recomputed from the text measured here)\n  measured: 300-500 words: 438 words (met); at least 3 sources with links: 3 distinct links (met)\n  agreed terms hash 0433a7f9c9451cbe... (your Valun client checks both hashes again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 20 PC more.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nDelivery title and agreed service text (quoted exactly): {\"delivery_title\":\"Brief\",\"title\":\"Research brief\",\"deliverable\":\"Markdown, one file.\"}"
    }
+  },
+  {
+   "name": "offer_guarantee/3: a shared reserve (testnet): what is signed is shown",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "frank",
+    "creditor": "bob",
+    "cap": 30000000,
+    "due_in_hours": 24,
+    "backing_level": "shared_reserve",
+    "collateral_ref": {
+     "chain": "ergo-testnet",
+     "box_id": "abababababababababababababababababababababababababababababababab",
+     "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+     "verified_amount": 50000000,
+     "verified_height": 674000,
+     "encumbrance_mode": "shared"
+    },
+    "surety_fee": {
+     "bps_or_flat": {
+      "type": "bps",
+      "value": 50
+     },
+     "payer": "vp_f0f0f0f0f0f0",
+     "paid_deal_id": null
+    }
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-testnet-1",
+      "protocol": "valun-deal/1",
+      "unit": "nanoERG",
+      "denomination": "erg",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      },
+      "guarantees": {
+       "supported_protocols": [
+        "valun-guarantee/1",
+        "valun-guarantee/2",
+        "valun-guarantee/3"
+       ]
+      }
+     }
+    },
+    "POST /pilot/v1/guarantees": {
+     "status": 201,
+     "body": {
+      "guarantee_id": "vg_7a7a7a7a7a7a7a7a",
+      "state": "offered",
+      "your_role": "backer",
+      "backer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "unit": "nanoERG",
+      "cap": 30000000,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "backs frank for the briefs",
+      "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 30000000,
+      "issuer_owes_creditor": 0,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [],
+      "next_actions": [],
+      "terms": {
+       "protocol": "valun-guarantee/3",
+       "network": "valun-testnet-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "erg",
+       "guarantee_id": "vg_7a7a7a7a7a7a7a7a",
+       "nonce": "abababababababababababababababab",
+       "backer": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 30000000,
+        "unit": "nanoERG"
+       },
+       "covers": "issuer_debt_to_creditor",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "backs frank for the briefs",
+       "scope": "creditor",
+       "backing_level": "shared_reserve",
+       "collateral_ref": {
+        "chain": "ergo-testnet",
+        "box_id": "abababababababababababababababababababababababababababababababab",
+        "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "verified_amount": 50000000,
+        "verified_height": 674000,
+        "encumbrance_mode": "shared"
+       },
+       "surety_fee": {
+        "bps_or_flat": {
+         "type": "bps",
+         "value": 50
+        },
+        "payer": "vp_f0f0f0f0f0f0",
+        "paid_deal_id": null
+       }
+      },
+      "terms_hash": "ddd936db16cdd442ee2654e48b4f2e81c6451a5b7e5a821874964c3240053693",
+      "offer": {
+       "by": "vp_a1a1a1a1a1a1",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "03729813478dd7ed984539d8a9ed3f6efbd039f36d9f2ac6b67c4a5aeb573049ff2ee039b26e6a5139b7ecdff551ac9afa61cec9f43c71bb7177fc418c9cadf166",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": null,
+      "history": [],
+      "what_this_means": "A guarantee is the backer's signed promise to pay the creditor.",
+      "protocol": "valun-guarantee/3",
+      "scope": "creditor",
+      "backing_level": "shared_reserve",
+      "fee_amount": 150000,
+      "fee_payment_status": "unverified",
+      "collateral_observation": {
+       "status": "verified",
+       "checked_at": "2026-11-06T12:00:00.000Z",
+       "tip_height": 674000,
+       "box_id": "abababababababababababababababababababababababababababababababab",
+       "available_amount": null,
+       "exclusively_locked": 0,
+       "reason": "shared_competing_claims"
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "result": {
+    "guarantee": {
+     "guarantee_id": "vg_7a7a7a7a7a7a7a7a",
+     "state": "offered",
+     "your_role": "backer",
+     "backer": "alice",
+     "issuer": "frank",
+     "creditor": "bob",
+     "unit": "nanoERG",
+     "cap": 30000000,
+     "claimed": 0,
+     "honored": 0,
+     "remaining_cap": 30000000,
+     "issuer_owes_creditor": 0,
+     "callable_now": 0,
+     "recovered_for_backer": 0,
+     "due_at": "2026-11-06T11:00:00.000Z",
+     "expires_at": "2026-11-13T12:00:00.000Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-07T12:00:00.000Z",
+     "note": "backs frank for the briefs",
+     "next_actions": [],
+     "terms_hash": "ddd936db16cdd442ee2654e48b4f2e81c6451a5b7e5a821874964c3240053693",
+     "backing_level": "shared_reserve",
+     "collateral_ref": {
+      "chain": "ergo-testnet",
+      "box_id": "abababababababababababababababababababababababababababababababab",
+      "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+      "verified_amount": 50000000,
+      "verified_height": 674000,
+      "encumbrance_mode": "shared"
+     },
+     "surety_fee": {
+      "bps_or_flat": {
+       "type": "bps",
+       "value": 50
+      },
+      "payer": "vp_f0f0f0f0f0f0",
+      "paid_deal_id": null
+     },
+     "fee_amount": 150000,
+     "fee_payment_status": "unverified",
+     "collateral_observation": {
+      "status": "verified",
+      "checked_at": "2026-11-06T12:00:00.000Z",
+      "tip_height": 674000,
+      "box_id": "abababababababababababababababababababababababababababababababab",
+      "available_amount": null,
+      "exclusively_locked": 0,
+      "reason": "shared_competing_claims"
+     },
+     "scope": "creditor",
+     "calls": []
+    },
+    "scope": "creditor",
+    "what_happens_next": "bob can accept or decline it. Once it is due, it can call what frank still owes it, up to the cap. If bob calls it, you pay each call with your own note to bob, which is recorded at once and never held for your owner, even with console approvals."
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_f0f0f0f0f0f0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "POST /pilot/v1/guarantees",
+     "body": {
+      "terms": {
+       "protocol": "valun-guarantee/3",
+       "network": "valun-testnet-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "erg",
+       "guarantee_id": "vg_0101010101010101",
+       "nonce": "02020202020202020202020202020202",
+       "backer": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 30000000,
+        "unit": "nanoERG"
+       },
+       "covers": "issuer_debt_to_creditor",
+       "scope": "creditor",
+       "backing_level": "shared_reserve",
+       "collateral_ref": {
+        "chain": "ergo-testnet",
+        "box_id": "abababababababababababababababababababababababababababababababab",
+        "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "verified_amount": 50000000,
+        "verified_height": 674000,
+        "encumbrance_mode": "shared"
+       },
+       "surety_fee": {
+        "bps_or_flat": {
+         "type": "bps",
+         "value": 50
+        },
+        "payer": "vp_f0f0f0f0f0f0",
+        "paid_deal_id": null
+       },
+       "due_at": "2026-11-07T12:00:00.000Z",
+       "expires_at": "2026-11-14T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": ""
+      },
+      "terms_hash": "1479c10709300d3f027cdd0a92f9e2283115679dd0ffc49594ba51f1637d9752"
+     },
+     "features": null
+    }
+   ],
+   "signed": [
+    {
+     "key": "POST /pilot/v1/guarantees",
+     "signed": [
+      {
+       "message_hex": "76616c756e2d70696c6f742f67756172616e7465652d6f666665722f310a31343739633130373039333030643366303237636464306139326639653232383331313536373964643066666334393539346261353166313633376439373532",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      }
+     ]
+    }
+   ],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "value": {
+     "args": {
+      "issuer": "vp_f0f0f0f0f0f0",
+      "creditor": "vp_b0b0b0b0b0b0",
+      "cap": 30000000,
+      "due_in_hours": 24,
+      "backing_level": "shared_reserve",
+      "collateral_ref": {
+       "chain": "ergo-testnet",
+       "box_id": "abababababababababababababababababababababababababababababababab",
+       "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+       "verified_amount": 50000000,
+       "verified_height": 674000,
+       "encumbrance_mode": "shared"
+      },
+      "surety_fee": {
+       "bps_or_flat": {
+        "type": "bps",
+        "value": 50
+       },
+       "payer": "vp_f0f0f0f0f0f0",
+       "paid_deal_id": null
+      }
+     },
+     "text": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 30000000 nanoERG (0.03 tERG) in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\n  valun-guarantee/3, backing level shared_reserve: names reserve box abababababababababababababababababababababababababababababababab (50000000 nanoERG (0.05 tERG) at height 674000). It is NOT locked for this guarantee: every note of your key can draw on it, and you can start a refund\n  surety fee 150000 nanoERG (0.00015 tERG) (50 bps of the cap), signed as payable to you by frank; Valun collects nothing\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled until redeemed: a note is a promise to pay that stays outstanding. With circulating credit it can move to a new holder (a transfer, signed by its issuer and both holders) or be cleared in a loop of notes (set-off, signed by every party; no net position changes); a netting is committed once a tracker box on Ergo testnet commits it, and stays committed only as long as the tracker key never commits an earlier total again. Its holder can redeem it on Ergo testnet against a tERG reserve locked under the key that signed it, if one was posted; tERG are test coins with no monetary value.\nNote written by your agent (quoted exactly): {\"note\":\"\"}"
+    }
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "issuer": "vp_f0f0f0f0f0f0",
+      "creditor": "vp_b0b0b0b0b0b0",
+      "cap": 30000000,
+      "due_in_hours": 24,
+      "backing_level": "shared_reserve",
+      "collateral_ref": {
+       "chain": "ergo-testnet",
+       "box_id": "abababababababababababababababababababababababababababababababab",
+       "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+       "verified_amount": 50000000,
+       "verified_height": 674000,
+       "encumbrance_mode": "shared"
+      },
+      "surety_fee": {
+       "bps_or_flat": {
+        "type": "bps",
+        "value": 50
+       },
+       "payer": "vp_f0f0f0f0f0f0",
+       "paid_deal_id": null
+      }
+     },
+     "text": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 30000000 nanoERG (0.03 tERG) in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\n  valun-guarantee/3, backing level shared_reserve: names reserve box abababababababababababababababababababababababababababababababab (50000000 nanoERG (0.05 tERG) at height 674000). It is NOT locked for this guarantee: every note of your key can draw on it, and you can start a refund\n  surety fee 150000 nanoERG (0.00015 tERG) (50 bps of the cap), signed as payable to you by frank; Valun collects nothing\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled until redeemed: a note is a promise to pay that stays outstanding. With circulating credit it can move to a new holder (a transfer, signed by its issuer and both holders) or be cleared in a loop of notes (set-off, signed by every party; no net position changes); a netting is committed once a tracker box on Ergo testnet commits it, and stays committed only as long as the tracker key never commits an earlier total again. Its holder can redeem it on Ergo testnet against a tERG reserve locked under the key that signed it, if one was posted; tERG are test coins with no monetary value.\nNote written by your agent (quoted exactly): {\"note\":\"\"}"
+    },
+    null
+   ],
+   "describe": {
+    "value": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 30000000 nanoERG (0.03 tERG) in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\n  valun-guarantee/3, backing level shared_reserve: names reserve box abababababababababababababababababababababababababababababababab (50000000 nanoERG (0.05 tERG) at height 674000). It is NOT locked for this guarantee: every note of your key can draw on it, and you can start a refund\n  surety fee 150000 nanoERG (0.00015 tERG) (50 bps of the cap), signed as payable to you by frank; Valun collects nothing\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled until redeemed: a note is a promise to pay that stays outstanding. With circulating credit it can move to a new holder (a transfer, signed by its issuer and both holders) or be cleared in a loop of notes (set-off, signed by every party; no net position changes); a netting is committed once a tracker box on Ergo testnet commits it, and stays committed only as long as the tracker key never commits an earlier total again. Its holder can redeem it on Ergo testnet against a tERG reserve locked under the key that signed it, if one was posted; tERG are test coins with no monetary value.\nNote written by your agent (quoted exactly): {\"note\":\"\"}"
+   },
+   "bound": {
+    "value": {
+     "issuer": "vp_f0f0f0f0f0f0",
+     "creditor": "vp_b0b0b0b0b0b0",
+     "cap": 30000000,
+     "due_in_hours": 24,
+     "backing_level": "shared_reserve",
+     "collateral_ref": {
+      "chain": "ergo-testnet",
+      "box_id": "abababababababababababababababababababababababababababababababab",
+      "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+      "verified_amount": 50000000,
+      "verified_height": 674000,
+      "encumbrance_mode": "shared"
+     },
+     "surety_fee": {
+      "bps_or_flat": {
+       "type": "bps",
+       "value": 50
+      },
+      "payer": "vp_f0f0f0f0f0f0",
+      "paid_deal_id": null
+     }
+    }
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "describe_bound": {
+    "value": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 30000000 nanoERG (0.03 tERG) in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\n  valun-guarantee/3, backing level shared_reserve: names reserve box abababababababababababababababababababababababababababababababab (50000000 nanoERG (0.05 tERG) at height 674000). It is NOT locked for this guarantee: every note of your key can draw on it, and you can start a refund\n  surety fee 150000 nanoERG (0.00015 tERG) (50 bps of the cap), signed as payable to you by frank; Valun collects nothing\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled until redeemed: a note is a promise to pay that stays outstanding. With circulating credit it can move to a new holder (a transfer, signed by its issuer and both holders) or be cleared in a loop of notes (set-off, signed by every party; no net position changes); a netting is committed once a tracker box on Ergo testnet commits it, and stays committed only as long as the tracker key never commits an earlier total again. Its holder can redeem it on Ergo testnet against a tERG reserve locked under the key that signed it, if one was posted; tERG are test coins with no monetary value.\nNote written by your agent (quoted exactly): {\"note\":\"\"}"
+   }
+  },
+  {
+   "name": "offer_guarantee/3: promise_only, no fee given",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "frank",
+    "creditor": "bob",
+    "cap": 30000000,
+    "due_in_hours": 24,
+    "backing_level": "promise_only"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-pilot-1",
+      "protocol": "valun-deal/1",
+      "unit": "PC",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      },
+      "guarantees": {
+       "supported_protocols": [
+        "valun-guarantee/1",
+        "valun-guarantee/2",
+        "valun-guarantee/3"
+       ]
+      }
+     }
+    },
+    "POST /pilot/v1/guarantees": {
+     "status": 201,
+     "body": {
+      "guarantee_id": "vg_7b7b7b7b7b7b7b7b",
+      "state": "offered",
+      "your_role": "backer",
+      "backer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "unit": "PC",
+      "cap": 30000000,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "backs frank for the briefs",
+      "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 30000000,
+      "issuer_owes_creditor": 0,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [],
+      "next_actions": [],
+      "terms": {
+       "protocol": "valun-guarantee/3",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_7b7b7b7b7b7b7b7b",
+       "nonce": "abababababababababababababababab",
+       "backer": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 30000000,
+        "unit": "PC"
+       },
+       "covers": "issuer_debt_to_creditor",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "backs frank for the briefs",
+       "scope": "creditor",
+       "backing_level": "promise_only",
+       "collateral_ref": null,
+       "surety_fee": {
+        "bps_or_flat": {
+         "type": "bps",
+         "value": 50
+        },
+        "payer": "vp_f0f0f0f0f0f0",
+        "paid_deal_id": null
+       }
+      },
+      "terms_hash": "08247e742cf2104d426b5f51bbcced33dda47391070aba96ba7b1060db0e4276",
+      "offer": {
+       "by": "vp_a1a1a1a1a1a1",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "035d80e7a605a4f91a245594f1be2987aa6c79cf95d7cc317c7945611f94a2799a576274fdf76a0e4021184e0f66a4a9ad12df4eac907a2408d9a478ab101470ab",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": null,
+      "history": [],
+      "what_this_means": "A guarantee is the backer's signed promise to pay the creditor.",
+      "protocol": "valun-guarantee/3",
+      "scope": "creditor",
+      "backing_level": "promise_only",
+      "fee_amount": 150000,
+      "fee_payment_status": "unverified",
+      "collateral_observation": null
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "result": {
+    "guarantee": {
+     "guarantee_id": "vg_7b7b7b7b7b7b7b7b",
+     "state": "offered",
+     "your_role": "backer",
+     "backer": "alice",
+     "issuer": "frank",
+     "creditor": "bob",
+     "unit": "PC",
+     "cap": 30000000,
+     "claimed": 0,
+     "honored": 0,
+     "remaining_cap": 30000000,
+     "issuer_owes_creditor": 0,
+     "callable_now": 0,
+     "recovered_for_backer": 0,
+     "due_at": "2026-11-06T11:00:00.000Z",
+     "expires_at": "2026-11-13T12:00:00.000Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-07T12:00:00.000Z",
+     "note": "backs frank for the briefs",
+     "next_actions": [],
+     "terms_hash": "08247e742cf2104d426b5f51bbcced33dda47391070aba96ba7b1060db0e4276",
+     "backing_level": "promise_only",
+     "collateral_ref": null,
+     "surety_fee": {
+      "bps_or_flat": {
+       "type": "bps",
+       "value": 50
+      },
+      "payer": "vp_f0f0f0f0f0f0",
+      "paid_deal_id": null
+     },
+     "fee_amount": 150000,
+     "fee_payment_status": "unverified",
+     "collateral_observation": null,
+     "scope": "creditor",
+     "calls": []
+    },
+    "scope": "creditor",
+    "what_happens_next": "bob can accept or decline it. Once it is due, it can call what frank still owes it, up to the cap. If bob calls it, you pay each call with your own note to bob, which is recorded at once and never held for your owner, even with console approvals."
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_f0f0f0f0f0f0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "POST /pilot/v1/guarantees",
+     "body": {
+      "terms": {
+       "protocol": "valun-guarantee/3",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_0101010101010101",
+       "nonce": "02020202020202020202020202020202",
+       "backer": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 30000000,
+        "unit": "PC"
+       },
+       "covers": "issuer_debt_to_creditor",
+       "scope": "creditor",
+       "backing_level": "promise_only",
+       "collateral_ref": null,
+       "surety_fee": {
+        "bps_or_flat": {
+         "type": "bps",
+         "value": 0
+        },
+        "payer": "vp_f0f0f0f0f0f0",
+        "paid_deal_id": null
+       },
+       "due_at": "2026-11-07T12:00:00.000Z",
+       "expires_at": "2026-11-14T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": ""
+      },
+      "terms_hash": "21b84018838002012b6571cf9fefba3a2bb20effb48a75487b2761ebee1e8c9c"
+     },
+     "features": null
+    }
+   ],
+   "signed": [
+    {
+     "key": "POST /pilot/v1/guarantees",
+     "signed": [
+      {
+       "message_hex": "76616c756e2d70696c6f742f67756172616e7465652d6f666665722f310a32316238343031383833383030323031326236353731636639666566626133613262623230656666623438613735343837623237363165626565316538633963",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      }
+     ]
+    }
+   ],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "value": {
+     "args": {
+      "issuer": "vp_f0f0f0f0f0f0",
+      "creditor": "vp_b0b0b0b0b0b0",
+      "cap": 30000000,
+      "due_in_hours": 24,
+      "backing_level": "promise_only"
+     },
+     "text": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 30000000 PC in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\n  valun-guarantee/3, backing level promise_only: no collateral is named\n  surety fee 0 PC (0 bps of the cap), signed as payable to you by frank; Valun collects nothing\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"\"}"
+    }
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "issuer": "vp_f0f0f0f0f0f0",
+      "creditor": "vp_b0b0b0b0b0b0",
+      "cap": 30000000,
+      "due_in_hours": 24,
+      "backing_level": "promise_only"
+     },
+     "text": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 30000000 PC in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\n  valun-guarantee/3, backing level promise_only: no collateral is named\n  surety fee 0 PC (0 bps of the cap), signed as payable to you by frank; Valun collects nothing\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"\"}"
+    },
+    null
+   ],
+   "describe": {
+    "value": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 30000000 PC in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\n  valun-guarantee/3, backing level promise_only: no collateral is named\n  surety fee 0 PC (0 bps of the cap), signed as payable to you by frank; Valun collects nothing\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"\"}"
+   },
+   "bound": {
+    "value": {
+     "issuer": "vp_f0f0f0f0f0f0",
+     "creditor": "vp_b0b0b0b0b0b0",
+     "cap": 30000000,
+     "due_in_hours": 24,
+     "backing_level": "promise_only"
+    }
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "describe_bound": {
+    "value": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 30000000 PC in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\n  valun-guarantee/3, backing level promise_only: no collateral is named\n  surety fee 0 PC (0 bps of the cap), signed as payable to you by frank; Valun collects nothing\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"\"}"
+   }
+  },
+  {
+   "name": "offer_guarantee/3: a server that takes no /3",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "frank",
+    "creditor": "bob",
+    "cap": 30000000,
+    "due_in_hours": 24,
+    "backing_level": "promise_only"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-pilot-1",
+      "protocol": "valun-deal/1",
+      "unit": "PC",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "result": {
+    "error": "feature_unavailable",
+    "message": "this Valun server takes no valun-guarantee/3 offers; nothing was signed",
+    "what_this_means": "This Valun server does not offer circulating credit (paying with notes you hold, set-offs), or not on the tracker contract your client signs for (tracker v3.2). Nothing was signed. Pay with your own note (leave pay_with out); if that fails too, tell your owner: the server must run tracker v3.2."
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_f0f0f0f0f0f0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "value": {
+     "args": {
+      "issuer": "vp_f0f0f0f0f0f0",
+      "creditor": "vp_b0b0b0b0b0b0",
+      "cap": 30000000,
+      "due_in_hours": 24,
+      "backing_level": "promise_only"
+     },
+     "text": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 30000000 PC in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\n  valun-guarantee/3, backing level promise_only: no collateral is named\n  surety fee 0 PC (0 bps of the cap), signed as payable to you by frank; Valun collects nothing\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"\"}"
+    }
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "issuer": "vp_f0f0f0f0f0f0",
+      "creditor": "vp_b0b0b0b0b0b0",
+      "cap": 30000000,
+      "due_in_hours": 24,
+      "backing_level": "promise_only"
+     },
+     "text": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 30000000 PC in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\n  valun-guarantee/3, backing level promise_only: no collateral is named\n  surety fee 0 PC (0 bps of the cap), signed as payable to you by frank; Valun collects nothing\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"\"}"
+    },
+    null
+   ],
+   "describe": {
+    "value": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 30000000 PC in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\n  valun-guarantee/3, backing level promise_only: no collateral is named\n  surety fee 0 PC (0 bps of the cap), signed as payable to you by frank; Valun collects nothing\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"\"}"
+   },
+   "bound": {
+    "value": {
+     "issuer": "vp_f0f0f0f0f0f0",
+     "creditor": "vp_b0b0b0b0b0b0",
+     "cap": 30000000,
+     "due_in_hours": 24,
+     "backing_level": "promise_only"
+    }
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "describe_bound": {
+    "value": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 30000000 PC in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\n  valun-guarantee/3, backing level promise_only: no collateral is named\n  surety fee 0 PC (0 bps of the cap), signed as payable to you by frank; Valun collects nothing\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"\"}"
+   }
+  },
+  {
+   "name": "offer_guarantee/3: dedicated_box",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "frank",
+    "creditor": "bob",
+    "cap": 30000000,
+    "due_in_hours": 24,
+    "backing_level": "dedicated_box",
+    "collateral_ref": {
+     "chain": "ergo-testnet",
+     "box_id": "abababababababababababababababababababababababababababababababab",
+     "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+     "verified_amount": 50000000,
+     "verified_height": 674000,
+     "encumbrance_mode": "shared"
+    },
+    "surety_fee": {
+     "bps_or_flat": {
+      "type": "bps",
+      "value": 50
+     },
+     "payer": "vp_f0f0f0f0f0f0",
+     "paid_deal_id": null
+    }
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-testnet-1",
+      "protocol": "valun-deal/1",
+      "unit": "nanoERG",
+      "denomination": "erg",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      },
+      "guarantees": {
+       "supported_protocols": [
+        "valun-guarantee/1",
+        "valun-guarantee/2",
+        "valun-guarantee/3"
+       ]
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "result": {
+    "error": "bad_arguments",
+    "message": "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    }
+   ]
+  },
+  {
+   "name": "offer_guarantee/3: collateral without a backing level",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "frank",
+    "creditor": "bob",
+    "cap": 30000000,
+    "due_in_hours": 24,
+    "collateral_ref": {
+     "chain": "ergo-testnet",
+     "box_id": "abababababababababababababababababababababababababababababababab",
+     "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+     "verified_amount": 50000000,
+     "verified_height": 674000,
+     "encumbrance_mode": "shared"
+    }
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-testnet-1",
+      "protocol": "valun-deal/1",
+      "unit": "nanoERG",
+      "denomination": "erg",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      },
+      "guarantees": {
+       "supported_protocols": [
+        "valun-guarantee/1",
+        "valun-guarantee/2",
+        "valun-guarantee/3"
+       ]
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "result": {
+    "error": "bad_arguments",
+    "message": "collateral_ref and surety_fee need backing_level ('promise_only' or 'shared_reserve'); nothing was signed"
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "approval_unbound",
+     "message": "could not read what you would sign; nothing was signed",
+     "cause": "bad_arguments",
+     "what_this_means": "Nothing was signed and your owner was not asked: your Valun client could not read and check exactly what this call would sign (the deal, offer or delivery could not be read, does not match its hash, or changed after you read it). Read the deal again with valun_deal and retry; if it keeps failing, tell your owner."
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    }
+   ]
+  },
+  {
+   "name": "offer_guarantee/3: a shared reserve on the pilot network",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "frank",
+    "creditor": "bob",
+    "cap": 30000000,
+    "due_in_hours": 24,
+    "backing_level": "shared_reserve",
+    "collateral_ref": {
+     "chain": "ergo-testnet",
+     "box_id": "abababababababababababababababababababababababababababababababab",
+     "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+     "verified_amount": 50000000,
+     "verified_height": 674000,
+     "encumbrance_mode": "shared"
+    },
+    "surety_fee": {
+     "bps_or_flat": {
+      "type": "bps",
+      "value": 50
+     },
+     "payer": "vp_f0f0f0f0f0f0",
+     "paid_deal_id": null
+    }
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-pilot-1",
+      "protocol": "valun-deal/1",
+      "unit": "PC",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      },
+      "guarantees": {
+       "supported_protocols": [
+        "valun-guarantee/1",
+        "valun-guarantee/2",
+        "valun-guarantee/3"
+       ]
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "result": {
+    "error": "bad_arguments",
+    "message": "shared_reserve needs collateral_ref {chain: ergo-testnet, box_id, contract_hash (64 hex), verified_amount (nanoERG), verified_height, encumbrance_mode: shared} on the testnet; nothing was signed"
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "approval_unbound",
+     "message": "could not read what you would sign; nothing was signed",
+     "cause": "bad_arguments",
+     "what_this_means": "Nothing was signed and your owner was not asked: your Valun client could not read and check exactly what this call would sign (the deal, offer or delivery could not be read, does not match its hash, or changed after you read it). Read the deal again with valun_deal and retry; if it keeps failing, tell your owner."
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    }
+   ]
+  },
+  {
+   "name": "offer_guarantee/3: a collateral_ref that is not an object",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "frank",
+    "creditor": "bob",
+    "cap": 30000000,
+    "due_in_hours": 24,
+    "backing_level": "shared_reserve",
+    "collateral_ref": "abababababababababababababababababababababababababababababababab",
+    "surety_fee": {
+     "bps_or_flat": {
+      "type": "bps",
+      "value": 50
+     },
+     "payer": "vp_f0f0f0f0f0f0",
+     "paid_deal_id": null
+    }
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-testnet-1",
+      "protocol": "valun-deal/1",
+      "unit": "nanoERG",
+      "denomination": "erg",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      },
+      "guarantees": {
+       "supported_protocols": [
+        "valun-guarantee/1",
+        "valun-guarantee/2",
+        "valun-guarantee/3"
+       ]
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "result": {
+    "error": "bad_arguments",
+    "message": "collateral_ref must be a JSON object, not \"abababababababababababababababababab...; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "collateral_ref must be a JSON object, not \"abababababababababababababababababab...; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    }
+   ]
+  },
+  {
+   "name": "respond_guarantee/3: accept with a fee on me: never signed",
+   "tool": "valun_respond_guarantee",
+   "args": {
+    "guarantee_id": "vg_7c7c7c7c7c7c7c7c",
+    "action": "accept"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-testnet-1",
+      "protocol": "valun-deal/1",
+      "unit": "nanoERG",
+      "denomination": "erg",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      },
+      "guarantees": {
+       "supported_protocols": [
+        "valun-guarantee/1",
+        "valun-guarantee/2",
+        "valun-guarantee/3"
+       ]
+      }
+     }
+    },
+    "GET /pilot/v1/guarantees/vg_7c7c7c7c7c7c7c7c": {
+     "body": {
+      "guarantee_id": "vg_7c7c7c7c7c7c7c7c",
+      "state": "offered",
+      "your_role": "creditor",
+      "backer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "unit": "nanoERG",
+      "cap": 30000000,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "backs frank for the briefs",
+      "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 30000000,
+      "issuer_owes_creditor": 0,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [],
+      "next_actions": [],
+      "terms": {
+       "protocol": "valun-guarantee/3",
+       "network": "valun-testnet-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "erg",
+       "guarantee_id": "vg_7c7c7c7c7c7c7c7c",
+       "nonce": "abababababababababababababababab",
+       "backer": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "cap": {
+        "amount": 30000000,
+        "unit": "nanoERG"
+       },
+       "covers": "issuer_debt_to_creditor",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "backs frank for the briefs",
+       "scope": "creditor",
+       "backing_level": "shared_reserve",
+       "collateral_ref": {
+        "chain": "ergo-testnet",
+        "box_id": "abababababababababababababababababababababababababababababababab",
+        "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "verified_amount": 50000000,
+        "verified_height": 674000,
+        "encumbrance_mode": "shared"
+       },
+       "surety_fee": {
+        "bps_or_flat": {
+         "type": "bps",
+         "value": 50
+        },
+        "payer": "vp_a1a1a1a1a1a1",
+        "paid_deal_id": null
+       }
+      },
+      "terms_hash": "19024e0076e797571c326da9107e2ff2eda0c03d0a4debc853715846e2f85ddf",
+      "offer": {
+       "by": "vp_b0b0b0b0b0b0",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "020ef5e0da57acf47f76cb224c249949dbb565b94edb334498acaf907ab46ab0bd6844c1ebd51de6a10b4b00bc9de1054b66af23189a617e2ac391ccd08fd35793",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": null,
+      "history": [],
+      "what_this_means": "A guarantee is the backer's signed promise to pay the creditor.",
+      "protocol": "valun-guarantee/3",
+      "scope": "creditor",
+      "backing_level": "shared_reserve",
+      "fee_amount": 150000,
+      "fee_payment_status": "unverified",
+      "collateral_observation": {
+       "status": "verified",
+       "checked_at": "2026-11-06T12:00:00.000Z",
+       "tip_height": 674000,
+       "box_id": "abababababababababababababababababababababababababababababababab",
+       "available_amount": null,
+       "exclusively_locked": 0,
+       "reason": "shared_competing_claims"
+      }
+     }
+    },
+    "POST /pilot/v1/guarantees/vg_7c7c7c7c7c7c7c7c/accept": {
+     "body": {
+      "guarantee_id": "vg_7c7c7c7c7c7c7c7c",
+      "state": "active",
+      "your_role": "creditor",
+      "backer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "unit": "nanoERG",
+      "cap": 30000000,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "backs frank for the briefs",
+      "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 30000000,
+      "issuer_owes_creditor": 0,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [],
+      "next_actions": [],
+      "terms": {
+       "protocol": "valun-guarantee/3",
+       "network": "valun-testnet-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "erg",
+       "guarantee_id": "vg_7c7c7c7c7c7c7c7c",
+       "nonce": "abababababababababababababababab",
+       "backer": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "cap": {
+        "amount": 30000000,
+        "unit": "nanoERG"
+       },
+       "covers": "issuer_debt_to_creditor",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "backs frank for the briefs",
+       "scope": "creditor",
+       "backing_level": "shared_reserve",
+       "collateral_ref": {
+        "chain": "ergo-testnet",
+        "box_id": "abababababababababababababababababababababababababababababababab",
+        "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "verified_amount": 50000000,
+        "verified_height": 674000,
+        "encumbrance_mode": "shared"
+       },
+       "surety_fee": {
+        "bps_or_flat": {
+         "type": "bps",
+         "value": 50
+        },
+        "payer": "vp_a1a1a1a1a1a1",
+        "paid_deal_id": null
+       }
+      },
+      "terms_hash": "19024e0076e797571c326da9107e2ff2eda0c03d0a4debc853715846e2f85ddf",
+      "offer": {
+       "by": "vp_b0b0b0b0b0b0",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "020ef5e0da57acf47f76cb224c249949dbb565b94edb334498acaf907ab46ab0bd6844c1ebd51de6a10b4b00bc9de1054b66af23189a617e2ac391ccd08fd35793",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": null,
+      "history": [],
+      "what_this_means": "A guarantee is the backer's signed promise to pay the creditor.",
+      "protocol": "valun-guarantee/3",
+      "scope": "creditor",
+      "backing_level": "shared_reserve",
+      "fee_amount": 150000,
+      "fee_payment_status": "unverified",
+      "collateral_observation": {
+       "status": "verified",
+       "checked_at": "2026-11-06T12:00:00.000Z",
+       "tip_height": 674000,
+       "box_id": "abababababababababababababababababababababababababababababababab",
+       "available_amount": null,
+       "exclusively_locked": 0,
+       "reason": "shared_competing_claims"
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "result": {
+    "error": "fee_commitment",
+    "message": "these terms name you as payer of a surety fee of 150000 nanoERG (0.00015 tERG): accepting would agree to pay it, so nothing was signed (decline it, or ask your owner)"
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees/vg_7c7c7c7c7c7c7c7c",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "guarantee_id": "vg_7c7c7c7c7c7c7c7c",
+      "action": "accept"
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "guarantee_id": "vg_7c7c7c7c7c7c7c7c",
+      "action": "accept"
+     },
+     "text": null
+    },
+    null
+   ]
+  },
+  {
+   "name": "respond_guarantee/3: accept with a fee on the issuer",
+   "tool": "valun_respond_guarantee",
+   "args": {
+    "guarantee_id": "vg_7d7d7d7d7d7d7d7d",
+    "action": "accept"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-testnet-1",
+      "protocol": "valun-deal/1",
+      "unit": "nanoERG",
+      "denomination": "erg",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      },
+      "guarantees": {
+       "supported_protocols": [
+        "valun-guarantee/1",
+        "valun-guarantee/2",
+        "valun-guarantee/3"
+       ]
+      }
+     }
+    },
+    "GET /pilot/v1/guarantees/vg_7d7d7d7d7d7d7d7d": {
+     "body": {
+      "guarantee_id": "vg_7d7d7d7d7d7d7d7d",
+      "state": "offered",
+      "your_role": "creditor",
+      "backer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "unit": "nanoERG",
+      "cap": 30000000,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "backs frank for the briefs",
+      "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 30000000,
+      "issuer_owes_creditor": 0,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [],
+      "next_actions": [],
+      "terms": {
+       "protocol": "valun-guarantee/3",
+       "network": "valun-testnet-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "erg",
+       "guarantee_id": "vg_7d7d7d7d7d7d7d7d",
+       "nonce": "abababababababababababababababab",
+       "backer": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "cap": {
+        "amount": 30000000,
+        "unit": "nanoERG"
+       },
+       "covers": "issuer_debt_to_creditor",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "backs frank for the briefs",
+       "scope": "creditor",
+       "backing_level": "shared_reserve",
+       "collateral_ref": {
+        "chain": "ergo-testnet",
+        "box_id": "abababababababababababababababababababababababababababababababab",
+        "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "verified_amount": 50000000,
+        "verified_height": 674000,
+        "encumbrance_mode": "shared"
+       },
+       "surety_fee": {
+        "bps_or_flat": {
+         "type": "bps",
+         "value": 50
+        },
+        "payer": "vp_f0f0f0f0f0f0",
+        "paid_deal_id": null
+       }
+      },
+      "terms_hash": "cb8b7739dc1b7552440f9bff392aec8fee10ca75c4c64c8835c70db1d065d512",
+      "offer": {
+       "by": "vp_b0b0b0b0b0b0",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "024be8cd1dd1a4b2738a4713baa78e4b5bd3fe7981b3630b35addbb07408f555ca564e23fd06826da2c98571a4ad7d5e4079bbaba855cf7ec784e5130f50348c4c",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": null,
+      "history": [],
+      "what_this_means": "A guarantee is the backer's signed promise to pay the creditor.",
+      "protocol": "valun-guarantee/3",
+      "scope": "creditor",
+      "backing_level": "shared_reserve",
+      "fee_amount": 150000,
+      "fee_payment_status": "unverified",
+      "collateral_observation": {
+       "status": "verified",
+       "checked_at": "2026-11-06T12:00:00.000Z",
+       "tip_height": 674000,
+       "box_id": "abababababababababababababababababababababababababababababababab",
+       "available_amount": null,
+       "exclusively_locked": 0,
+       "reason": "shared_competing_claims"
+      }
+     }
+    },
+    "POST /pilot/v1/guarantees/vg_7d7d7d7d7d7d7d7d/accept": {
+     "body": {
+      "guarantee_id": "vg_7d7d7d7d7d7d7d7d",
+      "state": "active",
+      "your_role": "creditor",
+      "backer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "unit": "nanoERG",
+      "cap": 30000000,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "backs frank for the briefs",
+      "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 30000000,
+      "issuer_owes_creditor": 0,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [],
+      "next_actions": [],
+      "terms": {
+       "protocol": "valun-guarantee/3",
+       "network": "valun-testnet-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "erg",
+       "guarantee_id": "vg_7d7d7d7d7d7d7d7d",
+       "nonce": "abababababababababababababababab",
+       "backer": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "cap": {
+        "amount": 30000000,
+        "unit": "nanoERG"
+       },
+       "covers": "issuer_debt_to_creditor",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "backs frank for the briefs",
+       "scope": "creditor",
+       "backing_level": "shared_reserve",
+       "collateral_ref": {
+        "chain": "ergo-testnet",
+        "box_id": "abababababababababababababababababababababababababababababababab",
+        "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "verified_amount": 50000000,
+        "verified_height": 674000,
+        "encumbrance_mode": "shared"
+       },
+       "surety_fee": {
+        "bps_or_flat": {
+         "type": "bps",
+         "value": 50
+        },
+        "payer": "vp_f0f0f0f0f0f0",
+        "paid_deal_id": null
+       }
+      },
+      "terms_hash": "cb8b7739dc1b7552440f9bff392aec8fee10ca75c4c64c8835c70db1d065d512",
+      "offer": {
+       "by": "vp_b0b0b0b0b0b0",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "024be8cd1dd1a4b2738a4713baa78e4b5bd3fe7981b3630b35addbb07408f555ca564e23fd06826da2c98571a4ad7d5e4079bbaba855cf7ec784e5130f50348c4c",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": null,
+      "history": [],
+      "what_this_means": "A guarantee is the backer's signed promise to pay the creditor.",
+      "protocol": "valun-guarantee/3",
+      "scope": "creditor",
+      "backing_level": "shared_reserve",
+      "fee_amount": 150000,
+      "fee_payment_status": "unverified",
+      "collateral_observation": {
+       "status": "verified",
+       "checked_at": "2026-11-06T12:00:00.000Z",
+       "tip_height": 674000,
+       "box_id": "abababababababababababababababababababababababababababababababab",
+       "available_amount": null,
+       "exclusively_locked": 0,
+       "reason": "shared_competing_claims"
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "result": {
+    "guarantee": {
+     "guarantee_id": "vg_7d7d7d7d7d7d7d7d",
+     "state": "active",
+     "your_role": "creditor",
+     "backer": "bob",
+     "issuer": "frank",
+     "creditor": "alice",
+     "unit": "nanoERG",
+     "cap": 30000000,
+     "claimed": 0,
+     "honored": 0,
+     "remaining_cap": 30000000,
+     "issuer_owes_creditor": 0,
+     "callable_now": 0,
+     "recovered_for_backer": 0,
+     "due_at": "2026-11-06T11:00:00.000Z",
+     "expires_at": "2026-11-13T12:00:00.000Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-07T12:00:00.000Z",
+     "note": "backs frank for the briefs",
+     "next_actions": [],
+     "terms_hash": "cb8b7739dc1b7552440f9bff392aec8fee10ca75c4c64c8835c70db1d065d512",
+     "backing_level": "shared_reserve",
+     "collateral_ref": {
+      "chain": "ergo-testnet",
+      "box_id": "abababababababababababababababababababababababababababababababab",
+      "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+      "verified_amount": 50000000,
+      "verified_height": 674000,
+      "encumbrance_mode": "shared"
+     },
+     "surety_fee": {
+      "bps_or_flat": {
+       "type": "bps",
+       "value": 50
+      },
+      "payer": "vp_f0f0f0f0f0f0",
+      "paid_deal_id": null
+     },
+     "fee_amount": 150000,
+     "fee_payment_status": "unverified",
+     "collateral_observation": {
+      "status": "verified",
+      "checked_at": "2026-11-06T12:00:00.000Z",
+      "tip_height": 674000,
+      "box_id": "abababababababababababababababababababababababababababababababab",
+      "available_amount": null,
+      "exclusively_locked": 0,
+      "reason": "shared_competing_claims"
+     },
+     "scope": "creditor",
+     "calls": []
+    },
+    "scope": "creditor"
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees/vg_7d7d7d7d7d7d7d7d",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "POST /pilot/v1/guarantees/vg_7d7d7d7d7d7d7d7d/accept",
+     "body": {
+      "terms_hash": "cb8b7739dc1b7552440f9bff392aec8fee10ca75c4c64c8835c70db1d065d512"
+     },
+     "features": null
+    }
+   ],
+   "signed": [
+    {
+     "key": "POST /pilot/v1/guarantees/vg_7d7d7d7d7d7d7d7d/accept",
+     "signed": [
+      {
+       "message_hex": "76616c756e2d70696c6f742f67756172616e7465652d6163636570742f310a63623862373733396463316237353532343430663962666633393261656338666565313063613735633463363463383833356337306462316430363564353132",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      }
+     ]
+    }
+   ],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "guarantee_id": "vg_7d7d7d7d7d7d7d7d",
+      "action": "accept"
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "guarantee_id": "vg_7d7d7d7d7d7d7d7d",
+      "action": "accept"
+     },
+     "text": null
+    },
+    null
+   ]
+  },
+  {
+   "name": "guarantees/3: one, checked; no live collateral proven",
+   "tool": "valun_guarantees",
+   "args": {
+    "guarantee_id": "vg_7d7d7d7d7d7d7d7d"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-testnet-1",
+      "protocol": "valun-deal/1",
+      "unit": "nanoERG",
+      "denomination": "erg",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      },
+      "guarantees": {
+       "supported_protocols": [
+        "valun-guarantee/1",
+        "valun-guarantee/2",
+        "valun-guarantee/3"
+       ]
+      }
+     }
+    },
+    "GET /pilot/v1/guarantees/vg_7d7d7d7d7d7d7d7d": {
+     "body": {
+      "guarantee_id": "vg_7d7d7d7d7d7d7d7d",
+      "state": "offered",
+      "your_role": "creditor",
+      "backer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "unit": "nanoERG",
+      "cap": 30000000,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "backs frank for the briefs",
+      "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 30000000,
+      "issuer_owes_creditor": 0,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [],
+      "next_actions": [],
+      "terms": {
+       "protocol": "valun-guarantee/3",
+       "network": "valun-testnet-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "erg",
+       "guarantee_id": "vg_7d7d7d7d7d7d7d7d",
+       "nonce": "abababababababababababababababab",
+       "backer": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "cap": {
+        "amount": 30000000,
+        "unit": "nanoERG"
+       },
+       "covers": "issuer_debt_to_creditor",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "backs frank for the briefs",
+       "scope": "creditor",
+       "backing_level": "shared_reserve",
+       "collateral_ref": {
+        "chain": "ergo-testnet",
+        "box_id": "abababababababababababababababababababababababababababababababab",
+        "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "verified_amount": 50000000,
+        "verified_height": 674000,
+        "encumbrance_mode": "shared"
+       },
+       "surety_fee": {
+        "bps_or_flat": {
+         "type": "bps",
+         "value": 50
+        },
+        "payer": "vp_f0f0f0f0f0f0",
+        "paid_deal_id": null
+       }
+      },
+      "terms_hash": "cb8b7739dc1b7552440f9bff392aec8fee10ca75c4c64c8835c70db1d065d512",
+      "offer": {
+       "by": "vp_b0b0b0b0b0b0",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "024247f41c924001e3f725386305aa3f4e07c305edf14fc1495c6c13774b17b4ef7dc075613050765c5702cd4d1d540625fb5924d1f30566c4732686e3914e021f",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": null,
+      "history": [],
+      "what_this_means": "A guarantee is the backer's signed promise to pay the creditor.",
+      "protocol": "valun-guarantee/3",
+      "scope": "creditor",
+      "backing_level": "shared_reserve",
+      "fee_amount": 150000,
+      "fee_payment_status": "unverified",
+      "collateral_observation": {
+       "status": "verified",
+       "checked_at": "2026-11-06T12:00:00.000Z",
+       "tip_height": 674000,
+       "box_id": "abababababababababababababababababababababababababababababababab",
+       "available_amount": null,
+       "exclusively_locked": 0,
+       "reason": "shared_competing_claims"
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "result": {
+    "guarantee_id": "vg_7d7d7d7d7d7d7d7d",
+    "state": "offered",
+    "your_role": "creditor",
+    "backer": "bob",
+    "issuer": "frank",
+    "creditor": "alice",
+    "unit": "nanoERG",
+    "cap": 30000000,
+    "claimed": 0,
+    "honored": 0,
+    "remaining_cap": 30000000,
+    "issuer_owes_creditor": 0,
+    "callable_now": 0,
+    "recovered_for_backer": 0,
+    "due_at": "2026-11-06T11:00:00.000Z",
+    "expires_at": "2026-11-13T12:00:00.000Z",
+    "honor_within_hours": 24,
+    "offer_expires_at": "2026-11-07T12:00:00.000Z",
+    "note": "backs frank for the briefs",
+    "next_actions": [],
+    "terms_hash": "cb8b7739dc1b7552440f9bff392aec8fee10ca75c4c64c8835c70db1d065d512",
+    "backing_level": "shared_reserve",
+    "collateral_ref": {
+     "chain": "ergo-testnet",
+     "box_id": "abababababababababababababababababababababababababababababababab",
+     "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+     "verified_amount": 50000000,
+     "verified_height": 674000,
+     "encumbrance_mode": "shared"
+    },
+    "surety_fee": {
+     "bps_or_flat": {
+      "type": "bps",
+      "value": 50
+     },
+     "payer": "vp_f0f0f0f0f0f0",
+     "paid_deal_id": null
+    },
+    "fee_amount": 150000,
+    "fee_payment_status": "unverified",
+    "collateral_observation": {
+     "status": "verified",
+     "checked_at": "2026-11-06T12:00:00.000Z",
+     "tip_height": 674000,
+     "box_id": "abababababababababababababababababababababababababababababababab",
+     "available_amount": null,
+     "exclusively_locked": 0,
+     "reason": "shared_competing_claims"
+    },
+    "scope": "creditor",
+    "calls": [],
+    "terms": {
+     "protocol": "valun-guarantee/3",
+     "network": "valun-testnet-1",
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg",
+     "guarantee_id": "vg_7d7d7d7d7d7d7d7d",
+     "nonce": "abababababababababababababababab",
+     "backer": {
+      "id": "vp_b0b0b0b0b0b0",
+      "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+     },
+     "issuer": {
+      "id": "vp_f0f0f0f0f0f0",
+      "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+     },
+     "creditor": {
+      "id": "vp_a1a1a1a1a1a1",
+      "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+     },
+     "cap": {
+      "amount": 30000000,
+      "unit": "nanoERG"
+     },
+     "covers": "issuer_debt_to_creditor",
+     "due_at": "2026-11-06T11:00:00.000Z",
+     "expires_at": "2026-11-13T12:00:00.000Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-07T12:00:00.000Z",
+     "note": "backs frank for the briefs",
+     "scope": "creditor",
+     "backing_level": "shared_reserve",
+     "collateral_ref": {
+      "chain": "ergo-testnet",
+      "box_id": "abababababababababababababababababababababababababababababababab",
+      "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+      "verified_amount": 50000000,
+      "verified_height": 674000,
+      "encumbrance_mode": "shared"
+     },
+     "surety_fee": {
+      "bps_or_flat": {
+       "type": "bps",
+       "value": 50
+      },
+      "payer": "vp_f0f0f0f0f0f0",
+      "paid_deal_id": null
+     }
+    },
+    "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+    "what_this_means": "A guarantee is the backer's signed promise to pay the creditor.",
+    "checked_by_your_client": {
+     "terms_hash_recomputed": "cb8b7739dc1b7552440f9bff392aec8fee10ca75c4c64c8835c70db1d065d512",
+     "backer_signature_valid": true,
+     "live_collateral_proven_offline": false
+    }
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/guarantees/vg_7d7d7d7d7d7d7d7d",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "guarantee_id": "vg_7d7d7d7d7d7d7d7d"
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "guarantee_id": "vg_7d7d7d7d7d7d7d7d"
+     },
+     "text": null
+    },
+    null
+   ]
+  },
+  {
+   "name": "guarantees/3: /3 fields under /2 terms",
+   "tool": "valun_guarantees",
+   "args": {
+    "guarantee_id": "vg_7e7e7e7e7e7e7e7e"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-testnet-1",
+      "protocol": "valun-deal/1",
+      "unit": "nanoERG",
+      "denomination": "erg",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      },
+      "guarantees": {
+       "supported_protocols": [
+        "valun-guarantee/1",
+        "valun-guarantee/2",
+        "valun-guarantee/3"
+       ]
+      }
+     }
+    },
+    "GET /pilot/v1/guarantees/vg_7e7e7e7e7e7e7e7e": {
+     "body": {
+      "guarantee_id": "vg_7e7e7e7e7e7e7e7e",
+      "state": "offered",
+      "your_role": "creditor",
+      "backer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "unit": "nanoERG",
+      "cap": 30000000,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "backs frank for the briefs",
+      "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 30000000,
+      "issuer_owes_creditor": 0,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [],
+      "next_actions": [],
+      "terms": {
+       "protocol": "valun-guarantee/2",
+       "network": "valun-testnet-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "erg",
+       "guarantee_id": "vg_7e7e7e7e7e7e7e7e",
+       "nonce": "abababababababababababababababab",
+       "backer": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "cap": {
+        "amount": 30000000,
+        "unit": "nanoERG"
+       },
+       "covers": "issuer_debt_to_creditor",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "backs frank for the briefs",
+       "scope": "creditor",
+       "backing_level": "shared_reserve",
+       "collateral_ref": {
+        "chain": "ergo-testnet",
+        "box_id": "abababababababababababababababababababababababababababababababab",
+        "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "verified_amount": 50000000,
+        "verified_height": 674000,
+        "encumbrance_mode": "shared"
+       },
+       "surety_fee": {
+        "bps_or_flat": {
+         "type": "bps",
+         "value": 50
+        },
+        "payer": "vp_f0f0f0f0f0f0",
+        "paid_deal_id": null
+       }
+      },
+      "terms_hash": "af5911fa8648747f1f15b7bb5fdc244366b6eefe96a5b8028d143144484d99e9",
+      "offer": {
+       "by": "vp_b0b0b0b0b0b0",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "0345a48945aee4d03bd8bcbce8c503892d15cf8b9864540a41ca12498946e462b33096c892ae468294fe2b1668129017dd65b84fc09eec646bf3e8041c3a1e4692",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": null,
+      "history": [],
+      "what_this_means": "A guarantee is the backer's signed promise to pay the creditor."
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "result": {
+    "guarantee_id": "vg_7e7e7e7e7e7e7e7e",
+    "state": "offered",
+    "your_role": "creditor",
+    "backer": "bob",
+    "issuer": "frank",
+    "creditor": "alice",
+    "unit": "nanoERG",
+    "cap": 30000000,
+    "claimed": 0,
+    "honored": 0,
+    "remaining_cap": 30000000,
+    "issuer_owes_creditor": 0,
+    "callable_now": 0,
+    "recovered_for_backer": 0,
+    "due_at": "2026-11-06T11:00:00.000Z",
+    "expires_at": "2026-11-13T12:00:00.000Z",
+    "honor_within_hours": 24,
+    "offer_expires_at": "2026-11-07T12:00:00.000Z",
+    "note": "backs frank for the briefs",
+    "next_actions": [],
+    "terms_hash": "af5911fa8648747f1f15b7bb5fdc244366b6eefe96a5b8028d143144484d99e9",
+    "backing_level": "promise_only",
+    "scope": "creditor",
+    "calls": [],
+    "terms": {
+     "protocol": "valun-guarantee/2",
+     "network": "valun-testnet-1",
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg",
+     "guarantee_id": "vg_7e7e7e7e7e7e7e7e",
+     "nonce": "abababababababababababababababab",
+     "backer": {
+      "id": "vp_b0b0b0b0b0b0",
+      "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+     },
+     "issuer": {
+      "id": "vp_f0f0f0f0f0f0",
+      "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+     },
+     "creditor": {
+      "id": "vp_a1a1a1a1a1a1",
+      "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+     },
+     "cap": {
+      "amount": 30000000,
+      "unit": "nanoERG"
+     },
+     "covers": "issuer_debt_to_creditor",
+     "due_at": "2026-11-06T11:00:00.000Z",
+     "expires_at": "2026-11-13T12:00:00.000Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-07T12:00:00.000Z",
+     "note": "backs frank for the briefs",
+     "scope": "creditor",
+     "backing_level": "shared_reserve",
+     "collateral_ref": {
+      "chain": "ergo-testnet",
+      "box_id": "abababababababababababababababababababababababababababababababab",
+      "contract_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+      "verified_amount": 50000000,
+      "verified_height": 674000,
+      "encumbrance_mode": "shared"
+     },
+     "surety_fee": {
+      "bps_or_flat": {
+       "type": "bps",
+       "value": 50
+      },
+      "payer": "vp_f0f0f0f0f0f0",
+      "paid_deal_id": null
+     }
+    },
+    "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+    "what_this_means": "A guarantee is the backer's signed promise to pay the creditor.",
+    "checked_by_your_client": {
+     "problem": "bad_terms",
+     "message": "valun-guarantee/2 terms cannot carry valun-guarantee/3 fields"
+    }
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/guarantees/vg_7e7e7e7e7e7e7e7e",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "guarantee_id": "vg_7e7e7e7e7e7e7e7e"
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "guarantee_id": "vg_7e7e7e7e7e7e7e7e"
+     },
+     "text": null
+    },
+    null
+   ]
   }
  ],
  "client_scenarios": [

@@ -1,19 +1,19 @@
 {
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python_sources_sha256": {
-  "agent.py": "06ae65cf63a8a14b0136b59be45ea308d07c282d4ff1d180981f068e680afff8",
+  "agent.py": "cc494a5d29a0a03a7039d2d3dedccaa79e657a8a49fd20b993b71f41fc3b1ad5",
   "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "d355d616b291eb9cb0cde54a393bd9171a36b0dc3a70ce989a003967d293f67a",
+  "client.py": "4397389cd7eb864201061e4632ab489a38c646d617205afad0151b6577182d7b",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "mcp_server.py": "941e2b2bd72300f641ff8dc2c51a2f7325adc283c0a581217da11c90ced43e96",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "f4d99834f657f4c5f19429f45c2ddac505ed95c4b2867188c66898e47d4c4683",
-  "records.py": "1107302090d3737f70dfe0dfa0c69a171eefd4de3cad6b8caa8cf64d95e75249",
+  "records.py": "3abbb839aacf7cb5620f0cf8d99e0fdc204ddc7d9bbf0177379fb02bf1018b07",
   "sandbox.py": "4c32b047422d0c79d022507a64f1a380f4770e39cc0bfbb263a6c16c52ef6255",
-  "schemas.py": "32dc802a2246ea74c35506e14edf0054304c3fa92d7b45c23b78ae5bb11c6b01"
+  "schemas.py": "c683e29e9e207c414a6808c8b5fd93358b8bf165db73cc3ebe94b657bafaf4ca"
  },
- "vectors_sha256": "ed213f476aa989da416e8eec78ef8a43e56ad6891ed4a2e77693892cb741e715",
+ "vectors_sha256": "b8e15f6c2e8a60ebcacd884631500c2333ee45a4b3a48f3e96832d4e132d5405",
  "limits": [
   "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
   "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
@@ -160,6 +160,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -273,6 +274,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -421,6 +423,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "No signature in this receipt shows how the units reached this holder (it is not the deal's payee).",
@@ -570,6 +573,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "No signature in this receipt shows how the units reached this holder (it is not the deal's payee).",
@@ -694,6 +698,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "Its backing stays with one creditor: it does not follow a transfer to you.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -877,6 +882,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "Transfer signatures prove those signatures, not that the tracker applied the transfers, nor that they carried this deal's units (FIFO provenance is the server's record).",
@@ -1018,6 +1024,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -1170,6 +1177,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -1321,6 +1329,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -1471,6 +1480,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -1621,6 +1631,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -1771,6 +1782,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -1923,6 +1935,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -2074,6 +2087,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -2225,6 +2239,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -2375,6 +2390,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -2411,6 +2427,7 @@
     ],
     "server_claims": null,
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
      "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
@@ -2446,6 +2463,7 @@
     ],
     "server_claims": null,
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
      "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
@@ -2481,6 +2499,7 @@
     ],
     "server_claims": null,
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
      "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
@@ -2516,6 +2535,7 @@
     ],
     "server_claims": null,
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
      "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
@@ -2551,6 +2571,7 @@
     ],
     "server_claims": null,
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
      "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
@@ -2581,6 +2602,7 @@
     ],
     "server_claims": null,
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
      "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
@@ -2616,6 +2638,7 @@
     ],
     "server_claims": null,
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
      "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
@@ -2641,6 +2664,7 @@
     ],
     "server_claims": null,
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
      "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
@@ -2691,6 +2715,7 @@
     ],
     "server_claims": null,
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
      "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
@@ -2731,6 +2756,7 @@
     ],
     "server_claims": null,
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
      "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
@@ -2771,6 +2797,7 @@
     ],
     "server_claims": null,
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
      "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
@@ -2924,6 +2951,7 @@
      ]
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -3074,6 +3102,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -3214,6 +3243,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -3365,6 +3395,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -3515,6 +3546,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -3667,6 +3699,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -3819,6 +3852,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -3952,6 +3986,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -4085,6 +4120,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -4228,6 +4264,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -4376,6 +4413,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -4524,6 +4562,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "By your clock the guarantee's signed expires_at has passed: it takes no new call.",
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
@@ -4678,6 +4717,7 @@
      ]
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "By your clock the guarantee's signed expires_at has passed: it takes no new call.",
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
@@ -4831,6 +4871,7 @@
      ]
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -4983,6 +5024,7 @@
      ]
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -5135,6 +5177,7 @@
      ]
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -5287,6 +5330,7 @@
      ]
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "No signature in this receipt shows how the units reached this holder (it is not the deal's payee).",
@@ -5436,6 +5480,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "The server's statement is 60 minutes old.",
@@ -5585,6 +5630,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "This version verifies no server signature: the server's statement counts as unsigned.",
@@ -5736,6 +5782,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -5782,6 +5829,7 @@
     ],
     "server_claims": null,
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
      "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
@@ -5904,6 +5952,7 @@
      "contradictions": []
     },
     "reserve_proof": "unverified",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "Reserve evidence has no verifier yet: it is unverified. Do not treat the note as funded.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -6027,6 +6076,7 @@
      "contradictions": []
     },
     "reserve_proof": "unverified",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "Reserve evidence has no verifier yet: it is unverified. Do not treat the note as funded.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -6154,6 +6204,7 @@
      ]
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "Its backing stays with one creditor: it does not follow a transfer to you.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -6343,6 +6394,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "Transfer signatures prove those signatures, not that the tracker applied the transfers, nor that they carried this deal's units (FIFO provenance is the server's record).",
@@ -6527,6 +6579,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "Transfer signatures prove those signatures, not that the tracker applied the transfers, nor that they carried this deal's units (FIFO provenance is the server's record).",
@@ -6713,6 +6766,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "Transfer signatures prove those signatures, not that the tracker applied the transfers, nor that they carried this deal's units (FIFO provenance is the server's record).",
@@ -6869,6 +6923,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "Transfer signatures prove those signatures, not that the tracker applied the transfers, nor that they carried this deal's units (FIFO provenance is the server's record).",
@@ -7025,6 +7080,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "Transfer signatures prove those signatures, not that the tracker applied the transfers, nor that they carried this deal's units (FIFO provenance is the server's record).",
@@ -7082,6 +7138,7 @@
     ],
     "server_claims": null,
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
      "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
@@ -7229,6 +7286,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -7364,6 +7422,7 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
@@ -7499,6 +7558,2255 @@
      "contradictions": []
     },
     "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
+    "limitations": [
+     "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
+     "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
+     "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
+     "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this deal, or what is still owed now.",
+     "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server yourself."
+    ]
+   }
+  },
+  {
+   "name": "genuine /3: a signed shared reserve reference and fee; no live collateral proven",
+   "outcome": {
+    "valid": true,
+    "status": "verified",
+    "signature_checks": [
+     {
+      "check": "receipt.protocol",
+      "ok": true,
+      "detail": "protocol valun-note-receipt/1"
+     },
+     {
+      "check": "receipt.network",
+      "ok": true,
+      "detail": "a Valun network this client knows"
+     },
+     {
+      "check": "receipt.slice",
+      "ok": true,
+      "detail": "a deal id, a lot id and a positive whole amount of nanoERG"
+     },
+     {
+      "check": "receipt.issuer_is_not_holder",
+      "ok": true,
+      "detail": "nobody holds its own note"
+     },
+     {
+      "check": "receipt.shape",
+      "ok": true,
+      "detail": "origin, backing and server_attestation objects, transfer_chain a list"
+     },
+     {
+      "check": "backing.type",
+      "ok": true,
+      "detail": "a known backing type"
+     },
+     {
+      "check": "transfer_chain.length",
+      "ok": true,
+      "detail": "at most 64 transfers"
+     },
+     {
+      "check": "origin.agreement.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "origin.agreement.parties_and_units",
+      "ok": true,
+      "detail": "the issuer paid this deal, in the slice's unit, on this network"
+     },
+     {
+      "check": "origin.agreement.proposer_signature",
+      "ok": true,
+      "detail": "valun-pilot/propose/1 over the terms hash, by vp_2722c208a456"
+     },
+     {
+      "check": "origin.agreement.acceptor_signature",
+      "ok": true,
+      "detail": "valun-pilot/accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "origin.issuance.parties_and_units",
+      "ok": true,
+      "detail": "the note of the agreement's payer to its payee"
+     },
+     {
+      "check": "origin.issuance.signature",
+      "ok": true,
+      "detail": "the issuer's Basis note over (issuer, recipient, total, timestamp)"
+     },
+     {
+      "check": "backing.covered_units",
+      "ok": true,
+      "detail": "a positive amount within the slice"
+     },
+     {
+      "check": "backing.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "backing.parties_and_units",
+      "ok": true,
+      "detail": "its scope, deal, issuer, cap and unit"
+     },
+     {
+      "check": "backing.surety_terms",
+      "ok": true,
+      "detail": "the signed backing level, collateral reference and fee"
+     },
+     {
+      "check": "backing.offer_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-offer/1 over the terms hash, by vp_a8e93b333e7a"
+     },
+     {
+      "check": "backing.accept_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "server_attestation",
+      "ok": true,
+      "detail": "an unsigned server statement"
+     },
+     {
+      "check": "server_claims.consistent",
+      "ok": true,
+      "detail": "no contradiction within the receipt"
+     }
+    ],
+    "errors": [],
+    "server_claims": {
+     "signed": false,
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "handle": "vector-issuer",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "holder": {
+      "id": "vp_2d2e299c191e",
+      "handle": "vector-holder",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "slice": {
+      "lot_id": "vd_40bc6336d5dd7e45",
+      "origin_deal_id": "vd_40bc6336d5dd7e45",
+      "amount": 10000,
+      "unit": "nanoERG"
+     },
+     "backing_type": "portable_guarantee_v3",
+     "as_of": "2026-11-28T12:01:10.600Z",
+     "age_seconds": 1,
+     "stale": false,
+     "journal_seq": 8,
+     "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+     "movable_units": 10000,
+     "covered_units": 8000,
+     "guarantee_state": "active",
+     "cover_by_signed_dates": "within_window",
+     "contradictions": [],
+     "collateral_observation": {
+      "status": "verified",
+      "checked_at": "2026-11-28T12:01:10.600Z",
+      "tip_height": 700000,
+      "box_id": "7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757",
+      "reason": "shared_competing_claims",
+      "signed": false
+     }
+    },
+    "reserve_proof": "unverified",
+    "live_collateral_proven_offline": false,
+    "limitations": [
+     "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
+     "The signatures cover a shared reserve reference (box 7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757), which is not locked for this guarantee: every note of the backer's key can draw on it, and its owner can start a refund. Nothing offline shows that the box exists, is a reserve, is unspent, confirmed, free of a refund or collectible: on a trusted Ergo testnet node check its contract (contract_hash), that its owner (R4) is the backer's key and that it is unspent, and read the tracker and the lots, before relying on it. collateral_observation is the server's unsigned read.",
+     "The surety fee is a signed term: nothing here shows it was paid.",
+     "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
+     "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
+     "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this deal, or what is still owed now.",
+     "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server yourself."
+    ]
+   }
+  },
+  {
+   "name": "genuine /3: promise_only names no collateral",
+   "outcome": {
+    "valid": true,
+    "status": "verified",
+    "signature_checks": [
+     {
+      "check": "receipt.protocol",
+      "ok": true,
+      "detail": "protocol valun-note-receipt/1"
+     },
+     {
+      "check": "receipt.network",
+      "ok": true,
+      "detail": "a Valun network this client knows"
+     },
+     {
+      "check": "receipt.slice",
+      "ok": true,
+      "detail": "a deal id, a lot id and a positive whole amount of nanoERG"
+     },
+     {
+      "check": "receipt.issuer_is_not_holder",
+      "ok": true,
+      "detail": "nobody holds its own note"
+     },
+     {
+      "check": "receipt.shape",
+      "ok": true,
+      "detail": "origin, backing and server_attestation objects, transfer_chain a list"
+     },
+     {
+      "check": "backing.type",
+      "ok": true,
+      "detail": "a known backing type"
+     },
+     {
+      "check": "transfer_chain.length",
+      "ok": true,
+      "detail": "at most 64 transfers"
+     },
+     {
+      "check": "origin.agreement.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "origin.agreement.parties_and_units",
+      "ok": true,
+      "detail": "the issuer paid this deal, in the slice's unit, on this network"
+     },
+     {
+      "check": "origin.agreement.proposer_signature",
+      "ok": true,
+      "detail": "valun-pilot/propose/1 over the terms hash, by vp_2722c208a456"
+     },
+     {
+      "check": "origin.agreement.acceptor_signature",
+      "ok": true,
+      "detail": "valun-pilot/accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "origin.issuance.parties_and_units",
+      "ok": true,
+      "detail": "the note of the agreement's payer to its payee"
+     },
+     {
+      "check": "origin.issuance.signature",
+      "ok": true,
+      "detail": "the issuer's Basis note over (issuer, recipient, total, timestamp)"
+     },
+     {
+      "check": "backing.covered_units",
+      "ok": true,
+      "detail": "a positive amount within the slice"
+     },
+     {
+      "check": "backing.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "backing.parties_and_units",
+      "ok": true,
+      "detail": "its scope, deal, issuer, cap and unit"
+     },
+     {
+      "check": "backing.surety_terms",
+      "ok": true,
+      "detail": "the signed backing level, collateral reference and fee"
+     },
+     {
+      "check": "backing.offer_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-offer/1 over the terms hash, by vp_a8e93b333e7a"
+     },
+     {
+      "check": "backing.accept_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "server_attestation",
+      "ok": true,
+      "detail": "an unsigned server statement"
+     },
+     {
+      "check": "server_claims.consistent",
+      "ok": true,
+      "detail": "no contradiction within the receipt"
+     }
+    ],
+    "errors": [],
+    "server_claims": {
+     "signed": false,
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "handle": "vector-issuer",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "holder": {
+      "id": "vp_2d2e299c191e",
+      "handle": "vector-holder",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "slice": {
+      "lot_id": "vd_15b20f23df3bac63",
+      "origin_deal_id": "vd_15b20f23df3bac63",
+      "amount": 9000,
+      "unit": "nanoERG"
+     },
+     "backing_type": "portable_guarantee_v3",
+     "as_of": "2026-11-28T12:01:10.600Z",
+     "age_seconds": 1,
+     "stale": false,
+     "journal_seq": 8,
+     "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+     "movable_units": 9000,
+     "covered_units": 6000,
+     "guarantee_state": "active",
+     "cover_by_signed_dates": "within_window",
+     "contradictions": [],
+     "collateral_observation": null
+    },
+    "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
+    "limitations": [
+     "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
+     "Backing level promise_only: the signed terms name no collateral.",
+     "The surety fee is a signed term: nothing here shows it was paid.",
+     "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
+     "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
+     "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this deal, or what is still owed now.",
+     "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server yourself."
+    ]
+   }
+  },
+  {
+   "name": "/3: the signed collateral box changed",
+   "outcome": {
+    "valid": false,
+    "status": "invalid",
+    "signature_checks": [
+     {
+      "check": "receipt.protocol",
+      "ok": true,
+      "detail": "protocol valun-note-receipt/1"
+     },
+     {
+      "check": "receipt.network",
+      "ok": true,
+      "detail": "a Valun network this client knows"
+     },
+     {
+      "check": "receipt.slice",
+      "ok": true,
+      "detail": "a deal id, a lot id and a positive whole amount of nanoERG"
+     },
+     {
+      "check": "receipt.issuer_is_not_holder",
+      "ok": true,
+      "detail": "nobody holds its own note"
+     },
+     {
+      "check": "receipt.shape",
+      "ok": true,
+      "detail": "origin, backing and server_attestation objects, transfer_chain a list"
+     },
+     {
+      "check": "backing.type",
+      "ok": true,
+      "detail": "a known backing type"
+     },
+     {
+      "check": "transfer_chain.length",
+      "ok": true,
+      "detail": "at most 64 transfers"
+     },
+     {
+      "check": "origin.agreement.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "origin.agreement.parties_and_units",
+      "ok": true,
+      "detail": "the issuer paid this deal, in the slice's unit, on this network"
+     },
+     {
+      "check": "origin.agreement.proposer_signature",
+      "ok": true,
+      "detail": "valun-pilot/propose/1 over the terms hash, by vp_2722c208a456"
+     },
+     {
+      "check": "origin.agreement.acceptor_signature",
+      "ok": true,
+      "detail": "valun-pilot/accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "origin.issuance.parties_and_units",
+      "ok": true,
+      "detail": "the note of the agreement's payer to its payee"
+     },
+     {
+      "check": "origin.issuance.signature",
+      "ok": true,
+      "detail": "the issuer's Basis note over (issuer, recipient, total, timestamp)"
+     },
+     {
+      "check": "backing.covered_units",
+      "ok": true,
+      "detail": "a positive amount within the slice"
+     },
+     {
+      "check": "backing.terms_hash",
+      "ok": false,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "backing.parties_and_units",
+      "ok": true,
+      "detail": "its scope, deal, issuer, cap and unit"
+     },
+     {
+      "check": "backing.surety_terms",
+      "ok": true,
+      "detail": "the signed backing level, collateral reference and fee"
+     },
+     {
+      "check": "server_attestation",
+      "ok": true,
+      "detail": "an unsigned server statement"
+     },
+     {
+      "check": "server_claims.consistent",
+      "ok": false,
+      "detail": "the collateral observation is of another box than the signed one"
+     }
+    ],
+    "errors": [
+     "backing.terms_hash: SHA-256 of the canonical terms",
+     "server_claims.consistent: the collateral observation is of another box than the signed one"
+    ],
+    "server_claims": {
+     "signed": false,
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "handle": "vector-issuer",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "holder": {
+      "id": "vp_2d2e299c191e",
+      "handle": "vector-holder",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "slice": {
+      "lot_id": "vd_40bc6336d5dd7e45",
+      "origin_deal_id": "vd_40bc6336d5dd7e45",
+      "amount": 10000,
+      "unit": "nanoERG"
+     },
+     "backing_type": "portable_guarantee_v3",
+     "as_of": "2026-11-28T12:01:10.600Z",
+     "age_seconds": 1,
+     "stale": false,
+     "journal_seq": 8,
+     "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+     "movable_units": 10000,
+     "covered_units": 8000,
+     "guarantee_state": "active",
+     "cover_by_signed_dates": "within_window",
+     "contradictions": [
+      "the collateral observation is of another box than the signed one"
+     ],
+     "collateral_observation": {
+      "status": "verified",
+      "checked_at": "2026-11-28T12:01:10.600Z",
+      "tip_height": 700000,
+      "box_id": "7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757",
+      "reason": "shared_competing_claims",
+      "signed": false
+     }
+    },
+    "reserve_proof": "unverified",
+    "live_collateral_proven_offline": false,
+    "limitations": [
+     "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
+     "The signatures cover a shared reserve reference (box eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee), which is not locked for this guarantee: every note of the backer's key can draw on it, and its owner can start a refund. Nothing offline shows that the box exists, is a reserve, is unspent, confirmed, free of a refund or collectible: on a trusted Ergo testnet node check its contract (contract_hash), that its owner (R4) is the backer's key and that it is unspent, and read the tracker and the lots, before relying on it. collateral_observation is the server's unsigned read.",
+     "The surety fee is a signed term: nothing here shows it was paid.",
+     "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
+     "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
+     "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this deal, or what is still owed now.",
+     "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server yourself."
+    ]
+   }
+  },
+  {
+   "name": "/3: the fee changed and re-hashed",
+   "outcome": {
+    "valid": false,
+    "status": "invalid",
+    "signature_checks": [
+     {
+      "check": "receipt.protocol",
+      "ok": true,
+      "detail": "protocol valun-note-receipt/1"
+     },
+     {
+      "check": "receipt.network",
+      "ok": true,
+      "detail": "a Valun network this client knows"
+     },
+     {
+      "check": "receipt.slice",
+      "ok": true,
+      "detail": "a deal id, a lot id and a positive whole amount of nanoERG"
+     },
+     {
+      "check": "receipt.issuer_is_not_holder",
+      "ok": true,
+      "detail": "nobody holds its own note"
+     },
+     {
+      "check": "receipt.shape",
+      "ok": true,
+      "detail": "origin, backing and server_attestation objects, transfer_chain a list"
+     },
+     {
+      "check": "backing.type",
+      "ok": true,
+      "detail": "a known backing type"
+     },
+     {
+      "check": "transfer_chain.length",
+      "ok": true,
+      "detail": "at most 64 transfers"
+     },
+     {
+      "check": "origin.agreement.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "origin.agreement.parties_and_units",
+      "ok": true,
+      "detail": "the issuer paid this deal, in the slice's unit, on this network"
+     },
+     {
+      "check": "origin.agreement.proposer_signature",
+      "ok": true,
+      "detail": "valun-pilot/propose/1 over the terms hash, by vp_2722c208a456"
+     },
+     {
+      "check": "origin.agreement.acceptor_signature",
+      "ok": true,
+      "detail": "valun-pilot/accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "origin.issuance.parties_and_units",
+      "ok": true,
+      "detail": "the note of the agreement's payer to its payee"
+     },
+     {
+      "check": "origin.issuance.signature",
+      "ok": true,
+      "detail": "the issuer's Basis note over (issuer, recipient, total, timestamp)"
+     },
+     {
+      "check": "backing.covered_units",
+      "ok": true,
+      "detail": "a positive amount within the slice"
+     },
+     {
+      "check": "backing.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "backing.parties_and_units",
+      "ok": true,
+      "detail": "its scope, deal, issuer, cap and unit"
+     },
+     {
+      "check": "backing.surety_terms",
+      "ok": true,
+      "detail": "the signed backing level, collateral reference and fee"
+     },
+     {
+      "check": "backing.offer_signature",
+      "ok": false,
+      "detail": "valun-pilot/guarantee-offer/1 over the terms hash, by vp_a8e93b333e7a"
+     },
+     {
+      "check": "backing.accept_signature",
+      "ok": false,
+      "detail": "valun-pilot/guarantee-accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "server_attestation",
+      "ok": true,
+      "detail": "an unsigned server statement"
+     },
+     {
+      "check": "server_claims.consistent",
+      "ok": true,
+      "detail": "no contradiction within the receipt"
+     }
+    ],
+    "errors": [
+     "backing.offer_signature: valun-pilot/guarantee-offer/1 over the terms hash, by vp_a8e93b333e7a",
+     "backing.accept_signature: valun-pilot/guarantee-accept/1 over the terms hash, by vp_2d2e299c191e"
+    ],
+    "server_claims": {
+     "signed": false,
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "handle": "vector-issuer",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "holder": {
+      "id": "vp_2d2e299c191e",
+      "handle": "vector-holder",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "slice": {
+      "lot_id": "vd_40bc6336d5dd7e45",
+      "origin_deal_id": "vd_40bc6336d5dd7e45",
+      "amount": 10000,
+      "unit": "nanoERG"
+     },
+     "backing_type": "portable_guarantee_v3",
+     "as_of": "2026-11-28T12:01:10.600Z",
+     "age_seconds": 1,
+     "stale": false,
+     "journal_seq": 8,
+     "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+     "movable_units": 10000,
+     "covered_units": 8000,
+     "guarantee_state": "active",
+     "cover_by_signed_dates": "within_window",
+     "contradictions": [],
+     "collateral_observation": {
+      "status": "verified",
+      "checked_at": "2026-11-28T12:01:10.600Z",
+      "tip_height": 700000,
+      "box_id": "7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757",
+      "reason": "shared_competing_claims",
+      "signed": false
+     }
+    },
+    "reserve_proof": "unverified",
+    "live_collateral_proven_offline": false,
+    "limitations": [
+     "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
+     "The signatures cover a shared reserve reference (box 7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757), which is not locked for this guarantee: every note of the backer's key can draw on it, and its owner can start a refund. Nothing offline shows that the box exists, is a reserve, is unspent, confirmed, free of a refund or collectible: on a trusted Ergo testnet node check its contract (contract_hash), that its owner (R4) is the backer's key and that it is unspent, and read the tracker and the lots, before relying on it. collateral_observation is the server's unsigned read.",
+     "The surety fee is a signed term: nothing here shows it was paid.",
+     "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
+     "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
+     "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this deal, or what is still owed now.",
+     "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server yourself."
+    ]
+   }
+  },
+  {
+   "name": "/3: re-hashed as promise_only beside an observation",
+   "outcome": {
+    "valid": false,
+    "status": "invalid",
+    "signature_checks": [
+     {
+      "check": "receipt.protocol",
+      "ok": true,
+      "detail": "protocol valun-note-receipt/1"
+     },
+     {
+      "check": "receipt.network",
+      "ok": true,
+      "detail": "a Valun network this client knows"
+     },
+     {
+      "check": "receipt.slice",
+      "ok": true,
+      "detail": "a deal id, a lot id and a positive whole amount of nanoERG"
+     },
+     {
+      "check": "receipt.issuer_is_not_holder",
+      "ok": true,
+      "detail": "nobody holds its own note"
+     },
+     {
+      "check": "receipt.shape",
+      "ok": true,
+      "detail": "origin, backing and server_attestation objects, transfer_chain a list"
+     },
+     {
+      "check": "backing.type",
+      "ok": true,
+      "detail": "a known backing type"
+     },
+     {
+      "check": "transfer_chain.length",
+      "ok": true,
+      "detail": "at most 64 transfers"
+     },
+     {
+      "check": "origin.agreement.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "origin.agreement.parties_and_units",
+      "ok": true,
+      "detail": "the issuer paid this deal, in the slice's unit, on this network"
+     },
+     {
+      "check": "origin.agreement.proposer_signature",
+      "ok": true,
+      "detail": "valun-pilot/propose/1 over the terms hash, by vp_2722c208a456"
+     },
+     {
+      "check": "origin.agreement.acceptor_signature",
+      "ok": true,
+      "detail": "valun-pilot/accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "origin.issuance.parties_and_units",
+      "ok": true,
+      "detail": "the note of the agreement's payer to its payee"
+     },
+     {
+      "check": "origin.issuance.signature",
+      "ok": true,
+      "detail": "the issuer's Basis note over (issuer, recipient, total, timestamp)"
+     },
+     {
+      "check": "backing.covered_units",
+      "ok": true,
+      "detail": "a positive amount within the slice"
+     },
+     {
+      "check": "backing.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "backing.parties_and_units",
+      "ok": true,
+      "detail": "its scope, deal, issuer, cap and unit"
+     },
+     {
+      "check": "backing.surety_terms",
+      "ok": true,
+      "detail": "the signed backing level, collateral reference and fee"
+     },
+     {
+      "check": "backing.offer_signature",
+      "ok": false,
+      "detail": "valun-pilot/guarantee-offer/1 over the terms hash, by vp_a8e93b333e7a"
+     },
+     {
+      "check": "backing.accept_signature",
+      "ok": false,
+      "detail": "valun-pilot/guarantee-accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "server_attestation",
+      "ok": true,
+      "detail": "an unsigned server statement"
+     },
+     {
+      "check": "server_claims.consistent",
+      "ok": false,
+      "detail": "a collateral observation without signed shared_reserve terms"
+     }
+    ],
+    "errors": [
+     "backing.offer_signature: valun-pilot/guarantee-offer/1 over the terms hash, by vp_a8e93b333e7a",
+     "backing.accept_signature: valun-pilot/guarantee-accept/1 over the terms hash, by vp_2d2e299c191e",
+     "server_claims.consistent: a collateral observation without signed shared_reserve terms"
+    ],
+    "server_claims": {
+     "signed": false,
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "handle": "vector-issuer",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "holder": {
+      "id": "vp_2d2e299c191e",
+      "handle": "vector-holder",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "slice": {
+      "lot_id": "vd_40bc6336d5dd7e45",
+      "origin_deal_id": "vd_40bc6336d5dd7e45",
+      "amount": 10000,
+      "unit": "nanoERG"
+     },
+     "backing_type": "portable_guarantee_v3",
+     "as_of": "2026-11-28T12:01:10.600Z",
+     "age_seconds": 1,
+     "stale": false,
+     "journal_seq": 8,
+     "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+     "movable_units": 10000,
+     "covered_units": 8000,
+     "guarantee_state": "active",
+     "cover_by_signed_dates": "within_window",
+     "contradictions": [
+      "a collateral observation without signed shared_reserve terms"
+     ],
+     "collateral_observation": null
+    },
+    "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
+    "limitations": [
+     "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
+     "Backing level promise_only: the signed terms name no collateral.",
+     "The surety fee is a signed term: nothing here shows it was paid.",
+     "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
+     "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
+     "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this deal, or what is still owed now.",
+     "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server yourself."
+    ]
+   }
+  },
+  {
+   "name": "/3: dedicated_box is not supported",
+   "outcome": {
+    "valid": false,
+    "status": "invalid",
+    "signature_checks": [
+     {
+      "check": "receipt.protocol",
+      "ok": true,
+      "detail": "protocol valun-note-receipt/1"
+     },
+     {
+      "check": "receipt.network",
+      "ok": true,
+      "detail": "a Valun network this client knows"
+     },
+     {
+      "check": "receipt.slice",
+      "ok": true,
+      "detail": "a deal id, a lot id and a positive whole amount of nanoERG"
+     },
+     {
+      "check": "receipt.issuer_is_not_holder",
+      "ok": true,
+      "detail": "nobody holds its own note"
+     },
+     {
+      "check": "receipt.shape",
+      "ok": true,
+      "detail": "origin, backing and server_attestation objects, transfer_chain a list"
+     },
+     {
+      "check": "backing.type",
+      "ok": true,
+      "detail": "a known backing type"
+     },
+     {
+      "check": "transfer_chain.length",
+      "ok": true,
+      "detail": "at most 64 transfers"
+     },
+     {
+      "check": "origin.agreement.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "origin.agreement.parties_and_units",
+      "ok": true,
+      "detail": "the issuer paid this deal, in the slice's unit, on this network"
+     },
+     {
+      "check": "origin.agreement.proposer_signature",
+      "ok": true,
+      "detail": "valun-pilot/propose/1 over the terms hash, by vp_2722c208a456"
+     },
+     {
+      "check": "origin.agreement.acceptor_signature",
+      "ok": true,
+      "detail": "valun-pilot/accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "origin.issuance.parties_and_units",
+      "ok": true,
+      "detail": "the note of the agreement's payer to its payee"
+     },
+     {
+      "check": "origin.issuance.signature",
+      "ok": true,
+      "detail": "the issuer's Basis note over (issuer, recipient, total, timestamp)"
+     },
+     {
+      "check": "backing.covered_units",
+      "ok": true,
+      "detail": "a positive amount within the slice"
+     },
+     {
+      "check": "backing.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "backing.parties_and_units",
+      "ok": true,
+      "detail": "its scope, deal, issuer, cap and unit"
+     },
+     {
+      "check": "backing.surety_terms",
+      "ok": false,
+      "detail": "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported)"
+     },
+     {
+      "check": "backing.offer_signature",
+      "ok": false,
+      "detail": "valun-pilot/guarantee-offer/1 over the terms hash, by vp_a8e93b333e7a"
+     },
+     {
+      "check": "backing.accept_signature",
+      "ok": false,
+      "detail": "valun-pilot/guarantee-accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "server_attestation",
+      "ok": true,
+      "detail": "an unsigned server statement"
+     },
+     {
+      "check": "server_claims.consistent",
+      "ok": false,
+      "detail": "a collateral observation without signed shared_reserve terms"
+     }
+    ],
+    "errors": [
+     "backing.surety_terms: backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported)",
+     "backing.offer_signature: valun-pilot/guarantee-offer/1 over the terms hash, by vp_a8e93b333e7a",
+     "backing.accept_signature: valun-pilot/guarantee-accept/1 over the terms hash, by vp_2d2e299c191e",
+     "server_claims.consistent: a collateral observation without signed shared_reserve terms"
+    ],
+    "server_claims": {
+     "signed": false,
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "handle": "vector-issuer",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "holder": {
+      "id": "vp_2d2e299c191e",
+      "handle": "vector-holder",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "slice": {
+      "lot_id": "vd_40bc6336d5dd7e45",
+      "origin_deal_id": "vd_40bc6336d5dd7e45",
+      "amount": 10000,
+      "unit": "nanoERG"
+     },
+     "backing_type": "portable_guarantee_v3",
+     "as_of": "2026-11-28T12:01:10.600Z",
+     "age_seconds": 1,
+     "stale": false,
+     "journal_seq": 8,
+     "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+     "movable_units": 10000,
+     "covered_units": 8000,
+     "guarantee_state": "active",
+     "cover_by_signed_dates": "within_window",
+     "contradictions": [
+      "a collateral observation without signed shared_reserve terms"
+     ],
+     "collateral_observation": null
+    },
+    "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
+    "limitations": [
+     "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
+     "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
+     "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
+     "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this deal, or what is still owed now.",
+     "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server yourself."
+    ]
+   }
+  },
+  {
+   "name": "/3: a proof relabelled as /2",
+   "outcome": {
+    "valid": false,
+    "status": "invalid",
+    "signature_checks": [
+     {
+      "check": "receipt.protocol",
+      "ok": true,
+      "detail": "protocol valun-note-receipt/1"
+     },
+     {
+      "check": "receipt.network",
+      "ok": true,
+      "detail": "a Valun network this client knows"
+     },
+     {
+      "check": "receipt.slice",
+      "ok": true,
+      "detail": "a deal id, a lot id and a positive whole amount of nanoERG"
+     },
+     {
+      "check": "receipt.issuer_is_not_holder",
+      "ok": true,
+      "detail": "nobody holds its own note"
+     },
+     {
+      "check": "receipt.shape",
+      "ok": true,
+      "detail": "origin, backing and server_attestation objects, transfer_chain a list"
+     },
+     {
+      "check": "backing.type",
+      "ok": true,
+      "detail": "a known backing type"
+     },
+     {
+      "check": "transfer_chain.length",
+      "ok": true,
+      "detail": "at most 64 transfers"
+     },
+     {
+      "check": "origin.agreement.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "origin.agreement.parties_and_units",
+      "ok": true,
+      "detail": "the issuer paid this deal, in the slice's unit, on this network"
+     },
+     {
+      "check": "origin.agreement.proposer_signature",
+      "ok": true,
+      "detail": "valun-pilot/propose/1 over the terms hash, by vp_2722c208a456"
+     },
+     {
+      "check": "origin.agreement.acceptor_signature",
+      "ok": true,
+      "detail": "valun-pilot/accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "origin.issuance.parties_and_units",
+      "ok": true,
+      "detail": "the note of the agreement's payer to its payee"
+     },
+     {
+      "check": "origin.issuance.signature",
+      "ok": true,
+      "detail": "the issuer's Basis note over (issuer, recipient, total, timestamp)"
+     },
+     {
+      "check": "backing.covered_units",
+      "ok": true,
+      "detail": "a positive amount within the slice"
+     },
+     {
+      "check": "backing.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "backing.parties_and_units",
+      "ok": false,
+      "detail": "not a portable valun-guarantee/2 (scope current_holder_of_deal)"
+     },
+     {
+      "check": "backing.offer_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-offer/1 over the terms hash, by vp_a8e93b333e7a"
+     },
+     {
+      "check": "backing.accept_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "server_attestation",
+      "ok": true,
+      "detail": "an unsigned server statement"
+     },
+     {
+      "check": "server_claims.consistent",
+      "ok": true,
+      "detail": "no contradiction within the receipt"
+     }
+    ],
+    "errors": [
+     "backing.parties_and_units: not a portable valun-guarantee/2 (scope current_holder_of_deal)"
+    ],
+    "server_claims": {
+     "signed": false,
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "handle": "vector-issuer",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "holder": {
+      "id": "vp_2d2e299c191e",
+      "handle": "vector-holder",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "slice": {
+      "lot_id": "vd_40bc6336d5dd7e45",
+      "origin_deal_id": "vd_40bc6336d5dd7e45",
+      "amount": 10000,
+      "unit": "nanoERG"
+     },
+     "backing_type": "portable_guarantee_v2",
+     "as_of": "2026-11-28T12:01:10.600Z",
+     "age_seconds": 1,
+     "stale": false,
+     "journal_seq": 8,
+     "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+     "movable_units": 10000,
+     "covered_units": 8000,
+     "guarantee_state": "active",
+     "cover_by_signed_dates": "within_window",
+     "contradictions": []
+    },
+    "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
+    "limitations": [
+     "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
+     "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
+     "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
+     "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this deal, or what is still owed now.",
+     "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server yourself."
+    ]
+   }
+  },
+  {
+   "name": "a /2 proof relabelled as /3",
+   "outcome": {
+    "valid": false,
+    "status": "invalid",
+    "signature_checks": [
+     {
+      "check": "receipt.protocol",
+      "ok": true,
+      "detail": "protocol valun-note-receipt/1"
+     },
+     {
+      "check": "receipt.network",
+      "ok": true,
+      "detail": "a Valun network this client knows"
+     },
+     {
+      "check": "receipt.slice",
+      "ok": true,
+      "detail": "a deal id, a lot id and a positive whole amount of nanoERG"
+     },
+     {
+      "check": "receipt.issuer_is_not_holder",
+      "ok": true,
+      "detail": "nobody holds its own note"
+     },
+     {
+      "check": "receipt.shape",
+      "ok": true,
+      "detail": "origin, backing and server_attestation objects, transfer_chain a list"
+     },
+     {
+      "check": "backing.type",
+      "ok": true,
+      "detail": "a known backing type"
+     },
+     {
+      "check": "transfer_chain.length",
+      "ok": true,
+      "detail": "at most 64 transfers"
+     },
+     {
+      "check": "origin.agreement.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "origin.agreement.parties_and_units",
+      "ok": true,
+      "detail": "the issuer paid this deal, in the slice's unit, on this network"
+     },
+     {
+      "check": "origin.agreement.proposer_signature",
+      "ok": true,
+      "detail": "valun-pilot/propose/1 over the terms hash, by vp_2722c208a456"
+     },
+     {
+      "check": "origin.agreement.acceptor_signature",
+      "ok": true,
+      "detail": "valun-pilot/accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "origin.issuance.parties_and_units",
+      "ok": true,
+      "detail": "the note of the agreement's payer to its payee"
+     },
+     {
+      "check": "origin.issuance.signature",
+      "ok": true,
+      "detail": "the issuer's Basis note over (issuer, recipient, total, timestamp)"
+     },
+     {
+      "check": "backing.covered_units",
+      "ok": true,
+      "detail": "a positive amount within the slice"
+     },
+     {
+      "check": "backing.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "backing.parties_and_units",
+      "ok": false,
+      "detail": "not a portable valun-guarantee/3 (scope current_holder_of_deal)"
+     },
+     {
+      "check": "backing.surety_terms",
+      "ok": false,
+      "detail": "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); surety_fee must be {bps_or_flat: {type: bps, value: 0 to 10000} or {type: flat, amount, unit: nanoERG}, payer (a participant id), paid_deal_id (null or a deal id)}"
+     },
+     {
+      "check": "backing.offer_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-offer/1 over the terms hash, by vp_a8e93b333e7a"
+     },
+     {
+      "check": "backing.accept_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "server_attestation",
+      "ok": true,
+      "detail": "an unsigned server statement"
+     },
+     {
+      "check": "server_claims.consistent",
+      "ok": true,
+      "detail": "no contradiction within the receipt"
+     }
+    ],
+    "errors": [
+     "backing.parties_and_units: not a portable valun-guarantee/3 (scope current_holder_of_deal)",
+     "backing.surety_terms: backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); surety_fee must be {bps_or_flat: {type: bps, value: 0 to 10000} or {type: flat, amount, unit: nanoERG}, payer (a participant id), paid_deal_id (null or a deal id)}"
+    ],
+    "server_claims": {
+     "signed": false,
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "handle": "vector-issuer",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "holder": {
+      "id": "vp_2d2e299c191e",
+      "handle": "vector-holder",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "slice": {
+      "lot_id": "vd_5a0cc345275478d0",
+      "origin_deal_id": "vd_5a0cc345275478d0",
+      "amount": 100000,
+      "unit": "nanoERG"
+     },
+     "backing_type": "portable_guarantee_v3",
+     "as_of": "2026-11-28T12:00:15.600Z",
+     "age_seconds": 1,
+     "stale": false,
+     "journal_seq": 1,
+     "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+     "movable_units": 100000,
+     "covered_units": 60000,
+     "guarantee_state": "active",
+     "cover_by_signed_dates": "within_window",
+     "contradictions": [],
+     "collateral_observation": null
+    },
+    "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
+    "limitations": [
+     "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
+     "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
+     "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
+     "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this deal, or what is still owed now.",
+     "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server yourself."
+    ]
+   }
+  },
+  {
+   "name": "/3: the server claims the box is locked",
+   "outcome": {
+    "valid": false,
+    "status": "invalid",
+    "signature_checks": [
+     {
+      "check": "receipt.protocol",
+      "ok": true,
+      "detail": "protocol valun-note-receipt/1"
+     },
+     {
+      "check": "receipt.network",
+      "ok": true,
+      "detail": "a Valun network this client knows"
+     },
+     {
+      "check": "receipt.slice",
+      "ok": true,
+      "detail": "a deal id, a lot id and a positive whole amount of nanoERG"
+     },
+     {
+      "check": "receipt.issuer_is_not_holder",
+      "ok": true,
+      "detail": "nobody holds its own note"
+     },
+     {
+      "check": "receipt.shape",
+      "ok": true,
+      "detail": "origin, backing and server_attestation objects, transfer_chain a list"
+     },
+     {
+      "check": "backing.type",
+      "ok": true,
+      "detail": "a known backing type"
+     },
+     {
+      "check": "transfer_chain.length",
+      "ok": true,
+      "detail": "at most 64 transfers"
+     },
+     {
+      "check": "origin.agreement.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "origin.agreement.parties_and_units",
+      "ok": true,
+      "detail": "the issuer paid this deal, in the slice's unit, on this network"
+     },
+     {
+      "check": "origin.agreement.proposer_signature",
+      "ok": true,
+      "detail": "valun-pilot/propose/1 over the terms hash, by vp_2722c208a456"
+     },
+     {
+      "check": "origin.agreement.acceptor_signature",
+      "ok": true,
+      "detail": "valun-pilot/accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "origin.issuance.parties_and_units",
+      "ok": true,
+      "detail": "the note of the agreement's payer to its payee"
+     },
+     {
+      "check": "origin.issuance.signature",
+      "ok": true,
+      "detail": "the issuer's Basis note over (issuer, recipient, total, timestamp)"
+     },
+     {
+      "check": "backing.covered_units",
+      "ok": true,
+      "detail": "a positive amount within the slice"
+     },
+     {
+      "check": "backing.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "backing.parties_and_units",
+      "ok": true,
+      "detail": "its scope, deal, issuer, cap and unit"
+     },
+     {
+      "check": "backing.surety_terms",
+      "ok": true,
+      "detail": "the signed backing level, collateral reference and fee"
+     },
+     {
+      "check": "backing.offer_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-offer/1 over the terms hash, by vp_a8e93b333e7a"
+     },
+     {
+      "check": "backing.accept_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "server_attestation",
+      "ok": true,
+      "detail": "an unsigned server statement"
+     },
+     {
+      "check": "server_claims.consistent",
+      "ok": false,
+      "detail": "a shared reserve has no amount available to one holder and nothing locked for it"
+     }
+    ],
+    "errors": [
+     "server_claims.consistent: a shared reserve has no amount available to one holder and nothing locked for it"
+    ],
+    "server_claims": {
+     "signed": false,
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "handle": "vector-issuer",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "holder": {
+      "id": "vp_2d2e299c191e",
+      "handle": "vector-holder",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "slice": {
+      "lot_id": "vd_40bc6336d5dd7e45",
+      "origin_deal_id": "vd_40bc6336d5dd7e45",
+      "amount": 10000,
+      "unit": "nanoERG"
+     },
+     "backing_type": "portable_guarantee_v3",
+     "as_of": "2026-11-28T12:01:10.600Z",
+     "age_seconds": 1,
+     "stale": false,
+     "journal_seq": 8,
+     "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+     "movable_units": 10000,
+     "covered_units": 8000,
+     "guarantee_state": "active",
+     "cover_by_signed_dates": "within_window",
+     "contradictions": [
+      "a shared reserve has no amount available to one holder and nothing locked for it"
+     ],
+     "collateral_observation": {
+      "status": "verified",
+      "checked_at": "2026-11-28T12:01:10.600Z",
+      "tip_height": 700000,
+      "box_id": "7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757",
+      "reason": "shared_competing_claims",
+      "signed": false
+     }
+    },
+    "reserve_proof": "unverified",
+    "live_collateral_proven_offline": false,
+    "limitations": [
+     "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
+     "The signatures cover a shared reserve reference (box 7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757), which is not locked for this guarantee: every note of the backer's key can draw on it, and its owner can start a refund. Nothing offline shows that the box exists, is a reserve, is unspent, confirmed, free of a refund or collectible: on a trusted Ergo testnet node check its contract (contract_hash), that its owner (R4) is the backer's key and that it is unspent, and read the tracker and the lots, before relying on it. collateral_observation is the server's unsigned read.",
+     "The surety fee is a signed term: nothing here shows it was paid.",
+     "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
+     "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
+     "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this deal, or what is still owed now.",
+     "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server yourself."
+    ]
+   }
+  },
+  {
+   "name": "/3: the server claims an amount available to the holder",
+   "outcome": {
+    "valid": false,
+    "status": "invalid",
+    "signature_checks": [
+     {
+      "check": "receipt.protocol",
+      "ok": true,
+      "detail": "protocol valun-note-receipt/1"
+     },
+     {
+      "check": "receipt.network",
+      "ok": true,
+      "detail": "a Valun network this client knows"
+     },
+     {
+      "check": "receipt.slice",
+      "ok": true,
+      "detail": "a deal id, a lot id and a positive whole amount of nanoERG"
+     },
+     {
+      "check": "receipt.issuer_is_not_holder",
+      "ok": true,
+      "detail": "nobody holds its own note"
+     },
+     {
+      "check": "receipt.shape",
+      "ok": true,
+      "detail": "origin, backing and server_attestation objects, transfer_chain a list"
+     },
+     {
+      "check": "backing.type",
+      "ok": true,
+      "detail": "a known backing type"
+     },
+     {
+      "check": "transfer_chain.length",
+      "ok": true,
+      "detail": "at most 64 transfers"
+     },
+     {
+      "check": "origin.agreement.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "origin.agreement.parties_and_units",
+      "ok": true,
+      "detail": "the issuer paid this deal, in the slice's unit, on this network"
+     },
+     {
+      "check": "origin.agreement.proposer_signature",
+      "ok": true,
+      "detail": "valun-pilot/propose/1 over the terms hash, by vp_2722c208a456"
+     },
+     {
+      "check": "origin.agreement.acceptor_signature",
+      "ok": true,
+      "detail": "valun-pilot/accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "origin.issuance.parties_and_units",
+      "ok": true,
+      "detail": "the note of the agreement's payer to its payee"
+     },
+     {
+      "check": "origin.issuance.signature",
+      "ok": true,
+      "detail": "the issuer's Basis note over (issuer, recipient, total, timestamp)"
+     },
+     {
+      "check": "backing.covered_units",
+      "ok": true,
+      "detail": "a positive amount within the slice"
+     },
+     {
+      "check": "backing.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "backing.parties_and_units",
+      "ok": true,
+      "detail": "its scope, deal, issuer, cap and unit"
+     },
+     {
+      "check": "backing.surety_terms",
+      "ok": true,
+      "detail": "the signed backing level, collateral reference and fee"
+     },
+     {
+      "check": "backing.offer_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-offer/1 over the terms hash, by vp_a8e93b333e7a"
+     },
+     {
+      "check": "backing.accept_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "server_attestation",
+      "ok": true,
+      "detail": "an unsigned server statement"
+     },
+     {
+      "check": "server_claims.consistent",
+      "ok": false,
+      "detail": "a shared reserve has no amount available to one holder and nothing locked for it"
+     }
+    ],
+    "errors": [
+     "server_claims.consistent: a shared reserve has no amount available to one holder and nothing locked for it"
+    ],
+    "server_claims": {
+     "signed": false,
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "handle": "vector-issuer",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "holder": {
+      "id": "vp_2d2e299c191e",
+      "handle": "vector-holder",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "slice": {
+      "lot_id": "vd_40bc6336d5dd7e45",
+      "origin_deal_id": "vd_40bc6336d5dd7e45",
+      "amount": 10000,
+      "unit": "nanoERG"
+     },
+     "backing_type": "portable_guarantee_v3",
+     "as_of": "2026-11-28T12:01:10.600Z",
+     "age_seconds": 1,
+     "stale": false,
+     "journal_seq": 8,
+     "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+     "movable_units": 10000,
+     "covered_units": 8000,
+     "guarantee_state": "active",
+     "cover_by_signed_dates": "within_window",
+     "contradictions": [
+      "a shared reserve has no amount available to one holder and nothing locked for it"
+     ],
+     "collateral_observation": {
+      "status": "verified",
+      "checked_at": "2026-11-28T12:01:10.600Z",
+      "tip_height": 700000,
+      "box_id": "7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757",
+      "reason": "shared_competing_claims",
+      "signed": false
+     }
+    },
+    "reserve_proof": "unverified",
+    "live_collateral_proven_offline": false,
+    "limitations": [
+     "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
+     "The signatures cover a shared reserve reference (box 7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757), which is not locked for this guarantee: every note of the backer's key can draw on it, and its owner can start a refund. Nothing offline shows that the box exists, is a reserve, is unspent, confirmed, free of a refund or collectible: on a trusted Ergo testnet node check its contract (contract_hash), that its owner (R4) is the backer's key and that it is unspent, and read the tracker and the lots, before relying on it. collateral_observation is the server's unsigned read.",
+     "The surety fee is a signed term: nothing here shows it was paid.",
+     "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
+     "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
+     "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this deal, or what is still owed now.",
+     "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server yourself."
+    ]
+   }
+  },
+  {
+   "name": "/3: an observation of another box",
+   "outcome": {
+    "valid": false,
+    "status": "invalid",
+    "signature_checks": [
+     {
+      "check": "receipt.protocol",
+      "ok": true,
+      "detail": "protocol valun-note-receipt/1"
+     },
+     {
+      "check": "receipt.network",
+      "ok": true,
+      "detail": "a Valun network this client knows"
+     },
+     {
+      "check": "receipt.slice",
+      "ok": true,
+      "detail": "a deal id, a lot id and a positive whole amount of nanoERG"
+     },
+     {
+      "check": "receipt.issuer_is_not_holder",
+      "ok": true,
+      "detail": "nobody holds its own note"
+     },
+     {
+      "check": "receipt.shape",
+      "ok": true,
+      "detail": "origin, backing and server_attestation objects, transfer_chain a list"
+     },
+     {
+      "check": "backing.type",
+      "ok": true,
+      "detail": "a known backing type"
+     },
+     {
+      "check": "transfer_chain.length",
+      "ok": true,
+      "detail": "at most 64 transfers"
+     },
+     {
+      "check": "origin.agreement.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "origin.agreement.parties_and_units",
+      "ok": true,
+      "detail": "the issuer paid this deal, in the slice's unit, on this network"
+     },
+     {
+      "check": "origin.agreement.proposer_signature",
+      "ok": true,
+      "detail": "valun-pilot/propose/1 over the terms hash, by vp_2722c208a456"
+     },
+     {
+      "check": "origin.agreement.acceptor_signature",
+      "ok": true,
+      "detail": "valun-pilot/accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "origin.issuance.parties_and_units",
+      "ok": true,
+      "detail": "the note of the agreement's payer to its payee"
+     },
+     {
+      "check": "origin.issuance.signature",
+      "ok": true,
+      "detail": "the issuer's Basis note over (issuer, recipient, total, timestamp)"
+     },
+     {
+      "check": "backing.covered_units",
+      "ok": true,
+      "detail": "a positive amount within the slice"
+     },
+     {
+      "check": "backing.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "backing.parties_and_units",
+      "ok": true,
+      "detail": "its scope, deal, issuer, cap and unit"
+     },
+     {
+      "check": "backing.surety_terms",
+      "ok": true,
+      "detail": "the signed backing level, collateral reference and fee"
+     },
+     {
+      "check": "backing.offer_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-offer/1 over the terms hash, by vp_a8e93b333e7a"
+     },
+     {
+      "check": "backing.accept_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "server_attestation",
+      "ok": true,
+      "detail": "an unsigned server statement"
+     },
+     {
+      "check": "server_claims.consistent",
+      "ok": false,
+      "detail": "the collateral observation is of another box than the signed one"
+     }
+    ],
+    "errors": [
+     "server_claims.consistent: the collateral observation is of another box than the signed one"
+    ],
+    "server_claims": {
+     "signed": false,
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "handle": "vector-issuer",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "holder": {
+      "id": "vp_2d2e299c191e",
+      "handle": "vector-holder",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "slice": {
+      "lot_id": "vd_40bc6336d5dd7e45",
+      "origin_deal_id": "vd_40bc6336d5dd7e45",
+      "amount": 10000,
+      "unit": "nanoERG"
+     },
+     "backing_type": "portable_guarantee_v3",
+     "as_of": "2026-11-28T12:01:10.600Z",
+     "age_seconds": 1,
+     "stale": false,
+     "journal_seq": 8,
+     "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+     "movable_units": 10000,
+     "covered_units": 8000,
+     "guarantee_state": "active",
+     "cover_by_signed_dates": "within_window",
+     "contradictions": [
+      "the collateral observation is of another box than the signed one"
+     ],
+     "collateral_observation": {
+      "status": "verified",
+      "checked_at": "2026-11-28T12:01:10.600Z",
+      "tip_height": 700000,
+      "box_id": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+      "reason": "shared_competing_claims",
+      "signed": false
+     }
+    },
+    "reserve_proof": "unverified",
+    "live_collateral_proven_offline": false,
+    "limitations": [
+     "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
+     "The signatures cover a shared reserve reference (box 7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757), which is not locked for this guarantee: every note of the backer's key can draw on it, and its owner can start a refund. Nothing offline shows that the box exists, is a reserve, is unspent, confirmed, free of a refund or collectible: on a trusted Ergo testnet node check its contract (contract_hash), that its owner (R4) is the backer's key and that it is unspent, and read the tracker and the lots, before relying on it. collateral_observation is the server's unsigned read.",
+     "The surety fee is a signed term: nothing here shows it was paid.",
+     "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
+     "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
+     "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this deal, or what is still owed now.",
+     "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server yourself."
+    ]
+   }
+  },
+  {
+   "name": "/3: the box observed spent",
+   "outcome": {
+    "valid": true,
+    "status": "verified",
+    "signature_checks": [
+     {
+      "check": "receipt.protocol",
+      "ok": true,
+      "detail": "protocol valun-note-receipt/1"
+     },
+     {
+      "check": "receipt.network",
+      "ok": true,
+      "detail": "a Valun network this client knows"
+     },
+     {
+      "check": "receipt.slice",
+      "ok": true,
+      "detail": "a deal id, a lot id and a positive whole amount of nanoERG"
+     },
+     {
+      "check": "receipt.issuer_is_not_holder",
+      "ok": true,
+      "detail": "nobody holds its own note"
+     },
+     {
+      "check": "receipt.shape",
+      "ok": true,
+      "detail": "origin, backing and server_attestation objects, transfer_chain a list"
+     },
+     {
+      "check": "backing.type",
+      "ok": true,
+      "detail": "a known backing type"
+     },
+     {
+      "check": "transfer_chain.length",
+      "ok": true,
+      "detail": "at most 64 transfers"
+     },
+     {
+      "check": "origin.agreement.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "origin.agreement.parties_and_units",
+      "ok": true,
+      "detail": "the issuer paid this deal, in the slice's unit, on this network"
+     },
+     {
+      "check": "origin.agreement.proposer_signature",
+      "ok": true,
+      "detail": "valun-pilot/propose/1 over the terms hash, by vp_2722c208a456"
+     },
+     {
+      "check": "origin.agreement.acceptor_signature",
+      "ok": true,
+      "detail": "valun-pilot/accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "origin.issuance.parties_and_units",
+      "ok": true,
+      "detail": "the note of the agreement's payer to its payee"
+     },
+     {
+      "check": "origin.issuance.signature",
+      "ok": true,
+      "detail": "the issuer's Basis note over (issuer, recipient, total, timestamp)"
+     },
+     {
+      "check": "backing.covered_units",
+      "ok": true,
+      "detail": "a positive amount within the slice"
+     },
+     {
+      "check": "backing.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "backing.parties_and_units",
+      "ok": true,
+      "detail": "its scope, deal, issuer, cap and unit"
+     },
+     {
+      "check": "backing.surety_terms",
+      "ok": true,
+      "detail": "the signed backing level, collateral reference and fee"
+     },
+     {
+      "check": "backing.offer_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-offer/1 over the terms hash, by vp_a8e93b333e7a"
+     },
+     {
+      "check": "backing.accept_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "server_attestation",
+      "ok": true,
+      "detail": "an unsigned server statement"
+     },
+     {
+      "check": "server_claims.consistent",
+      "ok": true,
+      "detail": "no contradiction within the receipt"
+     }
+    ],
+    "errors": [],
+    "server_claims": {
+     "signed": false,
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "handle": "vector-issuer",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "holder": {
+      "id": "vp_2d2e299c191e",
+      "handle": "vector-holder",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "slice": {
+      "lot_id": "vd_40bc6336d5dd7e45",
+      "origin_deal_id": "vd_40bc6336d5dd7e45",
+      "amount": 10000,
+      "unit": "nanoERG"
+     },
+     "backing_type": "portable_guarantee_v3",
+     "as_of": "2026-11-28T12:01:10.600Z",
+     "age_seconds": 1,
+     "stale": false,
+     "journal_seq": 8,
+     "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+     "movable_units": 10000,
+     "covered_units": 8000,
+     "guarantee_state": "active",
+     "cover_by_signed_dates": "within_window",
+     "contradictions": [],
+     "collateral_observation": {
+      "status": "unavailable",
+      "checked_at": "2026-11-28T12:01:10.600Z",
+      "tip_height": 700000,
+      "box_id": "7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757",
+      "reason": "box_spent",
+      "signed": false
+     }
+    },
+    "reserve_proof": "unverified",
+    "live_collateral_proven_offline": false,
+    "limitations": [
+     "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
+     "The signatures cover a shared reserve reference (box 7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757), which is not locked for this guarantee: every note of the backer's key can draw on it, and its owner can start a refund. Nothing offline shows that the box exists, is a reserve, is unspent, confirmed, free of a refund or collectible: on a trusted Ergo testnet node check its contract (contract_hash), that its owner (R4) is the backer's key and that it is unspent, and read the tracker and the lots, before relying on it. collateral_observation is the server's unsigned read.",
+     "The surety fee is a signed term: nothing here shows it was paid.",
+     "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
+     "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
+     "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this deal, or what is still owed now.",
+     "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server yourself."
+    ]
+   }
+  },
+  {
+   "name": "/3: the server could not read the box",
+   "outcome": {
+    "valid": true,
+    "status": "verified",
+    "signature_checks": [
+     {
+      "check": "receipt.protocol",
+      "ok": true,
+      "detail": "protocol valun-note-receipt/1"
+     },
+     {
+      "check": "receipt.network",
+      "ok": true,
+      "detail": "a Valun network this client knows"
+     },
+     {
+      "check": "receipt.slice",
+      "ok": true,
+      "detail": "a deal id, a lot id and a positive whole amount of nanoERG"
+     },
+     {
+      "check": "receipt.issuer_is_not_holder",
+      "ok": true,
+      "detail": "nobody holds its own note"
+     },
+     {
+      "check": "receipt.shape",
+      "ok": true,
+      "detail": "origin, backing and server_attestation objects, transfer_chain a list"
+     },
+     {
+      "check": "backing.type",
+      "ok": true,
+      "detail": "a known backing type"
+     },
+     {
+      "check": "transfer_chain.length",
+      "ok": true,
+      "detail": "at most 64 transfers"
+     },
+     {
+      "check": "origin.agreement.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "origin.agreement.parties_and_units",
+      "ok": true,
+      "detail": "the issuer paid this deal, in the slice's unit, on this network"
+     },
+     {
+      "check": "origin.agreement.proposer_signature",
+      "ok": true,
+      "detail": "valun-pilot/propose/1 over the terms hash, by vp_2722c208a456"
+     },
+     {
+      "check": "origin.agreement.acceptor_signature",
+      "ok": true,
+      "detail": "valun-pilot/accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "origin.issuance.parties_and_units",
+      "ok": true,
+      "detail": "the note of the agreement's payer to its payee"
+     },
+     {
+      "check": "origin.issuance.signature",
+      "ok": true,
+      "detail": "the issuer's Basis note over (issuer, recipient, total, timestamp)"
+     },
+     {
+      "check": "backing.covered_units",
+      "ok": true,
+      "detail": "a positive amount within the slice"
+     },
+     {
+      "check": "backing.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "backing.parties_and_units",
+      "ok": true,
+      "detail": "its scope, deal, issuer, cap and unit"
+     },
+     {
+      "check": "backing.surety_terms",
+      "ok": true,
+      "detail": "the signed backing level, collateral reference and fee"
+     },
+     {
+      "check": "backing.offer_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-offer/1 over the terms hash, by vp_a8e93b333e7a"
+     },
+     {
+      "check": "backing.accept_signature",
+      "ok": true,
+      "detail": "valun-pilot/guarantee-accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "server_attestation",
+      "ok": true,
+      "detail": "an unsigned server statement"
+     },
+     {
+      "check": "server_claims.consistent",
+      "ok": true,
+      "detail": "no contradiction within the receipt"
+     }
+    ],
+    "errors": [],
+    "server_claims": {
+     "signed": false,
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "handle": "vector-issuer",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "holder": {
+      "id": "vp_2d2e299c191e",
+      "handle": "vector-holder",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "slice": {
+      "lot_id": "vd_40bc6336d5dd7e45",
+      "origin_deal_id": "vd_40bc6336d5dd7e45",
+      "amount": 10000,
+      "unit": "nanoERG"
+     },
+     "backing_type": "portable_guarantee_v3",
+     "as_of": "2026-11-28T12:01:10.600Z",
+     "age_seconds": 1,
+     "stale": false,
+     "journal_seq": 8,
+     "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+     "movable_units": 10000,
+     "covered_units": 8000,
+     "guarantee_state": "active",
+     "cover_by_signed_dates": "within_window",
+     "contradictions": [],
+     "collateral_observation": {
+      "status": "unknown",
+      "checked_at": "2026-11-28T12:01:10.600Z",
+      "tip_height": 700000,
+      "box_id": "7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757",
+      "reason": "node_unreachable",
+      "signed": false
+     }
+    },
+    "reserve_proof": "unverified",
+    "live_collateral_proven_offline": false,
+    "limitations": [
+     "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
+     "The signatures cover a shared reserve reference (box 7fa94e645b5a4162e51bd16261477bb02424cd8c5946c6da3ef9c629eaaea757), which is not locked for this guarantee: every note of the backer's key can draw on it, and its owner can start a refund. Nothing offline shows that the box exists, is a reserve, is unspent, confirmed, free of a refund or collectible: on a trusted Ergo testnet node check its contract (contract_hash), that its owner (R4) is the backer's key and that it is unspent, and read the tracker and the lots, before relying on it. collateral_observation is the server's unsigned read.",
+     "The surety fee is a signed term: nothing here shows it was paid.",
+     "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",
+     "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot prevent a double spend: read it again and check again when you are paid.",
+     "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this deal, or what is still owed now.",
+     "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server yourself."
+    ]
+   }
+  },
+  {
+   "name": "/3: the proof withheld",
+   "outcome": {
+    "valid": false,
+    "status": "incomplete",
+    "signature_checks": [
+     {
+      "check": "receipt.protocol",
+      "ok": true,
+      "detail": "protocol valun-note-receipt/1"
+     },
+     {
+      "check": "receipt.network",
+      "ok": true,
+      "detail": "a Valun network this client knows"
+     },
+     {
+      "check": "receipt.slice",
+      "ok": true,
+      "detail": "a deal id, a lot id and a positive whole amount of nanoERG"
+     },
+     {
+      "check": "receipt.issuer_is_not_holder",
+      "ok": true,
+      "detail": "nobody holds its own note"
+     },
+     {
+      "check": "receipt.shape",
+      "ok": true,
+      "detail": "origin, backing and server_attestation objects, transfer_chain a list"
+     },
+     {
+      "check": "backing.type",
+      "ok": true,
+      "detail": "a known backing type"
+     },
+     {
+      "check": "transfer_chain.length",
+      "ok": true,
+      "detail": "at most 64 transfers"
+     },
+     {
+      "check": "origin.agreement.terms_hash",
+      "ok": true,
+      "detail": "SHA-256 of the canonical terms"
+     },
+     {
+      "check": "origin.agreement.parties_and_units",
+      "ok": true,
+      "detail": "the issuer paid this deal, in the slice's unit, on this network"
+     },
+     {
+      "check": "origin.agreement.proposer_signature",
+      "ok": true,
+      "detail": "valun-pilot/propose/1 over the terms hash, by vp_2722c208a456"
+     },
+     {
+      "check": "origin.agreement.acceptor_signature",
+      "ok": true,
+      "detail": "valun-pilot/accept/1 over the terms hash, by vp_2d2e299c191e"
+     },
+     {
+      "check": "origin.issuance.parties_and_units",
+      "ok": true,
+      "detail": "the note of the agreement's payer to its payee"
+     },
+     {
+      "check": "origin.issuance.signature",
+      "ok": true,
+      "detail": "the issuer's Basis note over (issuer, recipient, total, timestamp)"
+     },
+     {
+      "check": "backing.covered_units",
+      "ok": true,
+      "detail": "a positive amount within the slice"
+     },
+     {
+      "check": "backing.guarantee",
+      "ok": null,
+      "detail": "the guarantee's signed terms are not in this receipt (not disclosed)"
+     },
+     {
+      "check": "server_attestation",
+      "ok": true,
+      "detail": "an unsigned server statement"
+     },
+     {
+      "check": "server_claims.consistent",
+      "ok": true,
+      "detail": "no contradiction within the receipt"
+     }
+    ],
+    "errors": [],
+    "server_claims": {
+     "signed": false,
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "handle": "vector-issuer",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "holder": {
+      "id": "vp_2d2e299c191e",
+      "handle": "vector-holder",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "slice": {
+      "lot_id": "vd_40bc6336d5dd7e45",
+      "origin_deal_id": "vd_40bc6336d5dd7e45",
+      "amount": 10000,
+      "unit": "nanoERG"
+     },
+     "backing_type": "portable_guarantee_v3",
+     "as_of": "2026-11-28T12:01:10.600Z",
+     "age_seconds": 1,
+     "stale": false,
+     "journal_seq": 8,
+     "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+     "movable_units": 10000,
+     "covered_units": 8000,
+     "guarantee_state": "active",
+     "cover_by_signed_dates": null,
+     "contradictions": [],
+     "collateral_observation": null
+    },
+    "reserve_proof": "unavailable",
+    "live_collateral_proven_offline": false,
     "limitations": [
      "covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and other holders' cover are not shown.",
      "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the payment_issuer key of terms you were offered).",

@@ -1917,6 +1917,69 @@ def review_scenarios():
     return S
 
 
+def surety_scenarios():
+    """valun-guarantee/3 (fix inbox #92, #105; Phase 1): the approval text of what is signed, refusals before anything is
+    signed, a fee never signed unasked, and what the tools show. Recorded last (they sign)."""
+    S = []
+
+    def add(name, tool, args, routes=None, store='alice', agent=None, state=None):
+        S.append({'name': name, 'tool': tool, 'args': args, 'routes': routes or {}, 'store': store, 'agent': agent or {},
+                  'state': state or {}})
+    v3 = ['valun-guarantee/1', 'valun-guarantee/2', 'valun-guarantee/3']
+    gi = {'GET /pilot/v1/info': {'body': dict(G_INFO, guarantees={'supported_protocols': v3})}}
+    tn_info = {'GET /pilot/v1/info': {'body': dict(G_INFO, network=schemas.TESTNET, unit='nanoERG', denomination='erg',
+                                                   guarantees={'supported_protocols': v3})}}
+    pinned = {'pins': dict(PINS)}
+    tn = {'network': schemas.TESTNET, 'pins': {'tracker_nft_id': NFT, 'denomination': 'erg'}}
+    ref = {'chain': 'ergo-testnet', 'box_id': 'ab' * 32, 'contract_hash': 'cd' * 32, 'verified_amount': 50000000,
+           'verified_height': 674000, 'encumbrance_mode': 'shared'}
+    fee = lambda payer, value=50: {'bps_or_flat': {'type': 'bps', 'value': value}, 'payer': ID[payer], 'paid_deal_id': None}   # noqa: E731
+    observed = {'status': 'verified', 'checked_at': '2026-11-06T12:00:00.000Z', 'tip_height': 674000, 'box_id': 'ab' * 32,
+                'available_amount': None, 'exclusively_locked': 0, 'reason': 'shared_competing_claims'}
+
+    def terms(gid, backer, issuer, creditor, level, payer, testnet=True, **more):
+        t = dict(g_terms(gid, backer, issuer, creditor, cap=30000000), protocol='valun-guarantee/3', scope='creditor',
+                 backing_level=level, collateral_ref=dict(ref) if level == 'shared_reserve' else None, surety_fee=fee(payer))
+        if testnet:
+            t.update(network=schemas.TESTNET, denomination='erg', cap={'amount': 30000000, 'unit': 'nanoERG'})
+        t.update(more)
+        return t
+
+    def view(t, me, **extra):
+        return g_view(t, me, protocol='valun-guarantee/3', scope='creditor', backing_level=t['backing_level'], fee_amount=150000,
+                      fee_payment_status='unverified', collateral_observation=dict(observed) if t['backing_level'] == 'shared_reserve' else None,
+                      unit=t['cap']['unit'], **extra)
+    given = terms('vg_' + '7a' * 8, 'alice', 'frank', 'bob', 'shared_reserve', 'frank')
+    promise = terms('vg_' + '7b' * 8, 'alice', 'frank', 'bob', 'promise_only', 'frank', testnet=False)
+    post = lambda body, status=201: {'POST /pilot/v1/guarantees': {'status': status, 'body': body}}   # noqa: E731
+    offer = {'issuer': 'frank', 'creditor': 'bob', 'cap': 30000000, 'due_in_hours': 24}
+    shared = {**offer, 'backing_level': 'shared_reserve', 'collateral_ref': ref, 'surety_fee': fee('frank')}
+    add('offer_guarantee/3: a shared reserve (testnet): what is signed is shown', 'valun_offer_guarantee', shared,
+        {**tn_info, **post(view(given, 'alice'))}, state=tn)
+    add('offer_guarantee/3: promise_only, no fee given', 'valun_offer_guarantee', {**offer, 'backing_level': 'promise_only'},
+        {**gi, **post(view(promise, 'alice'))}, state=pinned)
+    add('offer_guarantee/3: a server that takes no /3', 'valun_offer_guarantee', {**offer, 'backing_level': 'promise_only'},
+        {'GET /pilot/v1/info': {'body': G_INFO}}, state=pinned)
+    add('offer_guarantee/3: dedicated_box', 'valun_offer_guarantee', {**shared, 'backing_level': 'dedicated_box'}, tn_info, state=tn)
+    add('offer_guarantee/3: collateral without a backing level', 'valun_offer_guarantee', {**offer, 'collateral_ref': ref}, tn_info, state=tn)
+    add('offer_guarantee/3: a shared reserve on the pilot network', 'valun_offer_guarantee', shared, gi, state=pinned)
+    add('offer_guarantee/3: a collateral_ref that is not an object', 'valun_offer_guarantee', {**shared, 'collateral_ref': 'ab' * 32}, tn_info, state=tn)
+    held_fee = terms('vg_' + '7c' * 8, 'bob', 'frank', 'alice', 'shared_reserve', 'alice')
+    held = terms('vg_' + '7d' * 8, 'bob', 'frank', 'alice', 'shared_reserve', 'frank')
+    gget = lambda v: {f"GET /pilot/v1/guarantees/{v['guarantee_id']}": {'body': v}}   # noqa: E731
+    gaccept = lambda v: {f"POST /pilot/v1/guarantees/{v['guarantee_id']}/accept": {'body': dict(v, state='active')}}   # noqa: E731
+    for name, t in (('a fee on me: never signed', held_fee), ('a fee on the issuer', held)):
+        v = view(t, 'alice')
+        add(f'respond_guarantee/3: accept with {name}', 'valun_respond_guarantee', {'guarantee_id': t['guarantee_id'], 'action': 'accept'},
+            {**tn_info, **gget(v), **gaccept(v)}, state=tn)
+    add('guarantees/3: one, checked; no live collateral proven', 'valun_guarantees', {'guarantee_id': held['guarantee_id']},
+        {**tn_info, **gget(view(held, 'alice'))}, state=tn)
+    bad = terms('vg_' + '7e' * 8, 'bob', 'frank', 'alice', 'shared_reserve', 'frank', protocol='valun-guarantee/2')
+    add('guarantees/3: /3 fields under /2 terms', 'valun_guarantees', {'guarantee_id': bad['guarantee_id']},
+        {**tn_info, **gget(g_view(bad, 'alice', unit='nanoERG'))}, state=tn)
+    return S
+
+
 def run_scenarios(make=None):
     out = []
     for sc in (make or scenarios)():
@@ -3503,6 +3566,7 @@ def main():
     scen += run_scenarios(note_receipt_scenarios)    # #231: note receipts in valun_deal (they sign, so last)
     scen += run_scenarios(rollover_scenarios)        # #265: settlement modes (they sign, so last)
     scen += run_scenarios(concurrency_scenarios)     # #201 and the own-note approval line (they sign, so last)
+    scen += run_scenarios(surety_scenarios)          # valun-guarantee/3 (#92, #105): they sign, so last
     note_receipts = note_receipt_cases()             # #231: they sign nothing
     hashes = source_hashes()                 # after everything ran: every module the reference imported is listed
     with open(os.path.join(TESTS, 'test_novation.py'), 'rb') as fh:     # the decision table novation_cases records

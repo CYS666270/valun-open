@@ -9,6 +9,8 @@ export {
   COUNTER_OFFER_HOURS, checkOfferHours, OWNER_HELD_KINDS, HELD_MATCH_MS, holdEnded, isoToMs,
   // settlement modes of a deal's terms (fix inbox #265)
   SETTLEMENT_MODES, settlementOf, isRollover,
+  // valun-guarantee/3 (fix inbox #92, #105): the backing levels, the signed fee and what is wrong with /3 fields
+  GUARANTEE_PROTOCOL_V3, GUARANTEE_BACKING_LEVELS, suretyFields, suretyFeeAmount, suretyProblems,
 } from './client.js';
 export {ValunError, SignatureError} from './errors.js';
 export {

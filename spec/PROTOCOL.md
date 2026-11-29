@@ -2717,6 +2717,29 @@ backer key the terms name, which is the backer's current directory key. `expecte
 hash (`stale_terms`). A creditor's call claims `callable_now` unless it names a smaller amount; the server checks the
 amount against the tracker again.
 
+### 19.8 `valun-guarantee/3`: backing level, collateral reference and fee (Phase 1; fix inbox #92, #105)
+
+`/3` terms are `valun-guarantee/2` terms (both scopes, the same statements and FIFO cover) with three more signed fields,
+hashed with the rest:
+
+| Field | Value |
+|---|---|
+| `backing_level` | `"promise_only"` or `"shared_reserve"` (`"dedicated_box"` is refused: no contract holds a box for one guarantee yet) |
+| `collateral_ref` | `null` for `promise_only`; else exactly `{chain: "ergo-testnet", box_id, contract_hash, verified_amount, verified_height, encumbrance_mode: "shared"}`. `contract_hash`: SHA-256 of the reserve contract's ErgoTree bytes (`GET /info guarantees.collateral`); `verified_amount`: the box's nanoERG at `verified_height`, the node's tip at the offer |
+| `surety_fee` | exactly `{bps_or_flat, payer, paid_deal_id}`: `{type: "bps", value: 0..10000}` (`ceil(cap x value / 10000)`, once) or `{type: "flat", amount, unit: <cap unit>}`; `payer` a participant id; `paid_deal_id` `null` or a deal id |
+
+A shared reserve is **not** a lock: every note of the backer's key can draw on it, first come, and its owner can start a
+refund; a call is still paid only with the backer's own note. The server checks the box (unspent, in a block, of the
+backer's key, for its tracker, at the reserve contract, no refund) at the offer, the owner's approval and the acceptance
+(`400 invalid_collateral`, `409 collateral_unavailable` or `collateral_unconfirmed`, `503 collateral_unknown`), and reads
+it again on each `GET /guarantees/{vg}`: `collateral_observation {status, checked_at, tip_height, box_id,
+available_amount, exclusively_locked, reason}`, unsigned, never an amount above 0 for a holder or anything locked.
+`fee_payment_status` is `verified` only when the server holds the named deal completed, paying exactly the fee.
+
+A client MUST check the three fields' shape (with 19.7) before signing, MUST NOT treat `/3` terms as `/2`, and does not
+sign an acceptance of terms naming itself as payer of a non-zero fee unless told to (`fee_commitment`). The reference
+clients sign `/3` only when given `backing_level`.
+
 ## 20. Note receipts (`valun-note-receipt/1`; fix inbox #231)
 
 What someone offered a note as payment is given to judge it: one origin lot (the note of one deal) and one holder's
@@ -2731,6 +2754,7 @@ slice of it, `GET /pilot/v1/deals/{vd}/receipt?holder={vp}` (circulating credit)
  transfer_chain: [<a transfer in the tracker's POST /notes/transfer form>],
  backing: {type: "none"} | {type: "creditor_bound_not_portable"}
         | {type: "portable_guarantee_v2", terms, terms_hash, offer_signature, accept_signature, covered_units}
+        | {type: "portable_guarantee_v3", ...the same, collateral_observation (unsigned; null: none or not disclosed)}
         | {type: "ergo_reserve" | "sats_htlc_lock", evidence},
  server_attestation: {signed: false, as_of, journal_seq, tracker_state, movable_units, covered_units, guarantee_state, ...}}
 ```
@@ -2757,7 +2781,12 @@ supplied transfer by its signer (prior slots `PA`, new slots `M`). The outcome i
 absent: unavailable, never valid) or `invalid`, with the server's claims apart and its limits: a signature proves what a
 key signed, never that the key is the participant's (a self-consistent forgery under other keys verifies: compare the
 keys with ones you trust, such as the `payment_issuer` key of the offered terms); holding, movability, cover, calls,
-releases and FIFO allocation are the server's word; no receipt prevents a double spend.
+releases and FIFO allocation are the server's word; no receipt prevents a double spend. A `portable_guarantee_v3` is
+checked the same way with `protocol valun-guarantee/3`, plus its signed `backing_level`, `collateral_ref` and
+`surety_fee` (`backing.surety_terms`); its observation is the server's claim, rejected when it shows an amount above 0 or a
+lock for the holder, or another box than the signed one. Every outcome says `live_collateral_proven_offline: false`:
+signatures never show that a box is unspent, confirmed, free of a refund or collectible (`reserve_proof: "unverified"`
+for a `shared_reserve`).
 
 ## Appendix A. Differences from `valun-app/docs/PILOT-API.md`
 

@@ -25,7 +25,8 @@
 
 import {verifyHex} from './basis.js';
 import {
-  COUNTER_OFFER_HOURS, GUARANTEE_HONORS_KEY, GUARANTEE_MAX_DEALS, GUARANTEE_PROTOCOL_V2, VALUE_SAFE_HEADER_ROLES,
+  COUNTER_OFFER_HOURS, GUARANTEE_HONORS_KEY, GUARANTEE_MAX_DEALS, GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOL_V2, VALUE_SAFE_HEADER_ROLES,
+  suretyFields,
   checkAcceptanceIntent, checkGuaranteeScope, checkOfferHours, checkOfferSettlement, consentRoles, counterSettlement, holdEnded,
   isRollover, noNoteError, noteBusyError, rolloverTakesNoNote, settlementOf,
 } from './client.js';
@@ -34,7 +35,7 @@ import {without} from './fences.js';
 import {measure} from './measure.js';
 import * as nv from './novation.js';
 import {
-  NETWORK, NETWORKS, PILOT_RETIRED_ON, UNIT, amountText, profileNetwork, retiredPilot, sha256Hex, termsHash,
+  GUARANTEE_PROTOCOL_V3, NETWORK, NETWORKS, PILOT_RETIRED_ON, UNIT, amountText, profileNetwork, retiredPilot, sha256Hex, suretyFeeAmount, termsHash,
 } from './protocol.js';
 import {verifyNoteReceipt} from './records.js';
 import {utf8} from './bytes.js';
@@ -287,7 +288,8 @@ export function guaranteesWaiting(g) {
   const rows = k => (Array.isArray(get(g, k)) ? g[k] : []).filter(isDict);
   const pick = (x, keys) => Object.fromEntries(keys.map(k => [k, get(x, k)]));
   const out = {
-    to_answer: rows('to_answer').map(x => pick(x, ['guarantee_id', 'backer', 'issuer', 'cap', 'due_at', 'expires_at'])),
+    to_answer: rows('to_answer').map(x => ({...pick(x, ['guarantee_id', 'backer', 'issuer', 'cap', 'due_at', 'expires_at']),
+      ...(Object.hasOwn(x, 'backing_level') ? {backing_level: x.backing_level} : {})})),
     to_honor: rows('to_honor').map(x => pick(x, ['guarantee_id', 'call_id', 'amount', 'creditor', 'honor_by', 'overdue'])),
     due: rows('active').filter(x => ['creditor', 'holder'].includes(get(x, 'your_role')) && get(x, 'due') === true && get(x, 'call_open') !== true)
       .map(x => pick(x, ['guarantee_id', 'backer', 'issuer', 'cap', 'expires_at'])),
@@ -314,6 +316,19 @@ function copyGuaranteeMeta(g, out) {
   }
 }
 
+// valun-guarantee/3's signed backing level, collateral reference and fee, and what the server says of them (its fee
+// status and its unsigned read of the collateral); /1 and /2 terms name no collateral: promise_only. The Python core's
+// _copy_surety.
+function copySurety(g, out) {
+  const terms = isDict(get(g, 'terms')) ? g.terms : {};
+  if (get(terms, 'protocol') === GUARANTEE_PROTOCOL_V3) {
+    for (const k of ['backing_level', 'collateral_ref', 'surety_fee']) out[k] = get(terms, k);
+  } else if ([GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOL_V2].includes(get(terms, 'protocol'))) {
+    out.backing_level = 'promise_only';
+  }
+  for (const k of ['backing_level', 'fee_amount', 'fee_payment_status', 'collateral_observation']) if (Object.hasOwn(g, k)) out[k] = g[k];
+}
+
 /** What the guarantee tools show of one guarantee view: its state and parties, the amounts, the calls. */
 export function guaranteeBrief(g) {
   if (!isDict(g)) return g;
@@ -328,6 +343,7 @@ export function guaranteeBrief(g) {
     'note', 'next_actions', 'terms_hash', 'backer_ergo_reserve', 'backer_current_key_ergo_reserve', 'issuer_ergo_reserve']) {
     if (Object.hasOwn(g, k)) out[k] = g[k];
   }
+  copySurety(g, out);
   copyGuaranteeMeta(g, out);
   out.calls = iterate(or(get(g, 'calls'), [])).filter(isDict).map(c => Object.fromEntries(
     ['call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error', 'keys_as_agreed', 'warning', 'holder', 'caller']
@@ -637,8 +653,10 @@ async function noteReceiptVerification(c, d, pointer, nowMs) {
     out.receipts.push({...it, status: v.status, matches_this_offer: claims !== null && other.length === 0,
       problems: [...v.errors, ...other], unavailable: v.signature_checks.filter(x => x.ok === null).map(x => x.check),
       server_says: claims === null ? null : {slice_units: claims.slice.amount,
-        ...Object.fromEntries(['movable_units', 'covered_units', 'backing_type', 'guarantee_state', 'cover_by_signed_dates', 'stale'].map(k => [k, claims[k]]))},
-      reserve_proof: v.reserve_proof});
+        ...Object.fromEntries(['movable_units', 'covered_units', 'backing_type', 'guarantee_state', 'cover_by_signed_dates', 'stale'].map(k => [k, claims[k]])),
+        ...(Object.hasOwn(claims, 'collateral_observation') ? {collateral_observation: claims.collateral_observation} : {})},
+      reserve_proof: v.reserve_proof,
+      ...(claims && claims.backing_type === 'portable_guarantee_v3' ? {live_collateral_proven_offline: false} : {})});
     for (const x of v.limitations) if (!out.limitations.includes(x)) out.limitations.push(x);
   }
   return out;
@@ -826,7 +844,8 @@ export const ENUM_REFUSALS = Object.freeze({
   valun_respond: Object.freeze({action: Object.freeze(['bad_action', 'action must be accept, decline, counter or withdraw']),
     settlement_mode: BAD_SETTLEMENT_MODE}),
   valun_review_delivery: Object.freeze({decision: Object.freeze(['bad_decision', "decision must be exactly 'accept' or 'dispute'; nothing was signed"])}),
-  valun_offer_guarantee: Object.freeze({scope: Object.freeze(['bad_arguments', "scope must be 'creditor' or 'current_holder_of_deal'; nothing was signed"])}),
+  valun_offer_guarantee: Object.freeze({scope: Object.freeze(['bad_arguments', "scope must be 'creditor' or 'current_holder_of_deal'; nothing was signed"]),
+    backing_level: Object.freeze(['bad_arguments', "backing_level must be 'promise_only' or 'shared_reserve' (dedicated_box is not supported); nothing was signed"])}),
   valun_respond_guarantee: Object.freeze({action: Object.freeze(['bad_arguments', 'action must be accept, decline, release, withdraw or honor'])}),
 });
 const GUARANTEE_ID_WORDS = 'guarantee_id is missing or malformed (vg_ + 16 hex; valun_guarantees lists them)';
@@ -900,6 +919,9 @@ export function argumentRefusal(name, k, v, unit = UNIT) {
   } else if (t === 'boolean') {
     fits = typeof v === 'boolean';
     need = 'true or false';
+  } else if (t === 'object') {
+    fits = isDict(v);
+    need = 'a JSON object';
   } else if (name === 'valun_set_limits' && k === 'clear') {
     const names = spec.items.enum;
     fits = Array.isArray(v) && v.every(x => typeof x === 'string' && names.includes(x));
@@ -1061,7 +1083,7 @@ function guaranteeParty(g, role, terms) {
 
 /** On a portable valun-guarantee/2 guarantee, the handle or id of the call's holder when named on the call; else null. */
 function callHolderLabel(call, terms) {
-  if (!(isDict(terms) && get(terms, 'protocol') === GUARANTEE_PROTOCOL_V2
+  if (!(isDict(terms) && [GUARANTEE_PROTOCOL_V2, GUARANTEE_PROTOCOL_V3].includes(get(terms, 'protocol'))
       && get(terms, 'scope') === 'current_holder_of_deal' && isDict(call))) return null;
   for (const k of ['holder', 'caller', 'by']) {
     const v = get(call, k);
@@ -2931,7 +2953,9 @@ export class ValunAgent {
       if (!Object.values(people).every(p => isDict(p) && typeof get(p, 'id') === 'string' && p.id)) {
         throw new ValunError('approval_unbound', 'the directory names no participant id');
       }
-      return {...people, not_settled: labels(await this.#knownCirculation(c), net).not_settled, unit, network: net};
+      const given = ['backing_level', 'collateral_ref', 'surety_fee'].map(k => get(a, k));   // /3 only
+      const surety = given.some(v => v !== null && v !== undefined) ? suretyFields(...given, item(people.issuer, 'id'), guaranteeInt(a, 'cap', null), net, unit) : null;
+      return {...people, not_settled: labels(await this.#knownCirculation(c), net).not_settled, unit, network: net, ...(surety ? {surety} : {})};
     }
     if (name === 'valun_respond_guarantee') {
       const gid = ValunAgent.#gid(get(a, 'guarantee_id'));
@@ -3456,11 +3480,32 @@ export class ValunAgent {
         ? `  if a covered holder calls in the ${window} h after that; you pay a call within ${honor} h, with your own note to that holder`
         : `  if ${creditor} calls in the ${window} h after that; you pay a call within ${honor} h, with your own note`),
       `  the offer stays open ${ttl} h; until the guarantee ends its cap counts against your limits as credit you may have to issue`,
+      ...ValunAgent.#suretyLines(snap, cap, issuer, creditor),
       (portable
         ? `If ${creditor} accepts and a covered holder calls, you will owe that holder what it called (your note); ${issuer} still owes it too.`
         : `If ${creditor} accepts and calls, you will owe ${creditor} what it called (your note); ${issuer} still owes it too.`),
       get(snap, 'not_settled', NOT_SETTLED),
       quoteLine('Note written by your agent', {note: or(get(a, 'note'), '')})].join('\n');
+  }
+
+  // The approval's lines for valun-guarantee/3 fields (none for /1 and /2): what is signed of collateral and fee.
+  static #suretyLines(snap, cap, issuer, creditor) {
+    const surety = get(snap, 'surety');
+    if (!surety) return [];
+    const u = get(snap, 'unit', UNIT), ref = surety.collateral_ref, fee = surety.surety_fee;
+    const f = fee.bps_or_flat;
+    const amount = amountText(suretyFeeAmount({surety_fee: fee, cap: {amount: cap}}), u);
+    const rate = f.type === 'bps' ? `${f.value} bps of the cap` : 'flat';
+    const payer = fee.payer === item(snap.issuer, 'id') ? issuer : fee.payer === item(snap.creditor, 'id') ? creditor : shown(fee.payer);
+    return [
+      surety.backing_level === 'shared_reserve'
+        ? `  valun-guarantee/3, backing level shared_reserve: names reserve box ${ref.box_id} `
+          + `(${amountText(ref.verified_amount, u)} at height ${ref.verified_height}). It is NOT locked for this `
+          + 'guarantee: every note of your key can draw on it, and you can start a refund'
+        : '  valun-guarantee/3, backing level promise_only: no collateral is named',
+      `  surety fee ${amount} (${rate}), signed as payable to you by ${payer}`
+        + (fee.paid_deal_id ? ` (paid_deal_id ${fee.paid_deal_id})` : '') + '; Valun collects nothing',
+    ];
   }
 
   static #textReleaseGuarantee(a, snap) {
@@ -3499,7 +3544,7 @@ export class ValunAgent {
     const creditor = shown(guaranteeParty(g, 'creditor', t)), issuer = shown(guaranteeParty(g, 'issuer', t));
     const holder = callHolderLabel(call, t);
     const recipient = holder !== null ? shown(holder) : creditor;
-    const portable = get(t, 'protocol') === GUARANTEE_PROTOCOL_V2 && get(t, 'scope') === 'current_holder_of_deal';
+    const portable = get(t, 'protocol') !== GUARANTEE_PROTOCOL && get(t, 'scope') === 'current_holder_of_deal';
     const amount = call.amount;
     return [
       `Valun - HONOR call ${shown(get(call, 'call_id'))} of your guarantee ${shown(get(g, 'guarantee_id'))}: ISSUE A NOTE `
@@ -4276,6 +4321,7 @@ export class ValunAgent {
             const chk = await c.verifyGuarantee(g);
             const checked = {terms_hash_recomputed: chk.terms_hash, backer_signature_valid: true};
             if (isDict(get(g, 'acceptance'))) checked.creditor_acceptance_signature_valid = true;
+            if (get(chk.terms, 'backing_level') === 'shared_reserve') checked.live_collateral_proven_offline = false;
             out.checked_by_your_client = checked;
           } catch (e) {
             if (!isValunError(e)) throw e;
@@ -4304,7 +4350,8 @@ export class ValunAgent {
     const g = await c.offerGuarantee({issuerId: item(issuer, 'id'), creditorId: item(creditor, 'id'), cap: vals.cap, dueInHours: vals.due_in_hours,
       callableForHours: vals.callable_for_hours, honorWithinHours: vals.honor_within_hours, offerValidHours: vals.offer_valid_hours, note,
       deals: deals === undefined ? null : deals, scope: scope === undefined ? null : scope,
-      originDealId: originDealId === undefined ? null : originDealId});
+      originDealId: originDealId === undefined ? null : originDealId,
+      backingLevel: get(a, 'backing_level'), collateralRef: get(a, 'collateral_ref'), suretyFee: get(a, 'surety_fee')});
     const out = {guarantee: guaranteeBrief(g)};
     copyGuaranteeMeta(g, out);
     const who = shown(get(creditor, 'handle')), of = shown(get(issuer, 'handle'));
