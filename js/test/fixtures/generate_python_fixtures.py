@@ -3122,6 +3122,105 @@ def newcomer_scenarios():
     return S
 
 
+def portable_backing_scenarios():
+    """Fix inbox #195(b): valun-guarantee/2 portable current-holder cover scenarios, recorded last so all earlier nonces
+    and signatures stay byte-for-byte unchanged."""
+    S = []
+
+    def add(name, tool, args, routes=None, store='alice', agent=None, state=None):
+        S.append({'name': name, 'tool': tool, 'args': args, 'routes': routes or {}, 'store': store, 'agent': agent or {},
+                  'state': state or {}})
+    gi = {'GET /pilot/v1/info': {'body': G_INFO}}
+    pinned = {'pins': dict(PINS)}
+    origin = 'vd_' + '99' * 8
+    gp_id = 'vg_' + '5e' * 8
+    party = lambda n: {'id': ID[n], 'pubkey': K[n]['pubkey']}   # noqa: E731
+    # alice backs frank -> bob on origin deal (alice = backer)
+    given_v2 = {
+        'protocol': 'valun-guarantee/2', 'network': vc.NETWORK, 'tracker_nft_id': NFT, 'denomination': DENOM,
+        'guarantee_id': gp_id, 'nonce': 'cd' * 16, 'backer': party('alice'), 'issuer': party('frank'), 'creditor': party('bob'),
+        'cap': {'amount': 5, 'unit': 'PC'}, 'covers': 'issuer_payment_for_deal', 'scope': 'current_holder_of_deal',
+        'origin_deal_id': origin, 'allocation': 'fifo',
+        'due_at': '2026-11-06T11:00:00.000Z', 'expires_at': '2026-11-13T12:00:00.000Z',
+        'honor_within_hours': 24, 'offer_expires_at': '2026-11-07T12:00:00.000Z', 'note': 'portable cover',
+    }
+    # bob backs frank -> erin on origin deal, and alice is a downstream holder (alice != creditor)
+    holder_gid = 'vg_' + '6f' * 8
+    holder_terms = {
+        'protocol': 'valun-guarantee/2', 'network': vc.NETWORK, 'tracker_nft_id': NFT, 'denomination': DENOM,
+        'guarantee_id': holder_gid, 'nonce': 'ef' * 16, 'backer': party('bob'), 'issuer': party('frank'), 'creditor': party('erin'),
+        'cap': {'amount': 5, 'unit': 'PC'}, 'covers': 'issuer_payment_for_deal', 'scope': 'current_holder_of_deal',
+        'origin_deal_id': origin, 'allocation': 'fifo',
+        'due_at': '2026-11-06T11:00:00.000Z', 'expires_at': '2026-11-13T12:00:00.000Z',
+        'honor_within_hours': 24, 'offer_expires_at': '2026-11-07T12:00:00.000Z', 'note': 'downstream holder',
+    }
+    h_holder = vc.terms_hash(holder_terms)
+    holder_active = {
+        'guarantee_id': holder_gid, 'state': 'active', 'your_role': 'holder',
+        'backer': {'id': ID['bob'], 'handle': 'bob'}, 'issuer': {'id': ID['frank'], 'handle': 'frank'},
+        'creditor': {'id': ID['erin'], 'handle': 'erin'}, 'unit': 'PC', 'cap': 5,
+        'due_at': holder_terms['due_at'], 'expires_at': holder_terms['expires_at'],
+        'honor_within_hours': 24, 'offer_expires_at': holder_terms['offer_expires_at'], 'note': 'downstream holder',
+        'covers': 'Portable FIFO current-holder cover on origin deal.',
+        'scope': 'current_holder_of_deal', 'origin_deal_id': origin, 'your_covered_units': 3,
+        'follows_note_transfers': True, 'portable_backing': {'scope': 'current_holder_of_deal', 'origin_deal_id': origin, 'allocation': 'fifo'},
+        'claimed': 0, 'honored': 0, 'remaining_cap': 5, 'issuer_owes_creditor': 2, 'callable_now': 3,
+        'callable_from': holder_terms['due_at'], 'recovered_for_backer': 0, 'calls': [], 'next_actions': ['call', 'release'],
+        'terms': holder_terms, 'terms_hash': h_holder,
+        'offer': {'by': ID['bob'], 'at': '2026-11-06T10:00:00.000Z', 'signature': sign('bob', vc.statement('guarantee-offer', h_holder)),
+                  'offered_at': '2026-11-06T10:00:00.000Z'},
+        'acceptance': {'by': ID['erin'], 'at': '2026-11-06T10:05:00.000Z', 'signature': sign('erin', vc.statement('guarantee-accept', h_holder))},
+        'history': [], 'what_this_means': 'Portable current-holder cover.',
+    }
+    gget = lambda view: {f"GET /pilot/v1/guarantees/{view['guarantee_id']}": {'body': view}}   # noqa: E731
+    gpost = lambda gid, act, body, status=200: {f'POST /pilot/v1/guarantees/{gid}/{act}': {'status': status, 'body': body}}   # noqa: E731
+
+    given_view = g_view(given_v2, 'alice', scope='current_holder_of_deal', origin_deal_id=origin, follows_note_transfers=True)
+    add('portable_195b: offer_guarantee with current_holder_of_deal', 'valun_offer_guarantee',
+        {'issuer': 'frank', 'creditor': 'bob', 'cap': 5, 'due_in_hours': 24,
+         'scope': 'current_holder_of_deal', 'origin_deal_id': origin, 'note': 'portable cover'},
+        {**gi, 'POST /pilot/v1/guarantees': {'status': 201, 'body': given_view}}, state=pinned)
+    add('portable_195b: offer_guarantee refuses current_holder_of_deal without origin_deal_id', 'valun_offer_guarantee',
+        {'issuer': 'frank', 'creditor': 'bob', 'cap': 5, 'due_in_hours': 24, 'scope': 'current_holder_of_deal'}, gi, state=pinned)
+    add('portable_195b: offer_guarantee refuses origin_deal_id without scope', 'valun_offer_guarantee',
+        {'issuer': 'frank', 'creditor': 'bob', 'cap': 5, 'due_in_hours': 24, 'origin_deal_id': origin}, gi, state=pinned)
+    add('portable_195b: offer_guarantee refuses origin_deal_id combined with deals', 'valun_offer_guarantee',
+        {'issuer': 'frank', 'creditor': 'bob', 'cap': 5, 'due_in_hours': 24,
+         'scope': 'current_holder_of_deal', 'origin_deal_id': origin, 'deals': ['vd_' + '1' * 16]}, gi, state=pinned)
+    add('portable_195b: downstream holder inspects portable guarantee', 'valun_guarantees', {'guarantee_id': holder_gid},
+        {**gi, **gget(holder_active)}, state=pinned)
+    holder_call = {'call_id': 'vgc_' + '77' * 8, 'amount': 3, 'state': 'open', 'called_at': '2026-11-06T12:00:00.000Z',
+                   'honor_by': '2026-11-07T12:00:00.000Z', 'overdue': False, 'holder': {'id': ID['alice'], 'handle': 'alice'},
+                   'signature': sign('alice', vc.statement('guarantee-call', h_holder, 'vgc_' + '77' * 8, '3'))}
+    add('portable_195b: downstream holder calls covered units', 'valun_call_guarantee', {'guarantee_id': holder_gid},
+        {**gi, **gget(holder_active), **gpost(holder_gid, 'calls', dict(holder_active, calls=[holder_call], callable_now=0, claimed=3), 201)},
+        state=pinned)
+    add('portable_195b: downstream holder releases own covered units', 'valun_respond_guarantee',
+        {'guarantee_id': holder_gid, 'action': 'release'},
+        {**gi, **gget(holder_active), **gpost(holder_gid, 'release', dict(holder_active, your_covered_units=0, callable_now=0))},
+        state=pinned)
+    # alice (backer of given_v2) honors a call made by downstream holder erin (!= creditor bob)
+    erin_cid = 'vgc_' + '88' * 8
+    h_given_v2 = vc.terms_hash(given_v2)
+    erin_call = {'call_id': erin_cid, 'amount': 3, 'state': 'open', 'called_at': '2026-11-06T12:00:00.000Z',
+                 'honor_by': '2026-11-07T12:00:00.000Z', 'overdue': False, 'holder': {'id': ID['erin'], 'handle': 'erin'},
+                 'signature': sign('erin', vc.statement('guarantee-call', h_given_v2, erin_cid, '3'))}
+    backer_v2_view = g_view(given_v2, 'alice', state='active', owed=2, calls=[erin_call],
+                            scope='current_holder_of_deal', origin_deal_id=origin, follows_note_transfers=True)
+    erin_tpl = {'guarantee_id': gp_id, 'call_id': erin_cid, 'terms_hash': h_given_v2, 'amount': 3,
+                'issuer_pubkey': K['alice']['pubkey'], 'recipient_pubkey': K['erin']['pubkey'], 'keys_as_agreed': True,
+                'prior_total': 0, 'total': 3, 'timestamp': T997, 'tracker_nft_id': NFT, 'denomination': DENOM,
+                'message_hex': '00', 'prior_note': None, 'prior_timestamp': 0, 'prior_message_hex': '00'}
+    honored_erin = g_view(given_v2, 'alice', state='active', owed=2, calls=[dict(erin_call, state='honored')],
+                          scope='current_holder_of_deal', origin_deal_id=origin, follows_note_transfers=True)
+    add('portable_195b: backer honors downstream holder call to holder pubkey', 'valun_respond_guarantee',
+        {'guarantee_id': gp_id, 'action': 'honor'},
+        {**gi, **gget(backer_v2_view), f'GET /pilot/v1/guarantees/{gp_id}/calls/{erin_cid}/note-template?prior=1&bound=1': {'body': erin_tpl},
+         f'POST /pilot/v1/guarantees/{gp_id}/calls/{erin_cid}/honor': {'body': honored_erin}},
+        state=pinned)
+    return S
+
+
 def main():
     P = parity()
     scen = run_scenarios()
@@ -3135,6 +3234,7 @@ def main():
     # scenario recorded before it, the client's included (their inputs stay byte for byte as they were)
     scen += run_scenarios(review_scenarios)
     scen += run_scenarios(newcomer_scenarios)         # the Nov 18 fresh-join run: its deal views sign, so last
+    scen += run_scenarios(portable_backing_scenarios)  # fix inbox #195(b): valun-guarantee/2 portable cover
     hashes = source_hashes()                 # after everything ran: every module the reference imported is listed
     with open(os.path.join(TESTS, 'test_novation.py'), 'rb') as fh:     # the decision table novation_cases records
         tests_sha = {'test_novation.py': hashlib.sha256(fh.read().replace(b'\r\n', b'\n')).hexdigest()}

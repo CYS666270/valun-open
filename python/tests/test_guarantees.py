@@ -29,9 +29,9 @@ def key(label):
     return {'secret': secret, 'pubkey': vb.public_key(secret).hex()}
 
 
-BOB, ALICE, CHARLIE, MALLORY = key('test/g-bob'), key('test/g-alice'), key('test/g-charlie'), key('test/g-mallory')
-IDS = {'bob': 'vp_b0b0b0b0b0b0', 'alice': 'vp_a1a1a1a1a1a1', 'charlie': 'vp_c3c3c3c3c3c3'}
-KEYS = {'bob': BOB, 'alice': ALICE, 'charlie': CHARLIE}
+BOB, ALICE, CHARLIE, DAVE, MALLORY = key('test/g-bob'), key('test/g-alice'), key('test/g-charlie'), key('test/g-dave'), key('test/g-mallory')
+IDS = {'bob': 'vp_b0b0b0b0b0b0', 'alice': 'vp_a1a1a1a1a1a1', 'charlie': 'vp_c3c3c3c3c3c3', 'dave': 'vp_d4d4d4d4d4d4'}
+KEYS = {'bob': BOB, 'alice': ALICE, 'charlie': CHARLIE, 'dave': DAVE}
 
 
 def sign_text(k, text):
@@ -76,6 +76,10 @@ class World:
         self.keys = dict(KEYS)
         self.statuses = {h: 'active' for h in IDS}
         self.view_patch = {}
+        self.holder_covered = {}
+        self.released_holders = set()
+        self.omit_call_holder = False
+        self.deals = {}
 
     def info(self):
         return {'network': vc.NETWORK, 'protocol': vc.PROTOCOL, 'unit': 'PC', 'tracker_nft_id': NFT, 'denomination': DENOM,
@@ -84,11 +88,27 @@ class World:
     def view(self, g, who):
         out = json.loads(json.dumps(g))
         claimed = sum(c['amount'] for c in g['calls'] if c['state'] in ('open', 'issuing', 'failed', 'honored'))
-        out.update(your_role=next((r for r in ('backer', 'issuer', 'creditor') if g['terms'][r]['id'] == IDS[who]), None),
+        portable = g['terms'].get('protocol') == 'valun-guarantee/2' and g['terms'].get('scope') == 'current_holder_of_deal'
+        role = next((r for r in ('backer', 'issuer', 'creditor') if g['terms'][r]['id'] == IDS[who]), None)
+        if role is None and portable and who in self.holder_covered:
+            role = 'holder'
+        if portable:
+            covered = 0 if who in self.released_holders else self.holder_covered.get(who, self.owed if role == 'creditor' else 0)
+            claimed_by_who = sum(c['amount'] for c in g['calls'] if c.get('by') == IDS[who] and c['state'] in ('open', 'issuing', 'failed', 'honored'))
+            callable_now = (max(0, min(g['terms']['cap']['amount'] - claimed, covered - claimed_by_who))
+                            if g['state'] == 'active' and role in ('creditor', 'holder')
+                            and not any(c['state'] in ('open', 'failed') and c.get('by') == IDS[who] for c in g['calls']) else 0)
+            out.update(scope=g['terms']['scope'], origin_deal_id=g['terms']['origin_deal_id'], follows_note_transfers=True,
+                       portable_backing={'scope': 'current_holder_of_deal', 'origin_deal_id': g['terms']['origin_deal_id'], 'allocation': 'fifo'})
+            if role in ('creditor', 'holder'):
+                out['your_covered_units'] = covered
+        else:
+            callable_now = (max(0, min(g['terms']['cap']['amount'] - claimed, self.owed - claimed))
+                            if g['state'] == 'active' and not any(c['state'] in ('open', 'failed') for c in g['calls']) else 0)
+        out.update(your_role=role,
                    claimed=claimed, honored=sum(c['amount'] for c in g['calls'] if c['state'] == 'honored'),
                    issuer_owes_creditor=self.owed, honor_within_hours=g['terms']['honor_within_hours'],
-                   callable_now=max(0, min(g['terms']['cap']['amount'] - claimed, self.owed - claimed))
-                   if g['state'] == 'active' and not any(c['state'] in ('open', 'failed') for c in g['calls']) else 0)
+                   callable_now=callable_now)
         out.update(self.view_patch)
         return out
 
@@ -103,8 +123,13 @@ class World:
             if method == 'GET' and path == f'/pilot/v1/participants/{IDS[h]}':
                 return {'id': IDS[h], 'handle': h, 'status': self.statuses[h],
                         'pubkey': self.keys[h]['pubkey'] if self.keys.get(h) else None}
+        for did, dv in self.deals.items():
+            if method == 'GET' and path == f'/pilot/v1/deals/{did}':
+                return json.loads(json.dumps(dv))
         if method == 'GET' and path == '/pilot/v1/guarantees':
-            return [self.view(g, who) for g in self.g.values() if IDS[who] in (g['terms'][r]['id'] for r in ('backer', 'issuer', 'creditor'))]
+            return [self.view(g, who) for g in self.g.values()
+                    if IDS[who] in (g['terms'][r]['id'] for r in ('backer', 'issuer', 'creditor'))
+                    or (g['terms'].get('scope') == 'current_holder_of_deal' and who in self.holder_covered)]
         if method == 'POST' and path == '/pilot/v1/guarantees':
             t, h = body['terms'], body['terms_hash']
             assert vc.terms_hash(t) == h and text_ok(self.keys[who]['pubkey'], vc.statement('guarantee-offer', h), body['signature'])
@@ -124,7 +149,10 @@ class World:
                 kind = {'accept': 'guarantee-accept', 'release': 'guarantee-release', 'withdraw': 'guarantee-withdraw'}[rest[0]]
                 if body['terms_hash'] != h or not text_ok(self.keys[who]['pubkey'], vc.statement(kind, h), body['signature']):
                     raise vc.ValunError('bad_signature', 'does not verify', 403)
-                g['state'] = {'accept': 'active', 'release': 'released', 'withdraw': 'withdrawn'}[rest[0]]
+                if rest == ['release'] and g['terms'].get('scope') == 'current_holder_of_deal' and IDS[who] != g['terms']['creditor']['id']:
+                    self.released_holders.add(who)
+                else:
+                    g['state'] = {'accept': 'active', 'release': 'released', 'withdraw': 'withdrawn'}[rest[0]]
                 return self.view(g, who)
             if method == 'POST' and rest == ['decline']:
                 assert text_ok(self.keys[who]['pubkey'], vc.statement('guarantee-decline', h, vc.sha256_hex(body['reason'])), body['signature'])
@@ -132,18 +160,24 @@ class World:
                 return self.view(g, who)
             if method == 'POST' and rest == ['calls']:
                 assert text_ok(self.keys[who]['pubkey'], vc.statement('guarantee-call', h, body['call_id'], str(body['amount'])), body['signature'])
-                g['calls'].append({'call_id': body['call_id'], 'amount': body['amount'], 'state': 'open', 'signature': body['signature'],
-                                   'honor_by': '2099-01-01T00:00:00.000Z', 'overdue': False})
+                call_entry = {'call_id': body['call_id'], 'amount': body['amount'], 'state': 'open', 'signature': body['signature'],
+                              'by': IDS[who], 'honor_by': '2099-01-01T00:00:00.000Z', 'overdue': False}
+                if g['terms'].get('scope') == 'current_holder_of_deal' and not self.omit_call_holder:
+                    call_entry['holder'] = {'id': IDS[who], 'handle': who}
+                g['calls'].append(call_entry)
                 return self.view(g, who)
             if len(rest) == 3 and rest[0] == 'calls' and rest[2] in ('note-template', 'honor'):
                 c = next(x for x in g['calls'] if x['call_id'] == rest[1])
                 backer_cur = self.keys['bob']
-                creditor_cur = self.keys['charlie']
+                caller_handle = next((k for k, pid in IDS.items() if pid == c.get('by')), 'charlie')
+                creditor_cur = self.keys[caller_handle]
                 pair = f"{backer_cur['pubkey']}>{creditor_cur['pubkey']}"
                 cur = self.tracker.get(pair)
                 if method == 'GET':
                     now = int(time.time() * 1000)
                     ts = (now - 1500) - (now - 1500 - 997) % 1000
+                    while cur and ts <= cur['timestamp']:
+                        ts += 1000
                     prior = cur['total'] if cur else 0
                     tpl = {'guarantee_id': g['guarantee_id'], 'call_id': c['call_id'], 'terms_hash': h, 'amount': c['amount'],
                            'issuer_pubkey': backer_cur['pubkey'], 'recipient_pubkey': creditor_cur['pubkey'], 'prior_total': prior, 'total': prior + c['amount'],
@@ -489,6 +523,196 @@ class Tools(unittest.TestCase):
 
 def client_for(w, store):
     return WorldClient(w, store)
+
+
+class PortableBacking195b(unittest.TestCase):
+    """Fix inbox #195(b): valun-guarantee/2 opt-in current-holder guarantee cover across transfers and splits."""
+    ORIGIN = 'vd_' + '9' * 16
+
+    def agent(self, w, who):
+        a = va.ValunAgent(store=MemStore(who))
+        a.client = lambda require_connection=True: client_for(w, a.store)
+        return a
+
+    def test_build_and_verify_v2_portable_terms_and_v1_stays_default(self):
+        w = World()
+        # 1. Default (scope omitted or scope='creditor') stays valun-guarantee/1 unchanged.
+        gid_v1 = offered(w, cap=5)
+        self.assertEqual(w.g[gid_v1]['terms']['protocol'], 'valun-guarantee/1')
+        self.assertNotIn('scope', w.g[gid_v1]['terms'])
+        gid_v1_cred = offered(w, cap=5, scope='creditor')
+        self.assertEqual(w.g[gid_v1_cred]['terms']['protocol'], 'valun-guarantee/1')
+        self.assertNotIn('scope', w.g[gid_v1_cred]['terms'])
+
+        # 2. Explicit protocol='valun-guarantee/2' with scope='creditor' from server verifies cleanly.
+        _rehash(w.g[gid_v1_cred], protocol='valun-guarantee/2', scope='creditor')
+        chk_cred_v2 = client(w, 'charlie').verify_guarantee(w.view(w.g[gid_v1_cred], 'charlie'), 'creditor')
+        self.assertEqual(chk_cred_v2['terms']['protocol'], 'valun-guarantee/2')
+        self.assertEqual(chk_cred_v2['role'], 'creditor')
+
+        # 3. Building & offering valun-guarantee/2 portable current-holder cover + approval summary text.
+        bob_agent = self.agent(w, 'bob')
+        prep = bob_agent.prepare('valun_offer_guarantee', {
+            'issuer': 'alice', 'creditor': 'charlie', 'cap': 10, 'due_in_hours': 0,
+            'scope': 'current_holder_of_deal', 'origin_deal_id': self.ORIGIN, 'note': 'portable cover',
+        })
+        self.assertIn(f'portable current-holder cover on origin deal {self.ORIGIN} (FIFO across transfers, single conserved cap)', prep['text'])
+        out = bob_agent.call('valun_offer_guarantee', prep['args'])
+        gid = out['guarantee']['guarantee_id']
+        t = w.g[gid]['terms']
+        self.assertEqual(t['protocol'], 'valun-guarantee/2')
+        self.assertEqual(t['scope'], 'current_holder_of_deal')
+        self.assertEqual(t['origin_deal_id'], self.ORIGIN)
+        self.assertEqual(t['covers'], 'issuer_payment_for_deal')
+        self.assertEqual(t['allocation'], 'fifo')
+        self.assertNotIn('deals', t)
+        self.assertEqual(out['scope'], 'current_holder_of_deal')
+        self.assertEqual(out['origin_deal_id'], self.ORIGIN)
+        self.assertTrue(out['follows_note_transfers'])
+
+        acc = self.agent(w, 'charlie').call('valun_respond_guarantee', {'guarantee_id': gid, 'action': 'accept'})
+        self.assertEqual(acc['guarantee']['state'], 'active')
+        self.assertIn(f'portable current-holder cover on origin deal {self.ORIGIN} (FIFO across transfers, single conserved cap)',
+                      acc['what_happened'])
+
+    def test_refuses_invalid_scope_origin_deal_combinations_and_tampered_terms(self):
+        w = World()
+        bob_agent = self.agent(w, 'bob')
+        bad_calls = [
+            {'issuer': 'alice', 'creditor': 'charlie', 'cap': 5, 'due_in_hours': 0, 'scope': 'current_holder_of_deal'},
+            {'issuer': 'alice', 'creditor': 'charlie', 'cap': 5, 'due_in_hours': 0, 'origin_deal_id': self.ORIGIN},
+            {'issuer': 'alice', 'creditor': 'charlie', 'cap': 5, 'due_in_hours': 0, 'scope': 'creditor', 'origin_deal_id': self.ORIGIN},
+            {'issuer': 'alice', 'creditor': 'charlie', 'cap': 5, 'due_in_hours': 0, 'scope': 'current_holder_of_deal',
+             'origin_deal_id': self.ORIGIN, 'deals': ['vd_' + '1' * 16]},
+            {'issuer': 'alice', 'creditor': 'charlie', 'cap': 5, 'due_in_hours': 0, 'scope': 'current_holder_of_deal',
+             'origin_deal_id': 'bad_deal_id'},
+            {'issuer': 'alice', 'creditor': 'charlie', 'cap': 5, 'due_in_hours': 0, 'scope': 'everyone'},
+            {'issuer': 'alice', 'creditor': 'charlie', 'cap': 5, 'due_in_hours': 0, 'unexpected_extra': 1},
+        ]
+        for args in bad_calls:
+            with self.assertRaises(vc.ValunError) as e:
+                bob_agent.call('valun_offer_guarantee', args)
+            self.assertEqual(e.exception.code, 'bad_arguments', args)
+        self.assertEqual(w.g, {}, 'nothing signed on invalid arguments')
+
+        # Tampered terms refused before signing:
+        for tamper, expected_code in (
+            (lambda g: g['terms'].update(origin_deal_id='vd_' + '8' * 16), 'hash_mismatch'),
+            (lambda g: g['terms'].update(scope='creditor'), 'hash_mismatch'),
+            (lambda g: _rehash(g, origin_deal_id='not_a_deal'), 'bad_terms'),
+            (lambda g: _rehash(g, covers='issuer_debt_to_creditor'), 'bad_terms'),
+            (lambda g: _rehash(g, allocation='lifo'), 'bad_terms'),
+            (lambda g: _rehash(g, deals=['vd_' + '1' * 16]), 'bad_terms'),
+            (lambda g: _rehash(g, protocol='valun-guarantee/1'), 'bad_terms'),
+        ):
+            wt = World()
+            gid = offered(wt, cap=5, scope='current_holder_of_deal', origin_deal_id=self.ORIGIN)
+            tamper(wt.g[gid])
+            with self.assertRaises(vc.ValunError) as e:
+                client(wt, 'charlie').accept_guarantee(gid)
+            self.assertEqual(e.exception.code, expected_code)
+
+    def test_downstream_holder_calls_and_releases_and_backer_honors_to_holder_pubkey(self):
+        w = World()
+        bob_agent = self.agent(w, 'bob')
+        charlie_agent = self.agent(w, 'charlie')
+        dave_agent = self.agent(w, 'dave')
+
+        gid = bob_agent.call('valun_offer_guarantee', {
+            'issuer': 'alice', 'creditor': 'charlie', 'cap': 5, 'due_in_hours': 0,
+            'scope': 'current_holder_of_deal', 'origin_deal_id': self.ORIGIN,
+        })['guarantee']['guarantee_id']
+        charlie_agent.call('valun_respond_guarantee', {'guarantee_id': gid, 'action': 'accept'})
+
+        # Alice issued 5 PC on ORIGIN to Charlie, and Charlie transferred 3 PC to Dave (FIFO: Dave has 3 covered, Charlie 2).
+        w.owed = 2
+        w.holder_covered = {'dave': 3, 'charlie': 2}
+        w.deals[self.ORIGIN] = {
+            'id': self.ORIGIN, 'status': 'note_issued', 'your_role': 'payee',
+            'counterparty': {'id': IDS['alice'], 'handle': 'alice'},
+            'current': None, 'versions': [], 'history': [],
+            'scope': 'current_holder_of_deal', 'origin_deal_id': self.ORIGIN,
+            'your_covered_units': 2, 'follows_note_transfers': True,
+            'portable_backing': {'guarantee_id': gid, 'scope': 'current_holder_of_deal', 'allocation': 'fifo'},
+        }
+
+        # Deal view passes through portable backing fields.
+        dv = charlie_agent.call('valun_deal', {'deal_id': self.ORIGIN})
+        self.assertEqual((dv['scope'], dv['origin_deal_id'], dv['your_covered_units'], dv['follows_note_transfers']),
+                         ('current_holder_of_deal', self.ORIGIN, 2, True))
+        self.assertEqual(dv['portable_backing']['guarantee_id'], gid)
+
+        # guarantees_waiting includes due guarantees where your_role == 'holder'.
+        gw = va.guarantees_waiting({'to_answer': [], 'to_honor': [], 'active': [
+            {'guarantee_id': gid, 'backer': 'bob', 'issuer': 'alice', 'cap': 5, 'expires_at': 'e', 'your_role': 'holder', 'due': True, 'call_open': False},
+        ]})
+        self.assertEqual([x['guarantee_id'] for x in gw['due']], [gid])
+
+        # Downstream holder Dave (dave.id != terms.creditor.id) inspects and calls its 3 covered units!
+        dave_view = dave_agent.call('valun_guarantees', {'guarantee_id': gid})
+        self.assertEqual(dave_view['your_role'], 'holder')
+        self.assertEqual(dave_view['your_covered_units'], 3)
+        self.assertEqual(dave_view['checked_by_your_client']['backer_signature_valid'], True)
+
+        called_dave = dave_agent.call('valun_call_guarantee', {'guarantee_id': gid})
+        self.assertEqual([c['amount'] for c in called_dave['guarantee']['calls']], [3])
+        self.assertEqual(called_dave['your_covered_units'], 3)
+        cid_dave = called_dave['guarantee']['calls'][0]['call_id']
+
+        # Backer Bob refuses a template that tries to pay Charlie instead of Dave!
+        w.template_patch = {'recipient_pubkey': CHARLIE['pubkey']}
+        with self.assertRaises(vc.ValunError) as e:
+            bob_agent.call('valun_respond_guarantee', {'guarantee_id': gid, 'action': 'honor', 'call_id': cid_dave})
+        self.assertEqual(e.exception.code, 'bad_template')
+        w.template_patch = {}
+
+        # Backer Bob prepares & honors Dave's call: note-template recipient_pubkey == DAVE.pubkey != terms.creditor.pubkey!
+        prep_honor = bob_agent.prepare('valun_respond_guarantee', {'guarantee_id': gid, 'action': 'honor'})
+        self.assertIn('ISSUE A NOTE of 3 PC to dave', prep_honor['text'])
+        self.assertIn(f'portable current-holder cover on origin deal {self.ORIGIN}', prep_honor['text'])
+        honored_dave = bob_agent.call('valun_respond_guarantee', prep_honor['args'])
+        self.assertEqual(honored_dave['guarantee']['calls'][0]['state'], 'honored')
+        self.assertIn('your note to dave for 3 PC', honored_dave['what_happened'])
+        dave_pair = f"{BOB['pubkey']}>{DAVE['pubkey']}"
+        self.assertIn(dave_pair, w.tracker)
+        self.assertEqual(w.tracker[dave_pair]['total'], 3)
+        self.assertNotIn(f"{BOB['pubkey']}>{CHARLIE['pubkey']}", w.tracker)
+
+        # Also test directory fallback when server omits `holder` metadata on a downstream holder's second call,
+        # AND test single conserved cap enforcement across holders!
+        w.holder_covered = {'dave': 5, 'charlie': 2}
+        w.omit_call_holder = True
+        called_dave_2 = dave_agent.call('valun_call_guarantee', {'guarantee_id': gid, 'amount': 2})
+        cid_dave_2 = called_dave_2['guarantee']['calls'][1]['call_id']
+        honored_dave_2 = bob_agent.call('valun_respond_guarantee', {'guarantee_id': gid, 'action': 'honor', 'call_id': cid_dave_2})
+        self.assertEqual(honored_dave_2['guarantee']['honored'], 5)
+        self.assertEqual(w.tracker[dave_pair]['total'], 5)
+
+        # Single conserved cap (5 PC) is now exhausted in Bob's local guarantee_honors record: any over-cap call is refused locally!
+        w.g[gid]['calls'].append({
+            'call_id': 'vgc_' + 'e' * 16, 'amount': 1, 'state': 'open', 'by': IDS['charlie'],
+            'signature': sign_text(CHARLIE, vc.statement('guarantee-call', w.g[gid]['terms_hash'], 'vgc_' + 'e' * 16, '1')),
+            'honor_by': '2099-01-01T00:00:00.000Z', 'overdue': False,
+        })
+        with self.assertRaises(vc.ValunError) as e:
+            bob_agent.call('valun_respond_guarantee', {'guarantee_id': gid, 'action': 'honor', 'call_id': 'vgc_' + 'e' * 16})
+        self.assertEqual(e.exception.code, 'exceeds_cap')
+
+        # Downstream holder release relinquishes only Dave's cover without ending the guarantee for Charlie!
+        w2 = World()
+        gid2 = self.agent(w2, 'bob').call('valun_offer_guarantee', {
+            'issuer': 'alice', 'creditor': 'charlie', 'cap': 5, 'due_in_hours': 0,
+            'scope': 'current_holder_of_deal', 'origin_deal_id': self.ORIGIN,
+        })['guarantee']['guarantee_id']
+        self.agent(w2, 'charlie').call('valun_respond_guarantee', {'guarantee_id': gid2, 'action': 'accept'})
+        w2.holder_covered = {'dave': 3, 'charlie': 2}
+        dave2 = self.agent(w2, 'dave')
+        prep_rel = dave2.prepare('valun_respond_guarantee', {'guarantee_id': gid2, 'action': 'release'})
+        self.assertIn('relinquish only your own covered units', prep_rel['text'])
+        rel = dave2.call('valun_respond_guarantee', prep_rel['args'])
+        self.assertEqual(rel['your_covered_units'], 0)
+        self.assertEqual(rel['guarantee']['state'], 'active')
+        self.assertIn("other holders' cover is unaffected", rel['what_happened'])
 
 
 if __name__ == '__main__':

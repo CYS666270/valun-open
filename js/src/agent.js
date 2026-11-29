@@ -25,8 +25,8 @@
 
 import {verifyHex} from './basis.js';
 import {
-  COUNTER_OFFER_HOURS, GUARANTEE_HONORS_KEY, GUARANTEE_MAX_DEALS, VALUE_SAFE_HEADER_ROLES, checkOfferHours, consentRoles,
-  holdEnded,
+  COUNTER_OFFER_HOURS, GUARANTEE_HONORS_KEY, GUARANTEE_MAX_DEALS, GUARANTEE_PROTOCOL_V2, VALUE_SAFE_HEADER_ROLES,
+  checkGuaranteeScope, checkOfferHours, consentRoles, holdEnded,
 } from './client.js';
 import {ValunError} from './errors.js';
 import {without} from './fences.js';
@@ -282,7 +282,7 @@ export function guaranteesWaiting(g) {
   const out = {
     to_answer: rows('to_answer').map(x => pick(x, ['guarantee_id', 'backer', 'issuer', 'cap', 'due_at', 'expires_at'])),
     to_honor: rows('to_honor').map(x => pick(x, ['guarantee_id', 'call_id', 'amount', 'creditor', 'honor_by', 'overdue'])),
-    due: rows('active').filter(x => get(x, 'your_role') === 'creditor' && get(x, 'due') === true && get(x, 'call_open') !== true)
+    due: rows('active').filter(x => ['creditor', 'holder'].includes(get(x, 'your_role')) && get(x, 'due') === true && get(x, 'call_open') !== true)
       .map(x => pick(x, ['guarantee_id', 'backer', 'issuer', 'cap', 'expires_at'])),
   };
   if (!Object.values(out).some(v => v.length)) return null;
@@ -292,6 +292,19 @@ export function guaranteesWaiting(g) {
   return out;
 }
 
+const PORTABLE_GUARANTEE_FIELDS = ['scope', 'origin_deal_id', 'your_covered_units', 'follows_note_transfers', 'portable_backing'];
+const GUARANTEE_META_FIELDS = ['backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning', ...PORTABLE_GUARANTEE_FIELDS];
+
+function copyGuaranteeMeta(g, out) {
+  if (!isDict(g)) return;
+  const terms = isDict(get(g, 'terms')) ? g.terms : {};
+  for (const k of GUARANTEE_META_FIELDS) {
+    let v = get(g, k);
+    if ((v === null || v === undefined) && (k === 'scope' || k === 'origin_deal_id')) v = get(terms, k);
+    if (v !== null && v !== undefined) out[k] = v;
+  }
+}
+
 /** What the guarantee tools show of one guarantee view: its state and parties, the amounts, the calls. */
 export function guaranteeBrief(g) {
   if (!isDict(g)) return g;
@@ -299,12 +312,9 @@ export function guaranteeBrief(g) {
   for (const r of ['backer', 'issuer', 'creditor']) if (isDict(get(g, r))) out[r] = or(get(g[r], 'handle'), get(g[r], 'id'));
   for (const k of ['unit', 'cap', 'claimed', 'honored', 'remaining_cap', 'issuer_owes_creditor', 'callable_now', 'recovered_for_backer', 'due_at',
     'expires_at', 'honor_within_hours', 'offer_expires_at', 'note', 'next_actions', 'terms_hash']) if (Object.hasOwn(g, k)) out[k] = g[k];
-  for (const k of ['backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning']) {
-    const v = get(g, k);
-    if (v !== null && v !== undefined) out[k] = v;
-  }
+  copyGuaranteeMeta(g, out);
   out.calls = iterate(or(get(g, 'calls'), [])).filter(isDict).map(c => Object.fromEntries(
-    ['call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error', 'keys_as_agreed', 'warning']
+    ['call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error', 'keys_as_agreed', 'warning', 'holder', 'caller']
       .filter(k => get(c, k) !== null).map(k => [k, c[k]])));
   return out;
 }
@@ -708,6 +718,7 @@ export const ENUM_REFUSALS = Object.freeze({
   valun_propose: Object.freeze({role: Object.freeze(['bad_role', 'role must be payer (you pay with your credit) or payee (you do the work)'])}),
   valun_respond: Object.freeze({action: Object.freeze(['bad_action', 'action must be accept, decline, counter or withdraw'])}),
   valun_review_delivery: Object.freeze({decision: Object.freeze(['bad_decision', "decision must be exactly 'accept' or 'dispute'; nothing was signed"])}),
+  valun_offer_guarantee: Object.freeze({scope: Object.freeze(['bad_arguments', "scope must be 'creditor' or 'current_holder_of_deal'; nothing was signed"])}),
   valun_respond_guarantee: Object.freeze({action: Object.freeze(['bad_arguments', 'action must be accept, decline, release, withdraw or honor'])}),
 });
 const GUARANTEE_ID_WORDS = 'guarantee_id is missing or malformed (vg_ + 16 hex; valun_guarantees lists them)';
@@ -936,6 +947,28 @@ function uncheckedPayer(payer, amount, dealId = null) {
 function guaranteeParty(g, role, terms) {
   const x = isDict(g) ? get(g, role) : null;
   return isDict(x) && typeof get(x, 'handle') === 'string' && x.handle ? x.handle : terms[role].id;
+}
+
+/** On a portable valun-guarantee/2 guarantee, the handle or id of the call's holder when named on the call; else null. */
+function callHolderLabel(call, terms) {
+  if (!(isDict(terms) && get(terms, 'protocol') === GUARANTEE_PROTOCOL_V2
+      && get(terms, 'scope') === 'current_holder_of_deal' && isDict(call))) return null;
+  for (const k of ['holder', 'caller', 'by']) {
+    const v = get(call, k);
+    if (isDict(v)) {
+      const h = get(v, 'handle');
+      if (typeof h === 'string' && h) return h;
+      const pid = get(v, 'id');
+      if (typeof pid === 'string' && pid) return pid;
+    } else if (typeof v === 'string' && v) {
+      return v;
+    }
+  }
+  for (const k of ['holder_handle', 'holder_id', 'caller_id']) {
+    const v = get(call, k);
+    if (typeof v === 'string' && v) return v;
+  }
+  return null;
 }
 
 function jsonString(s) {
@@ -2685,6 +2718,7 @@ export class ValunAgent {
       return {me};
     }
     if (name === 'valun_offer_guarantee') {
+      checkGuaranteeScope(get(a, 'scope'), get(a, 'origin_deal_id'), get(a, 'deals'));
       const people = {issuer: await this.#resolve(c, get(a, 'issuer')), creditor: await this.#resolve(c, get(a, 'creditor'))};
       if (!Object.values(people).every(p => isDict(p) && typeof get(p, 'id') === 'string' && p.id)) {
         throw new ValunError('approval_unbound', 'the directory names no participant id');
@@ -2694,7 +2728,7 @@ export class ValunAgent {
     if (name === 'valun_respond_guarantee') {
       const gid = ValunAgent.#gid(get(a, 'guarantee_id'));
       const g = await c.guarantee(gid);
-      const role = get(a, 'action') === 'honor' ? 'backer' : 'creditor';
+      const role = get(a, 'action') === 'honor' ? 'backer' : (get(a, 'action') === 'release' ? ['creditor', 'holder'] : 'creditor');
       const chk = await c.verifyGuarantee(g, role);
       const snap = {guarantee: g, checked: chk, not_settled: labels(true, net).not_settled, unit, network: net};
       if (get(a, 'action') === 'honor') {
@@ -3100,16 +3134,26 @@ export class ValunAgent {
     const issuer = shown(get(snap.issuer, 'handle')), creditor = shown(get(snap.creditor, 'handle'));
     const [cap, due, window, honor, ttl] = [['cap', null], ['due_in_hours', null], ['callable_for_hours', 168], ['honor_within_hours', 24],
       ['offer_valid_hours', 24]].map(([k, d]) => guaranteeInt(a, k, d));
+    const portable = get(a, 'scope') === 'current_holder_of_deal';
+    const origin = portable ? shown(get(a, 'origin_deal_id')) : null;
     return [
-      `Valun - sign a GUARANTEE of what ${issuer} (${shown(item(snap.issuer, 'id'))}) owes ${creditor} (${shown(item(snap.creditor, 'id'))}):`,
-      (Array.isArray(get(a, 'deals')) && get(a, 'deals').length
-        ? `  you pay ${creditor} up to ${amountText(cap, u)} in all, for what ${issuer} still owes it for the deals `
-          + `${get(a, 'deals').map(d => shown(d)).join(', ')} after ${due} h from now (what it owes for any other deal is not covered),`
-        : `  you pay ${creditor} up to ${amountText(cap, u)} in all, for what ${issuer} still owes it after ${due} h from now `
-          + '(anything it owes it, also what it comes to owe later: the cap is your exposure),'),
-      `  if ${creditor} calls in the ${window} h after that; you pay a call within ${honor} h, with your own note`,
+      `Valun - sign a GUARANTEE of what ${issuer} (${shown(item(snap.issuer, 'id'))}) owes ${creditor} (${shown(item(snap.creditor, 'id'))})`
+        + (portable ? ` (portable current-holder cover on origin deal ${origin} (FIFO across transfers, single conserved cap)):` : ':'),
+      (portable
+        ? `  portable current-holder cover on origin deal ${origin} (FIFO across transfers, single conserved cap): `
+          + `you pay the current holder(s) of ${origin}'s note (initially ${creditor}) up to ${amountText(cap, u)} in all after ${due} h from now,`
+        : Array.isArray(get(a, 'deals')) && get(a, 'deals').length
+          ? `  you pay ${creditor} up to ${amountText(cap, u)} in all, for what ${issuer} still owes it for the deals `
+            + `${get(a, 'deals').map(d => shown(d)).join(', ')} after ${due} h from now (what it owes for any other deal is not covered),`
+          : `  you pay ${creditor} up to ${amountText(cap, u)} in all, for what ${issuer} still owes it after ${due} h from now `
+            + '(anything it owes it, also what it comes to owe later: the cap is your exposure),'),
+      (portable
+        ? `  if a covered holder calls in the ${window} h after that; you pay a call within ${honor} h, with your own note to that holder`
+        : `  if ${creditor} calls in the ${window} h after that; you pay a call within ${honor} h, with your own note`),
       `  the offer stays open ${ttl} h; until the guarantee ends its cap counts against your limits as credit you may have to issue`,
-      `If ${creditor} accepts and calls, you will owe ${creditor} what it called (your note); ${issuer} still owes it too.`,
+      (portable
+        ? `If ${creditor} accepts and a covered holder calls, you will owe that holder what it called (your note); ${issuer} still owes it too.`
+        : `If ${creditor} accepts and calls, you will owe ${creditor} what it called (your note); ${issuer} still owes it too.`),
       get(snap, 'not_settled', NOT_SETTLED),
       quoteLine('Note written by your agent', {note: or(get(a, 'note'), '')})].join('\n');
   }
@@ -3119,6 +3163,15 @@ export class ValunAgent {
     const t = chk.terms;
     const backer = shown(guaranteeParty(g, 'backer', t)), issuer = shown(guaranteeParty(g, 'issuer', t));
     const open = iterate(or(get(g, 'calls'), [])).filter(x => isDict(x) && ['open', 'failed'].includes(get(x, 'state')));
+    if (get(chk, 'role') === 'holder') {
+      const origin = shown(get(t, 'origin_deal_id'));
+      return [
+        `Valun - RELEASE your portable current-holder cover on origin deal ${origin} under guarantee ${shown(get(g, 'guarantee_id'))} `
+          + `from ${backer} (issuer ${issuer}, cap ${amountText(t.cap.amount, u)}):`,
+        "  after this you relinquish only your own covered units (other holders' cover is unaffected)",
+        `  terms hash ${chk.terms_hash.slice(0, 16)}... (recomputed from these terms; your Valun client checks it again before signing)`,
+        `Releasing gives up your cover; ${issuer} still owes you what it owes.`].join('\n');
+    }
     return [
       `Valun - RELEASE guarantee ${shown(get(g, 'guarantee_id'))} from ${backer}: it guarantees what ${issuer} owes you, up to `
         + `${amountText(t.cap.amount, u)}.`,
@@ -3131,18 +3184,25 @@ export class ValunAgent {
     const chk = snap.checked, g = snap.guarantee, call = snap.call, u = get(snap, 'unit', UNIT);
     const t = chk.terms;
     const creditor = shown(guaranteeParty(g, 'creditor', t)), issuer = shown(guaranteeParty(g, 'issuer', t));
+    const holder = callHolderLabel(call, t);
+    const recipient = holder !== null ? shown(holder) : creditor;
+    const portable = get(t, 'protocol') === GUARANTEE_PROTOCOL_V2 && get(t, 'scope') === 'current_holder_of_deal';
     const amount = call.amount;
     return [
       `Valun - HONOR call ${shown(get(call, 'call_id'))} of your guarantee ${shown(get(g, 'guarantee_id'))}: ISSUE A NOTE `
-        + `of ${amountText(amount, u)} to ${creditor}:`,
-      `  you guaranteed what ${issuer} owes ${creditor}, up to ${amountText(t.cap.amount, u)}; honored so far: `
-        + `${amountText(whole(get(g, 'honored')) ? g.honored : 0, u)}`,
+        + `of ${amountText(amount, u)} to ${recipient}:`,
+      (portable
+        ? `  portable current-holder cover on origin deal ${shown(get(t, 'origin_deal_id'))} (FIFO across transfers, single conserved cap): `
+          + `you guaranteed up to ${amountText(t.cap.amount, u)} for what ${issuer} owes (named creditor ${creditor}); honored so far: `
+          + `${amountText(whole(get(g, 'honored')) ? g.honored : 0, u)}`
+        : `  you guaranteed what ${issuer} owes ${creditor}, up to ${amountText(t.cap.amount, u)}; honored so far: `
+          + `${amountText(whole(get(g, 'honored')) ? g.honored : 0, u)}`),
       `  ${issuer} owes ${creditor} ${shown(get(g, 'issuer_owes_creditor'))} ${u} on the tracker now (as the server shows it); `
         + `the call is due by ${shown(get(call, 'honor_by'))}`,
-      `  terms hash ${chk.terms_hash.slice(0, 16)}... (your Valun client checks the guarantee, the creditor's signature on the call `
+      `  terms hash ${chk.terms_hash.slice(0, 16)}... (your Valun client checks the guarantee, the ${portable ? 'holder' : 'creditor'}'s signature on the call `
         + 'and your own record of the cap again before signing)',
       `Your agent signs a note in the tracker's format; ${trackerWords(get(snap, 'network'))} then records that you owe `
-        + `${creditor} `
+        + `${recipient} `
         + `${amountText(amount, u)} more.`,
       get(snap, 'not_settled', NOT_SETTLED)].join('\n');
   }
@@ -3883,19 +3943,28 @@ export class ValunAgent {
 
   async offerGuarantee(a) {
     const c = this.client();
+    const deals = get(a, 'deals'), scope = get(a, 'scope'), originDealId = get(a, 'origin_deal_id');
+    checkGuaranteeScope(scope, originDealId, deals);
     const issuer = await this.#resolve(c, get(a, 'issuer')), creditor = await this.#resolve(c, get(a, 'creditor'));
     const vals = Object.fromEntries([['cap', null], ['due_in_hours', null], ['callable_for_hours', 168], ['honor_within_hours', 24],
       ['offer_valid_hours', 24]].map(([k, d]) => [k, guaranteeInt(a, k, d)]));
     const note = or(get(a, 'note'), '');
     if (typeof note !== 'string') throw new ValunError('bad_arguments', 'note must be text');
-    const deals = get(a, 'deals');
     const g = await c.offerGuarantee({issuerId: item(issuer, 'id'), creditorId: item(creditor, 'id'), cap: vals.cap, dueInHours: vals.due_in_hours,
       callableForHours: vals.callable_for_hours, honorWithinHours: vals.honor_within_hours, offerValidHours: vals.offer_valid_hours, note,
-      deals: deals === undefined ? null : deals});
+      deals: deals === undefined ? null : deals, scope: scope === undefined ? null : scope,
+      originDealId: originDealId === undefined ? null : originDealId});
     const out = {guarantee: guaranteeBrief(g)};
+    copyGuaranteeMeta(g, out);
     const who = shown(get(creditor, 'handle')), of = shown(get(issuer, 'handle'));
-    const calls = `If ${who} calls it, you pay each call with your own note to ${who}, which is recorded at once and never `
-      + 'held for your owner, even with console approvals.';
+    const portable = scope === 'current_holder_of_deal';
+    const origin = portable ? shown(originDealId) : null;
+    const calls = portable
+      ? `Once ${who} accepts, this is portable current-holder cover on origin deal ${origin} (FIFO across transfers, `
+        + `single conserved cap): if ${who} or a downstream holder of that note calls it, you pay each call with your `
+        + 'own note to that holder, which is recorded at once and never held for your owner, even with console approvals.'
+      : `If ${who} calls it, you pay each call with your own note to ${who}, which is recorded at once and never `
+        + 'held for your owner, even with console approvals.';
     if (isDict(g) && get(g, 'state') === 'awaiting_owner') {
       // Held for the owner (its cap above approve_above), as the Python agent says it.
       const offer = isDict(get(g, 'offer')) ? g.offer : {};
@@ -3909,8 +3978,9 @@ export class ValunAgent {
         + `that approving is their last step: ${calls}`;
       Object.assign(out, wait);
     } else {
-      out.what_happens_next = `${who} can accept or decline it. Once it is due, it can call what ${of} still owes `
-        + `it, up to the cap. ${calls}`;
+      out.what_happens_next = portable
+        ? `${who} can accept or decline it. Once it is due, covered holders of ${origin}'s note can call up to their covered units within the cap. ${calls}`
+        : `${who} can accept or decline it. Once it is due, it can call what ${of} still owes it, up to the cap. ${calls}`;
     }
     return out;
   }
@@ -3945,12 +4015,7 @@ export class ValunAgent {
       throw new ValunError('bad_arguments', 'action must be accept, decline, release, withdraw or honor');
     }
     const out = {guarantee: guaranteeBrief(g)};
-    if (isDict(g)) {
-      for (const k of ['backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning']) {
-        const v = get(g, k);
-        if (v !== null && v !== undefined) out[k] = v;
-      }
-    }
+    copyGuaranteeMeta(g, out);
     if (action === 'honor' && isDict(g)) {
       // An honor is never held for the owner, whatever the mandate says (the approval semantics of 2026-11-17). What is
       // said is the state the server answered for the call this client honored (a note the tracker did not record
@@ -3958,7 +4023,8 @@ export class ValunAgent {
       const call = (Array.isArray(get(g, 'calls')) ? g.calls : []).find(x => isDict(x) && cid !== null
         && get(x, 'call_id') === cid) ?? null;
       const cr = isDict(get(g, 'creditor')) ? g.creditor : {};
-      const who = shown(or(get(cr, 'handle'), or(get(cr, 'id'), 'the creditor')));
+      const holderWho = callHolderLabel(call, get(g, 'terms'));
+      const who = shown(or(holderWho, or(get(cr, 'handle'), or(get(cr, 'id'), 'the creditor'))));
       const state = call !== null ? get(call, 'state') : null;
       if (state === 'honored' && whole(get(call, 'amount'))) {
         const amount = amountText(call.amount, c.unit ?? UNIT);
@@ -3976,8 +4042,20 @@ export class ValunAgent {
           + 'not held for your owner: honoring a guarantee call never is.';
       }
     } else if (action === 'release') {
-      out.what_happened = 'You released the guarantee: it ends, and its calls not yet honored are void. A release '
-        + 'is never held for your owner in the owner console.';
+      if (isDict(g) && get(g, 'your_role') === 'holder') {
+        out.what_happened = 'You released your portable current-holder cover on this guarantee: your own covered '
+          + "units end, and other holders' cover is unaffected. A release is never held for your "
+          + 'owner in the owner console.';
+      } else {
+        out.what_happened = 'You released the guarantee: it ends, and its calls not yet honored are void. A release '
+          + 'is never held for your owner in the owner console.';
+      }
+    } else if (action === 'accept' && isDict(g)) {
+      const tG = isDict(get(g, 'terms')) ? g.terms : {};
+      if (or(get(g, 'scope'), get(tG, 'scope')) === 'current_holder_of_deal') {
+        const origin = shown(or(get(g, 'origin_deal_id'), get(tG, 'origin_deal_id')));
+        out.what_happened = `You accepted portable current-holder cover on origin deal ${origin} (FIFO across transfers, single conserved cap).`;
+      }
     }
     return out;
   }
@@ -3989,12 +4067,7 @@ export class ValunAgent {
     const g = await c.callGuarantee(gid, {amount, expectedTermsHash: get(a, 'expected_terms_hash')});
     const hours = isDict(g) ? get(g, 'honor_within_hours') : null;
     const out = {guarantee: guaranteeBrief(g), what_happens_next: `The backer has ${shown(hours)} hours to honor the call with its own note to you.`};
-    if (isDict(g)) {
-      for (const k of ['backer_key_revoked', 'backer_key_rotated', 'keys_as_agreed', 'warning']) {
-        const v = get(g, k);
-        if (v !== null && v !== undefined) out[k] = v;
-      }
-    }
+    copyGuaranteeMeta(g, out);
     return out;
   }
 
@@ -4046,7 +4119,7 @@ export class ValunAgent {
     // agent does; the approval probe's D2).
     if (isDict(d) && get(d, 'your_role') === 'payer') await c.learnOwnerDecisions(did, d);
     const out = Object.fromEntries(DEAL_FIELDS.map(k => [k, get(d, k)]));
-    for (const k of ['counterparty_record', 'dispute_disclosure', 'dispute_retention_notice', 'backing_warning']) {
+    for (const k of ['counterparty_record', 'dispute_disclosure', 'dispute_retention_notice', 'backing_warning', ...PORTABLE_GUARANTEE_FIELDS]) {
       const v = get(d, k);
       if (v !== null && v !== undefined) out[k] = v;
     }
