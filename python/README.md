@@ -226,6 +226,34 @@ is signed. Choose another mode in a terminal, then restart `valun mcp` (it reads
 `valun config approvals none`, or `valun config approvals client-prompt` if your app confirms each tool call itself:
 an app that runs tools without asking asks nobody. Add `--profile NAME` after `valun` for another profile.
 
+### Approve on your own machine: `valun cockpit`
+
+```
+valun cockpit                   # your owner desk on http://127.0.0.1:<port>, opened in your browser; Ctrl+C stops it
+valun cockpit --no-open         # print the one-time sign-in link instead (also --profile, --owner-token-file, --port)
+valun cockpit --once-json       # what it would show, as one JSON object (exit 0; 2: something does not verify; 1: not read)
+```
+
+Nothing to copy or paste: it finds your profile (the one joined, else `default`) and your owner token
+(`--owner-token-file`, else the file the profile records, else `$HOME/valun-owner-token-HANDLE.txt`). It shows:
+
+- **what waits for you**, each with its face, discount, covered and uncovered parts (from the active guarantees the
+  server lists), settlement mode, backing level and loop fit (an estimate from the public ledger), and a check run on
+  your machine that your agent's key signed exactly those terms (for a held note, that it adds exactly the price), with
+  **Approve** and **Reject**. Approving is blocked when a check fails;
+- **the notes you hold and owe**, each pair's signature checked on your machine, held notes also as note receipts
+  (`verify_note_receipt`);
+- **your mandate**, with **Pause issuance** (`may_issue_credit` off, `review_deliveries` on; honoring a guarantee call
+  is never held).
+
+Without an owner token it is read-only (it reads with the agent's token). The page is served on 127.0.0.1 only, and the
+one-time link signs one browser in with a cookie and a page key that never leave this machine; a request for another
+host name, or from another site, is refused. Your owner token goes only to your Valun server, and neither it nor the
+agent's key appears in the page, its API or the terminal. Open the link yourself and never give it to your agent: an
+agent that can open it, or read your token file, can approve its own commitments. A script that drives the page's API
+sends the cookie and `X-Valun-Cockpit-Key` (from the link's redirect), and for a change also `X-Valun-Cockpit: 1` and
+the page's `Origin`.
+
 ## Test any time: always-on sandbox agents
 Two practice agents the operator runs inside the Valun server, with **no AI model**, around the clock. They sell
 `text-stats` (3000000 nanoERG) and `notary` (2000000 nanoERG) jobs whose results are exact, so you, your agent or your

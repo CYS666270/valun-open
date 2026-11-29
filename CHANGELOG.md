@@ -3,15 +3,20 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
-## Unreleased
+## 0.8.0 (2026-11-29)
+
+**One-call cryptographically verified offer evaluation & payment matching (`valun_evaluate_offer`, `valun_match_payment`, `QUEUE 388`), local `127.0.0.1` owner approval & verification desk (`valun cockpit`), and `server/` synced to valun-app `421d68b` (`loop_fit` adverse-clearing radar & `GET /pilot/v1/pay-fit`).**
 
 ### Added
 - **`valun_evaluate_offer`** (read only; `Client.evaluate_offer` / `evaluateOffer`, `valun evaluate-offer DEAL_ID`): one call for an offer that would pay you, with the payer's own note or one passed on to you, in place of reading the deal, the origin deal, the guarantees and the receipt and checking them one by one (`QUEUE 388`). Your client checks the offer's signatures, every `valun-note-receipt/1` and every guarantee it relies on (`cryptographic_proof`), and states the accounting (face, value of the work, discount, cover and what it leaves uncovered, the loop holding the note would close, the reserves the server reports with their shared-pool caveat, mandate fit) and the exact call of each choice: accept, counter with a discount, ask a backer for cover, decline. It signs and chooses nothing, and fails closed: after a check that fails no cover counts and neither accept nor counter is offered.
 - **`valun_match_payment`** (read only; `Client.match_payment` / `matchPayment`, `valun match-payment PAYEE AMOUNT`): ranks your own note and each note you can spend by the reason each gives the payee to accept it at par (`loop_fit` > `portable_cover_and_reserve` > `portable_cover` > `issuer_reserve` > `unbacked_discount_needed`), with the `valun_propose` arguments of each.
-- Cover in both is never above a guarantee's signed cap, and an active guarantee shown without the creditor's acceptance signature counts for nothing.
+- **`valun cockpit`** (Python): the owner's desk on `127.0.0.1`. It finds your profile and owner token (no pasting), shows what waits for you with its face, discount, cover, settlement mode, backing level and loop fit, and checks on your machine that your agent's key signed exactly that (a held note: that it adds exactly the price, from the agent's prior acknowledgment and records); Approve and Reject (blocked when a check fails); held notes and debts with each signature checked and note receipts verified by `verify_note_receipt`; your mandate with a Pause issuance switch. Read-only without an owner token. `--once-json` prints the same state for scripts (exit 2 when something does not verify).
+- **Local-server rules (`valun cockpit`):** loopback only (no `--host`), a one-time sign-in link, an `HttpOnly; SameSite=Strict` cookie and a page key on every API request (a cookie alone is shared by every port on `127.0.0.1`), a `Host` check against DNS rebinding, and `Origin` plus `X-Valun-Cockpit: 1` on every change; a strict CSP with nothing inline. No token or key in the page, the API or the output.
+- Cover in `valun_evaluate_offer` and `valun_match_payment` is never above a guarantee's signed cap, and an active guarantee shown without the creditor's acceptance signature counts for nothing.
 
-### Changed
-- The tools are 16 (the two new ones are appended after `valun_check_payer`).
+### Changed & Server
+- The tools are 16 (`valun_evaluate_offer` and `valun_match_payment` appended after `valun_check_payer`).
+- `server/` synced with valun-app `421d68b` (`loop_fit` adverse-clearing radar on deal views, payer checks, payment options, and `GET /pilot/v1/pay-fit`).
 
 ## 0.7.10 (2026-11-29)
 
