@@ -160,7 +160,9 @@ async function showOffer(id, scroll = true) {
       step(issued ? 'done' : o.status === 'issue_failed' ? 'failed' : 'pending', issued ? '3 · Issued: the Basis tracker recorded the note' : o.status === 'issue_failed' ? '3 · The tracker refused the note' : '3 · Issued in the Basis tracker', SRC.basis(),
         iss ? kv([['Submitted', when(iss.submittedAt)], ['Tracker answer', `${typeof iss.trackerStatus === 'number' ? `HTTP ${iss.trackerStatus}` : iss.trackerStatus ?? '–'}${iss.trackerError ? ` – ${iss.trackerError}` : ''}${iss.recovered ? ' (completed by recovery after a restart)' : ''}`],
           iss.trackerNote && ['Tracker now records', `${erg(iss.trackerNote.amount_collected)} cumulative, ${erg(iss.trackerNote.amount_redeemed)} redeemed`],
-          iss.trackerNote && ['Confirmation', `${iss.trackerNote.confirmation?.status} – no on-chain commitment; redeemable: ${iss.trackerNote.confirmation?.redeemable ? 'yes' : 'no'}`],
+          // fix inbox #237: the tracker's `redeemable` says only what the note allows on chain, never what a reserve could pay,
+          // and this desk reads no reserve, so it is not shown; "no on-chain commitment" is said only of local_only.
+          iss.trackerNote && ['Confirmation', `${iss.trackerNote.confirmation?.status ?? '–'}${iss.trackerNote.confirmation?.status === 'local_only' ? ' – no on-chain commitment' : ''}`],
           ['Read back matches signed note', iss.readBackMatches ? 'yes' : 'no'], ['Signature verified by Valun', iss.signatureVerifiedByValun ? 'yes (basis_core)' : 'no'],
           iss.proof && ['AVL tree key', copyable(iss.proof.key)], iss.proof && ['Tracker state digest', copyable(iss.proof.tracker_state_digest)],
           iss.proof && ['Membership proof', el('details', {}, el('summary', {}, `${iss.proof.proof.length / 2} bytes`), copyable(iss.proof.proof, 'mono wrap'))]]) : null),

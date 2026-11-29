@@ -153,7 +153,10 @@ test('a deal\'s note as the tracker holds it now: confirmed once anchored, settl
   let v = await live(self({amount_collected: 3_000_000, amount_redeemed: 3_000_000, confirmation: {status: 'confirmed'}}), deal(3_000_000, 3_000_000));
   assert.equal(v.confirmation, 'confirmed');
   assert.deepEqual(v.tracker_note, {amount_collected: 3_000_000, amount_redeemed: 0, confirmation: 'confirmed', confirmation_when_recorded: 'local_only'});
-  assert.deepEqual(v.pair_now, {total: 3_000_000, redeemed: 3_000_000, outstanding: 0, unit: 'nanoERG'});
+  // fix inbox #237: what the payee could collect now; this tracker sends no confirmation.reserve, so it is not reported.
+  const {reserve, ...pairNow} = v.pair_now;
+  assert.deepEqual(pairNow, {total: 3_000_000, redeemed: 3_000_000, outstanding: 0, unit: 'nanoERG'});
+  assert.deepEqual([reserve.reported, reserve.available_amount, reserve.unverified_reason], [false, null, 'not_reported']);
   assert.equal(v.redeemed, 3_000_000);
   assert.equal(v.outstanding, false);
   assert.equal(v.settled, true);

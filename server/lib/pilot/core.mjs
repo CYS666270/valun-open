@@ -13,7 +13,7 @@ import {ensureJournal, appendEntries, backfillJournal, flushEdgeLog, repairEdgeL
   compactJournal, journalCheckpoint, readCheckpoint, JOURNAL_HORIZON_MS, JOURNAL_COMPACT_EVERY_MS, JOURNAL_COMPACT_MIN_BYTES} from './journal.mjs';
 // The clearing engine's pure parts (multilateral set-off: eligibility, metrics, the tracker body, the outcome rule).
 import {eligibleGraph, metrics as clearingMetrics, setoffOutcome, trackerSetoffBody, balanced as setoffBalanced, edgeSetId, LIMITS as CLEARING_LIMITS,
-  COOLDOWN_FAILED_MS, COOLDOWN_REFUSED_MS, EXPIRIES_TO_EXCLUDE, EXCLUSION_MS} from './clearing.mjs';
+  COOLDOWN_FAILED_MS, COOLDOWN_REFUSED_MS, EXPIRIES_TO_EXCLUDE, EXCLUSION_MS, PRESENCE_POLL_MS} from './clearing.mjs';
 // Payment by debt transfer (pure helpers). novation.mjs imports canonical and sha256 from this module; neither module
 // uses the other's bindings at load time, only inside functions, so the import cycle is safe.
 import {novationTimestamp, quoteDigest, transferSlots, transferMessages, slotMessage, samePriorState, trackerTransferBody, fallbackAfter, parseFeatures, classifyEdge,
@@ -27,9 +27,11 @@ import {GuaranteeBook, guaranteeStatements} from './guarantees.mjs';
 import {RECEIPT_DISCLOSURE_LEVELS, receiptPointer} from './receipts.mjs';
 // Ergo testnet reserves on the views an agent reads (QUEUE 388; no import of this module).
 import {reservesShown, reserveRead, backerReserves, backerReserveWords, reserveStatusWords, RESERVE_LEAD, RESERVE_CAVEAT} from './reserves-view.mjs';
-// Settlement modes (#265: rollover of a recorded claim; lib/pilot/rollover.mjs, which imports PilotError from here and
-// uses it only inside functions, so the import cycle is safe).
-import {isRollover, addedDebt, validateSettlement, assertSettlementIntent, assertRolloverTarget, rolloverTakesNoNote, additiveDebtWarning, rolloverView} from './rollover.mjs';
+// Settlement modes (#265: rollover of a recorded claim; QUEUE 350: bilateral discharge of one by work;
+// lib/pilot/rollover.mjs, which imports PilotError from here and uses it only inside functions, so the import cycle is
+// safe).
+import {isRollover, addedDebt, validateSettlement, assertSettlementIntent, assertRolloverTarget, rolloverTakesNoNote, additiveDebtWarning, rolloverView,
+  isDischarge, dischargeOpen, assertDischargeTarget, dischargeTakesOwnNote, dischargeNotice, dischargePlan, dischargeFields, dischargeActions, dischargeSetoffView} from './rollover.mjs';
 import {
   migrateOriginLots, portableOpenCallHold, portableOpenCallHoldOnEdge,
   previewPortableTransfer, applySubmittedRedemption, syncOriginLotRedemptions, isPortableGuarantee,
@@ -241,6 +243,67 @@ export function onChainWords(status, {live = true} = {}) {
   if (status === 'confirmed') return 'when the tracker recorded it, a confirmed tracker box on Ergo testnet committed the pair\'s total (confirmed)';
   return 'the tracker gave no confirmation when it recorded it';
 }
+// fix inbox #237: what the holder of a pair's note could collect now through its issuer's reserve, from the tracker's
+// single-note read: confirmation.reserve, the tracker change of #235 (valun-integrations design/holder-reserve-read-235;
+// ReserveAvailability in that tracker's models.rs). A holder gets three answers, kept apart:
+//   1. what the issuer still owes it: the pair's outstanding (credit_note.pair_now.outstanding);
+//   2. what it could collect now through the issuer's reserve, which every holder of the issuer's notes draws on, if its
+//      redemption confirms before any other holder's: available_amount, checked at observed_height (the block height
+//      the tracker read the reserve at), or null (unknown) with unverified_reason;
+//   3. what is set aside for it alone: dedicated_amount, 0 (a Basis reserve is its issuer's; no part of it is any one
+//      holder's).
+// It never says more than the tracker verified. These read unknown, with no height: an amount the tracker did not verify
+// (or not a whole number), one above what is owed, and a verified one with no block height. Every answer of a tracker that
+// sends no confirmation.reserve reads unknown as well (unverified_reason not_reported: the testnet's tracker v4.4.1). A
+// 0 that the note itself sets (limited_by claim) is known without a reserve read, as the tracker gives it: no height. The
+// note's own figures (collectable_amount, redeemable, redeemable_amount) say what the note allows on chain, never what a
+// reserve pays, so nothing here is taken from them. The tracker's unverified_detail names its own internal addresses, so
+// it stays out: the reason code says why.
+const reserveWhole = v => (Number.isSafeInteger(v) && v >= 0 ? v
+  : typeof v === 'string' && /^(0|[1-9][0-9]{0,15})$/.test(v) && Number.isSafeInteger(Number(v)) ? Number(v) : null);
+const reserveCode = v => (typeof v === 'string' && /^[a-z0-9_]{1,64}$/.test(v) ? v : null);
+export function reserveView(confirmation, owed) {
+  const c = confirmation && typeof confirmation === 'object' && !Array.isArray(confirmation) ? confirmation : null;
+  const r = c?.reserve && typeof c.reserve === 'object' && !Array.isArray(c.reserve) ? c.reserve : null;
+  const base = {reported: false, verified: false, available_amount: null, observed_height: null, limited_by: null, collect_blocked_by: reserveCode(c?.collect_blocked_by),
+    reserve_box_id: null, reserve_value: null, remainder_kept: null, shared: true, dedicated_amount: 0, unverified_reason: 'not_reported'};
+  if (!r) return base;
+  const v = {...base, reported: true, verified: r.verified === true, available_amount: reserveWhole(r.available_amount), observed_height: reserveWhole(r.observed_height),
+    limited_by: reserveCode(r.limited_by), reserve_box_id: typeof r.reserve_box_id === 'string' && /^[0-9a-f]{64}$/.test(r.reserve_box_id) ? r.reserve_box_id : null,
+    reserve_value: reserveWhole(r.reserve_value), remainder_kept: reserveWhole(r.remainder_kept), shared: r.shared !== false,
+    dedicated_amount: reserveWhole(r.dedicated_amount) ?? 0, unverified_reason: reserveCode(r.unverified_reason)};
+  const unknown = reason => ({...v, verified: false, available_amount: null, observed_height: null, limited_by: null, reserve_box_id: null, reserve_value: null,
+    unverified_reason: v.unverified_reason ?? reason});
+  const a = v.available_amount;
+  if (a === null) return unknown('not_verified');
+  if (Number.isSafeInteger(owed) && a > owed) return unknown('above_what_is_owed');
+  if (v.verified) return v.observed_height === null ? unknown('no_height') : {...v, unverified_reason: null};
+  return a === 0 && v.limited_by === 'claim' ? {...v, observed_height: null, unverified_reason: null} : unknown('not_verified');
+}
+// Why a reserve answer is unknown, as the tracker's own client says it (basis_cli note get, #235), and Valun's own reasons.
+export const RESERVE_UNKNOWN = {
+  node_unreachable: 'the tracker could not reach its Ergo node',
+  no_unspent_reserve: "none of the issuer's recorded reserve boxes is unspent on chain (a new reserve box may not be recorded yet)",
+  reserve_tree_mismatch: "the reserve box on chain does not match the tracker's record of redemptions (a redemption may be pending)",
+  token_reserve_not_covered: 'this check does not cover token reserves',
+  tracker_unavailable: 'the tracker could not answer',
+  tracker_records_unreadable: 'the tracker could not read its reserve records',
+  not_reported: "this network's tracker does not report what the issuer's reserve can pay a holder",
+  not_verified: 'the tracker did not verify it',
+  above_what_is_owed: 'the tracker gave more than is owed, so it is not shown',
+  no_height: 'the tracker gave no block height for it',
+};
+// What limits a known answer (reserveView), as the tracker's own client says it; `owed`: the pair's outstanding.
+export function reserveLimit(v, owed) {
+  const a = v.available_amount;
+  if (v.limited_by === 'claim') return v.collect_blocked_by ? `the claim is not collectable on chain yet (${v.collect_blocked_by}): it becomes collectable after the next tracker box`
+    : owed === 0 ? 'nothing is owed' : a === owed && a > 0 ? 'that is all that is owed' : '';
+  if (v.limited_by === 'reserve') return a > 0 ? 'the reserve can pay no more' : 'the reserve can pay nothing more';
+  if (v.limited_by === 'no_reserve') return 'the issuer has no reserve this tracker knows of';
+  if (v.limited_by === 'more_than_one_reserve') return 'the issuer has more than one reserve: the tracker builds no redemption until there is one';
+  if (v.limited_by?.startsWith('acceptance_policy')) return `another holder's acceptance policy limits this (${v.limited_by})`;
+  return '';
+}
 // The tracker box updater's cycle (BASIS_TRACKER_UPDATE_INTERVAL_SECONDS, 300 on the testnet), as people read it.
 const UPDATE_EVERY = CHECK_INTERVAL_S % 60 ? `${CHECK_INTERVAL_S} seconds` : `${CHECK_INTERVAL_S / 60} minute${CHECK_INTERVAL_S === 60 ? '' : 's'}`;
 // How long a change to a pair's row (an IOU, or a set-off that lowers it) takes to read confirmed on the testnet, as
@@ -434,14 +497,26 @@ export function signedText(s, max, field) {
   return out;
 }
 
-export function dealRecordStats(p, deals = []) {
+// Fix inbox #122: an agreed deal whose payee missed deliver_by without delivering (live overdue, withdrawn for
+// non-delivery by the payer, or swept after 7 days as expired_undelivered).
+export function isMissedDeadlineDeal(d, now = Date.now()) {
+  return !!d?.agreement && (
+    (d.status === 'agreed' && !d.delivery && now > Date.parse(d.agreement.terms.deliver_by))
+    || (d.status === 'withdrawn' && d.cancellation?.reason === 'not_delivered')
+    || d.status === 'expired_undelivered'
+  );
+}
+
+export function dealRecordStats(p, deals = [], now = Date.now()) {
   const asPayerDisputes = deals.filter(d => d.status === 'disputed' && d.payer === p.id);
   const asPayeeDisputed = deals.filter(d => d.status === 'disputed' && d.payee === p.id);
+  const missedDeadlines = deals.filter(d => d.payee === p.id && isMissedDeadlineDeal(d, now));
   return {
     disputes_raised_as_payer: asPayerDisputes.length,
     deliveries_disputed_as_payee: asPayeeDisputed.length,
     disputed_counterparties_as_payer: new Set(asPayerDisputes.map(d => d.payee)).size,
     disputed_counterparties_as_payee: new Set(asPayeeDisputed.map(d => d.payer)).size,
+    ...(missedDeadlines.length ? {missed_deadlines: missedDeadlines.length} : {}),
   };
 }
 
@@ -1432,7 +1507,7 @@ export class Pilot {
     if (recent.length >= total) {
       const ms = retryAfter(recent, total);
       throw new PilotError('rate_limited', `the sandbox takes at most ${total} new participants an hour from all addresses; try again in ${Math.ceil(ms / 60e3)} min${moreLocalAgents('PILOT_SANDBOX_JOINS_PER_HOUR')}`, 429,
-        {retry_after_ms: ms});
+        {retry_after_ms: ms, retry_after_seconds: Math.ceil(ms / 1000), resets_at: iso(now + ms)});
     }
     const mine = recent.filter(r => r.k === k);
     if (mine.length >= perAddress) {
@@ -1441,7 +1516,8 @@ export class Pilot {
       // first (the review of local/readiness-r1, F2). Elsewhere the words are as they were.
       const ms = retryAfter(mine, perAddress);
       throw new PilotError('rate_limited', `at most ${perAddress} sandbox joins per hour from one address (an IPv4 address, or an IPv6 /48)`
-        + `${LOCAL ? `; try again in ${Math.ceil(ms / 60e3)} min` : ''}${moreLocalAgents('PILOT_SANDBOX_JOINS_PER_HOUR_PER_ADDRESS')}`, 429, {retry_after_ms: ms});
+        + `${LOCAL ? `; try again in ${Math.ceil(ms / 60e3)} min` : ''}${moreLocalAgents('PILOT_SANDBOX_JOINS_PER_HOUR_PER_ADDRESS')}`, 429,
+        {retry_after_ms: ms, retry_after_seconds: Math.ceil(ms / 1000), resets_at: iso(now + ms)});
     }
     const slot = {k, at: iso(now)};
     (this.s.sandbox_joins ||= []).push(slot);
@@ -1736,12 +1812,16 @@ export class Pilot {
     const isFrozenRow = l => this.isPastKey(l.issuer_pubkey) || this.isPastKey(l.recipient_pubkey);
     const frozenClaims = owed.filter(isFrozenRow).reduce((a, l) => a + Math.max(0, l.outstanding - (heldRow.get(l) ?? 0)), 0);
     const moved = own ? issuerNoteTransfers(this, p) : [];        // fix inbox #267: never on the public position
+    // Fix inbox #119: for a self-serve sandbox participant's own position, expose the step-4 cycle leg (sandbox-exact ->
+    // sandbox-mallory) in O(1) bytes so valun_status never needs a full ledger or full participant read.
+    const sandboxTour = own && p.sandbox_only ? await this.sandboxTourLeg(ledger) : null;
     return {participant_id: p.id, unit: this.unit, claims_held: claimsHeld, owes: sum(owes), net: claimsHeld - sum(owes), ...heldField,
       gross: sum(owed) + sum(owes), cleared_by_setoff: journal.setoff, transferred_in: journal.in, transferred_out: journal.out, novated_as_issuer: journal.novated,
       ...(own ? {spendable_notes: this.spendableNotes(p, ledger)} : {}),
       frozen_claims: frozenClaims,
       ...(own ? {pending: this.pendingOf(p)} : {}),
       ...(moved.length ? {issuer_note_transfers: moved} : {}),
+      ...(sandboxTour ? {sandbox_tour: sandboxTour, ...sandboxTour} : {}),
       // Notes a participant the server runs issued (the sandbox agents) carry operator_run and the label of spec 16.1:
       // the claims on it, and its own debts (its credit history).
       claims: owed.map(l => ({from: l.issuer_handle, amount: l.outstanding - heldRow.get(l), ...(heldRow.get(l) ? {held_for_backers: heldRow.get(l)} : {}),
@@ -1760,7 +1840,7 @@ export class Pilot {
       deals: {...Object.fromEntries(POSITION_BUCKETS.map(b => [b, buckets[b]])), paid_by_transfer: buckets.paid_by_transfer, payment_due: deals.filter(d => d.status === 'payment_due').length,
         ...(buckets.rolled_over ? {rolled_over: buckets.rolled_over} : {}),        // #265: no note of their own, so in no other count
         notes_issued_as_payer: deals.filter(d => d.status === 'note_issued' && d.payer === p.id).length, notes_received: deals.filter(d => d.status === 'note_issued' && d.payee === p.id).length,
-        ...dealRecordStats(p, deals)},
+        ...dealRecordStats(p, deals, typeof this.now === 'function' ? this.now() : Date.now())},
       ...(redeemed
         // settled keeps its name and sum for the clients; its words keep the two apart: a set-off clears a debt (committed,
         // not final: the Trust model), a redemption pays it.
@@ -1772,6 +1852,24 @@ export class Pilot {
   // GET /participants/:id public_position: position(p), and with circulating credit on (modes sandbox and on) the
   // predicate fields of p's credit policy (whose notes it accepts; never its caps) and its credit history, aggregates only
   // (lib/pilot/policy.mjs). In other modes it is position(p), v15's.
+  // Fix inbox #119: what sandbox-exact owes sandbox-mallory on the tracker (the non-caller leg of step 4's 3-cycle),
+  // computed from an already-loaded ledger or a single pair read (no full ledger download).
+  async sandboxTourLeg(ledger = null) {
+    if (!this.circulating) return null;
+    const all = Object.values(this.s.participants);
+    const exact = all.find(q => q.handle === 'sandbox-exact' && this.serverRun(q) && q.status === 'active' && q.pubkey);
+    const mallory = all.find(q => q.handle === 'sandbox-mallory' && this.serverRun(q) && q.status === 'active' && q.pubkey);
+    if (!exact || !mallory) return null;
+    let owes = 0;
+    if (Array.isArray(ledger)) {
+      owes = ledger.filter(l => l.issuer === exact.id && l.recipient === mallory.id).reduce((a, l) => a + Math.max(0, Number(l.outstanding ?? 0)), 0);
+    } else {
+      const n = await this.basis.note(exact.pubkey, mallory.pubkey).catch(() => null);
+      if (n === null && !exact.pubkey) return null;
+      owes = n ? Math.max(0, Number(n.amount_collected ?? 0) - Number(n.amount_redeemed ?? 0)) : 0;
+    }
+    return {sandbox_exact_owes_mallory: owes, sandbox_cycle_leg_ready: owes > 0};
+  }
   async publicPosition(p, ledger = null) {
     ledger ??= await this.ledger();
     const pos = await this.position(p, ledger);
@@ -1790,7 +1888,7 @@ export class Pilot {
       completed_as_payer: deals.filter(d => isCompleted(d) && d.payer === q.id).length,
       completed_as_payee: deals.filter(d => isCompleted(d) && d.payee === q.id).length,
       disputed: deals.filter(d => d.status === 'disputed').length,
-      ...dealRecordStats(q, deals),
+      ...dealRecordStats(q, deals, this.now()),
     };
   }
   // Every key a participant has registered (current and past), and whether a key is a participant's past key.
@@ -1899,7 +1997,9 @@ export class Pilot {
   // and approve_above apply as to any deal; the totals (what is owed, held and covered) do not change, so they are shown
   // with this_deal 0 and refuse nothing, and the coverage and phase-2 amount rules, which weigh new credit, do not run.
   // A payer whose owner reviews deliveries cannot complete a rollover yet (no review is held for it), so it is refused.
-  async checkMandate(p, role, counterpartyId, price, {excludeDealId = null, excludeGuaranteeId = null, guarantee = false, also = [], debtFrom = null, dealId = null, ledger: given = null, views = null, paymentIssuer = null, rollover = false} = {}) {
+  // `discharge` (QUEUE 350): the terms pay off a debt by a two-party set-off, so the owner must allow set-offs
+  // (auto_clear); the amounts count as for any deal (the note is real debt until the set-off applies).
+  async checkMandate(p, role, counterpartyId, price, {excludeDealId = null, excludeGuaranteeId = null, guarantee = false, also = [], debtFrom = null, dealId = null, ledger: given = null, views = null, paymentIssuer = null, rollover = false, discharge = false} = {}) {
     const m = this.effectiveLimits(p);                // owner mandate, tightened by any limits the agent recorded
     const fail = (rule, detail, from = null) => {
       // `source` keeps naming the limit set that applied (agent_limits | owner_mandate); `recorded_by` says who recorded an
@@ -1911,6 +2011,7 @@ export class Pilot {
       throw new PilotError('mandate_exceeded', `${label}: ${detail}`, 403, {rule, source, ...(recordedBy ? {recorded_by: recordedBy} : {}), mandate_version: p.mandate_version});
     };
     if (m.expires_at && Date.parse(m.expires_at) < this.now()) fail('expires_at', `the mandate expired at ${m.expires_at}; the owner must renew it`);
+    if (discharge && m.auto_clear !== true) fail('auto_clear', 'a bilateral discharge is completed by a two-party set-off, and this agent\'s owner does not allow set-offs (auto_clear)');
     for (const id of [counterpartyId, ...also]) {
       if (m.counterparties !== 'any' && !m.counterparties.includes(id)) fail('counterparties', `${this.participant(id).handle} is not on the owner's counterparty list`);
       if (this.boxedOut(p, id)) fail('counterparties', `a self-serve sandbox participant can deal only with the sandbox agents on this server, not ${this.participant(id).handle}`);
@@ -2134,6 +2235,7 @@ export class Pilot {
     // Only with payment_issuer (which needs circulating credit, above): it is a third party's note that is passed on.
     // Not to be confused with terms.consideration below, which says how the payment is made and is unchanged.
     const valued = !!t.price && Object.hasOwn(t.price, 'consideration');
+    if (t.price && Object.hasOwn(t.price, 'settlement_mode')) bad('settlement_mode is a field of the terms themselves, beside price, not inside it');
     if (!t.price || Object.keys(t.price).sort().join() !== (valued ? 'amount,consideration,unit' : 'amount,unit') || t.price.unit !== this.unit || !isInt(t.price.amount, 1, PRICE_CAP)) bad(`price must be {amount: 1..${PRICE_CAP}, unit: "${this.unit}"}`);
     if (valued) {
       if (!Object.hasOwn(t, 'payment_issuer')) bad("price.consideration needs payment_issuer: only a third participant's note, passed on by transfer, can change hands below face; leave it out");
@@ -2144,9 +2246,10 @@ export class Pilot {
     if (!(exp > now && exp <= now + MAX_OFFER_TTL_MS)) bad('offer_expires_at must be in the future, at most 7 days ahead');
     if (!(due > now && due <= now + MAX_DELIVERY_MS)) bad('deliver_by must be in the future, at most 30 days ahead');
     if (!(due >= exp)) bad('deliver_by must not be earlier than offer_expires_at (a deal must not be agreed already overdue)');
-    // settlement_mode and supersedes_deal_id (optional; #265): absent is 'additional', the terms as before. A rollover
-    // names an earlier deal of the two whose claim it restates (lib/pilot/rollover.mjs; propose, counter, accept, the
-    // owner's approval and completion also check it against the tracker: assertRolloverTarget).
+    // settlement_mode and supersedes_deal_id (optional; #265, QUEUE 350): absent is 'additional', the terms as before. A
+    // rollover names an earlier deal of the two whose claim it restates, a bilateral discharge one whose debt the work
+    // pays off (lib/pilot/rollover.mjs; propose, counter, accept, the owner's approval and completion also check it
+    // against the tracker: assertRolloverTarget, assertDischargeTarget).
     validateSettlement(this, t, proposer);
     return t;
   }
@@ -2214,7 +2317,7 @@ export class Pilot {
   // Returns the proposer's mandate check as it is now (its needsOwner is used below).
   async proposerStillAuthorized(d, v) {
     const q = this.s.participants[v.by], role = d.payer === v.by ? 'payer' : 'payee';
-    try { return await this.checkMandate(q, role, role === 'payer' ? d.payee : d.payer, v.terms.price.amount, {excludeDealId: d.id, paymentIssuer: v.terms.payment_issuer?.id ?? null, rollover: isRollover(v.terms)}); }
+    try { return await this.checkMandate(q, role, role === 'payer' ? d.payee : d.payer, v.terms.price.amount, {excludeDealId: d.id, paymentIssuer: v.terms.payment_issuer?.id ?? null, rollover: isRollover(v.terms), discharge: isDischarge(v.terms)}); }
     catch (e) {
       if (e.code !== 'mandate_exceeded') throw e;
       this.store.audit({type: 'deal.accept_refused_proposer_mandate', deal: d.id, proposer: q.id, rule: e.extra.rule});
@@ -2226,7 +2329,7 @@ export class Pilot {
   // owner may have tightened them since); the reason stays private to the acceptor's side.
   async acceptorStillAuthorized(d, v) {
     const q = this.s.participants[d.acceptance.by], role = d.payer === q.id ? 'payer' : 'payee';
-    try { await this.checkMandate(q, role, role === 'payer' ? d.payee : d.payer, v.terms.price.amount, {excludeDealId: d.id, paymentIssuer: v.terms.payment_issuer?.id ?? null, rollover: isRollover(v.terms)}); }
+    try { return await this.checkMandate(q, role, role === 'payer' ? d.payee : d.payer, v.terms.price.amount, {excludeDealId: d.id, paymentIssuer: v.terms.payment_issuer?.id ?? null, rollover: isRollover(v.terms), discharge: isDischarge(v.terms)}); }
     catch (e) {
       if (e.code !== 'mandate_exceeded') throw e;
       this.store.audit({type: 'deal.confirm_refused_acceptor_mandate', deal: d.id, acceptor: q.id, rule: e.extra.rule});
@@ -2295,10 +2398,11 @@ export class Pilot {
       const role = t.payer.id === p.id ? 'payer' : 'payee', other = role === 'payer' ? t.payee.id : t.payer.id;
       if (this.atOpenOfferLimit(p)) throw new PilotError('too_many_open_offers',
         `a self-serve participant has at most ${OPEN_NETWORK_MAX_OPEN_OFFERS} offers of its own open at once; withdraw one or wait for answers`, 429);
-      const chk = await this.checkMandate(p, role, other, t.price.amount, {debtFrom: Date.parse(t.deliver_by), dealId: t.deal_id, paymentIssuer: t.payment_issuer?.id ?? null, rollover: isRollover(t)});
+      const chk = await this.checkMandate(p, role, other, t.price.amount, {debtFrom: Date.parse(t.deliver_by), dealId: t.deal_id, paymentIssuer: t.payment_issuer?.id ?? null, rollover: isRollover(t), discharge: isDischarge(t)});
       this.checkPaymentIssuerNovatable(t, this.s.participants[t.payee.id]);
       await this.assertNamedIssuerHeld(t, {excludeDealId: t.deal_id});
       if (isRollover(t)) await assertRolloverTarget(this, t, {excludeDealId: t.deal_id});
+      if (isDischarge(t)) await assertDischargeTarget(this, t, {excludeDealId: t.deal_id, proposing: true});
       const v = {v: 1, by: p.id, terms: t, terms_hash: h, signature, created_at: iso(this.now()), state: chk.needsOwner ? 'awaiting_owner' : 'open', mandate_check: chk,
         offered_at: chk.needsOwner ? null : iso(this.now())};
       const d = {id: t.deal_id, payer: t.payer.id, payee: t.payee.id, created_at: iso(this.now()), status: chk.needsOwner ? 'proposed_awaiting_owner' : 'open', versions: [v], history: []};
@@ -2323,10 +2427,11 @@ export class Pilot {
       if (claimed && claimed !== h) throw new PilotError('hash_mismatch', `the server computes terms_hash ${h}; the client sent ${claimed}`, 400, {canonical: canonical(t)});
       await this.verifySig(p, statements.propose(h), signature, 'counter-offer');
       const role = d.payer === p.id ? 'payer' : 'payee';
-      const chk = await this.checkMandate(p, role, role === 'payer' ? d.payee : d.payer, t.price.amount, {debtFrom: Date.parse(t.deliver_by), dealId: d.id, paymentIssuer: t.payment_issuer?.id ?? null, rollover: isRollover(t)});
+      const chk = await this.checkMandate(p, role, role === 'payer' ? d.payee : d.payer, t.price.amount, {debtFrom: Date.parse(t.deliver_by), dealId: d.id, paymentIssuer: t.payment_issuer?.id ?? null, rollover: isRollover(t), discharge: isDischarge(t)});
       this.checkPaymentIssuerNovatable(t, this.s.participants[d.payee]);
       await this.assertNamedIssuerHeld(t, {excludeDealId: d.id});
       if (isRollover(t)) await assertRolloverTarget(this, t, {excludeDealId: d.id});
+      if (isDischarge(t)) await assertDischargeTarget(this, t, {excludeDealId: d.id, proposing: true});
       const v = {v: t.version, by: p.id, terms: t, terms_hash: h, signature, created_at: iso(this.now()), state: chk.needsOwner ? 'awaiting_owner' : 'open', mandate_check: chk,
         offered_at: chk.needsOwner ? null : iso(this.now())};
       if (chk.needsOwner) { v.approval_id = this.approval(p, d, 'propose', v).id; d.pending_counter = v; }
@@ -2337,7 +2442,8 @@ export class Pilot {
     });
   }
 
-  // `settlement_mode` (optional; #265): what the acceptor means the terms to do; a rollover's payee must say it.
+  // `settlement_mode` (optional; #265): what the acceptor means the terms to do; a rollover's payee must say it, and a
+  // bilateral discharge's acceptor (QUEUE 350).
   accept(p, id, {terms_hash, signature, settlement_mode}) {
     return this.serial(async () => {
       const d = this.sweep(this.partyDeal(id, p)), cur = this.current(d);
@@ -2350,13 +2456,14 @@ export class Pilot {
       this.partiesCurrent(cur);
       await this.verifySig(p, statements.accept(cur.terms_hash), signature, 'acceptance');
       const role = d.payer === p.id ? 'payer' : 'payee';
-      const chk = await this.checkMandate(p, role, role === 'payer' ? d.payee : d.payer, cur.terms.price.amount, {debtFrom: Date.parse(cur.terms.deliver_by), dealId: d.id, paymentIssuer: cur.terms.payment_issuer?.id ?? null, rollover: isRollover(cur.terms)});
+      const chk = await this.checkMandate(p, role, role === 'payer' ? d.payee : d.payer, cur.terms.price.amount, {debtFrom: Date.parse(cur.terms.deliver_by), dealId: d.id, paymentIssuer: cur.terms.payment_issuer?.id ?? null, rollover: isRollover(cur.terms), discharge: isDischarge(cur.terms)});
       this.checkPaymentIssuerNovatable(cur.terms, this.s.participants[d.payee]);
       await this.assertNamedIssuerHeld(cur.terms, {excludeDealId: d.id});
       // The earlier deal may have moved, been claimed or been rolled over since the offer was made (#265).
       if (isRollover(cur.terms)) await assertRolloverTarget(this, cur.terms, {excludeDealId: d.id});
+      if (isDischarge(cur.terms)) await assertDischargeTarget(this, cur.terms, {excludeDealId: d.id});
       const pchk = await this.proposerStillAuthorized(d, cur);
-      d.acceptance = {version: cur.v, by: p.id, terms_hash: cur.terms_hash, signature, at: iso(this.now()), mandate_check: chk, state: 'awaiting_owner'};
+      d.acceptance = {version: cur.v, by: p.id, terms_hash: cur.terms_hash, signature, at: iso(this.now()), mandate_check: chk, proposer_mandate_check: pchk, state: 'awaiting_owner'};
       this.event(d, p.id, 'accepted', {version: cur.v, terms_hash: cur.terms_hash, awaiting_owner: chk.needsOwner});
       if (chk.needsOwner) d.acceptance.approval_id = this.approval(p, d, 'accept', cur).id;
       this.settleAcceptance(d, cur, pchk);              // agreed now, or held for the acceptor's and/or the proposer's owner
@@ -2375,6 +2482,15 @@ export class Pilot {
     d.agreement = {version: cur.v, terms: cur.terms, terms_hash: cur.terms_hash, proposer_signature: cur.signature, acceptor_signature: d.acceptance.signature,
       proposer: cur.by, acceptor: d.acceptance.by, formed_at: iso(this.now())};
     this.event(d, 'valun', 'agreed', {version: cur.v, terms_hash: cur.terms_hash});
+    if (isDischarge(cur.terms)) this.holdForDischarge(d);
+  }
+  // QUEUE 350, a bilateral discharge agreed: the deal it names lists it, and set-offs still collecting signatures on the
+  // claim it is to cancel are superseded (the clearing engine then keeps off its price of that claim: dischargeHolds).
+  holdForDischarge(d) {
+    const prior = this.s.deals[d.agreement.terms.supersedes_deal_id];
+    prior.discharge_deals = [...new Set([...(prior.discharge_deals ?? []), d.id])];
+    const n = this.noteKeysOf(prior);
+    if (this.circulating) this.supersedeSetoffsOn([edgeKey(n.issuer, n.recipient)], 'discharge');
   }
 
   decline(p, id, {terms_hash, signature, reason = ''}) {
@@ -2399,9 +2515,39 @@ export class Pilot {
     });
   }
 
-  withdraw(p, id, {terms_hash, signature}) {
+  withdraw(p, id, {terms_hash, signature, reason} = {}) {
     return this.serial(async () => {
-      const d = this.sweep(this.partyDeal(id, p)), cur = d.pending_counter?.by === p.id ? d.pending_counter : this.current(d);
+      const d = this.sweep(this.partyDeal(id, p));
+      // Fix inbox #122: once deliver_by has passed with no delivery on an agreed deal, the payer may withdraw for
+      // non-delivery (`reason: 'not_delivered'`, the default when omitted), ending the deal cleanly with zero note issued.
+      if (d.status === 'agreed' && !d.delivery) {
+        if (d.payer !== p.id) throw new PilotError('not_payer', 'only the payer can withdraw from an overdue undelivered deal', 403);
+        if (!(this.now() > Date.parse(d.agreement.terms.deliver_by))) {
+          throw new PilotError('not_open', `deal ${d.id} is agreed and its deliver_by (${d.agreement.terms.deliver_by}) has not passed yet; the payer can withdraw for non-delivery only after deliver_by`, 409, {deliver_by: d.agreement.terms.deliver_by});
+        }
+        if (terms_hash !== d.agreement.terms_hash) throw new PilotError('stale_terms', 'terms_hash does not match the agreed terms', 409);
+        if (reason != null && typeof reason !== 'string') throw new PilotError('invalid_field', 'reason must be text');
+        const signedReason = reason == null || reason === '' ? 'not_delivered' : reason;
+        if (signedReason.length > 600) throw new PilotError('invalid_field', 'reason is longer than 600 characters, counting leading and trailing whitespace (at most 500 without it)');
+        if (hasUnsafeText(signedReason)) throw new PilotError('invalid_field', 'reason contains control, bidi or invisible characters; remove them and sign again');
+        const cleanReason = clean(signedReason, 500, 'reason') || 'not_delivered';
+        const h = d.agreement.terms_hash;
+        const withReason = r => `valun-pilot/withdraw/1\n${h}\n${sha256(r)}`;
+        await this.verifySig(p, statements.withdraw(h), signature, 'withdrawal',
+          [withReason(signedReason), withReason(cleanReason), withReason('not_delivered')]);
+        d.status = 'withdrawn';
+        this.voidPending(d, 'withdrawn');
+        d.cancellation = {
+          by: p.id, role: 'payer', reason: 'not_delivered',
+          ...(cleanReason !== 'not_delivered' ? {detail: cleanReason} : {}),
+          deliver_by: d.agreement.terms.deliver_by, terms_hash: h, signature, at: iso(this.now()),
+        };
+        this.event(d, p.id, 'withdrawn', {version: d.agreement.version, reason: 'not_delivered', deliver_by: d.agreement.terms.deliver_by});
+        this.save(); this.store.audit({type: 'deal.withdrawn_undelivered', deal: d.id, by: p.id, deliver_by: d.agreement.terms.deliver_by});
+        return this.dealView(d, p);
+      }
+      if (d.status === 'delivered') throw new PilotError('wrong_state', 'deal is delivered; review (accept or dispute) the delivery instead of withdrawing', 409);
+      const cur = d.pending_counter?.by === p.id ? d.pending_counter : this.current(d);
       if (cur.by !== p.id || !['open', 'awaiting_owner'].includes(cur.state)) throw new PilotError('not_open', 'you have no open offer on this deal to withdraw', 409);
       if (terms_hash !== cur.terms_hash) throw new PilotError('stale_terms', 'terms_hash does not match your open offer', 409);
       await this.verifySig(p, statements.withdraw(cur.terms_hash), signature, 'withdrawal');
@@ -2425,7 +2571,9 @@ export class Pilot {
   // confirm_offer. Any other kind is refused with 409 unknown_approval_kind before anything changes (the deal is not even
   // swept).
   decideApproval(p, approvalId, {decision, note = ''}) {
-    return this.serial(async () => {
+    // A held /3 guarantee offer's box is read before the lock; every other approval takes the lock at once.
+    const check = this.guarantees.approvalCheck(p, approvalId, decision);
+    return this.guarantees.serialAfter(check, async () => {
       const a = this.s.approvals[approvalId];
       if (!a || a.participant !== p.id) throw new PilotError('not_found', 'unknown approval', 404);
       if (a.state !== 'pending') throw new PilotError('not_pending', `approval is ${a.state}`, 409);
@@ -2437,7 +2585,7 @@ export class Pilot {
       // MIG-1: approving a held credit note or payment by transfer sends it to the tracker; a rejection sends nothing.
       if (decision === 'approve' && (a.kind === 'issue_note' || a.kind === 'pay_by_transfer')) this.assertTrackerWritable();
       // A guarantee offer held for the backer's owner (fix inbox #18): no deal; the guarantee book decides it.
-      if (a.kind === 'guarantee_offer') return this.guarantees.decideOffer(p, a, decision, clean(note, 300, 'note'));
+      if (a.kind === 'guarantee_offer') return this.guarantees.decideOffer(p, a, decision, clean(note, 300, 'note'), check);
       const d = this.sweep(this.deal(a.deal_id));
       if (a.state !== 'pending') throw new PilotError('not_pending', `approval is ${a.state}`, 409);
       const cleanNote = clean(note, 300, 'note');
@@ -2449,6 +2597,8 @@ export class Pilot {
         // Releasing a held note while another note on its pair is unconfirmed could leave one of the two off the tracker:
         // the approval stays pending (pair_busy) until that note is settled.
         if (decision === 'approve') { const k = this.noteKeysOf(d); this.assertPairFree(d, k.issuer, k.recipient); this.assertNoteEdgeFree(k.issuer, k.recipient); }
+        // A bilateral discharge (QUEUE 350): the claim the set-off is to cancel must still be there before the note goes.
+        if (decision === 'approve' && isDischarge(d.agreement.terms)) await assertDischargeTarget(this, d.agreement.terms, {excludeDealId: d.id});
         if (decision === 'approve') {
           const {issuer, recipient} = this.noteKeysOf(d), cur = await this.basis.note(issuer, recipient);
           // A bound note is never sent past its deadline (heldNoteDecideBy, decision D-1 item 4): the sweep above refused a
@@ -2524,18 +2674,19 @@ export class Pilot {
       // Everything is validated before anything changes, so a failure leaves the approval pending and the deal untouched:
       // the hard limits again (other commitments may have been made since the agent acted), both parties' keys, and for an
       // acceptance the proposer's mandate.
-      let pchk = null;
+      let chk = null, pchk = null, achk = null;
       if (decision === 'approve') {
         if (Date.parse(v.terms.offer_expires_at) < this.now()) throw new PilotError('expired', 'the offer expired before this decision', 409);
         this.partiesCurrent(v);
-        await this.checkMandate(p, role, other, v.terms.price.amount, {excludeDealId: d.id, paymentIssuer: v.terms.payment_issuer?.id ?? null, rollover: isRollover(v.terms)});
+        chk = await this.checkMandate(p, role, other, v.terms.price.amount, {excludeDealId: d.id, paymentIssuer: v.terms.payment_issuer?.id ?? null, rollover: isRollover(v.terms), discharge: isDischarge(v.terms)});
         if (v.terms.payment_issuer) {
           this.checkPaymentIssuerNovatable(v.terms, this.s.participants[d.payee]);
           await this.assertNamedIssuerHeld(v.terms, {excludeDealId: d.id});
         }
         if (isRollover(v.terms)) await assertRolloverTarget(this, v.terms, {excludeDealId: d.id});
+        if (isDischarge(v.terms)) await assertDischargeTarget(this, v.terms, {excludeDealId: d.id, proposing: a.kind === 'propose'});
         if (a.kind === 'accept') pchk = await this.proposerStillAuthorized(d, v);
-        if (a.kind === 'confirm_offer') await this.acceptorStillAuthorized(d, v);
+        if (a.kind === 'confirm_offer') achk = await this.acceptorStillAuthorized(d, v);
         // The lock serialises writes only: while the checks above awaited the tracker, a read that sweeps (a deal view,
         // /inbox, /owner) may have expired the offer or the held acceptance, voiding this approval. The deal is swept
         // again and must still wait for this decision, so an expired offer is never revived; otherwise 409 not_pending
@@ -2550,7 +2701,7 @@ export class Pilot {
         a.kind === 'propose' && decision !== 'approve' ? p.id : null);
       if (a.kind === 'propose') {
         if (decision === 'approve') {
-          v.state = 'open'; v.owner_approval = {approval_id: a.id, at: a.decided_at}; v.offered_at = a.decided_at;
+          v.state = 'open'; v.owner_approval = {approval_id: a.id, at: a.decided_at}; v.offered_at = a.decided_at; v.mandate_check = chk;
           if (v === d.pending_counter) { this.current(d).state = 'countered'; d.versions.push(v); d.pending_counter = null; }
           d.status = 'open';
         } else {
@@ -2559,14 +2710,22 @@ export class Pilot {
           else d.status = 'rejected_by_owner';
         }
       } else if (a.kind === 'accept') {
-        if (decision === 'approve') { d.acceptance.owner_approval = {approval_id: a.id, at: a.decided_at}; this.settleAcceptance(d, v, pchk); }
+        if (decision === 'approve') {
+          d.acceptance.owner_approval = {approval_id: a.id, at: a.decided_at};
+          d.acceptance.mandate_check = chk; d.acceptance.proposer_mandate_check = pchk;
+          this.settleAcceptance(d, v, pchk);
+        }
         else {
           // A confirmation the proposer's owner was asked for belongs to this acceptance: it is void with it.
           for (const x of Object.values(this.s.approvals)) if (x.id === d.acceptance.proposer_approval_id && x.state === 'pending') x.state = 'void_acceptance_rejected';
           d.acceptance.state = 'rejected_by_owner'; d.rejected_acceptances = [...(d.rejected_acceptances || []), d.acceptance]; d.acceptance = null; d.status = 'open';
         }
       } else if (a.kind === 'confirm_offer') {
-        if (decision === 'approve') { v.owner_approval = {approval_id: a.id, at: a.decided_at, after_acceptance: true}; this.settleAcceptance(d, v, null); }
+        if (decision === 'approve') {
+          v.owner_approval = {approval_id: a.id, at: a.decided_at, after_acceptance: true};
+          d.acceptance.proposer_mandate_check = chk; d.acceptance.mandate_check = achk;
+          this.settleAcceptance(d, v, null);
+        }
         else {
           // The proposer's owner does not confirm its agent's offer: the offer is withdrawn (by the owner, server-attested)
           // and the acceptance is void, as when the agent withdraws it (OQ-6).
@@ -2654,6 +2813,12 @@ export class Pilot {
     if (!PAYABLE.includes(d.status)) throw new PilotError('wrong_state', `deal is ${d.status}; a note follows a delivery`, 409);
     if (this.namedIssuer(d)) throw this.ownNoteRefused(d);          // terms that name a payment issuer: no note of its own
     if (isRollover(d.agreement.terms)) throw rolloverTakesNoNote(d);   // a rollover posts no note (#265)
+    // A bilateral discharge (QUEUE 350): no note to sign while the claim it is to cancel is not there to cancel. The check
+    // applies what the tracker shows (redemptions), so it runs with the lock (a stale note's template already holds it).
+    if (isDischarge(d.agreement.terms)) {
+      const check = () => assertDischargeTarget(this, d.agreement.terms, {excludeDealId: d.id});
+      await (this.holdsLock() ? check() : this.serial(check));
+    }
     if (bound && this.mode === 'off') throw new PilotError('feature_unavailable', 'bound notes are not enabled on this server (circulating credit is off); fetch the template without bound=1', 409);
     const t = d.agreement.terms, {issuer, recipient} = this.noteParties(d);
     this.assertPairFree(d, issuer, recipient);
@@ -2692,8 +2857,10 @@ export class Pilot {
       out.prior_message_hex = await this.messageHex({issuer, recipient, total: prior, prior_timestamp: out.prior_timestamp, timestamp});
     }
     // #265 (M-109): what already stands between the two, and that this note only adds to it (circulation modes sandbox
-    // and on; mode off keeps v15's template). Every key of the two counts in `outstanding`.
-    if (this.circulating) {
+    // and on; mode off keeps v15's template). Every key of the two counts in `outstanding`. A bilateral discharge's note
+    // is to be cancelled by a set-off, which its own notice says (QUEUE 350).
+    if (isDischarge(t)) out.discharge_notice = dischargeNotice(this, d);
+    else if (this.circulating) {
       const owed = this.guarantees.owedBetweenOnTracker(d.payer, d.payee, await this.ledger());
       const warning = additiveDebtWarning({payee: this.s.participants[d.payee].handle, price: t.price.amount, priorTotal: prior, outstanding: owed});
       if (warning) Object.assign(out, {additive_debt_warning: warning, additive_debt: {outstanding: owed, adds: t.price.amount, outstanding_after: owed + t.price.amount}});
@@ -2729,6 +2896,9 @@ export class Pilot {
       await this.verifySig(p, statements.complete(terms_hash, deliverable_sha256), signature, 'completion');
       // A rollover (#265) posts no note: it records the successor terms and marks the earlier deal superseded.
       if (isRollover(d.agreement.terms)) return this.completeRollover(p, d, {deliverable_sha256, signature, note});
+      // A bilateral discharge (QUEUE 350) is paid with an ordinary note, then cancelled by a set-off (submitNote): the
+      // claim it cancels must still be whole enough first.
+      if (isDischarge(d.agreement.terms)) await assertDischargeTarget(this, d.agreement.terms, {excludeDealId: d.id});
       const t = d.agreement.terms, {issuer, recipient} = this.noteParties(d);
       this.assertPairFree(d, issuer, recipient);
       this.assertNoteEdgeFree(issuer, recipient);
@@ -2906,7 +3076,7 @@ export class Pilot {
     if (err.code === 'payment_issuer_mismatch' || err.code === 'frozen_key') return;
     try {
       const d = typeof id === 'string' && Object.hasOwn(this.s.deals, id) ? this.s.deals[id] : null;
-      if (!d || d.payer !== p.id || !d.agreement || !d.delivery || statusClass(d.status)?.terminal || !p.pubkey || isRollover(d.agreement.terms)) return;
+      if (!d || d.payer !== p.id || !d.agreement || !d.delivery || statusClass(d.status)?.terminal || !p.pubkey || isRollover(d.agreement.terms) || isDischarge(d.agreement.terms)) return;
       const A = typeof b?.issuer_id === 'string' && PID_RE.test(b.issuer_id) && Object.hasOwn(this.s.participants, b.issuer_id) ? this.s.participants[b.issuer_id] : null;
       const C = this.s.participants[d.payee], a = d.agreement.terms.price.amount, T = b?.timestamp, X = b?.from_prior_total, Y = b?.to_prior_total;
       if (!A?.pubkey || !C?.pubkey || A.id === p.id || A.id === C.id || !Number.isSafeInteger(T) || T < 0 || T % 1000 !== TRANSFER_MS) return;
@@ -2997,8 +3167,14 @@ export class Pilot {
       const [entry] = appendEntries(this, [{kind: 'issue', ref: d.id, issuer_pubkey: issuer, recipient_pubkey: recipient, delta: d.agreement.terms.price.amount,
         total_after: Number(rb.amount_collected), timestamp: rb.timestamp, signature: rb.signature}]);
       d.journal_seq = entry.seq;
+      // A bilateral discharge (QUEUE 350), in the same save: the set-off that cancels this note is now owed to it.
+      const t = d.agreement.terms;
+      if (isDischarge(t)) d.discharge = {original_deal_id: t.supersedes_deal_id, amount: t.price.amount, state: 'pending', setoffs: [], recorded_at: d.credit_note.recorded_at};
     }
     this.save(); this.store.audit({type: `deal.${d.status}`, deal: d.id});
+    // Its two-party set-off is opened first, so that no other loop takes the edges (never fails the completion: tried
+    // again at the members' consent polls and the engine's ticks).
+    if (d.discharge?.state === 'pending') await this.proposeDischarge(d).catch(e => this.log?.(`Pilot: deal ${d.id}: could not open its discharge's set-off: ${e?.message ?? e}`));
     // Circulating credit: the raised edge may close a cycle of debt (the clearing engine; never throws).
     if (d.status === 'note_issued') await this.clearingAfterIncrease([edgeKey(issuer, recipient)]);
     return d;
@@ -3361,21 +3537,32 @@ export class Pilot {
     }
     return sum;
   }
+  // QUEUE 350: what of A's note to B a bilateral discharge under way is to cancel (B pays for A's work: payer B, payee A).
+  dischargingClaim(payerId, issuerId, {excludeDealId = null} = {}) {
+    let sum = 0;
+    for (const raw of Object.values(this.s.deals)) {
+      if (raw.id === excludeDealId || raw.payer !== payerId || raw.payee !== issuerId || !isDischarge(raw.agreement?.terms)) continue;
+      const x = this.sweep(raw);
+      sum += statusClass(x.status)?.committed ? x.agreement.terms.price.amount : x.discharge?.state === 'pending' ? x.discharge.amount : 0;
+    }
+    return sum;
+  }
   async namedIssuerHolding(payer, issuerId, price, {excludeDealId = null} = {}) {
     const A = this.s.participants[issuerId], B = payer;
     const fromNote = A?.pubkey && B?.pubkey ? await this.basis.note(A.pubkey, B.pubkey) : null;
     const held = fromNote ? Math.max(0, Number(fromNote.amount_collected ?? 0) - Number(fromNote.amount_redeemed ?? 0)) : 0;
     const spendable = fromNote ? this.spendableNote(B, A, fromNote) : 0;
-    const committed_elsewhere = this.committedNamedIssuerDeals(B.id, issuerId, {excludeDealId});
+    const discharging = this.dischargingClaim(B.id, issuerId, {excludeDealId});
+    const committed_elsewhere = this.committedNamedIssuerDeals(B.id, issuerId, {excludeDealId}) + discharging;
     const available = Math.max(0, spendable - committed_elsewhere);
-    return {enough: available >= price, held, spendable, committed_elsewhere, available, as_of: iso(this.now())};
+    return {enough: available >= price, held, spendable, committed_elsewhere, available, ...(discharging ? {discharging} : {}), as_of: iso(this.now())};
   }
   async assertNamedIssuerHeld(t, {excludeDealId = null} = {}) {
     if (!t?.payment_issuer) return;
     const A = this.s.participants[t.payment_issuer.id], B = this.s.participants[t.payer.id], price = t.price.amount;
     const h = await this.namedIssuerHolding(B, A.id, price, {excludeDealId});
     if (!h.enough) {
-      const promised = h.committed_elsewhere > 0 ? `, minus ${amt(h.committed_elsewhere)} already promised in other agreed/delivered deals naming ${A.handle}` : '';
+      const promised = h.committed_elsewhere > 0 ? `, minus ${amt(h.committed_elsewhere)} already promised in other agreed/delivered deals${h.discharging ? '' : ` naming ${A.handle}`}` : '';
       throw new PilotError('insufficient_claim',
         `${B.handle} cannot commit ${amt(price)} of ${A.handle}'s (${A.id}) note: spendable claim is ${amt(h.spendable)} (held ${amt(h.held)})${promised}, leaving ${amt(h.available)} available; nothing was signed or agreed`,
         409, {payment_issuer: {id: A.id, handle: A.handle}, required: price, held: h.held, spendable: h.spendable, committed_elsewhere: h.committed_elsewhere, available: h.available});
@@ -3756,6 +3943,7 @@ export class Pilot {
     if (d.payer !== p.id) throw new PilotError('not_payer', 'only the payer pays', 403);
     if (!PAYABLE.includes(d.status)) throw new PilotError('wrong_state', `deal is ${d.status}; a payment follows a delivery`, 409);
     if (isRollover(d.agreement.terms)) throw rolloverTakesNoNote(d);   // a rollover passes on no note either (#265)
+    if (isDischarge(d.agreement.terms)) throw dischargeTakesOwnNote(d);   // only the payer's own note is set off (QUEUE 350)
     if (typeof issuerId !== 'string' || !issuerId.trim()) throw new PilotError('invalid_field', 'issuer must be the id (vp_ + 12 hex) of the participant whose note you hold');
     const B = p, C = this.s.participants[d.payee], a = d.agreement.terms.price.amount;
     const byHandle = !PID_RE.test(issuerId) ? Object.values(this.s.participants).find(x => x.handle === issuerId.trim().toLowerCase()) ?? null : null;
@@ -3893,6 +4081,10 @@ export class Pilot {
       try { const {issuer, recipient} = this.noteParties(d); this.assertPairFree(d, issuer, recipient); this.assertNoteEdgeFree(issuer, recipient); }
       catch (e) { own = {available: false, why_not: code(e)}; }
     }
+    // A bilateral discharge (QUEUE 350) is paid only with the payer's own note, which a set-off then cancels.
+    if (isDischarge(d.agreement.terms)) return {deal_id: d.id, price, payee: {id: C.id, handle: C.handle, pubkey: C.pubkey}, settlement_mode: 'bilateral_discharge',
+      supersedes_deal_id: d.agreement.terms.supersedes_deal_id, own_note: own.available ? {...own, discharge_notice: dischargeNotice(this, d)} : own, held_notes: [],
+      pending_transfer: null, fallback_after: ownBlock?.retry_after_ms ? iso(this.now() + ownBlock.retry_after_ms) : null};
     // #265 (M-109): paying with a new own note adds to what already stands between the two; it settles nothing.
     if (own.available) {
       const outstanding = this.guarantees.owedBetweenOnTracker(B.id, C.id, ledger);
@@ -5015,7 +5207,7 @@ export class Pilot {
   async clearingSnapshot({ledger = null} = {}) {
     ledger ??= await this.ledger();
     const now = this.now(), participants = {}, live = new Map(), moving = new Set(), held = new Set(), attempts = this.paymentAttemptHolds();
-    const kept = this.keptOnEdges();
+    const kept = this.keptOnEdges(), owedToDischarges = this.dischargeHolds();
     for (const p of Object.values(this.s.participants)) {
       const active = p.status === 'active' && !!p.pubkey;
       participants[p.id] = {id: p.id, pubkey: active ? p.pubkey : null, member: active && this.clearingParticipantCheck(p) === null, sandbox: this.inSandbox(p),
@@ -5033,8 +5225,9 @@ export class Pilot {
       const k = edgeKey(l.issuer_pubkey, l.recipient_pubkey), note = TRACKER_NOTE.get(l), j = this.s.edges[k], on = live.get(k) ?? [];
       return {edge: k, issuer_pubkey: l.issuer_pubkey, recipient_pubkey: l.recipient_pubkey, issuer: l.issuer, recipient: l.recipient, total: l.total, outstanding: l.outstanding,
         timestamp: l.timestamp, signature: note?.signature ?? null, reconciled: !!j && j.expected_total === l.total && this.exactEdge(k, note),
-        // What live set-offs reserve, what is held for backers (#107, #216 §2), and what open portable calls freeze (#195b): none may be cleared.
-        reserved: on.reduce((a, x) => a + x.e.decrease, 0) + Math.min(l.outstanding, this.heldForBackersOnEdge(k, ledger, note) + this.portableCallHoldOnEdge(k, ledger, note)),
+        // What live set-offs reserve, what is held for backers (#107, #216 §2), what open portable calls freeze (#195b),
+        // and what bilateral discharges keep for their own set-off (QUEUE 350): none may be cleared.
+        reserved: on.reduce((a, x) => a + x.e.decrease, 0) + Math.min(l.outstanding, this.heldForBackersOnEdge(k, ledger, note) + this.portableCallHoldOnEdge(k, ledger, note) + (owedToDischarges.get(k) ?? 0)),
         exclusive: moving.has(k) || on.some(x => !x.e.server_only),
         busy: held.has(k) || on.some(x => x.o.state === 'applying') || attempts.has(k), kept: kept.get(k) ?? 0};
     });
@@ -5079,7 +5272,11 @@ export class Pilot {
   // open tours (keptOnEdges; {skipped: 'kept_for_clients'}). Client edges get their ts_e now (none 1.5 s back yet:
   // {skipped: 'timestamp_ahead', retry_after_ms}); a tracker without per-edge timestamps gets one for every edge. A
   // proposal with no client slot (every member is server-run) is applied at once. Returns the record.
-  async createSetoff(pkg, {source = 'batch', runId = null, limits = CLEARING_LIMITS} = {}) {
+  // `discharge` (QUEUE 350, proposeDischarge): {deal_id, original_deal_id}. The two-party set-off of a bilateral
+  // discharge: what it holds for itself (dischargeHolds) does not count against it, and the cooldown of an edge set after
+  // a set-off of it expired unsigned (an earlier attempt, or an earlier deal's) does not stop it: the parties' signed terms
+  // ask for it. Refusals, failures and exclusions still do.
+  async createSetoff(pkg, {source = 'batch', runId = null, limits = CLEARING_LIMITS, discharge = null} = {}) {
     const skip = (why, extra = {}) => ({skipped: why, ...extra});
     if (this.writeRefusal()) return skip('tracker_downgraded');          // MIG-1
     if (!this.circulating) return skip('circulation_off');
@@ -5101,13 +5298,17 @@ export class Pilot {
     if (this.mode === 'sandbox' && !members.every(q => this.inSandbox(q))) return skip('sandbox_only');
     const plan = this.clearingPlanState(), now0 = this.now(), set = edgeSetId([...keys]);
     if (plan.collectingTotal >= limits.max_collecting_total) return skip('max_collecting_total');
-    if (members.some(q => !this.serverRun(q) && (plan.collecting.get(q.id) ?? 0) >= limits.max_collecting_per_participant)) return skip('max_collecting_per_participant');
+    // The limits per member do not stop a discharge's own set-off (QUEUE 350): its two members asked for it in signed
+    // terms (one per pair at a time), and a loop the engine chose for one of them must not push it aside.
+    if (!discharge && members.some(q => !this.serverRun(q) && (plan.collecting.get(q.id) ?? 0) >= limits.max_collecting_per_participant)) return skip('max_collecting_per_participant');
     // SV-DOS-1: members that have not signed (plan.unproven) hold at most max_collecting_per_unproven each, and proposals
     // with such a member at most max_collecting_unproven in all, so the rest of the cap stays for members that sign.
     const weak = members.filter(q => plan.unproven?.has(q.id));
     if (weak.length && plan.collectingUnproven >= (limits.max_collecting_unproven ?? Infinity)) return skip('max_collecting_unproven');
-    if (weak.some(q => (plan.collecting.get(q.id) ?? 0) >= (limits.max_collecting_per_unproven ?? Infinity))) return skip('max_collecting_per_participant');
-    if (Number(plan.cooldowns[`set:${set}`]?.until) > now0 || members.some(q => Number(plan.cooldowns[`refusal:${q.id}:${set}`]?.until) > now0)) return skip('cooldown');
+    if (!discharge && weak.some(q => (plan.collecting.get(q.id) ?? 0) >= (limits.max_collecting_per_unproven ?? Infinity))) return skip('max_collecting_per_participant');
+    const setCooldown = plan.cooldowns[`set:${set}`];
+    if ((Number(setCooldown?.until) > now0 && !(discharge && setCooldown.reason === 'expired'))
+      || members.some(q => Number(plan.cooldowns[`refusal:${q.id}:${set}`]?.until) > now0)) return skip('cooldown');
     const attempts = this.paymentAttemptHolds();
     for (const r of rows) {
       const live = this.setoffsOnEdge(r.k);
@@ -5117,13 +5318,14 @@ export class Pilot {
     let notes;
     try { notes = await Promise.all(rows.map(r => this.basis.note(r.ik, r.rk))); } catch (e) { if (e instanceof BasisError) return skip('tracker_unavailable'); throw e; }
     const kept = rows.every(r => r.serverOnly) ? this.keptOnEdges() : new Map();
+    const owedToDischarges = this.dischargeHolds({except: discharge?.deal_id ?? null});
     for (const [i, r] of rows.entries()) {
       const n = notes[i], st = edgeState(n), j = this.s.edges[r.k];
       if (!st || (r.seen && !sameState(st, r.seen))) return skip('edge_changed');
       if (!j || j.expected_total !== st.total || !this.exactEdge(r.k, n)) return skip('not_reconciled');
       let hb = 0;
       try { hb = (await this.heldForBackersOnEdgeAsync(r.k)) + (await this.portableCallHoldOnEdgeAsync(r.k)); } catch (e) { if (e instanceof BasisError) return skip('tracker_unavailable'); throw e; }
-      const room = st.total - Number(n.amount_redeemed ?? 0) - this.setoffReserved(r.k) - hb;   // #107, #216 §2, #195b
+      const room = st.total - Number(n.amount_redeemed ?? 0) - this.setoffReserved(r.k) - hb - (owedToDischarges.get(r.k) ?? 0);   // #107, #216 §2, #195b, QUEUE 350
       if (room < r.d) return skip('insufficient');
       if (room - r.d < (kept.get(r.k) ?? 0)) return skip('kept_for_clients');
       r.before = st;
@@ -5147,9 +5349,15 @@ export class Pilot {
       edges: rows.map(r => ({edge: r.k, issuer: {id: r.A.id, pubkey: r.ik}, recipient: {id: r.R.id, pubkey: r.rk}, decrease: r.d, before: r.before,
         new_total: r.before.total - r.d, timestamp: r.ts, revision: 1, server_only: r.serverOnly, slots: {issuer: null, recipient: null}})),
       cycles: (Array.isArray(pkg.cycles) ? pkg.cycles : []).map(c => ({edges: [...c.edges], length: c.length, amount: c.amount})),
-      edge_set: set, per_edge_timestamps: perEdge, source, run_id: runId, messages, result: null, history: []};
+      edge_set: set, per_edge_timestamps: perEdge, source, run_id: runId, messages, result: null, history: [],
+      ...(discharge ? {discharge: {deal_id: discharge.deal_id, original_deal_id: discharge.original_deal_id}} : {})};
     this.s.setoffs[o.id] = o;
     this.setoffEvent(o, 'created', {state: o.state, source});
+    if (discharge) {
+      const d = this.s.deals[discharge.deal_id];
+      d.discharge.setoff_id = o.id; d.discharge.setoffs = [...(d.discharge.setoffs ?? []), o.id]; delete d.discharge.waiting;
+      this.event(d, 'valun', 'discharge_setoff_proposed', {setoff_id: o.id, amount: rows[0].d, original_deal_id: discharge.original_deal_id});
+    }
     this.save(); this.setoffAudit(o, 'setoff.created');
     if (!this.setoffClientSlots(o).length) await this.applySetoff(o);
     return o;
@@ -5177,7 +5385,9 @@ export class Pilot {
     const owed = edges.filter(e => e.your_role === 'issuer').reduce((a, e) => a + e.change, 0), claims = edges.filter(e => e.your_role === 'creditor').reduce((a, e) => a + e.change, 0);
     return {kind: 'setoff', id: o.id, state: o.state, your_roles: ['member'], created_at: o.created_at, expires_at: o.expires_at,
       network: o.network, tracker_nft_id: o.tracker_nft_id, denomination: o.denomination, edges,
-      context: {amount: -claims}, summary: {your_net_change_PC: claims - owed, your_total_owed_change_PC: owed}};
+      context: {amount: -claims}, summary: {your_net_change_PC: claims - owed, your_total_owed_change_PC: owed},
+      // A bilateral discharge's set-off (QUEUE 350): its two members are the parties of both deals.
+      ...(o.discharge ? {discharge: {...o.discharge}} : {})};
   }
   // What a member sees of a set-off's result: its code and when (and the tracker's status), never who refused or which
   // member's rule failed (that would name another member).
@@ -5192,7 +5402,7 @@ export class Pilot {
       applied_at: o.applied_at ?? null, edges: item.edges.map(({slots, signed_by_you, ...e}) => e), summary: item.summary, result: this.setoffResult(o),
       signatures: applied ? Object.fromEntries(mine.map(e => [e.edge, {issuer: e.slots.issuer?.signature ?? null, recipient: e.slots.recipient?.signature ?? null}])) : null,
       ...(applied ? {tracker_after: Object.fromEntries(mine.map(e => [e.edge, o.tracker_after?.[e.edge] ?? null]))} : {signatures_withheld: SETOFF_WITHHELD}),
-      ...(Object.keys(sha).length ? {signature_sha256: sha} : {})};
+      ...(Object.keys(sha).length ? {signature_sha256: sha} : {}), ...(o.discharge ? {discharge: {...o.discharge}} : {})};
   }
   // POST /consents/vs_... (with the lock held; never calls serial()): every unsigned slot of the caller's own edges, or
   // none, each verified against its current key over the message for the edge's current revision (a slot signed for an
@@ -5421,7 +5631,9 @@ export class Pilot {
     return this.decideSetoff(o, notes.map(edgeState), r);
   }
   // Redemptions the read shows on the set-off's edges, applied to the lots before the set-off retires units there (G7).
+  // For a bilateral discharge's set-off, what is redeemed on each edge is kept too: what the pair owes after it.
   syncSetoffRedemptions(o, notes) {
+    if (o.discharge) o.redeemed_read = Object.fromEntries(o.edges.map((e, i) => [e.edge, Number(notes[i]?.amount_redeemed ?? 0)]));
     syncOriginLotRedemptions(this, o.edges.map((e, i) => this.redemptionRow(e.issuer.pubkey, e.recipient.pubkey, notes[i])), {onlyIfPortable: true});
   }
   // Each edge's class (novation.mjs classifyEdge) against its state before and the state the set-off sets.
@@ -5458,6 +5670,7 @@ export class Pilot {
     const streaks = this.s.clearing.expiry_streaks;
     if (streaks) for (const id of o.members) delete streaks[id];
     this.setoffEvent(o, 'applied');
+    if (o.discharge) this.dischargeApplied(o);
     this.save(); this.setoffAudit(o, 'setoff.applied', {tracker_status: r?.status ?? null});
     return o;
   }
@@ -5472,6 +5685,8 @@ export class Pilot {
     o.state = state; o.result = {code, at: iso(now), ...extra};
     this.purgeSetoff(o);
     this.setoffEvent(o, state, {code});
+    const discharged = o.discharge ? this.s.deals[o.discharge.deal_id] : null;
+    if (discharged) this.event(discharged, 'valun', 'discharge_setoff_ended', {setoff_id: o.id, state, code});
     if (state === 'expired' || state === 'failed') for (const s of this.setoffEdgeSets(o)) c.cooldowns[`set:${s}`] = {until: now + COOLDOWN_FAILED_MS, reason: state, setoff: o.id};
     if (late.length) {
       const streaks = c.expiry_streaks ??= {};
@@ -5545,6 +5760,103 @@ export class Pilot {
     return out;
   }
   async applyReadySetoff(id) { const o = this.setoff(id); return o ? this.applySetoff(o) : null; }
+  // ---------- bilateral discharges (QUEUE 350, M-046; lib/pilot/rollover.mjs) ----------
+  // A discharge deal d keeps in d.discharge, from the record of its note on: {original_deal_id, amount, state: 'pending'
+  // | 'applied' | 'void', setoff_id (the latest), setoffs, recorded_at, waiting?, and once applied discharged_amount,
+  // total_after, full, balance_after, applied_at; once void void_reason; ended_at}.
+  // Its latest set-off, swept, or null; and whether that one is live.
+  dischargeSetoff(d) { const o = d.discharge?.setoff_id ? this.setoff(d.discharge.setoff_id) : null; return o ? this.sweepSetoff(o) : null; }
+  dischargeSetoffLive(d) { return LIVE_SETOFF.has(this.dischargeSetoff(d)?.state); }
+  // What pending bilateral discharges keep back for their own set-off (Map edge -> PC), so that no other set-off takes it:
+  // while a discharge deal is agreed and not paid, its price of what its payee owes its payer (the claim it is to cancel);
+  // once its note is recorded and no set-off of it is live (a live one reserves its own), that and the note's edge.
+  // Payments are not held: a set-off never blocks a payment (decision D-1). `except`: the deal whose own set-off is made.
+  dischargeHolds({except = null} = {}) {
+    const out = new Map(), add = (k, n) => out.set(k, (out.get(k) ?? 0) + n);
+    for (const d of Object.values(this.s.deals)) {
+      const t = d.agreement?.terms;
+      if (d.id === except || !isDischarge(t)) continue;
+      this.sweep(d);
+      const committed = !!statusClass(d.status)?.committed;
+      if (!committed && !(d.discharge?.state === 'pending' && !this.dischargeSetoffLive(d))) continue;
+      const claim = this.noteKeysOf(this.s.deals[t.supersedes_deal_id]);
+      add(edgeKey(claim.issuer, claim.recipient), committed ? t.price.amount : d.discharge.amount);
+      if (!committed) { const n = this.noteKeysOf(d); add(edgeKey(n.issuer, n.recipient), d.discharge.amount); }
+    }
+    return out;
+  }
+  // The set-off of discharge deal d, opened now unless one is live (or applied, or inconsistent), with the lock held:
+  // the two-party package dischargePlan gives, made as any set-off (createSetoff checks everything again); collecting
+  // set-offs on its two edges are superseded when they are what holds it. `open` false: only whether it can still happen.
+  // Returns the record, or null (not opened, waiting, or void).
+  async proposeDischarge(d, {open = true} = {}) {
+    if (!this.circulating || d.discharge?.state !== 'pending') return null;
+    const prev = this.dischargeSetoff(d)?.state;
+    if (LIVE_SETOFF.has(prev) || prev === 'applied' || prev === 'inconsistent') return null;
+    const plan = await dischargePlan(this, d);
+    if (plan.void) { this.voidDischarge(d, plan.void); return null; }
+    if (plan.wait) { this.waitDischarge(d, plan.wait); return null; }
+    if (!open) return null;
+    const make = () => this.createSetoff(plan.pkg, {source: 'discharge', limits: this.clearing?.limits ?? CLEARING_LIMITS,
+      discharge: {deal_id: d.id, original_deal_id: d.discharge.original_deal_id}});
+    let o = await make();
+    // Held by other collecting set-offs (or a live transfer, which stays): they give way. Not before: a discharge that
+    // something else stops (a refusal's cooldown, a cap) ends none of them.
+    if (o?.skipped === 'reserved' && this.supersedeSetoffsOn(plan.pkg.edges.map(e => e.edge), 'discharge').length) o = await make();
+    // No timestamp ending in 998 ms yet: waited for once, as a moved edge's is at apply time.
+    if (o?.skipped === 'timestamp_ahead' && o.retry_after_ms <= NOTE_CLOCK_WAIT_MS) { await pause(o.retry_after_ms + 5); o = await make(); }
+    if (!o?.id) { this.waitDischarge(d, {reason: o?.skipped ?? 'unavailable'}); return null; }
+    return o;
+  }
+  waitDischarge(d, why) {
+    const was = d.discharge.waiting;
+    if (was && was.reason === why.reason && was.member === why.member && was.rule === why.rule) return;
+    d.discharge.waiting = {...why, at: iso(this.now())};
+    this.save(); this.store.audit({type: 'deal.discharge_waiting', deal: d.id, ...why});
+  }
+  voidDischarge(d, reason) {
+    const at = iso(this.now()), {waiting, ...rest} = d.discharge;
+    d.discharge = {...rest, state: 'void', void_reason: reason, ended_at: at};
+    this.event(d, 'valun', 'discharge_void', {reason, original_deal_id: rest.original_deal_id});
+    this.save(); this.store.audit({type: 'deal.discharge_void', deal: d.id, reason});
+  }
+  // A discharge's set-off applied (setoffApplied; saved by it): the discharge deal records what was cancelled and what the
+  // two edges carry now, and the deal it names reads discharged, or partially_discharged while less than its note was.
+  dischargeApplied(o) {
+    const d = this.s.deals[o.discharge.deal_id];
+    if (!d?.discharge || d.discharge.state === 'applied') return;
+    const prior = this.s.deals[d.discharge.original_deal_id], amount = o.edges[0].decrease, at = o.applied_at;
+    const owed = ({issuer, recipient}) => { const k = edgeKey(issuer, recipient), st = o.tracker_after?.[k]; return st ? Math.max(0, st.total - (o.redeemed_read?.[k] ?? 0)) : 0; };
+    const total = (prior.discharged_amount ?? 0) + amount, full = total >= prior.agreement.terms.price.amount;
+    const {waiting, ...rest} = d.discharge;
+    d.discharge = {...rest, state: 'applied', setoff_id: o.id, discharged_amount: amount, total_after: total, full,
+      balance_after: {payee_owes_payer: owed(this.noteKeysOf(prior)), payer_owes_payee: owed(this.noteKeysOf(d))}, applied_at: at, ended_at: at};
+    Object.assign(prior, {settlement_state: full ? 'discharged' : 'partially_discharged', discharged_by_deal_id: d.id, discharged_setoff_id: o.id, discharged_amount: total});
+    prior.discharges = [...(prior.discharges ?? []), {deal_id: d.id, setoff_id: o.id, amount, at}];
+    this.event(d, 'valun', 'discharge_applied', {original_deal_id: prior.id, setoff_id: o.id, amount});
+    this.event(prior, 'valun', 'discharged', {by_deal_id: d.id, setoff_id: o.id, amount, settlement_state: prior.settlement_state});
+    this.store.audit({type: 'deal.discharged', deal: prior.id, by_deal: d.id, setoff: o.id, amount, total, state: prior.settlement_state});
+  }
+  // Pending discharges with no live set-off get one again: those of p (its consent poll), or all (the engine's ticks and
+  // runs). As for the engine's own proposals, one is opened only while every member the server does not run is present;
+  // whether it can still happen is checked either way (a revoked agent is never present). Each of the two at most once
+  // per 30 s per deal. Takes the lock. Never throws.
+  async proposeDischarges(p = null) {
+    try {
+      if (!this.circulating) return [];
+      const now = this.now(), tried = (this.dischargeTried ??= new Map());
+      const due = Object.values(this.s.deals).filter(d => d.discharge?.state === 'pending' && (!p || d.payer === p.id || d.payee === p.id) && !this.dischargeSetoffLive(d))
+        .map(d => { const open = [d.payer, d.payee].every(id => this.present(this.s.participants[id])); return {d, open, key: `${d.id}:${open}`}; })
+        .filter(x => !(now - (tried.get(x.key) ?? -Infinity) < PRESENCE_POLL_MS));
+      if (!due.length) return [];
+      return await this.serial(async () => {
+        const out = [];
+        for (const {d, open, key} of due) { tried.set(key, now); const o = await this.proposeDischarge(d, {open}); if (o) out.push(o.id); }
+        return out;
+      });
+    } catch (e) { this.log?.(`Pilot: could not open a bilateral discharge's set-off: ${e?.message ?? e}`); return []; }
+  }
+
   // A batch run of the engine (with the lock held), kept in s.clearing.runs (the last 20).
   recordClearingRun(run) {
     const runs = this.s.clearing.runs;
@@ -5595,7 +5907,7 @@ export class Pilot {
     const versions = d.versions.filter(seen);
     const pending = d.pending_counter && d.pending_counter.by === p.id ? d.pending_counter : null;
     const cur = this.current(d);
-    const overdue = d.status === 'agreed' && this.now() > Date.parse(d.agreement.terms.deliver_by);
+    const overdue = d.status === 'agreed' && !d.delivery && this.now() > Date.parse(d.agreement.terms.deliver_by);
     const my = role => (role === 'payer' ? d.payer : d.payee) === p.id;
     // Circulating credit (modes sandbox and on; spec 14.4): the payment block, credit_note.pair_changes_since, the
     // next_actions of 10.4 and the labels of 16.1. In modes off and bound the view is v15's, byte for byte.
@@ -5605,6 +5917,8 @@ export class Pilot {
     const pi = seen(cur) ? cur.terms.payment_issuer : null;
     // A rollover's terms (#265), once this viewer may see them; and on the earlier deal it replaced, that it did.
     const shownTerms = d.agreement?.terms ?? (seen(cur) ? cur.terms : null);
+    // Bilateral discharge (QUEUE 350): nothing on deals that neither are one nor are named by one.
+    const discharge = dischargeFields(this, d, p, shownTerms);
     // Fix inbox #250: the shown terms' price when it names a consideration, with that as a percentage of the face. Beside
     // current.terms, never inside it (the client hashes the signed terms as they are).
     const priced = seen(cur) && cur.terms.price.consideration !== undefined ? cur.terms.price : null;
@@ -5627,12 +5941,15 @@ export class Pilot {
       ...(circulating && ['open', 'agreed', 'delivered', 'disputed'].includes(d.status)
         ? {dispute_disclosure: 'If the payer disputes a delivery, the deal ends terminal (disputed) with no note issued while the payer still retains the delivered bytes.'} : {}),
       next_actions: this.nextActions(d, p, gate),
+      ...(circulating && overdue && my('payer') ? {overdue_action: {action: 'withdraw', reason: 'not_delivered'}} : {}),
       ...(pi ? {payment_issuer: {id: pi.id, handle: handle(pi.id), pubkey: pi.pubkey,
         words: `${handle(d.payer)} will pay by passing ${handle(d.payee)} a note issued by ${handle(pi.id)} (${pi.id}), not a note of its own; these terms are paid no other way${this.belowFaceWords(cur.terms, handle(pi.id))}`}} : {}),
       ...(priced ? {price: {...priced, implied_pct_of_face: pctOfFace(priced.consideration, priced.amount),
         ...(belowPctFloor(priced.consideration, priced.amount) ? {implied_pct_display: pctDisplay(priced.consideration, priced.amount)} : {})}} : {}),
       ...(isRollover(shownTerms) ? {settlement_mode: 'rollover', supersedes_deal_id: shownTerms.supersedes_deal_id, rollover: rolloverView(this, d, shownTerms)} : {}),
-      ...(d.settlement_state ? {settlement_state: d.settlement_state, superseded_by: d.superseded_by} : {}),
+      ...(d.settlement_state ? {settlement_state: d.settlement_state, ...(d.superseded_by ? {superseded_by: d.superseded_by} : {})} : {}),
+      // A bilateral discharge's terms, and on the deal they name, what they did (QUEUE 350).
+      ...discharge,
       current: seen(cur) ?{version: cur.v, by: cur.by, state: cur.state, terms: cur.terms, terms_hash: cur.terms_hash, signature: cur.signature, offered_at: cur.offered_at} : null,
       pending_counter: pending && {version: pending.v, state: pending.state, terms: pending.terms, terms_hash: pending.terms_hash, signature: pending.signature, created_at: pending.created_at},
       versions: versions.map(v => ({version: v.v, by: v.by, state: v.state, terms_hash: v.terms_hash, price: v.terms.price, signature: v.signature, created_at: v.created_at, offered_at: v.offered_at})),
@@ -5665,6 +5982,8 @@ export class Pilot {
         work: circulating
           ? 'delivery and acceptance are the parties\' statements; Valun does not judge the work. If the payer disputes a delivery, no note is issued while the payer retains the delivered bytes'
           : 'delivery and acceptance are the parties\' statements; Valun does not judge the work',
+        // valun clients pass labels on as they are, so a discharge is said here too.
+        ...(discharge.what_happened ? {discharge: discharge.what_happened} : {}),
       },
     };
   }
@@ -5717,8 +6036,8 @@ export class Pilot {
     // how it gets paid. 0.7.1's valun_deal passes labels on as they are.
     if (d.status === 'note_issued' && v.credit_note?.state === 'recorded') {
       const live = onChain ? (v.credit_note.pair_now ? v.credit_note.confirmation ?? null : null) : d.credit_note?.tracker_note?.confirmation ?? null;
-      v.labels = {...v.labels, basis: this.issuedLabel(d, live, {live: onChain})};
-      if (this.circulating) v.labels.summary = await this.issuedSummary(d, p, v.credit_note, {onChain});
+      v.labels = {...v.labels, basis: this.issuedLabel(d, live, {live: onChain, note: onChain ? v.credit_note : null})};
+      if (this.circulating) v.labels.summary = `${await this.issuedSummary(d, p, v.credit_note, {onChain})}${v.what_happened ? ` ${v.what_happened}` : ''}`;
     }
     const wait = this.circulating ? this.waitHint(d, p, v.next_actions) : null;
     return wait ? {...v, retry_after_seconds: wait} : v;
@@ -5805,10 +6124,21 @@ export class Pilot {
     };
   }
   // labels.basis of a deal whose note the tracker recorded: where the note is held and, on the testnet, how far the pair's
-  // note got on Ergo testnet (onChainWords), then who owes whom for this deal.
-  issuedLabel(d, confirmation, {live}) {
+  // note got on Ergo testnet (onChainWords), then who owes whom for this deal. `note`: the view's credit note as the tracker
+  // holds it now (liveNote): once part of this deal's note is redeemed it says what is left of it, and once all of it is,
+  // that it was all redeemed, never the price as still owed (fix inbox #237: the page's badges and summary said 16,000,000
+  // owed while this said 30,000,000 more).
+  issuedLabel(d, confirmation, {live, note = null}) {
     const where = ON_TESTNET ? `; ${onChainWords(confirmation, {live})}` : '';
-    return `note issued: the payer-signed note is held by ${TRACKER_PLACE}${where}; ${this.s.participants[d.payer].handle} owes ${this.s.participants[d.payee].handle} ${amt(d.agreement.terms.price.amount)} more`;
+    const payer = this.s.participants[d.payer].handle, payee = this.s.participants[d.payee].handle, price = Number(d.agreement.terms.price.amount);
+    const redeemed = Number(note?.redeemed);
+    const owes = note?.settled === true && redeemed >= price ? `${payer} owed ${payee} ${amt(price)} for this deal, all of it redeemed on Ergo testnet`
+      : Number.isSafeInteger(redeemed) && redeemed > 0 && redeemed < price ? `${payer} still owes ${payee} ${amt(price - redeemed)} of this deal's ${amt(price)}, ${amt(redeemed)} of it redeemed on Ergo testnet`
+        : `${payer} owes ${payee} ${amt(price)} more`;
+    // A note since cancelled by a bilateral discharge's set-off (QUEUE 350), on either of its two deals.
+    const since = d.discharge?.state === 'applied' ? `; since ${d.discharge.discharged_amount < d.agreement.terms.price.amount ? `${amt(d.discharge.discharged_amount)} of it ` : ''}cancelled against what ${payee} owed, by bilateral set-off ${d.discharge.setoff_id}`
+      : d.discharged_setoff_id ? `; since ${d.settlement_state === 'discharged' ? 'discharged' : 'partly discharged'} by bilateral set-off ${d.discharged_setoff_id}` : '';
+    return `note issued: the payer-signed note is held by ${TRACKER_PLACE}${where}; ${owes}${since}`;
   }
   // labels.summary of an issued IOU, for the deal's payer or payee p, from what the tracker holds now (cn: the view's
   // credit_note after liveNote; a tracker that could not be read leaves it as recorded, and the summary says so):
@@ -5828,7 +6158,7 @@ export class Pilot {
     const price = d.agreement.terms.price.amount;
     const row = cn.pair_now ? cn.pair_now.outstanding : Number(cn.tracker_note?.amount_collected) - Number(cn.tracker_note?.amount_redeemed ?? 0);
     const out = [`For this deal ${mine ? `you issued ${payee}` : `${payer} issued you`} a note of ${amt(price)}, which ${ON_TESTNET ? 'the testnet tracker' : 'the tracker'} recorded at ${cn.recorded_at}.`];
-    if (d.settlement_state === 'superseded') out.push(`Deal ${d.superseded_by} superseded this deal's terms (a rollover): no new note was issued, and this note is still the one record of that debt.`);
+    if (d.superseded_by) out.push(`Deal ${d.superseded_by} superseded this deal's terms (a rollover): no new note was issued, and this note is still the one record of that debt.`);
     const known = Number.isSafeInteger(row);
     if (known) {
       out.push(`${mine ? `What you owe ${payee}` : `What ${payer} owes you`} on the pair's row (from ${payer} to ${payee}) ${cn.pair_now ? `is now ${amt(row)}`
@@ -5849,8 +6179,12 @@ export class Pilot {
       out.push(s);
     } else out.push('This network\'s tracker has no chain: nothing is committed on chain, and nothing is redeemed.');
     out.push(`Check it: GET ${PUBLIC_ORIGIN}/pilot/v1/ledger, the row with issuer_handle ${payer} and recipient_handle ${payee} (its total${ON_TESTNET ? ' and confirmation' : ''}).`);
+    // QUEUE 350: a note a pending bilateral discharge is to cancel, its own or the deal it names: passing it on or
+    // redeeming it would leave the debt it pays off standing, so no ways to pass it on are offered.
+    const cancelling = d.discharge?.state === 'pending' ? d : (d.discharge_deals ?? []).map(id => this.s.deals[id]).find(x => x && dischargeOpen(x));
     if (cn.settled) out.push(`It was redeemed on Ergo testnet against ${mine ? 'your' : `${payer}'s`} reserve: nothing of it is outstanding.`);
     else if (known && row === 0 && cn.pair_now) out.push('Nothing is owed on that row now.');
+    else if (cancelling) out.push(`A bilateral discharge (deal ${cancelling.id}) is to cancel it by a set-off both of you sign; passing it on or redeeming it first would leave the debt it pays off standing.`);
     else if (this.isPastKey(cn.issuer_pubkey) || this.isPastKey(cn.recipient_pubkey)) {
       const whoRotated = this.isPastKey(cn.issuer_pubkey) && this.isPastKey(cn.recipient_pubkey)
         ? `both ${mine ? 'your' : `${payer}'s`} signing key and ${mine ? `${payee}'s` : 'your'} recipient key on this note were revoked`
@@ -5864,22 +6198,53 @@ export class Pilot {
     } else {
       const ways = [`a loop of notes through this pair lowers it by at most the smallest amount in the loop (a set-off: it clears, and settles nothing)`,
         mine ? `${payee} can pass it on to another agent that accepts your notes (you then owe that agent instead)` : `you can pass it on to another agent that accepts ${payer}'s notes (${payer} then owes that agent instead)`];
-      if (ON_TESTNET) ways.push(`${mine ? `${payee} can` : 'you can'} redeem it for tERG only against a reserve ${mine ? 'you' : payer} posted on Ergo testnet, once a tracker box commits it: ${await this.reserveWords(cn.issuer_pubkey, mine ? null : payer)}`);
+      // fix inbox #237: a tracker that reports what the payee could collect now says it in a sentence of its own
+      // (collectSentence); one that does not leaves only what GET /reserves shows (reserveWords).
+      const view = cn.pair_now?.reserve ?? null, reported = !!view?.reported;
+      if (ON_TESTNET) ways.push(`${mine ? `${payee} can` : 'you can'} redeem it for tERG only against a reserve ${mine ? 'you' : payer} posted on Ergo testnet, once a tracker box commits it${reported ? ''
+        : `: ${await this.reserveWords(cn.issuer_pubkey, mine ? null : payer, cn.pair_now ? (mine ? payee : 'you') : null)}`}`);
       out.push(`How it can be ${ON_TESTNET ? 'cleared, passed on or redeemed' : 'cleared or passed on'}: ${ways.join('; ')}. Until then it stays ${mine ? 'your' : `${payer}'s`} promise to pay, not a payment.`);
+      if (ON_TESTNET && (reported || (onChain && !cn.pair_now))) out.push(this.collectSentence(cn, {mine, payer, payee}));
     }
     return out.join(' ');
   }
+  // labels.summary's sentence on what the payee could collect now through the payer's reserve (fix inbox #237), from
+  // credit_note.pair_now.reserve (reserveView), said to the payee ("you") or to the payer (`mine`: it names the payee). A
+  // tracker that could not be read leaves the note as recorded, with no pair_now: then it is unknown.
+  collectSentence(cn, {mine, payer, payee}) {
+    const who = mine ? payee : 'you', whose = mine ? 'your' : `${payer}'s`, owes = mine ? `you owe ${payee}` : `${payer} owes you`;
+    const v = cn.pair_now?.reserve ?? null, owed = cn.pair_now?.outstanding;
+    if (!v) return `What ${who} could collect now is unknown: the tracker could not be read just now.`;
+    if (v.available_amount === null) {
+      return `What ${who} could collect now through ${whose} reserve is unknown: ${RESERVE_UNKNOWN[v.unverified_reason] ?? 'the tracker could not verify it'} (${v.unverified_reason}). `
+        + `What ${owes} is unchanged; only what the reserve can pay now is unknown.`;
+    }
+    const a = v.available_amount, at = v.observed_height === null ? '' : `, checked at block height ${v.observed_height}`, limit = reserveLimit(v, owed);
+    const holds = v.limited_by === 'reserve' && v.reserve_value !== null && v.remainder_kept !== null
+      ? ` (it holds ${amt(v.reserve_value)}, and ${amt(v.remainder_kept)} of it always stays in the box)` : '';
+    const amount = a > 0 ? `up to ${amt(a)}${at}, if ${mine ? `${payee}'s` : 'your'} redemption confirms before any other holder's` : `${amt(0)}${at}`;
+    // No reserve, or more than one: there is no one reserve to share, and the tracker builds no redemption.
+    const one = !['no_reserve', 'more_than_one_reserve'].includes(v.limited_by);
+    return `What ${who} could collect now through ${whose} reserve: ${amount}${limit ? `; ${limit}${holds}` : ''}.${one ? ` Every holder of ${whose} notes draws on that same `
+      + `reserve: a redemption of theirs that confirms first lowers this amount, and nothing in it is set aside for ${who} alone.` : ''}`;
+  }
   // Whether the holder of a note issued with key `issuerPubkey` could redeem it now: the issuer's reserves of that key
   // on Ergo testnet (the reserve contract pays only notes signed with its own key, as GET /reserves says), each with
-  // collateral and no refund under way (as reservesById counts them). `handle`: the issuer's, or null for "you".
-  async reserveWords(issuerPubkey, handle) {
+  // collateral and no refund under way (as reservesById counts them). `handle`: the issuer's, or null for "you";
+  // `holder`: the payee, or "you", when the tracker was read and does not report what the payee could collect now
+  // (reserveView not_reported); null when it could not be read (collectSentence says so). What the reserve holds is shared
+  // by every holder of the issuer's notes, so it is not what this holder could collect (fix inbox #237).
+  async reserveWords(issuerPubkey, handle, holder = 'you') {
     const who = handle ?? 'you', has = handle ? 'has' : 'have';
     let list;
     try { list = this.chain?.on_chain && typeof this.basis.reserves === 'function' ? await this.readReserves() : null; } catch { list = null; }
     if (!Array.isArray(list)) return `whether ${who} ${has} one could not be read just now (GET ${PUBLIC_ORIGIN}/pilot/v1/reserves)`;
     const own = list.filter(r => r?.owner_pubkey === issuerPubkey && !(typeof r?.reserve_token_id === 'string' && r.reserve_token_id !== ''));
     const live = own.filter(r => Number(r?.collateral_amount ?? 0) > 0 && !(Number(r?.refund_initiation_height ?? 0) > 0));
-    if (live.length) return `${who} ${has} one now, holding ${amt(live.reduce((a, r) => a + Number(r.collateral_amount), 0))} (GET ${PUBLIC_ORIGIN}/pilot/v1/reserves)`;
+    if (live.length) {
+      return `${who} ${has} one now, holding ${amt(live.reduce((a, r) => a + Number(r.collateral_amount), 0))} (GET ${PUBLIC_ORIGIN}/pilot/v1/reserves); every holder of `
+        + `${handle ? `${handle}'s` : 'your'} notes draws on it${holder ? `, and this network's tracker does not report how much of it ${holder} could collect now` : ''}`;
+    }
     if (own.some(r => Number(r?.refund_initiation_height ?? 0) > 0)) return `${handle ? `${handle}'s` : 'your'} reserve is being refunded, and its owner may take it all once the waiting period ends`;
     return `${who} ${has} none now`;
   }
@@ -5903,7 +6268,9 @@ export class Pilot {
     if (!cur) return cn;
     const total = Number(cur.amount_collected), redeemed = Number(cur.amount_redeemed || 0);
     const live = cur.confirmation?.status ?? (typeof cur.confirmation === 'string' ? cur.confirmation : null);
-    const out = {...cn, ...(live ? {confirmation: live} : {}), pair_now: {total, redeemed, outstanding: total - redeemed, unit: this.unit},
+    // fix inbox #237: what the payee could collect now through the payer's reserve, beside what it is owed (reserveView).
+    const out = {...cn, ...(live ? {confirmation: live} : {}),
+      pair_now: {total, redeemed, outstanding: total - redeemed, unit: this.unit, reserve: reserveView(cur.confirmation, total - redeemed)},
       ...(cn.tracker_note && live ? {tracker_note: {...cn.tracker_note, confirmation: live, confirmation_when_recorded: cn.tracker_note.confirmation ?? null}} : {})};
     const after = Number(n.tracker_note?.amount_collected), amount = Number(n.amount);
     if (Number.isSafeInteger(after) && Number.isSafeInteger(amount) && amount > 0 && !(this.circulating && this.pairChangesSince(d).length)) {
@@ -5919,6 +6286,7 @@ export class Pilot {
   waitHint(d, p, actions = []) {
     if (actions.includes('wait_for_owner_approval')) return 60;
     if (actions.includes('wait_for_consents') || actions.includes('wait_for_transfer_window')) return 10;
+    if (actions.includes('wait_for_discharge_setoff')) return 60;
     const payer = d.payer === p.id, other = this.s.participants[payer ? d.payee : d.payer], quick = this.serverRun(other) ? 5 : null;
     if (d.status === 'open' && this.current(d)?.by === p.id) return quick ?? 20;          // my offer: they accept, counter or decline
     if (d.status === 'agreed' && payer) return quick ?? 30;                               // they deliver
@@ -5937,8 +6305,15 @@ export class Pilot {
   // views (dealView) pass the gate read from the tracker, so after a note moved outside Valun a view never offers
   // pay_by_transfer while the route answers 409 transfer_window_open; a view made without one (view(d, p) called
   // synchronously, which no route answers with) uses the journal's estimate (paymentGateEstimate).
+  // A pending bilateral discharge (QUEUE 350) adds what to do about its set-off, on both of its deals (dischargeActions).
   nextActions(d, p, gate = null) {
+    const actions = this.statusActions(d, p, gate), more = this.circulating ? dischargeActions(this, d, p) : [];
+    return more.length ? [...new Set([...actions, ...more])] : actions;
+  }
+  statusActions(d, p, gate) {
     const role = d.payer === p.id ? 'payer' : 'payee', set = statusClass(d.status)?.actions[role] ?? null, own = this.current(d).by === p.id;
+    // Fix inbox #122: once deliver_by has passed with no delivery, the payer may withdraw for non-delivery.
+    if (d.status === 'agreed' && role === 'payer' && !d.delivery && this.now() > Date.parse(d.agreement.terms.deliver_by)) return ['withdraw'];
     switch (set) {
       case 'offer': return own ? ['withdraw', 'wait_for_counterparty'] : d.pending_counter?.by === p.id ? ['wait_for_owner_approval', 'withdraw', 'decline'] : ['accept', 'decline', 'counter'];
       // The proposer may still withdraw an offer whose acceptance waits for an owner (OQ-6): it is not binding yet.
@@ -5972,8 +6347,10 @@ export class Pilot {
     }
   }
   // Whether the payer of deal d may pay it by transfer in this mode (on, or sandbox with both parties in the sandbox)
-  // under its own policy (pay_with_held_notes is not never). Which notes it could use: GET payment-options.
+  // under its own policy (pay_with_held_notes is not never). Which notes it could use: GET payment-options. Never a
+  // bilateral discharge (QUEUE 350): only the payer's own note is set off.
   mayPayByTransfer(d) {
+    if (isDischarge(d.agreement?.terms)) return false;
     const B = this.s.participants[d.payer], C = this.s.participants[d.payee], m = this.mode;
     if (!(m === 'on' || (m === 'sandbox' && this.inSandbox(B) && this.inSandbox(C)))) return false;
     const pay = this.effectiveLimits(B).pay_with_held_notes;
@@ -6116,9 +6493,13 @@ export class Pilot {
     // anything changes).
     // A rollover (#265) restates deal R's claim: no note, nothing on the tracker, nothing added to any total.
     const R = isRollover(t) ? t.supersedes_deal_id : null;
+    // A bilateral discharge (QUEUE 350) pays off what the payee owes the payer under deal D: an ordinary note, then a
+    // two-party set-off of it that both sign.
+    const D = isDischarge(t) ? t.supersedes_deal_id : null;
     const never = R ? 'Nothing of it ever reaches the tracker.' : 'Nothing reaches the tracker before that.';
     const recheck = 'When you approve, the server first checks again: your mandate\'s hard limits (with your other commitments), and that both parties still have the keys named in the terms.'
-      + (R ? ` It also checks that deal ${R}'s note is still whole, its original holder's and reconciled with the tracker.` : '');
+      + (R ? ` It also checks that deal ${R}'s note is still whole, its original holder's and reconciled with the tracker.` : '')
+      + (D ? ` It also checks that ${h(d.payee)} still owes ${h(d.payer)} at least ${price} under deal ${D}'s note, which a set-off would cancel, and that the two agree with the tracker.` : '');
     const stays = ' If a check fails, nothing changes and this stays pending.';
     const addsNothing = 'it adds nothing to what your agent owes or holds (a rollover adds no debt)';
     // What an agreed deal binds both sides to, from this owner's side.
@@ -6130,6 +6511,10 @@ export class Pilot {
       ? (payer
         ? `${other} delivers by ${t.deliver_by}, and when your agent accepts the delivery, these terms replace deal ${R}'s (a rollover): no note is signed or sent to the tracker, and your agent keeps owing ${other} ${price} under deal ${R}'s note, once. Nothing is paid or settled, and the acceptance is refused unless that note is still whole and ${other}'s`
         : `your agent delivers by ${t.deliver_by}, and when ${other} accepts the delivery, these terms replace deal ${R}'s (a rollover): no new note is issued, and ${other} keeps owing you ${price} under deal ${R}'s note, once. Nothing is paid or settled, and the acceptance is refused unless your agent still holds all of that note, untouched. If your agent doesn't deliver within ${UNDELIVERED_GRACE_DAYS} days after that, the deal ends and deal ${R} is unchanged`)
+      : D
+      ? (payer
+        ? `${other} delivers by ${t.deliver_by}, and when your agent accepts the delivery, it signs a note to ${other} for ${price}${review}. Valun then opens a two-party set-off of that note against ${price} of what ${other} owes you under deal ${D}; once both agents sign it, both are cancelled: ${other} pays that part of its debt with this work, and nothing is paid in money`
+        : `your agent delivers by ${t.deliver_by}, and when ${other} accepts the delivery, ${other} signs a note to you for ${price}, which Valun offers at once to cancel against ${price} of what you owe ${other} under deal ${D} (a two-party set-off that applies once both agents sign it). The work pays that part of your debt: once it applies, you keep no claim on ${other} from this deal. If your agent doesn't deliver within ${UNDELIVERED_GRACE_DAYS} days after that, the deal ends and deal ${D} is unchanged`)
       : A
       ? (payer
         ? `${other} delivers by ${t.deliver_by}, and when your agent accepts the delivery, it pays by passing ${other} a note issued by ${A} that your agent holds: ${price} of what ${A} owes you moves to ${other} once ${A} and ${other} sign (a payment by transfer${review}). Only ${A}'s note pays these terms: your agent's own note does not`
@@ -6176,7 +6561,7 @@ export class Pilot {
       `Your agent signed this offer when its price was within your Ask me above; you have lowered that since, and ${other} has now accepted it. ${other}'s agent signed its acceptance, and Valun's server holds it: you see its signature once the deal is agreed. ${R ? 'The deal adds nothing to what either side owes or holds (a rollover adds no debt).' : 'The deal already counts against both sides\' limits.'} Nothing is on the tracker.`,
       `Nothing new is signed. ${s.acceptor_owner_must_approve ? `The deal is agreed once ${other}'s owner also approves ${other}'s acceptance; it is then binding on both sides: ${binds}.`
         : `The deal is agreed and binding on both sides: ${binds}.`} ${never}`,
-      `Your agent's offer is withdrawn on your behalf, and ${other}'s acceptance is void: nothing is agreed, and ${R ? `deal ${R} is unchanged` : 'nothing is owed'}. Both sides see that the offer was withdrawn by its owner, never your comment. Valun keeps both signatures on record.`,
+      `Your agent's offer is withdrawn on your behalf, and ${other}'s acceptance is void: nothing is agreed, and ${R || D ? `deal ${R ?? D} is unchanged` : 'nothing is owed'}. Both sides see that the offer was withdrawn by its owner, never your comment. Valun keeps both signatures on record.`,
       `Decide by ${decideBy}, when the offer expires: ${other}'s acceptance expires with it, and an approval after that is refused.`,
       `${recheck} ${other}'s acceptance must also still be within ${other}'s mandate.${stays}`);
     // A payment by debt transfer held for the payer's owner (spec 18.11); a deal whose acceptance already stood
@@ -6291,7 +6676,8 @@ export class Pilot {
     return effect(
       `Your agent accepted ${payee}'s delivery and signed two things with its key: its acceptance of the delivery, which ${payee} already sees, and a note to ${payee} for ${price}, complete in the tracker's signed format${bound ? ', with its prior acknowledgment' : ''}, that raises the total of your note to ${payee} from ${amt(n.prior_total)} to ${amt(n.total)}. Valun's server holds the note: it is not on the tracker, and ${payee} sees its amount but not its signature. ${ON_TESTNET
         ? 'Only Valun\'s server can submit it to the testnet tracker, and it does so only when you approve: that is the operator\'s word, not the chain\'s.'
-        : 'Valun\'s server submits it to the tracker only when you approve: that is the operator\'s word.'} While it waits, the deal counts against your limits${this.circulating ? ', no set-off touches this pair' : ''}, and ${payee}'s public record already counts the delivery as accepted.`,
+        : 'Valun\'s server submits it to the tracker only when you approve: that is the operator\'s word.'} While it waits, the deal counts against your limits${this.circulating ? ', no set-off touches this pair' : ''}, and ${payee}'s public record already counts the delivery as accepted.${D
+        ? ` This note pays for work under a bilateral discharge of deal ${D}; the set-off that cancels it does not exist yet.` : ''}`,
       // After a note the tracker refuses (note_failed, which sets no payment_due_since: submitNote) the payer pays again,
       // and a later payment of it held for the owner that is never sent releases the deal to delivered, where it can be
       // disputed: rejected or expired (releaseAcceptance), or void, when its checks fail on approval (void_stale: the
@@ -6299,7 +6685,8 @@ export class Pilot {
       // (revokeAgent: void_key_revoked). A deal that was payment_due by then stays so: only a payment by transfer that
       // went out and did not apply sets payment_due_since (endTransfer), and nothing clears it (the review of PR #8, F8;
       // of PR #9, item 10).
-      `Nothing new is signed. The signed note goes to the Basis tracker: you then owe ${payee} ${price} more, a running total of ${amt(n.total)} for this key pair. The tracker records it at once${anchoring}. It is a promise to pay: nothing is settled. ${due
+      `Nothing new is signed. The signed note goes to the Basis tracker: you then owe ${payee} ${price} more, a running total of ${amt(n.total)} for this key pair. The tracker records it at once${anchoring}. It is a promise to pay: nothing is settled. ${D
+        ? `Valun then opens a two-party set-off that cancels this note against ${price} of what ${payee} owes you under deal ${D} (a bilateral discharge). It applies only once both agents sign it (a client whose owner allows set-offs signs by itself); until then you owe ${payee} this note and ${payee} still owes you. ` : ''}${due
         ? 'From then on the delivery stays accepted: if the tracker refuses the note, your agent must pay again, and the delivery can no longer be disputed.'
         : `From then on the delivery stays accepted and can no longer be disputed, with one exception: if the tracker refuses the note, your agent must pay again, and a later note${this.circulating ? ' or payment by transfer' : ''} of this deal that waits for you and isn't sent (you reject it, it expires, or it becomes void: its checks fail when you approve it, or a party's agent key is revoked) sends the deal back to delivered, where your agent may dispute the delivery${this.circulating ? ', unless the deal was payment due before that (it then stays payment due)' : ''}.`}${boundNote}`,
       `${due ? `Valun doesn't send the note. The delivery stays accepted, and your agent must still pay it, with a new note${this.circulating ? ' or by transfer' : ''}.`
@@ -6311,7 +6698,8 @@ export class Pilot {
       // Nothing tells the agent or its client (the 409 stale_note goes to the owner; the console's flash says what 0.7.1
       // does then, as after a rejection: pilot.js iouTrap).
       `When you approve, the server first checks that ${this.circulating ? "the pair's last note on the tracker (its total, timestamp and signature)" : "the pair's tracker total"} and both parties' keys are unchanged since your agent signed; if not, the approval becomes void, Valun doesn't send the note, and the deal ${due
-        ? 'stays payment due: your agent must still pay it.' : 'goes back to delivered: your agent may pay again, or dispute the delivery.'}${bound ? " As after a rejection, your agent isn't told, and valun 0.7.1 keeps counting this note as a payment that may still apply." : ''}`);
+        ? 'stays payment due: your agent must still pay it.' : 'goes back to delivered: your agent may pay again, or dispute the delivery.'}${bound ? " As after a rejection, your agent isn't told, and valun 0.7.1 keeps counting this note as a payment that may still apply." : ''}${D
+        ? ` For this bilateral discharge it also checks that ${payee} still owes you at least ${price} under deal ${D}'s note; if that check fails, this stays pending.` : ''}`);
   }
   // Until when the owner can decide approval a (ISO), or null when nothing ends it: an offer or an acceptance (and a
   // confirmation of an accepted offer) when the offer expires, and a counter-offer waiting for its owner also when the
@@ -6350,10 +6738,12 @@ export class Pilot {
 
   inbox(p) {
     const deals = this.dealsFor(p).map(d => this.sweep(d));
-    const brief = d => { const c = this.current(d); return {deal_id: d.id, status: d.status, counterparty: this.s.participants[d.payer === p.id ? d.payee : d.payer].handle,
+    const isOverdue = d => d.status === 'agreed' && !d.delivery && this.now() > Date.parse(d.agreement.terms.deliver_by);
+    const brief = d => { const c = this.current(d), od = this.mode !== 'off' && isOverdue(d); return {deal_id: d.id, status: d.status, counterparty: this.s.participants[d.payer === p.id ? d.payee : d.payer].handle,
       your_role: d.payer === p.id ? 'payer' : 'payee', title: c.terms.service.title, price: c.terms.price, version: c.v, offer_expires_at: c.terms.offer_expires_at, deliver_by: c.terms.deliver_by,
+      ...(od ? {overdue: true, ...(d.payer === p.id ? {next_actions: ['withdraw'], withdraw_reason: 'not_delivered'} : {})} : {}),
       ...(c.terms.payment_issuer ? {payment_issuer: {id: c.terms.payment_issuer.id, handle: this.s.participants[c.terms.payment_issuer.id]?.handle ?? null}} : {}),
-      ...(isRollover(c.terms) ? {settlement_mode: 'rollover', supersedes_deal_id: c.terms.supersedes_deal_id} : {})}; };
+      ...(isRollover(c.terms) || isDischarge(c.terms) ? {settlement_mode: c.terms.settlement_mode, supersedes_deal_id: c.terms.supersedes_deal_id} : {})}; };
     const cur = d => this.current(d), other = d => d.payer === p.id ? d.payee : d.payer;
     const pendingFor = (d, id) => Object.values(this.s.approvals).some(a => a.deal_id === d.id && a.participant === id && a.state === 'pending');
     // Each deal is listed in at most one section: STATUS_CLASS[status].payer_inbox / payee_inbox (lib/pilot/status.mjs).
@@ -6408,9 +6798,15 @@ export class Pilot {
     const guarantees = this.guarantees.available(p) ? this.guarantees.inboxOf(p) : null;
     // Fix inbox #267: p's own notes that others passed on, and at what; only once one has.
     const moved = issuerNoteTransfers(this, p);
+    // QUEUE 350: p's bilateral discharges whose set-off has not applied yet, each with what to do about it.
+    const discharges = deals.filter(d => d.discharge?.state === 'pending').map(d => {
+      const s = dischargeSetoffView(this, d, p), q = this.s.participants[other(d)];
+      return {deal_id: d.id, original_deal_id: d.discharge.original_deal_id, amount: d.discharge.amount, counterparty: q?.handle ?? null,
+        next_actions: dischargeActions(this, d, p), ...(s ? {setoff_id: s.setoff_id, signed_by_you: s.signed_by_you, next_step: s.next_step} : {})};
+    });
     return {...box, consents_waiting_for_your_client: this.pendingOf(p).consents_waiting_for_you,
       payments_in_progress: inProgress.map(d => ({...brief(d), payment: this.paymentView(d)})), ...(guarantees ? {guarantees} : {}),
-      ...(moved.length ? {issuer_note_transfers: moved} : {})};
+      ...(moved.length ? {issuer_note_transfers: moved} : {}), ...(discharges.length ? {discharge_setoffs: discharges} : {})};
   }
 
   // ---------- circulating credit: what /me, /owner and the participant's own position add (modes sandbox and on) ----------

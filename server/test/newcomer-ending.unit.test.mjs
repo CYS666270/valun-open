@@ -138,7 +138,11 @@ test('finding 12: at note_issued labels.summary tells the payee and the payer, f
   // another key's reserve, a refunding one or a token reserve does not back it.
   w.stub.reserves = [{owner_pubkey: '02' + hex(32), collateral_amount: 9_000_000}, {owner_pubkey: carl.pubkey, collateral_amount: 50_000_000, refund_initiation_height: 0},
     {owner_pubkey: carl.pubkey, collateral_amount: 5_000_000, reserve_token_id: 'ab'.repeat(32)}];
-  assert.match(await summary(dana), /: carl has one now, holding 50000000 nanoERG \(0\.05 tERG\) \(GET https:\/\/valun\.tech\/pilot\/v1\/reserves\)\. Until then/);
+  // Fix inbox #237: what the reserve holds is shared by every holder of carl's notes, and this tracker (no
+  // confirmation.reserve) does not say how much of it the holder could collect now.
+  assert.match(await summary(dana), /: carl has one now, holding 50000000 nanoERG \(0\.05 tERG\) \(GET https:\/\/valun\.tech\/pilot\/v1\/reserves\); every holder of carl's notes draws on it, and this network's tracker does not report how much of it you could collect now\. Until then/);
+  assert.match(await summary(carl), /: you have one now, holding 50000000 nanoERG \(0\.05 tERG\) \(GET https:\/\/valun\.tech\/pilot\/v1\/reserves\); every holder of your notes draws on it, and this network's tracker does not report how much of it dana could collect now\. Until then/);
+  assert.doesNotMatch(await summary(dana), /could collect now:|block height/, 'no amount is given as collectable');
   w.stub.reserves = [{owner_pubkey: carl.pubkey, collateral_amount: 50_000_000, refund_initiation_height: 651000}];
   assert.match(await summary(dana), /: carl's reserve is being refunded, and its owner may take it all once the waiting period ends\. Until then/);
   w.stub.reserves = null;

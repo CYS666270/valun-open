@@ -1,0 +1,278 @@
+{
+ "what": "D's claim on issuer A at the end of #238's S35-A (B collected 20,000,000 first, then D 14,000,000), read three times in a row by the tracker's single-note read (GET /notes/issuer/{A}/recipient/{D}): the node reachable, then unreachable, then reachable again; and the same note as a tracker without #220 and #235 answers it (no confirmation.reserve). FIXTURE: these are recorded tracker answers, not a live tracker.",
+ "source": {
+  "verdict": "the fix inbox's #238, comment 7175250778: Basis's verdict",
+  "verdict_body_sha256": "3cb93b10ac7b9ce793924f69c003c5c92578dd1ad11c365caceec2e01acee734",
+  "verdict_body_sha256_how": "sha256 of that comment's body as the GitHub API gives it (gh api <the fix inbox>/issues/comments/7175250778 --jq .body, with its final newline)",
+  "run": "run-20261125-162157 (Basis, local Ergo devnet, lab funds only; evidence bundle sha256 0b25174268de78e0cc70b1b5dcf26b87a4db4cce455a4990d6c5c3d717c95ae0, kept on Basis's box)",
+  "tracker": "valun-integrations design/holder-reserve-read-235 at 4ba8ae87f2953c021664108e293a50e97b92fcf7 (tracker v4.4.1 7c3c0db + TR-23..TR-23e + holder-read-220 + holder-reserve-235); basis_server sha256 1da00e0aa2e544ad58bf3c480f02400507626d50e99f0a6d8a12c905e471a184 as Basis built it",
+  "same_step_of_our_run": "valun-integrations 4ba8ae87 proofs/2026-11-25-tracker-holder-reserve-235-devnet.json (sha256 a301fdc82c2b7eece38ff2d1f06f4da2197f0302ef53313ea4b0c5968edd963d), scenarios[\"S35-A\"].read_after_reserve_readable_again and .read_while_reserve_unverifiable (run-20261125-131902)"
+ },
+ "field_sources": {
+  "printed_on_basis_screen": [
+   "issuer_pubkey (Issuer)",
+   "recipient_pubkey (Recipient)",
+   "amount_collected (Amount)",
+   "amount_redeemed (Redeemed)",
+   "timestamp (Created)",
+   "confirmation.owned_amount (1. Owed to you)",
+   "reserve.available_amount and reserve.observed_height (2. Collectable now)",
+   "reserve.reserve_box_id, reserve_value and remainder_kept (the reserve line under 2.)",
+   "reserve.limited_by \"reserve\" (\"The reserve can pay nothing more.\", which basis_cli prints only for limited_by reserve)",
+   "reserve.unverified_reason and unverified_detail (read 2: 2. and its Detail line, under 200 characters, so whole)",
+   "reserve.dedicated_amount and reserve.shared (3. Set aside for you alone, and \"Nothing in this reserve is reserved for any one holder.\", printed only for shared true)"
+  ],
+  "basis_api_notes": [
+   "reserve.verified: true, then false (node_unreachable), then true",
+   "read 2: observed_height null and available_amount null"
+  ],
+  "not_printed_taken_from_the_same_step_of_our_run": [
+   "confirmation.status \"confirmed\"",
+   "confirmation.confirmed_total_debt 30000000",
+   "confirmation.collectable_amount 16000000",
+   "confirmation.collect_blocked_by null",
+   "confirmation.redeemable true",
+   "confirmation.redeemable_amount 16000000",
+   "read 2: reserve.limited_by, reserve_box_id and reserve_value null",
+   "read 2: reserve.remainder_kept 1000000 (a u64 the tracker always sends; reads 1 and 3 print it)",
+   "denomination \"erg\" (the command's --denomination erg)"
+  ],
+  "not_in_this_fixture": [
+   "signature: no screen prints it, and the deal page never reads the live note's signature"
+  ]
+ },
+ "issuer_pubkey": "025adf1f02955e47c8e2e23068e02c36d1efbffc673325665557b0de9ea0ba9211",
+ "recipient_pubkey": "0396baf57e9c5abfc0a4661df9e1853d4e0255a266827b3f1c91ce37baf3dde0f2",
+ "reads": [
+  {
+   "read": 1,
+   "moment": "node reachable",
+   "command": "$ basis_cli --server-url http://127.0.0.1:33258 note get --issuer <A-S35-A> --recipient <D-S35-A> --denomination erg",
+   "screen": [
+    "Note found:",
+    "  Issuer: 025adf1f02955e47c8e2e23068e02c36d1efbffc673325665557b0de9ea0ba9211",
+    "  Recipient: 0396baf57e9c5abfc0a4661df9e1853d4e0255a266827b3f1c91ce37baf3dde0f2",
+    "  Amount: 30000000 nanoERG",
+    "  Redeemed: 14000000 nanoERG",
+    "  Outstanding: 16000000 nanoERG",
+    "  Created: 1795641885100",
+    "As the holder of this note:",
+    "  1. Owed to you: the issuer still owes you 16,000,000 nanoERG.",
+    "  2. Collectable now: 0 nanoERG through the issuer's shared reserve, checked at block height 2277. The reserve can pay nothing more.",
+    "     The reserve (box 577df6f1b16a2ca6ee8595aa4f739fc60f1096e5ee2a63f9d9949f19df773f33) holds 1,000,000 nanoERG; 1,000,000 nanoERG of it always stays in the box.",
+    "     Every holder of this issuer's notes draws on this same reserve: a redemption of theirs that confirms first lowers this amount.",
+    "  3. Set aside for you alone: 0 nanoERG. Nothing in this reserve is reserved for any one holder."
+   ],
+   "note": {
+    "issuer_pubkey": "025adf1f02955e47c8e2e23068e02c36d1efbffc673325665557b0de9ea0ba9211",
+    "recipient_pubkey": "0396baf57e9c5abfc0a4661df9e1853d4e0255a266827b3f1c91ce37baf3dde0f2",
+    "amount_collected": 30000000,
+    "amount_redeemed": 14000000,
+    "timestamp": 1795641885100,
+    "denomination": "erg",
+    "confirmation": {
+     "status": "confirmed",
+     "confirmed_total_debt": 30000000,
+     "owned_amount": 16000000,
+     "collectable_amount": 16000000,
+     "collect_blocked_by": null,
+     "redeemable": true,
+     "redeemable_amount": 16000000,
+     "reserve": {
+      "available_amount": 0,
+      "limited_by": "reserve",
+      "observed_height": 2277,
+      "reserve_box_id": "577df6f1b16a2ca6ee8595aa4f739fc60f1096e5ee2a63f9d9949f19df773f33",
+      "reserve_value": 1000000,
+      "remainder_kept": 1000000,
+      "shared": true,
+      "dedicated_amount": 0,
+      "verified": true,
+      "unverified_reason": null,
+      "unverified_detail": null
+     }
+    }
+   }
+  },
+  {
+   "read": 2,
+   "moment": "node unreachable (iptables rejects 127.0.0.1:39952; tracker, wallet adapter and CLI still running)",
+   "command": "$ basis_cli --server-url http://127.0.0.1:33258 note get --issuer <A-S35-A> --recipient <D-S35-A> --denomination erg",
+   "screen": [
+    "Note found:",
+    "  Issuer: 025adf1f02955e47c8e2e23068e02c36d1efbffc673325665557b0de9ea0ba9211",
+    "  Recipient: 0396baf57e9c5abfc0a4661df9e1853d4e0255a266827b3f1c91ce37baf3dde0f2",
+    "  Amount: 30000000 nanoERG",
+    "  Redeemed: 14000000 nanoERG",
+    "  Outstanding: 16000000 nanoERG",
+    "  Created: 1795641885100",
+    "As the holder of this note:",
+    "  1. Owed to you: the issuer still owes you 16,000,000 nanoERG.",
+    "  2. Collectable now: UNKNOWN. The issuer's reserve could not be verified: the tracker could not reach its Ergo node [node_unreachable].",
+    "     Detail: GET http://127.0.0.1:39953/info HTTP 502 Bad Gateway: {\"error\":502,\"reason\":\"node_unreachable\",\"detail\":\"the Ergo node did not answer GET /info: fetch failed\"}",
+    "     What the issuer owes you (1.) is unchanged; only what its reserve can pay now is unknown.",
+    "  3. Set aside for you alone: 0 nanoERG. Nothing in this reserve is reserved for any one holder."
+   ],
+   "note": {
+    "issuer_pubkey": "025adf1f02955e47c8e2e23068e02c36d1efbffc673325665557b0de9ea0ba9211",
+    "recipient_pubkey": "0396baf57e9c5abfc0a4661df9e1853d4e0255a266827b3f1c91ce37baf3dde0f2",
+    "amount_collected": 30000000,
+    "amount_redeemed": 14000000,
+    "timestamp": 1795641885100,
+    "denomination": "erg",
+    "confirmation": {
+     "status": "confirmed",
+     "confirmed_total_debt": 30000000,
+     "owned_amount": 16000000,
+     "collectable_amount": 16000000,
+     "collect_blocked_by": null,
+     "redeemable": true,
+     "redeemable_amount": 16000000,
+     "reserve": {
+      "available_amount": null,
+      "limited_by": null,
+      "observed_height": null,
+      "reserve_box_id": null,
+      "reserve_value": null,
+      "remainder_kept": 1000000,
+      "shared": true,
+      "dedicated_amount": 0,
+      "verified": false,
+      "unverified_reason": "node_unreachable",
+      "unverified_detail": "GET http://127.0.0.1:39953/info HTTP 502 Bad Gateway: {\"error\":502,\"reason\":\"node_unreachable\",\"detail\":\"the Ergo node did not answer GET /info: fetch failed\"}"
+     }
+    }
+   }
+  },
+  {
+   "read": 3,
+   "moment": "node reachable again (rule removed, no payment)",
+   "command": "$ basis_cli --server-url http://127.0.0.1:33258 note get --issuer <A-S35-A> --recipient <D-S35-A> --denomination erg",
+   "screen": [
+    "Note found:",
+    "  Issuer: 025adf1f02955e47c8e2e23068e02c36d1efbffc673325665557b0de9ea0ba9211",
+    "  Recipient: 0396baf57e9c5abfc0a4661df9e1853d4e0255a266827b3f1c91ce37baf3dde0f2",
+    "  Amount: 30000000 nanoERG",
+    "  Redeemed: 14000000 nanoERG",
+    "  Outstanding: 16000000 nanoERG",
+    "  Created: 1795641885100",
+    "As the holder of this note:",
+    "  1. Owed to you: the issuer still owes you 16,000,000 nanoERG.",
+    "  2. Collectable now: 0 nanoERG through the issuer's shared reserve, checked at block height 2278. The reserve can pay nothing more.",
+    "     The reserve (box 577df6f1b16a2ca6ee8595aa4f739fc60f1096e5ee2a63f9d9949f19df773f33) holds 1,000,000 nanoERG; 1,000,000 nanoERG of it always stays in the box.",
+    "     Every holder of this issuer's notes draws on this same reserve: a redemption of theirs that confirms first lowers this amount.",
+    "  3. Set aside for you alone: 0 nanoERG. Nothing in this reserve is reserved for any one holder."
+   ],
+   "note": {
+    "issuer_pubkey": "025adf1f02955e47c8e2e23068e02c36d1efbffc673325665557b0de9ea0ba9211",
+    "recipient_pubkey": "0396baf57e9c5abfc0a4661df9e1853d4e0255a266827b3f1c91ce37baf3dde0f2",
+    "amount_collected": 30000000,
+    "amount_redeemed": 14000000,
+    "timestamp": 1795641885100,
+    "denomination": "erg",
+    "confirmation": {
+     "status": "confirmed",
+     "confirmed_total_debt": 30000000,
+     "owned_amount": 16000000,
+     "collectable_amount": 16000000,
+     "collect_blocked_by": null,
+     "redeemable": true,
+     "redeemable_amount": 16000000,
+     "reserve": {
+      "available_amount": 0,
+      "limited_by": "reserve",
+      "observed_height": 2278,
+      "reserve_box_id": "577df6f1b16a2ca6ee8595aa4f739fc60f1096e5ee2a63f9d9949f19df773f33",
+      "reserve_value": 1000000,
+      "remainder_kept": 1000000,
+      "shared": true,
+      "dedicated_amount": 0,
+      "verified": true,
+      "unverified_reason": null,
+      "unverified_detail": null
+     }
+    }
+   }
+  }
+ ],
+ "older_tracker": {
+  "what": "Read 1 as a tracker without #220 and #235 (the testnet's v4.4.1) answers it: its NoteConfirmationSummary fields only, no confirmation.reserve. confirmed_box_id and confirmed_height are not on Basis's screen, so they are null here; Valun reads neither.",
+  "note": {
+   "issuer_pubkey": "025adf1f02955e47c8e2e23068e02c36d1efbffc673325665557b0de9ea0ba9211",
+   "recipient_pubkey": "0396baf57e9c5abfc0a4661df9e1853d4e0255a266827b3f1c91ce37baf3dde0f2",
+   "amount_collected": 30000000,
+   "amount_redeemed": 14000000,
+   "timestamp": 1795641885100,
+   "denomination": "erg",
+   "confirmation": {
+    "status": "confirmed",
+    "confirmed_total_debt": 30000000,
+    "pending_total_debt": null,
+    "confirmed_box_id": null,
+    "confirmed_height": null,
+    "pending_tx_id": null,
+    "redeemable": true,
+    "redeemable_amount": 16000000
+   }
+  }
+ },
+ "reserves_list": {
+  "what": "GET /reserves as a tracker lists A's reserve after both payouts (reserveWords reads it only for a tracker that sends no confirmation.reserve): the box and value from Basis's screens.",
+  "rows": [
+   {
+    "owner_pubkey": "025adf1f02955e47c8e2e23068e02c36d1efbffc673325665557b0de9ea0ba9211",
+    "box_id": "577df6f1b16a2ca6ee8595aa4f739fc60f1096e5ee2a63f9d9949f19df773f33",
+    "collateral_amount": 1000000,
+    "refund_initiation_height": 0
+   }
+  ]
+ },
+ "d_before_collecting": {
+  "what": "#237's first acceptance case, D after B collected 20,000,000 and before D collects: owed 30,000,000, up to 14,000,000 through A's shared reserve at block height 2725, if first. NOT one of Basis's screens: our run's read of that step (run-20261125-131902, scenarios[\"S35-A\"].reads_before_asks[1].D), whose keys were other lab keys; here its confirmation sits on this fixture's note with nothing redeemed. Basis's run reproduced the step: \"up to 14,000,000 ... checked at block height 2274\".",
+  "screen": [
+   "Note found:",
+   "  Issuer: 02ce04ac19eb68fa92028a40cc13d28252e1c21eaf6812bcea10b8e9f9a21fa135",
+   "  Recipient: 0391f712bd63c899e23fcd741b8b6f4116a61c32190fedb3d172b2839372934ce7",
+   "  Amount: 30000000 nanoERG",
+   "  Redeemed: 0 nanoERG",
+   "  Outstanding: 30000000 nanoERG",
+   "  Created: 1795630887100",
+   "As the holder of this note:",
+   "  1. Owed to you: the issuer still owes you 30,000,000 nanoERG.",
+   "  2. Collectable now: up to 14,000,000 nanoERG through the issuer's shared reserve, checked at block height 2725, if your redemption confirms before any other holder's. The reserve can pay no more.",
+   "     The reserve (box b81d7836753d65de34cb5979ba44b6ad46c02cf2c7a3b0ffd9f7b662308e986f) holds 15,000,000 nanoERG; 1,000,000 nanoERG of it always stays in the box.",
+   "     Every holder of this issuer's notes draws on this same reserve: a redemption of theirs that confirms first lowers this amount.",
+   "  3. Set aside for you alone: 0 nanoERG. Nothing in this reserve is reserved for any one holder."
+  ],
+  "note": {
+   "issuer_pubkey": "025adf1f02955e47c8e2e23068e02c36d1efbffc673325665557b0de9ea0ba9211",
+   "recipient_pubkey": "0396baf57e9c5abfc0a4661df9e1853d4e0255a266827b3f1c91ce37baf3dde0f2",
+   "amount_collected": 30000000,
+   "amount_redeemed": 0,
+   "timestamp": 1795641885100,
+   "denomination": "erg",
+   "confirmation": {
+    "collect_blocked_by": null,
+    "collectable_amount": 30000000,
+    "confirmed_total_debt": 30000000,
+    "owned_amount": 30000000,
+    "redeemable": true,
+    "redeemable_amount": 30000000,
+    "reserve": {
+     "available_amount": 14000000,
+     "dedicated_amount": 0,
+     "limited_by": "reserve",
+     "observed_height": 2725,
+     "remainder_kept": 1000000,
+     "reserve_box_id": "b81d7836753d65de34cb5979ba44b6ad46c02cf2c7a3b0ffd9f7b662308e986f",
+     "reserve_value": 15000000,
+     "shared": true,
+     "unverified_detail": null,
+     "unverified_reason": null,
+     "verified": true
+    },
+    "status": "confirmed"
+   }
+  }
+ }
+}

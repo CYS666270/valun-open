@@ -348,7 +348,7 @@ test('a hosted server (no VALUN_ENVIRONMENT, and staging) given every setting ru
     assert.deepEqual(r.ignored, Object.keys(SET), environment);
     const [j, info] = r.steps;
     assert.deepEqual(j.statuses, [...Array(12).fill(201), 429], `${environment}: 12 an hour from one address, as always`);
-    assert.deepEqual(Object.keys(j.refusal.body).sort(), ['error', 'message', 'retry_after_ms']);
+    assert.deepEqual(Object.keys(j.refusal.body).sort(), ['error', 'message', 'resets_at', 'retry_after_ms', 'retry_after_seconds']);
     assert.equal(j.refusal.body.message, HOSTED_PER_ADDRESS, `${environment}: the words as before`);
     assert.ok(!('limits' in info.body) && !('circulation' in info.body), `${environment}: /info as before`);
     // The same /info as with no setting at all.

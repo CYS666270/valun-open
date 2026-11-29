@@ -345,7 +345,8 @@ test('1 & 2: explicit opt-in, /pilot/v1/info advertisement, signed-term tamperin
   try {
     const info = await (await fetch(`${base}/info`)).json();
     assert.equal(info.guarantees.protocol, GUARANTEE_PROTOCOL);
-    assert.deepEqual(info.guarantees.supported_protocols, ['valun-guarantee/1', 'valun-guarantee/2']);
+    assert.deepEqual(info.guarantees.supported_protocols, ['valun-guarantee/1', 'valun-guarantee/2', 'valun-guarantee/3']);
+    assert.deepEqual(info.guarantees.supported_backing_levels, ['promise_only', 'shared_reserve']);
     assert.deepEqual(info.guarantees.scopes, ['creditor', 'current_holder_of_deal']);
   } finally {
     server.close();
@@ -363,7 +364,8 @@ test('1 & 2: explicit opt-in, /pilot/v1/info advertisement, signed-term tamperin
       JSON.stringify(bad),
     );
   };
-  await rejectTerms(t => ({...t, protocol: 'valun-guarantee/3'}));
+  await rejectTerms(t => ({...t, protocol: 'valun-guarantee/3'})); // /3 also signs backing_level, collateral_ref, surety_fee
+  await rejectTerms(t => ({...t, protocol: 'valun-guarantee/4'}));
   await rejectTerms(t => ({...t, protocol: GUARANTEE_PROTOCOL})); // v1 forbids scope/origin_deal_id/allocation
   await rejectTerms(t => { const x = {...t}; delete x.scope; return x; });
   await rejectTerms(t => ({...t, scope: 'bearer'}));
@@ -672,6 +674,14 @@ test('3: full A -> B -> C -> D multi-hop over HTTP, portable_backing fields, ope
     assert.deepEqual(chkE.cover.guarantees, []);
     assert.equal(chkE.cover.other_creditor_guarantees.portable, 1);
     assert.equal(chkE.cover.other_creditor_guarantees.currently_covered_debt, 50);
+    // #120: overlapping portable cover on the same 50-unit origin deal caps for_held_notes and other_creditor_guarantees.currently_covered_debt at 50 (never 50+40=90).
+    const GOverlap = w.person('g-overlap');
+    const gtOv = w.portableTerms(GOverlap, A, B, originId, 40);
+    await w.offerAndAccept(GOverlap, B, gtOv);
+    assert.equal((await api('GET', `/participants/${A.id}/check?amount=10&payee=${D.handle}`, {token: D.agentToken})).body.cover.for_held_notes, 50);
+    assert.equal((await api('GET', `/participants/${A.id}/check?amount=10&payee=${E.handle}`, {token: E.agentToken})).body.cover.other_creditor_guarantees.currently_covered_debt, 50);
+    delete w.pilot.s.guarantees[gtOv.guarantee_id];
+    w.pilot.s.origin_lots[originId].guarantees = [gt.guarantee_id];
 
     // D calls 35 of its 50 covered units over HTTP!
     const callId = 'vgc_' + hex(8);

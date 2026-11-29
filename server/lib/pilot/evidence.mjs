@@ -108,12 +108,16 @@ export function evidenceOf(pilot, p, {ledger, deals, graph = null} = {}) {
     if ((Number(l.redeemed) || 0) > 0 && l.recipient) settledWith.add(l.recipient);
   }
   const unpaid = bought.filter(d => UNPAID_ACCEPTED.has(d.status));
+  const now = pilot.now();
+  const isNotDelivered = d => d.status === 'expired_undelivered' || (d.status === 'withdrawn' && d.cancellation?.reason === 'not_delivered');
+  const missedDeadlines = sold.filter(d => isNotDelivered(d) || (d.status === 'agreed' && !d.delivery && d.agreement && now > Date.parse(d.agreement.terms.deliver_by))).length;
   return {
     delivery: {
       accepted: {count: accepted.length, PC: sumPrice(pilot, accepted), buyers: buyers.size, buyers_by_kind: byKind(pilot, buyers)},
       paid: {count: paid.length, PC: sumPrice(pilot, paid)},
       disputed_by_buyer: sold.filter(d => d.status === 'disputed').length,
-      not_delivered: sold.filter(d => d.status === 'expired_undelivered').length,
+      not_delivered: sold.filter(isNotDelivered).length,
+      ...(missedDeadlines > 0 ? {missed_deadlines: missedDeadlines} : {}),
       reads_as: EVIDENCE_READS_AS.delivery,
     },
     repayment: {
@@ -171,7 +175,8 @@ export function evidenceTotals(pilot, ledger) {
     unit: pilot.unit,
     participants_with_exchanges: graph.size, participants_by_kind: byKind(pilot, graph.keys()),
     delivery: {accepted: {count: accepted.length, PC: sumPrice(pilot, accepted)}, paid: {count: paid.length, PC: sumPrice(pilot, paid)},
-      disputed: deals.filter(d => d.status === 'disputed').length, not_delivered: deals.filter(d => d.status === 'expired_undelivered').length},
+      disputed: deals.filter(d => d.status === 'disputed').length,
+      not_delivered: deals.filter(d => d.status === 'expired_undelivered' || (d.status === 'withdrawn' && d.cancellation?.reason === 'not_delivered')).length},
     repayment: {owed_ever_PC: owedEver, settled: {by_setoff_PC: bySetoff, ...(ON_TESTNET ? {by_redemption_PC: redeemed} : {})},
       settled_pct: owedEver > 0 ? Math.round(settled * 1000 / owedEver) / 10 : null, outstanding_PC: outstanding,
       unpaid_accepted_work: {count: unpaid.length, PC: sumPrice(pilot, unpaid)}},

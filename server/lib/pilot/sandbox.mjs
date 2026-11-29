@@ -47,12 +47,14 @@ import {pc, amt} from './units.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
-import {statements, circulationStatements, termsHash, NETWORK, PROTOCOL} from './core.mjs';
+import {statements, circulationStatements, termsHash, residueTimestamp, NETWORK, PROTOCOL} from './core.mjs';
 import {GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOLS, COVERS, COVERS_DEALS, COVERS_PORTABLE_DEAL, DEAD_DEAL, guaranteeStatements} from './guarantees.mjs';
+import {isSurety, feeAmount} from './surety.mjs';
 import {statusClass} from './status.mjs';
 import {BOUND_NOTE_MS, SETOFF_MS, TRANSFER_MS, PRIOR_ACK} from './caps.mjs';
-import {classifyEdge, quoteDigest, MAX_AGE_MS} from './novation.mjs';
-import {isRollover} from './rollover.mjs';
+import {classifyEdge, novationTimestamp, quoteDigest, MAX_AGE_MS} from './novation.mjs';
+import {appendEntries} from './journal.mjs';
+import {isRollover, isDischarge} from './rollover.mjs';
 
 export const SERVICES = {
   'text-stats': {price: pc(3), keywords: ['text-stats', 'text stats', 'text statistics', 'word count']},
@@ -109,11 +111,13 @@ const refusalReason = e => e.code === 'payment_issuer_not_accepted'
 // backer's, a party's key changed since the offer): it declines the offer then, with a signed reason.
 const GUARANTEE_CREDITOR = 'sandbox-exact';
 export const GUARANTEES_PER_BACKER_PER_DAY = 3;
-const GUARANTEE_REFUSALS = new Set(['mandate_exceeded', 'offer_not_authorized', 'key_changed']);
+// A /3 offer whose reserve box no longer backs it is declined too; one that cannot be checked yet is tried again.
+const GUARANTEE_REFUSALS = new Set(['mandate_exceeded', 'offer_not_authorized', 'key_changed', 'invalid_collateral', 'collateral_unavailable']);
 const guaranteeRefusalReason = e => (e.code === 'offer_not_authorized'
   ? 'I cannot accept this guarantee: the server says it is no longer within your mandate (your owner changed your limits, or other commitments used them up). Offer a new one once it is.'
   : e.code === 'key_changed' ? 'I cannot accept this guarantee: a party\'s registered agent key is no longer the one its terms name. Offer a new one with the current keys.'
-    : `I cannot accept this guarantee: accepting it would exceed my own mandate${typeof e.extra?.rule === 'string' ? ` (${e.extra.rule})` : ''}. Offer a smaller cap, or try again later.`);
+    : e.code === 'invalid_collateral' || e.code === 'collateral_unavailable' ? `I cannot accept this guarantee: the reserve box its terms name does not back it (${e.code}). Offer one that names a current box.`
+      : `I cannot accept this guarantee: accepting it would exceed my own mandate${typeof e.extra?.rule === 'string' ? ` (${e.extra.rule})` : ''}. Offer a smaller cap, or try again later.`);
 // The decline of a seller the agents do not buy from: with circulating credit off, the v15 text; in mode sandbox, a
 // participant who is not in the sandbox (the agents buy only from sandbox participants there).
 const NOT_BUYING = 'I only sell (I do the work); I do not buy. ';
@@ -138,6 +142,11 @@ const POKE_MS = 200;
 // How long the agents keep the debt a tour's step 2 moved onto sandbox-mallory for that tour's 3-cycle (tourHolds),
 // counted from the transfer: a tour stopped before step 4 can be run again within this time.
 export const TOUR_HOLD_MS = 24 * 3600e3;
+// Fix inbox #119: each completed 5-step tour leaves 1 PC (1,000,000 nanoERG) net residue on sandbox-mallory ->
+// sandbox-exact (mallory sells 2 PC and buys 3 PC). Once M>X above any free X>M reaches REBALANCE_THRESHOLD,
+// sandbox-exact signs a balancing bound note X -> M and the two operator agents clear the 2-cycle by set-off, leaving
+// open-tour holds on X>M untouched and keeping M's outstanding debt bounded across arbitrarily many tours.
+export const REBALANCE_THRESHOLD = pc(10);
 // The server signer signs only these: bound notes and their prior acknowledgments (997), set-off slots (998) and
 // transfer slots (999), for a timestamp at most the tracker's maximum age old and at most SIGN_AHEAD_MS ahead. A prior
 // acknowledgment is tracker v3.2's PA (parsePriorAckMessage), every other one an 80-byte note message.
@@ -280,7 +289,7 @@ export class Sandbox {
     // credit notes signed for the deal, for decision D-1), the poke timer, and the signer the core calls.
     this.recordsFile = path.join(dataDir, RECORDS_FILE);
     this.records = loadRecords(this.recordsFile);
-    this.running = false; this.pokeTimer = null; this.again = false; this.mandateMode = null;
+    this.running = false; this.pokeTimer = null; this.again = false; this.mandateMode = null; this.rebalanceTimer = null;
     this.onChange = c => this.changed(c);
     this.signer = Object.freeze({has: id => this.signs(id), signFor: (id, hex, o) => this.signFor(id, hex, o), signHex: (id, hex, o) => this.signFor(id, hex, o)});
   }
@@ -317,8 +326,8 @@ export class Sandbox {
       // the circulation mandate (mandateFor).
       const x = this.participant(handle), m = x?.mandate, target = mandateFor(handle, circulating);
       const drifted = m && Object.entries(target).some(([k, v]) => JSON.stringify(m[k]) !== JSON.stringify(v));
-      if (x && (!m?.expires_at || drifted || Date.parse(m.expires_at) - Date.now() < 7 * 864e5))
-        p.setMandate(x, {...target, expires_at: new Date(Date.now() + MANDATE_DAYS * 864e5).toISOString()}, {by: 'operator'});
+      if (x && (!m?.expires_at || drifted || Date.parse(m.expires_at) - this.now() < 7 * 864e5))
+        p.setMandate(x, {...target, expires_at: new Date(this.now() + MANDATE_DAYS * 864e5).toISOString()}, {by: 'operator'});
       // Its public name, about and offer as this build words them: a record that joined with an earlier text is updated
       // once (setProfile saves and audits only a real change, and only the fields that differ are sent). A refusal is
       // logged; it never stops the agents.
@@ -374,7 +383,7 @@ export class Sandbox {
   }
 
   dealsToday(x, otherId) {
-    const since = Date.now() - 864e5;
+    const since = this.now() - 864e5;
     return Object.values(this.pilot.s.deals).filter(d => (d.payee === x.id || d.payer === x.id) && (d.payer === otherId || d.payee === otherId)
       && Date.parse(d.created_at || d.versions?.[0]?.created_at || 0) > since).length;
   }
@@ -404,7 +413,9 @@ export class Sandbox {
     const decline = reason => this.sign(handle, statements.decline(cur.terms_hash, reason))
       .then(signature => p.decline(x, d.id, {terms_hash: cur.terms_hash, reason, signature}));
     // A rollover (#265) restates an earlier claim with no note; the agents buy and sell jobs paid with new notes only.
+    // So they take no bilateral discharge either (QUEUE 350), whose note is set off against an earlier claim.
     if (isRollover(t)) return decline('I do not take rollover offers (settlement_mode rollover): offer the job without settlement_mode.');
+    if (isDischarge(t)) return decline('I do not take bilateral discharge offers (settlement_mode bilateral_discharge): offer the job without settlement_mode.');
     if (d.payee !== x.id) {
       // Circulating credit: a stranger selling (mode on: anyone but the sandbox agents; mode sandbox: a sandbox
       // participant). Otherwise, and always with circulating credit off, the agent only sells.
@@ -775,9 +786,10 @@ export class Sandbox {
     const p = this.pilot, t = g.terms ?? {}, issuer = p.s.participants[g.issuer]?.handle ?? g.issuer;
     if (termsHash(t) !== g.terms_hash) return 'its terms do not hash to its terms_hash';
     if (!GUARANTEE_PROTOCOLS.includes(t.protocol) || t.network !== NETWORK || t.tracker_nft_id !== p.basis.nft || t.denomination !== p.basis.denomination || t.cap?.unit !== p.unit)
-      return `its terms are not ${GUARANTEE_PROTOCOL} (or valun-guarantee/2) for this network, its tracker and its unit`;
+      return `its terms are not ${GUARANTEE_PROTOCOL} (or valun-guarantee/2 or /3) for this network, its tracker and its unit`;
     if (t.creditor?.id !== x.id || t.creditor?.pubkey !== x.pubkey) return 'its terms do not name me, with my current key, as the creditor';
-    if (t.protocol === 'valun-guarantee/2' && t.scope === 'current_holder_of_deal') {
+    if (isSurety(t) && t.surety_fee?.payer === x.id && feeAmount(t) > 0) return 'its terms name me as the payer of a surety fee, which I do not pay';
+    if (t.protocol !== GUARANTEE_PROTOCOL && t.scope === 'current_holder_of_deal') {
       if (t.covers !== COVERS_PORTABLE_DEAL || t.allocation !== 'fifo') return `it has scope current_holder_of_deal without ${COVERS_PORTABLE_DEAL} and fifo allocation`;
       const d = typeof t.origin_deal_id === 'string' && Object.hasOwn(p.s.deals, t.origin_deal_id) ? p.sweep(p.s.deals[t.origin_deal_id]) : null;
       if (!d || d.payer !== g.issuer || d.payee !== x.id) return `${typeof t.origin_deal_id === 'string' ? t.origin_deal_id.slice(0, 40) : 'origin_deal_id'} is not a deal in which ${issuer} pays me`;
@@ -824,6 +836,92 @@ export class Sandbox {
       return decline(guaranteeRefusalReason(e));
     }
     this.log(`sandbox: ${handle} accepted guarantee ${g.id}: ${who(g.backer)} backs what ${who(g.issuer)} owes it, up to ${amt(g.terms.cap.amount)}`);
+  }
+
+  // Fix inbox #119: periodic signed operator rebalance between sandbox-exact (X) and sandbox-mallory (M). Every completed
+  // 5-step tour leaves 1 PC (1,000,000 nanoERG) net residue on M>X. Whenever M>X above free X>M reaches `threshold`, X
+  // signs a bound note X -> M for the excess and the server-only 2-cycle X>M <-> M>X clears immediately by set-off,
+  // preserving everything tourHolds() reserves on X>M for open tours and keeping every edge exact in the journal.
+  async rebalance({threshold = REBALANCE_THRESHOLD} = {}) {
+    const p = this.pilot;
+    const x = this.participant('sandbox-exact'), m = this.participant('sandbox-mallory');
+    if (!p.circulating || !x?.pubkey || !m?.pubkey || x.status !== 'active' || m.status !== 'active' || p.writeRefusal()) return null;
+    const edgeXM = `${x.pubkey}>${m.pubkey}`, edgeMX = `${m.pubkey}>${x.pubkey}`;
+    // Fast O(1) pre-filter from the edge journal: zero tracker calls during ordinary ticks below threshold.
+    if ((p.s.edges[edgeMX]?.expected_total ?? 0) < threshold) return null;
+    const schedule = ms => {
+      if (!this.running || this.rebalanceTimer) return;
+      this.rebalanceTimer = setTimeout(() => {
+        this.rebalanceTimer = null;
+        if (this.running) this.poke();
+      }, Math.max(25, Math.min(ms + 25, BACKOFF_MAX_MS)));
+      this.rebalanceTimer.unref?.();
+    };
+    return p.serial(async () => {
+      if (!p.circulating || p.writeRefusal()) return null;
+      if (p.transfersOnEdge(edgeXM).length || p.transfersOnEdge(edgeMX).length
+        || p.setoffsOnEdge(edgeXM).length || p.setoffsOnEdge(edgeMX).length
+        || p.pairHoldsNote(edgeXM) || p.pairHoldsNote(edgeMX)) return null;
+      const [xm, mx] = await Promise.all([p.basis.note(x.pubkey, m.pubkey), p.basis.note(m.pubkey, x.pubkey)]);
+      const owesXM = Math.max(0, Number(xm?.amount_collected ?? 0) - Number(xm?.amount_redeemed ?? 0));
+      const owesMX = Math.max(0, Number(mx?.amount_collected ?? 0) - Number(mx?.amount_redeemed ?? 0));
+      const keptXM = this.tourHolds().get(edgeXM) ?? 0;
+      if (owesXM < keptXM) return null;
+      const freeXM = owesXM - keptXM;
+      if (owesMX - freeXM < threshold) return null;
+      const roomX = await this.welcomeRoom(x);
+      const clearAmt = Math.min(owesMX, freeXM + Math.max(0, roomX));
+      const delta = clearAmt - freeXM;
+      if (clearAmt <= 0 || delta < 0) return null;
+      // Ensure both the bound note (residue 997, <= now - 1501 so ts + 1 ending in 998 is <= now - 1500) and the
+      // server-only 2-cycle set-off (residue 998 on both edges) have valid timestamps right now before posting anything.
+      const now = p.now();
+      const priorTotalXM = Number(xm?.amount_collected ?? 0), priorTsXM = Number(xm?.timestamp ?? 0);
+      let noteTs = null;
+      if (delta > 0) {
+        const afterNote = Math.max(priorTsXM, p.liveSetoffTimestamp(edgeXM));
+        const rNote = residueTimestamp(now - 1, BOUND_NOTE_MS, afterNote);
+        if (rNote.timestamp === undefined) { schedule(rNote.ahead_ms ?? 1000); return {deferred_ms: rNote.ahead_ms ?? 1000}; }
+        noteTs = rNote.timestamp;
+      }
+      const afterXM = Math.max(noteTs ?? priorTsXM, p.lastSetoffTimestamp(edgeXM));
+      const afterMX = Math.max(Number(mx?.timestamp ?? 0), p.lastSetoffTimestamp(edgeMX));
+      const rSetXM = novationTimestamp({now, residue: SETOFF_MS, after: afterXM});
+      const rSetMX = novationTimestamp({now, residue: SETOFF_MS, after: afterMX});
+      if (rSetXM.timestamp === undefined || rSetMX.timestamp === undefined) {
+        const wait = Math.max(rSetXM.ahead_ms ?? 0, rSetMX.ahead_ms ?? 0, 50);
+        schedule(wait);
+        return {deferred_ms: wait};
+      }
+      if (delta > 0) {
+        const newTotalXM = priorTotalXM + delta;
+        const noteHex = await p.messageHex({issuer: x.pubkey, recipient: m.pubkey, total: newTotalXM, timestamp: noteTs});
+        const priorHex = await p.messageHex({issuer: x.pubkey, recipient: m.pubkey, total: priorTotalXM, prior_timestamp: priorTsXM, timestamp: noteTs});
+        const op = `rebalance:${noteTs}`;
+        const sig = await this.signFor(x.id, noteHex, {op});
+        const priorSig = await this.signFor(x.id, priorHex, {op});
+        const r = await p.basis.api('POST', '/notes', {
+          issuer_pubkey: x.pubkey, recipient_pubkey: m.pubkey, amount: newTotalXM, timestamp: noteTs, signature: sig,
+          tracker_nft_id: p.basis.nft, denomination: p.basis.denomination,
+          prior_signature: priorSig, prior_total: priorTotalXM, prior_timestamp: priorTsXM,
+        });
+        const rb = await p.basis.note(x.pubkey, m.pubkey);
+        if (!rb || rb.signature !== sig || Number(rb.amount_collected) !== newTotalXM || rb.timestamp !== noteTs) {
+          throw sandboxError('rebalance_note_failed', `tracker did not record rebalance note (HTTP ${r?.status ?? '–'})`);
+        }
+        appendEntries(p, [{kind: 'issue', ref: `rebalance:${noteTs}`, issuer_pubkey: x.pubkey, recipient_pubkey: m.pubkey,
+          delta, total_after: newTotalXM, timestamp: noteTs, signature: sig}]);
+        p.save();
+        p.store.audit({type: 'sandbox.rebalance_note', issuer: x.id, recipient: m.id, delta, total_after: newTotalXM, timestamp: noteTs});
+      }
+      const pkg = {
+        edges: [{edge: edgeXM, decrease: clearAmt}, {edge: edgeMX, decrease: clearAmt}],
+        cycles: [{edges: [edgeXM, edgeMX], length: 2, amount: clearAmt}],
+      };
+      const o = await p.createSetoff(pkg, {source: 'rebalance', runId: `rn_${crypto.randomBytes(8).toString('hex')}`});
+      this.log(`sandbox: rebalanced M>X by ${amt(clearAmt)} (note +${amt(delta)}, setoff ${o?.id ?? o?.skipped}: ${o?.state ?? o?.skipped})`);
+      return {cleared: o?.state === 'applied' ? clearAmt : 0, note_delta: delta, setoff_id: o?.id ?? null, state: o?.state ?? o?.skipped ?? null};
+    });
   }
 
   // ---------- the loop ----------
@@ -891,6 +989,10 @@ export class Sandbox {
           }
         }
       }
+      if (this.pilot.circulating) {
+        try { await this.pilot.serial(() => this.pilot.applyReadySetoffs()); } catch { /* logged by setoff */ }
+        try { await this.rebalance(); } catch (e) { this.log(`sandbox: rebalance: ${e.code || e.message}`); }
+      }
     } finally {
       this.busy = false;
       if (this.again) { this.again = false; this.poke(); }
@@ -933,6 +1035,7 @@ export class Sandbox {
     this.running = false;
     clearInterval(this.timer); clearInterval(this.renew);
     if (this.pokeTimer) { clearTimeout(this.pokeTimer); this.pokeTimer = null; }
+    if (this.rebalanceTimer) { clearTimeout(this.rebalanceTimer); this.rebalanceTimer = null; }
     this.pilot.changeListeners?.delete(this.onChange);
   }
 }

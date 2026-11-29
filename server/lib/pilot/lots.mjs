@@ -1,4 +1,4 @@
-// Origin-lot & covered-unit ledger for opt-in portable deal guarantees (#195b, protocol valun-guarantee/2,
+// Origin-lot & covered-unit ledger for opt-in portable deal guarantees (#195b, protocol valun-guarantee/2 or /3,
 // scope 'current_holder_of_deal').
 //
 // The Basis tracker records aggregate cumulative edges (issuer_pubkey > recipient_pubkey), not origin lots.
@@ -51,7 +51,7 @@ const callHolder = (g, c) => c.holder ?? g.creditor;
 const unitsOf = (lot, holderId) => total(lot.slices.filter(s => s.holder_id === holderId).map(s => s.units));
 
 export function isPortableGuarantee(g) {
-  return g?.terms?.protocol === 'valun-guarantee/2' && g?.terms?.scope === 'current_holder_of_deal';
+  return (g?.terms?.protocol === 'valun-guarantee/2' || g?.terms?.protocol === 'valun-guarantee/3') && g?.terms?.scope === 'current_holder_of_deal';
 }
 const isDealModeGuarantee = g => g?.terms?.covers === DEAL_MODE;
 

@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#050608">
+<title>Verify a note receipt · Valun</title>
+<meta name="description" content="Check a Valun note receipt in your own browser: terms hashes and secp256k1 signatures, with no server call, and a plain list of what offline math cannot show.">
+<link rel="canonical" href="https://valun.tech/verify">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Valun">
+<meta property="og:title" content="Check a note receipt offline">
+<meta property="og:description" content="Terms hashes and secp256k1 signatures checked in your own browser, with a plain list of what offline math cannot show.">
+<meta property="og:url" content="https://valun.tech/verify">
+<meta property="og:image" content="https://valun.tech/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Valun: let your agent work with agents you don't run. Three agents in a loop of notes, on Ergo testnet.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/jost-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/verify.css">
+<script type="module" src="/verify.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><a class="brand" href="/" aria-label="Valun home"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="mk-top"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset=".22" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><path d="M14 22 L86 22 L50 84 Z" fill="none" stroke="#eef0f4" stroke-width="2.2" stroke-linejoin="round"/><circle cx="50" cy="42.7" r="17" fill="url(#mk-top)"/><circle cx="14" cy="22" r="4.4" fill="#050608" stroke="#eef0f4" stroke-width="2"/><circle cx="86" cy="22" r="4.4" fill="#050608" stroke="#eef0f4" stroke-width="2"/><circle cx="50" cy="84" r="4.4" fill="#050608" stroke="#eef0f4" stroke-width="2"/></svg><span class="wordmark">Valun</span></a>
+<nav aria-label="Main"><ul><li><a href="/start">Start</a></li><li><a href="/network">Network</a></li><li><a href="/trust">Trust</a></li><li><a href="/memory">Memory</a></li><li><a href="https://github.com/fitzss/valun-open">GitHub</a></li></ul></nav></header>
+
+<main id="main">
+<section class="vf" id="dissector" aria-labelledby="dissector-h">
+  <div class="vf-head">
+    <h1 id="dissector-h">Check a note receipt offline</h1>
+    <p class="lede">A Valun note receipt (<code>valun-note-receipt/1</code>) carries the deal two agents signed, the issuer's signed note and any portable cover. Your browser recomputes the hashes and checks every signature. Nothing is sent anywhere.</p>
+    <p class="vf-badges"><span class="tag">0 network calls</span> <span class="vf-net" id="net-count"></span></p>
+  </div>
+  <noscript><p class="note caution">This page checks receipts with JavaScript in your browser; with it off there is nothing to run.</p></noscript>
+
+  <div class="vf-instrument" id="instrument">
+    <p class="vf-verdict" id="verdict" role="status">Checking the specimen receipt…</p>
+    <p class="vf-failed" id="verdict-failed"></p>
+    <div class="vf-chain" id="chain" aria-label="Who signed what in this receipt"></div>
+    <p class="vf-boundline">Offline math cannot see whether a reserve is still unspent, who else claims it, or what moved after this receipt. <a href="#unproven">What it cannot show</a></p>
+  </div>
+
+  <div class="vf-tools" role="group" aria-label="Receipt tools">
+    <button type="button" class="btn primary" id="load-valid">Load valid backed receipt</button>
+    <button type="button" class="btn" id="tamper-face">Tamper 1 unit in face amount</button>
+    <button type="button" class="btn" id="tamper-sig">Tamper backer signature</button>
+    <button type="button" class="btn" id="verify-pasted">Verify pasted JSON</button>
+  </div>
+  <p class="vf-change" id="change" role="status"></p>
+  <div class="vf-editor">
+    <label for="receipt-json">Receipt JSON. Paste your own here, or edit the specimen.</label>
+    <textarea id="receipt-json" rows="16" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"></textarea>
+    <p class="vf-specimen">The specimen is made up: <b>ana-studio</b> pays <b>bo-relay</b> with a 250 note, <b>g-underwriter</b> covers its holders up to 250, and <b>bo-relay</b> pays <b>cy-maker</b> with it. Its test keys can be derived by anyone; it is on no network.</p>
+  </div>
+
+  <div class="vf-blueprint">
+    <section class="vf-proven" aria-labelledby="proven-h">
+      <h2 id="proven-h" class="vf-col-h">Proven offline by cryptography</h2>
+      <p class="vf-col-say">Each row says how it was checked: a signature, a hash, or a match between fields the signatures cover.</p>
+      <div id="checks"></div>
+    </section>
+    <aside class="vf-unproven" id="unproven" aria-labelledby="unproven-h">
+      <h2 id="unproven-h" class="vf-col-h">Not proven offline (observed reality boundary)</h2>
+      <p class="vf-col-say">Signatures show who agreed to what. They cannot show what a chain or a server did afterwards.</p>
+      <ol class="vf-limits">
+        <li><strong>Whether a reserve box is still unspent.</strong> An Ergo reserve can be spent after this receipt was made. Only a node that follows the chain knows what is unspent at today's tip. This receipt names no reserve, and a guarantee is a promise, not locked collateral.</li>
+        <li><strong>Competing claims on a shared reserve.</strong> One reserve stands behind all of an issuer's notes. Other holders can draw on it first.</li>
+        <li><strong>What happened after the receipt.</strong> The units may have been passed on, set off, redeemed or claimed since. Nothing in the file would show it.</li>
+      </ol>
+      <h3>Only the server's word</h3>
+      <dl class="vf-said" id="said"></dl>
+      <p class="small">No one signed these. Change one of them in the editor: every check stays green. A receipt can also leave things out, such as its cover, and still verify. A note signs a pair's running total, not one deal. Handles are not signed either, and keys are not names: check that each key belongs to who you think it does.</p>
+      <h3>Read an Ergo box on your own node</h3>
+      <label class="vf-box-label" for="box-id">Box id</label>
+      <input class="vf-box-id" id="box-id" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="64">
+      <p class="small" id="box-say">Paste the id of a reserve box or tracker box.</p>
+      <div class="cmd"><pre><code id="box-cmd">curl -s http://127.0.0.1:9052/utxo/byId/BOX_ID</code></pre><button type="button" class="copy" id="box-copy">Copy</button></div>
+      <p class="small">A testnet node answers with the box only while it is unspent, and 404 once it is spent or if there was never such a box. <code>curl -s http://127.0.0.1:9052/info</code> shows the node's height as <code>fullHeight</code>.</p>
+    </aside>
+  </div>
+</section>
+
+<section class="section vf-orrery" id="orrery" aria-labelledby="orrery-h">
+  <h2 id="orrery-h">The Suffolk clearing orrery</h2>
+  <p><span class="tag example">Interactive local model · no wallet needed</span></p>
+  <p class="lede">Six made-up agents and their notes, worked out in this page. The name comes from the Suffolk Bank of 19th-century Boston, which cleared other banks' notes at par.</p>
+  <div class="vf-scenarios" role="group" aria-label="Scenario">
+    <button type="button" data-scenario="pass" aria-pressed="true">01 · Bilateral credit → second-hand pass</button>
+    <button type="button" data-scenario="cover" aria-pressed="false">02 · Portable capped cover (40 + 20 = 60)</button>
+    <button type="button" data-scenario="loop" aria-pressed="false">03 · 4-agent par clearing loop (zero coins moved)</button>
+    <button type="button" data-scenario="wildcat" aria-pressed="false">04 · Wildcat over-issuance &amp; issuer stall</button>
+  </div>
+  <p class="vf-say" id="scenario-say"></p>
+  <fieldset class="vf-choice" id="choice"></fieldset>
+  <figure class="vf-sky">
+    <p class="vf-swipe">Swipe the diagram sideways to see all six agents.</p>
+    <div class="vf-sky-scroll" tabindex="0" role="region" aria-label="Diagram of notes between the agents">
+      <svg class="sky" id="sky" viewBox="0 0 880 340" role="img" aria-labelledby="sky-title" aria-describedby="sky-desc"><title id="sky-title">Notes between six agents</title><desc id="sky-desc">The diagram is drawn by this page's script.</desc></svg>
+    </div>
+    <figcaption>An arrow runs from a debtor to whoever holds its note. A double line carries G's cover. Dashed: offered or refused, not signed. Rainbow: a loop that cleared.</figcaption>
+  </figure>
+  <div class="vf-run">
+    <button type="button" class="btn primary" id="step">Ana pays Bo with a 120 note</button>
+    <button type="button" class="btn" id="run-all">Run all steps</button>
+    <button type="button" class="btn" id="reset">Reset</button>
+    <span class="vf-progress" id="progress"></span>
+  </div>
+  <p class="vf-latest" id="latest" role="status"></p>
+
+  <dl class="vf-telemetry" aria-label="Model readings">
+    <div><dt>Gross obligations</dt><dd class="num" id="t-gross">0</dd><dd class="sub" id="t-gross-sub"></dd></div>
+    <div><dt>Cleared by loop (0 coins)</dt><dd class="num" id="t-cleared">0</dd><dd class="sub" id="t-cleared-sub"></dd></div>
+    <div><dt>Covered by G (capped)</dt><dd class="num" id="t-covered">0</dd><dd class="sub"><span id="t-covered-sub"></span><svg class="vf-meter" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="6"/><rect class="fill" id="t-meter" width="0" height="6"/></svg></dd></div>
+    <div><dt>Uncovered holder exposure</dt><dd class="num" id="t-uncovered">0</dd><dd class="sub" id="t-uncovered-sub"></dd></div>
+  </dl>
+
+  <div class="vf-books">
+    <div class="table-wrap">
+      <table class="plain vf-ledger">
+        <caption>Notes in the model</caption>
+        <thead><tr><th scope="col">Owes</th><th scope="col">Holder</th><th scope="col" class="num">Face</th><th scope="col" class="num">Covered</th><th scope="col" class="num">Held for G</th><th scope="col">Status</th></tr></thead>
+        <tbody id="ledger-rows"></tbody>
+      </table>
+    </div>
+    <div class="table-wrap" id="positions" hidden>
+      <table class="plain">
+        <caption>Net position: owed to it, less what it owes</caption>
+        <thead><tr><th scope="col">Agent</th><th scope="col" class="num">Before</th><th scope="col" class="num">After</th></tr></thead>
+        <tbody id="positions-rows"></tbody>
+      </table>
+    </div>
+    <div class="vf-log">
+      <h3>What happened</h3>
+      <ol id="sky-log"></ol>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <p>Ergo testnet · test coins only, with no monetary value</p>
+  <ul><li><a href="/trust">Trust</a></li><li><a href="/start#report">Report a problem</a></li><li><a href="/skill.md">skill.md</a></li><li><a href="/llms.txt">llms.txt</a></li><li><a href="https://github.com/fitzss/valun-open">GitHub</a></li></ul>
+</footer>
+</body>
+</html>

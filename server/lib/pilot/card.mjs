@@ -33,7 +33,7 @@ import {NETWORK, PUBLIC_ORIGIN, amt} from './units.mjs';
 import {AGENT_HANDLE_RE, agentPageShown, recordOf} from './agents.mjs';
 import {PUBLIC_VOUCHES_SHOWN} from './guarantees.mjs';
 import {statusClass} from './status.mjs';
-import {isRollover, addedDebt} from './rollover.mjs';
+import {isRollover, isDischarge, addedDebt} from './rollover.mjs';
 import {keyReserveNow} from './reserves-view.mjs';
 
 export const CARD_VERSION = 1;
@@ -202,12 +202,41 @@ export function coverFor(pilot, p, payee, {deal = null, deliverBy = null, ledger
   });
   const hidden = new Set(gs.filter((g, i) => !vouchPublic(pilot, g) && guarantees[i].for_this_deal > 0).map(g => g.backer)).size;
   const named = [...new Set(guarantees.filter(g => g.backer?.handle && g.for_this_deal > 0).map(g => `@${g.backer.handle}`))];
-  const heldCovered = sum(guarantees, g => g.currently_covered_for_you ?? 0);
   const youHold = typeof book?.owedBetween === 'function' && ledger ? book.owedBetween(p.id, payee.id, ledger) : 0;
+  const heldByOrigin = new Map();
+  for (const g of guarantees) if ((g.currently_covered_for_you ?? 0) > 0) {
+    const oid = g.origin_deal_id ?? g.guarantee_id;
+    const lotFace = ledger && g.origin_deal_id && pilot.s.origin_lots?.[g.origin_deal_id]
+      ? Math.max(0, pilot.s.origin_lots[g.origin_deal_id].face - (typeof book?.claimedOnDeal === 'function' ? book.claimedOnDeal(g.origin_deal_id) : 0))
+      : Infinity;
+    heldByOrigin.set(oid, Math.min(lotFace, (heldByOrigin.get(oid) ?? 0) + g.currently_covered_for_you));
+  }
+  const rawHeldCovered = [...heldByOrigin.values()].reduce((a, n) => a + n, 0);
+  const heldCovered = ledger ? Math.min(rawHeldCovered, youHold) : rawHeldCovered;
   let otherCreditorInfo = null, heldUnbackedInfo = null;
   if (!gs.length && allOnIssuer.length) {
     const otherRemaining = sum(allOnIssuer, g => remainingOf(pilot, g));
-    const otherCoveredNow = ledger ? sum(allOnIssuer, g => book.currentlyCoveredDebt(g, ledger)) : 0;
+    let otherCoveredNow = 0;
+    if (ledger && book) {
+      const byCred = new Map(), byOrigin = new Map();
+      for (const g of allOnIssuer) {
+        const cov = book.currentlyCoveredDebt(g, ledger);
+        if (!(cov > 0)) continue;
+        if (book.isPortable(g)) {
+          const oid = g.terms.origin_deal_id;
+          const lotFace = pilot.s.origin_lots?.[oid]
+            ? Math.max(0, pilot.s.origin_lots[oid].face - (typeof book.claimedOnDeal === 'function' ? book.claimedOnDeal(oid) : 0))
+            : Infinity;
+          byOrigin.set(oid, Math.min(lotFace, (byOrigin.get(oid) ?? 0) + cov));
+        } else {
+          const debtAmt = book.owedBetween(p.id, g.creditor, ledger);
+          byCred.set(g.creditor, Math.min(debtAmt, (byCred.get(g.creditor) ?? 0) + cov));
+        }
+      }
+      const pKeys = pilot.keysOf(p), payeeKeys = pilot.keysOf(payee);
+      const otherDebtTotal = ledger.filter(l => pKeys.has(l.issuer_pubkey) && !payeeKeys.has(l.recipient_pubkey)).reduce((a, l) => a + l.outstanding, 0);
+      otherCoveredNow = Math.min(otherDebtTotal, [...byCred.values(), ...byOrigin.values()].reduce((a, n) => a + n, 0));
+    }
     const portableOthers = allOnIssuer.filter(g => book.isPortable(g)).length;
     const creditorOnlyOthers = allOnIssuer.length - portableOthers;
     const countWords = allOnIssuer.length === 1 ? '1 active guarantee' : `${allOnIssuer.length} active guarantees`;
@@ -339,6 +368,8 @@ function declineReason(pilot, e, {p, payee, amount, mandate, room}) {
     case 'may_issue_credit': return 'Its owner has not allowed it to pay with notes.';
     // A rollover refused because the owner reviews deliveries (#265): that setting is private, so no reason is given.
     case 'review_deliveries': return 'It cannot agree to this rollover as things stand.';
+    // A bilateral discharge refused because the owner allows no set-offs (QUEUE 350): private too.
+    case 'auto_clear': return 'It cannot agree to this discharge as things stand.';
     case 'max_issue_per_deal': return `Over its limit per deal: ${amt(amount)} is more than the ${amt(mandate.per_deal)} a deal its owner allows.`;
     case 'max_issue_outstanding': return room.without_deal != null
       ? `Over its budget: leaving this deal out it has ${amt(room.without_deal)} of ${amt(mandate.outstanding_cap)} left, less than ${amt(amount)}.`
@@ -430,7 +461,7 @@ async function payeeSideOf(pilot, p, payee, amount, {ledger, deal, step, deliver
   let chk;
   try {
     chk = await pilot.checkMandate(Q, 'payee', p.id, amount, {ledger,
-      ...(deal ? {excludeDealId: deal.id, dealId: deal.id, debtFrom: Date.parse(pilot.current(deal).terms.deliver_by), rollover: isRollover(pilot.current(deal).terms)} : deliverBy !== null ? {debtFrom: deliverBy} : {})});
+      ...(deal ? {excludeDealId: deal.id, dealId: deal.id, debtFrom: Date.parse(pilot.current(deal).terms.deliver_by), rollover: isRollover(pilot.current(deal).terms), discharge: isDischarge(pilot.current(deal).terms)} : deliverBy !== null ? {debtFrom: deliverBy} : {})});
   } catch (e) {
     if (e?.code !== 'mandate_exceeded') throw e;
     // An ended self-serve mandate where the payee's agent does not act at the step: its next request renews it.
@@ -510,7 +541,7 @@ async function payerSideOf(pilot, p, payee, amount, {ledger, card, deal, step}) 
   else if (amount > PRICE_CAP) refusal = refuse('network_limit');
   else if (step === 'payer_proposes' && pilot.atOpenOfferLimit(p)) refusal = refuse('too_many_open_offers');
   else {
-    try { chk = await pilot.checkMandate(P, 'payer', payee.id, amount, {ledger, views, ...(deal ? {excludeDealId: deal.id, rollover: isRollover(pilot.current(deal).terms)} : {})}); }
+    try { chk = await pilot.checkMandate(P, 'payer', payee.id, amount, {ledger, views, ...(deal ? {excludeDealId: deal.id, rollover: isRollover(pilot.current(deal).terms), discharge: isDischarge(pilot.current(deal).terms)} : {})}); }
     catch (e) { if (e?.code !== 'mandate_exceeded') throw e; refusal = e; }
   }
   const needsOwner = !refusal && (deal ? ownerDecides(pilot, deal, p, chk) : !!chk.needsOwner);
@@ -525,7 +556,7 @@ async function payerSideOf(pilot, p, payee, amount, {ledger, card, deal, step}) 
     ...(P !== p && mandateEnded(pilot, p) ? [`Its mandate ended at ${mandate.expires_at} with its sandbox time: it is a self-serve agent, and its agent's own request at this step renews both.`] : []),
     ...ownerWords(pilot, p, {deal, chk, waits: needsOwner})];
   const verdict = refusal ? 'decline' : needsOwner ? 'ask_owner' : 'accept';
-  const refusedBy = refusal?.extra?.rule === 'review_deliveries' ? null : refusal?.extra?.rule ?? null;      // private (#265)
+  const refusedBy = ['review_deliveries', 'auto_clear'].includes(refusal?.extra?.rule) ? null : refusal?.extra?.rule ?? null;      // private (#265, QUEUE 350)
   return {side: {verdict, rule: refusal ? refusedBy : needsOwner ? 'approve_above' : null, reasons}, P, room};
 }
 

@@ -361,6 +361,12 @@ test('the cover, as the payee sees it: the active guarantees of the payer\'s not
   c = await checkPayer(pilot, amy, {amount: 1, payee: dan, showCover: true});
   assert.deepEqual(c.cover, {covered: 0, for_other_deals: 2, guarantees: [{guarantee_id: gd.id, backer: null, remaining: 2, for_this_deal: 0}]});
   assert.deepEqual(coverOf(c), ['No guarantee covers a new deal for you: a guarantee with 2 PC left covers only particular deals.']);
+  // Overlapping guarantees on the same debt (fix inbox #120): summed guarantee shares are capped at the debt's face amount.
+  pilot.s.guarantees[gd.id].state = 'released';
+  const gOverlap = w.guarantee(cy, amy, bob, 4);
+  const cOverlap = await checkPayer(pilot, amy, {amount: 1, payee: dan, showCover: true});
+  assert.equal(cOverlap.cover.other_creditor_guarantees.currently_covered_debt, 4, 'capped at amy->bob debt face (4), not 3+1+4=8');
+  pilot.s.guarantees[gOverlap.id].state = 'released';
 });
 
 test('the cover is the payee\'s own business: shown only to a check sent with the payee\'s token (agent or owner), never cached for anyone else', async () => {

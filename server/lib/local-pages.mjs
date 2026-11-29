@@ -180,6 +180,10 @@ export const LOCAL_EDITS = Object.freeze({
   },
   // The record's evidence (/memory).
   'memory.html': origin => [...selfLinks(origin, '/memory'), FOOTER],
+  // The receipt checker (/verify): its checks need no server and no chain, so only the box read is marked.
+  'verify.html': origin => [...selfLinks(origin, '/verify'),
+    {from: '<h3>Read an Ergo box on your own node</h3>', to: `<h3>Read an Ergo box on your own node</h3>\n      ${note('This local server has no chain, so its receipts name no box and nothing here can be read on one. A receipt from the public network is checked here all the same: its signatures need no server.')}`},
+    FOOTER],
   // /start: this server's own page, which names the origin as {origin} (scripts/build-local-docs.mjs).
   'start-local.html': origin => [{all: '{origin}', to: esc(origin)}],
   // The maintainers page (/maintainers, lib/pilot/agents.mjs renderMaintainersPage), as rendered.

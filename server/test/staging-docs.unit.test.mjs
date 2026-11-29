@@ -252,7 +252,7 @@ test('withOrigin matches https://valun.tech as a whole host only; joinsNamingSer
 // a rewrite would turn the preview image and the fonts into text and corrupt them.
 test('staging and the testnet serve every other file of public/ byte for byte: the scripts, styles, the attacks report, the preview image, the mark and the fonts', () => {
   for (const [name, run] of Object.entries(runs)) {
-    assert.equal(run.assets.length, 24, name);
+    assert.equal(run.assets.length, 26, name);
     for (const a of run.assets) {
       assert.equal(a.status, 200, `${name} ${a.route}`);
       assert.ok(bytes(a.body).equals(file(a.file)), `${name} ${a.route}: the bytes of public/${a.file}`);

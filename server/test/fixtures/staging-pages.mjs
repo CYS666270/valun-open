@@ -55,6 +55,7 @@ const PAGES = [
   // A local server (VALUN_ENVIRONMENT=local, test/local-mode.unit.test.mjs) runs no desk: its / is the landing.
   {route: '/', file: LOCAL ? 'home.html' : 'index.html'}, {route: '/pilot', file: 'pilot.html'}, {route: '/pilot/', file: 'pilot.html'},
   {route: '/network', file: 'network.html'}, {route: '/home', file: 'home.html'}, {route: '/memory', file: 'memory.html'},
+  {route: '/verify', file: 'verify.html'}, {route: '/verify/', file: 'verify.html'},
   {route: '/start', file: START}, {route: '/start/', file: START}, {route: '/trust', file: 'trust.html'}, {route: '/trust/', file: 'trust.html'},
   {route: '/', host: 'valun.tech', file: 'home.html'},
   {route: '/maintainers', render: renderMaintainersPage},
@@ -105,7 +106,7 @@ try {
   out.assets = [];
   for (const f of ['app.js', 'styles.css', 'pilot.js', 'pilot.css', 'network.js', 'network.css', 'who.js', 'home.js', 'home.css', 'loop.css', 'site.css', 'story.css',
     'story.js', 'trust.css', 'trust.js', 'start.css', 'start.js', 'memory.js', 'memory.css', 'evidence-attacks.json', 'og.png', 'favicon.svg', 'fonts/jost-latin.woff2',
-    'fonts/jetbrains-mono-latin-400.woff2']) {
+    'fonts/jetbrains-mono-latin-400.woff2', 'verify.css', 'verify.js']) {
     const r = await get(withPilot, `/${f}`);
     out.assets.push({route: `/${f}`, file: f, status: r.status, type: r.type, length: r.length, body: r.body.toString('base64')});
   }

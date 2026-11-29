@@ -274,6 +274,16 @@ export function balanced(edges) {
   return [...net.values()].every(v => v === 0);
 }
 
+// The package of the two-party set-off that cancels `amount` of what issuer key `a` owes key `b` against `amount` of what
+// `b` owes `a` (a bilateral discharge, lib/pilot/rollover.mjs; as packageCycles gives a 2-cycle). `states`: the two
+// edges' EdgeStates ({total, timestamp, signature}) as read, a>b first. It is not chosen by the search: the parties'
+// agreed terms ask for these two edges.
+export function bilateralPackage(a, b, amount, [stateAB, stateBA]) {
+  const ab = edgeKeyOf(a, b), ba = edgeKeyOf(b, a);
+  const edges = [{edge: ab, from: a, to: b, decrease: amount, state: stateAB}, {edge: ba, from: b, to: a, decrease: amount, state: stateBA}];
+  return {edges, members: [a, b], cycles: [{edges: [ab, ba], length: 2, amount}], amount: 2 * amount, set_id: edgeSetId([ab, ba])};
+}
+
 // Proposals for one trigger, from candidate cycles: cycles in a cooldown are left out (the edge set after an expiry or
 // a failure; a member and the edge set after its refusal); with `requirePresence`, so is every cycle with a member the
 // server does not run that is not present (seen within 10 minutes). The rest are selected (e) and packaged (f); then
@@ -459,7 +469,9 @@ export function metrics({now, unit = 'PC', engine = null, snapshot = {edges: []}
 // ---------------------------------------------------------------------------------------------------------------
 // The engine. `pilot` provides: circulating, now(), serial(fn), clearingSnapshot(), clearingPlanState() ({cooldowns,
 // collecting, collectingTotal}), createSetoff(pkg, {source, runId, limits}) (with the lock held), recordClearingRun(run),
-// setoffHousekeeping() and applyReadySetoffs() (with the lock held), applyReadySetoff(id). Triggers:
+// setoffHousekeeping() and applyReadySetoffs() (with the lock held), applyReadySetoff(id), and proposeDischarges() (it
+// takes the lock itself: the set-offs of pending bilateral discharges are opened again, before any search, at every tick
+// and run). Triggers:
 //   afterChange(keys)  every journal increase (a credit note, an incoming transfer), with the caller's lock held: the
 //                      widest cycle through each raised edge (cycleThrough); at most 2 proposals, only of cycles whose
 //                      members the server runs or are present;
@@ -567,6 +579,7 @@ export class Clearing {
       if (!pilot.circulating) return null;
       const runId = Clearing.runId(), at = this.now();
       await pilot.serial(() => pilot.setoffHousekeeping());
+      await pilot.proposeDischarges?.();
       const g = eligibleGraph(await pilot.clearingSnapshot()), pg = presentGraph(g);
       const found = boundedCycles(pg, {order: runOrder(runId, [...pg.nodes.keys()]), maxLen: this.limits.max_cycle_length,
         maxExpansions: this.limits.max_expansions, maxCycles: this.limits.max_cycles});
@@ -593,6 +606,7 @@ export class Clearing {
       if (!pilot.circulating) return null;
       await pilot.serial(() => pilot.setoffHousekeeping());
       await pilot.serial(() => pilot.applyReadySetoffs());
+      await pilot.proposeDischarges?.();
       const due = this.lastBatchAt === null || this.now() - this.lastBatchAt >= this.intervalMs;
       return reason !== 'interval' || due ? this.run(reason) : null;
     })().finally(() => { this.ticking = null; });

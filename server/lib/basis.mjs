@@ -103,8 +103,10 @@ export class BasisError extends Error {
 // allows, has). A runtime without it, or such an amount written as anything but plain digits, is refused (BasisError),
 // never read as a rounded Number. Other numbers (timestamps, heights) are read as JSON.parse reads them. EXACT_AMOUNTS
 // are the u64 amounts of a note in GET /notes (basis_server SerializableIouNoteWithAge and NoteConfirmationSummary, the
-// same in tracker v4.4).
-const EXACT_AMOUNTS = new Set(['amount_collected', 'amount_redeemed', 'confirmed_total_debt', 'pending_total_debt', 'redeemable_amount']);
+// same in tracker v4.4), and those of a single note's confirmation.reserve (the tracker change of #235; fix inbox #237:
+// a page shows them).
+const EXACT_AMOUNTS = new Set(['amount_collected', 'amount_redeemed', 'confirmed_total_debt', 'pending_total_debt', 'redeemable_amount',
+  'available_amount', 'reserve_value', 'dedicated_amount', 'remainder_kept']);
 export function exactAmounts(text) {
   return JSON.parse(text, (key, value, context) => {
     if (!EXACT_AMOUNTS.has(key) || typeof value !== 'number') return value;

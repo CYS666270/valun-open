@@ -45,6 +45,8 @@ test('the 13th join within an hour from one address is refused, and a restart do
   assert.equal(e.message, 'at most 12 sandbox joins per hour from one address (an IPv4 address, or an IPv6 /48)');
   // The oldest of the 12 stops counting an hour after it was made: 12 s have passed since.
   assert.equal(e.extra.retry_after_ms, 3600e3 - 12_000);
+  assert.equal(e.extra.retry_after_seconds, 3600 - 12);
+  assert.equal(e.extra.resets_at, new Date(clock.t + 3600e3 - 12_000).toISOString());
   // Another address is not affected.
   await join(p, B);
 
@@ -145,6 +147,8 @@ test('one host rotating across ten /48s: the 41st join within an hour from all a
   assert.equal(e.status, 429);
   // The oldest of the 40 stops counting an hour after it was made: 40 s have passed since.
   assert.equal(e.extra.retry_after_ms, 3600e3 - 40_000);
+  assert.equal(e.extra.retry_after_seconds, 3600 - 40);
+  assert.equal(e.extra.resets_at, new Date(clock.t + 3600e3 - 40_000).toISOString());
   assert.equal(e.message, 'the sandbox takes at most 40 new participants an hour from all addresses; try again in 60 min');
   assert.equal(p.s.sandbox_joins.length, 40, 'the refused join recorded nothing');
 

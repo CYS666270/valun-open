@@ -1,8 +1,8 @@
 // Per-note offline verifiable receipt (#231, protocol valun-note-receipt/1): what a stranger C needs to judge one slice
 // of one origin lot before taking it as payment (pay_with): the deal agreement both parties signed, the issuer's Basis
-// signature of the note, any portable guarantee (valun-guarantee/2) with its signatures, and this server's own unsigned
-// statement about the slice. The clients check the signatures offline (valun.verify_note_receipt, verifyNoteReceipt);
-// everything else in a receipt is the server's word.
+// signature of the note, any portable guarantee (valun-guarantee/2 or /3) with its signatures, and this server's own
+// unsigned statement about the slice (for a /3 one, also its fresh read of the collateral the terms name). The clients
+// check the signatures offline (valun.verify_note_receipt, verifyNoteReceipt); everything else is the server's word.
 //
 // One receipt: one origin lot (lib/pilot/lots.mjs; the lot of a deal's issued note) and one holder's slice of it.
 //
@@ -17,6 +17,7 @@
 // 'parties': the proof fields are null and the receipt says it is incomplete. A signed JSON object cannot be redacted, so
 // it is whole or absent. Outside this, a deal's terms are seen by its two parties only (and the operator), and a check
 // deal's description holds the work it pasted.
+// A /3 guarantee's terms also name its fee payer, whose consent is needed like a signer's.
 // Never in a receipt: delivery content, owner decisions, mandates, tokens, other holders' slices or calls.
 import {NETWORK} from './units.mjs';
 import {statusClass} from './status.mjs';
@@ -24,6 +25,7 @@ import {PilotError} from './core.mjs';
 import {edgeKey} from './journal.mjs';
 import {isPortableGuarantee, holderUnclaimedCovered, syncOriginLotRedemptions, previewHolderLots, holderLotMovable, reconciledPair} from './lots.mjs';
 import {COVERS, COVERS_DEALS} from './guarantees.mjs';
+import {isSurety, observeCollateral} from './surety.mjs';
 
 export const RECEIPT_PROTOCOL = 'valun-note-receipt/1';
 export const RECEIPT_DISCLOSURE_LEVELS = Object.freeze(['parties', 'offerees', 'public']);
@@ -149,11 +151,15 @@ function backingOf(pilot, {lot, holderId, slice, viewer, access}) {
     .filter(x => x.units > 0)
     .sort((a, b) => b.units - a.units || cmp(a.g.id, b.g.id));
   if (portable.length) {
-    const {g, units} = portable[0];
-    const open = mayDisclose(pilot, {signers: [g.backer, g.issuer, g.creditor], seesAlready: !!viewer && book.visibleTo(g, viewer), access, holderId});
+    const {g, units} = portable[0], surety = isSurety(g.terms);
+    const signers = [g.backer, g.issuer, g.creditor, ...(surety ? [g.terms.surety_fee.payer] : [])];
+    const open = mayDisclose(pilot, {signers, seesAlready: !!viewer && book.visibleTo(g, viewer), access, holderId});
     return {
-      backing: {type: 'portable_guarantee_v2', terms: open ? structuredClone(g.terms) : null, terms_hash: open ? g.terms_hash : null,
-        offer_signature: open ? g.offer.signature : null, accept_signature: open ? g.acceptance.signature : null, covered_units: units},
+      // collateral_observation (noteReceipt fills it) is unsigned, apart from the signed terms; it names the box, so it
+      // goes only where the terms do.
+      backing: {type: surety ? 'portable_guarantee_v3' : 'portable_guarantee_v2', terms: open ? structuredClone(g.terms) : null, terms_hash: open ? g.terms_hash : null,
+        offer_signature: open ? g.offer.signature : null, accept_signature: open ? g.acceptance.signature : null, covered_units: units,
+        ...(surety ? {collateral_observation: null} : {})},
       state: g.state, covered: units, others: portable.length - 1,
     };
   }
@@ -198,7 +204,7 @@ function buildReceipt(pilot, {dealId, holderId, viewer, ledger, trackerState}) {
   const openOrigin = mayDisclose(pilot, {signers: [d.payer, d.payee], seesAlready: seesAgreement, access, holderId});
   const agreement = openOrigin ? signedAgreement(d) : null, issuance = openOrigin ? issuanceNote(pilot, d) : null;
   const b = backingOf(pilot, {lot, holderId, slice, viewer, access});
-  const undisclosed = [...(openOrigin ? [] : ['origin.agreement', 'origin.issuance']), ...(b.backing.type === 'portable_guarantee_v2' && !b.backing.terms ? ['backing'] : [])];
+  const undisclosed = [...(openOrigin ? [] : ['origin.agreement', 'origin.issuance']), ...(b.backing.type.startsWith('portable_guarantee_') && !b.backing.terms ? ['backing'] : [])];
   const row = ledger.find(l => l.issuer_pubkey === lot.issuer_pubkey && l.recipient_pubkey === slice.pubkey) ?? null;
   return {
     protocol: RECEIPT_PROTOCOL,
@@ -241,15 +247,19 @@ export async function noteReceipt(pilot, {dealId, holderId, viewer = null}) {
   };
   assertAvailable();       // before the lock and any tracker read: a request that gets nothing costs and learns nothing
   // One snapshot, with no write between: the ledger read, redemptions and lapsed calls synced to it, then the receipt.
-  return pilot.serial(async () => {
+  const receipt = await pilot.serial(async () => {
     const trackerState = await trackerReference(pilot);
     const ledger = await pilot.ledger();
     if (syncOriginLotRedemptions(pilot, ledger)) pilot.save();
     pilot.guarantees?.lapseStale(ledger);
-    const receipt = buildReceipt(pilot, {dealId, holderId, viewer, ledger, trackerState});
-    if (!receipt) throw missing();
-    return receipt;
+    const built = buildReceipt(pilot, {dealId, holderId, viewer, ledger, trackerState});
+    if (!built) throw missing();
+    return built;
   });
+  // A /3 guarantee's collateral is read after the snapshot, outside the lock; the observation carries its own time.
+  const {backing} = receipt;
+  if (backing.type === 'portable_guarantee_v3' && backing.terms) backing.collateral_observation = await observeCollateral(pilot, pilot.guarantees.guarantee(backing.terms.guarantee_id));
+  return receipt;
 }
 
 // What a view of deal `dealId` (or of its payment by transfer) shows while `holderId` offers to pay `payeeId` with a

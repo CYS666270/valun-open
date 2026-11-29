@@ -128,7 +128,7 @@ test('R-2: each of the server\'s own pages is the public network\'s page with it
     }
   }
   // Every page and file with edits is one a local server serves (public/ or the maintainers page).
-  assert.deepEqual([...LOCAL_FILES].sort(), ['home.html', 'maintainers', 'memory.html', 'network.html', 'pilot.html', 'pilot.js', 'start-local.html', 'trust.html']);
+  assert.deepEqual([...LOCAL_FILES].sort(), ['home.html', 'maintainers', 'memory.html', 'network.html', 'pilot.html', 'pilot.js', 'start-local.html', 'trust.html', 'verify.html']);
   for (const f of LOCAL_FILES) if (f !== 'maintainers') assert.ok(fs.existsSync(path.join(root, 'public', f)), f);
   // An edit whose text is gone, or there more often than it says, stops the page instead of serving it half local.
   const home = pub('home.html'), edits = LOCAL_EDITS['home.html'](ORIGIN);

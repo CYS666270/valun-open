@@ -1,6 +1,7 @@
 // Pilot HTTP routes (/pilot/v1/*). Per-participant bearer tokens; no global passphrase. See docs/PILOT-API.md.
 import {PilotError, NETWORK, PROTOCOL, statements, circulationStatements, guaranteeStatements, sha256, SETTLED_HOW_TESTNET, settledHowTestnet} from './core.mjs';
 import {GUARANTEE_INFO} from './guarantees.mjs';
+import {suretyInfo} from './surety.mjs';
 import {ON_TESTNET, PUBLIC_ORIGIN} from './units.mjs';
 import {ipKey} from '../ipkey.mjs';
 import {toErgoJson} from '../ergo-json.mjs';
@@ -473,8 +474,9 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         statements: sources(statements),
         participants: Object.values(pilot.s.participants).filter(x => x.status === 'active').length,
         ...(mode !== 'off' ? {features: featuresFor(mode), novation: NOVATION_INFO, circulation_statements: sources(circulationStatements)} : {}),
-        // Guarantees (fix inbox #18; modes sandbox and on): the protocol, its bounds and the statements each party signs.
-        ...(mode === 'sandbox' || mode === 'on' ? {guarantees: GUARANTEE_INFO, guarantee_statements: sources(guaranteeStatements)} : {}),
+        // Guarantees (fix inbox #18; modes sandbox and on): the protocol, its bounds and the statements each party signs;
+        // with a chain, what a /3 shared_reserve's collateral_ref must name (surety.mjs).
+        ...(mode === 'sandbox' || mode === 'on' ? {guarantees: {...GUARANTEE_INFO, ...suretyInfo(pilot)}, guarantee_statements: sources(guaranteeStatements)} : {}),
         // MIG-1 (release v16.1): only while pilot writes are refused (Pilot.writeRefusal), so that the operator's live
         // check sees it; absent otherwise (a v15 state in mode off answers exactly as before). Cached like the rest of
         // /info, so it shows at most PUBLIC_CACHE_MS after the refusal starts or ends.
@@ -876,13 +878,21 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     if (G && p === '/me') {
       const ledger = await pilot.ledger();
       await pilot.guarantees?.settle?.(ledger);
+      const sandboxTour = me.sandbox_only && pilot.circulating ? await pilot.sandboxTourLeg(ledger) : null;
       return send(res, 200, {role: who.role, participant: pilot.publicParticipant(me), mandate: me.mandate, mandate_version: me.mandate_version, public_card: cardPublic(me),
         agent_limits: me.agent_limits || {}, agent_limits_recorded_by: me.agent_limits_recorded_by || {}, effective_limits: pilot.effectiveLimits(me), mandate_changed_by: me.mandate_changed_by || 'owner',
         position: unitNeutral(await settledNow(me, await pilot.position(me, ledger, {own: true}))), room: roomOf(pilot, me, ledger), network: NETWORK, unit: pilot.unit,
         authority: who.role === 'agent'
           ? 'agent token: may read this participant\'s deals and act within the owner\'s mandate; commitments above approve_above wait for the owner'
           : 'owner token: may change the mandate, decide approvals, revoke the agent and rotate this owner token',
+        ...(sandboxTour ? {sandbox_tour: sandboxTour} : {}),
         ...circulationKeys()});
+    }
+    // Fix inbox #119: O(1)-byte status check (reads only the sandbox-exact -> sandbox-mallory pair when needed, never the full ledger).
+    if (G && p === '/status' && pilot.circulating) {
+      const tour = me.sandbox_only ? await pilot.sandboxTourLeg() : null;
+      return send(res, 200, {participant_id: me.id, handle: me.handle, unit: pilot.unit,
+        ...(tour ? {sandbox_tour: tour, ...tour} : {})});
     }
     if (G && p === '/inbox') return send(res, 200, pilot.inbox(me));
     // Deal views as the server answers them (dealView: next_actions judged as the payment routes judge them).
@@ -906,9 +916,11 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
       const agentOnly = () => { if (who.role !== 'agent') throw new PilotError('agent_only', 'payments are made and signed by the agent\'s key', 403); };
       if (G && (m = /^\/deals\/(vd_[0-9a-f]{16})\/payment-options$/.exec(p))) { agentOnly(); return send(res, 200, await pilot.paymentOptions(me, m[1])); }
       if (G && (m = /^\/deals\/(vd_[0-9a-f]{16})\/transfer-template$/.exec(p))) { agentOnly(); return send(res, 200, await pilot.transferTemplate(me, m[1], url.searchParams.get('issuer'))); }
-      // GET /consents (the owner token reads them too): an agent's poll first lets the clearing engine propose set-offs
-      // through it (at most once per 30 s; Clearing.proposeFor never throws).
+      // GET /consents (the owner token reads them too): an agent's poll first opens again the set-offs of its pending
+      // bilateral discharges, then lets the clearing engine propose set-offs through it (each at most once per 30 s;
+      // neither Pilot.proposeDischarges nor Clearing.proposeFor ever throws).
       if (G && p === '/consents') {
+        if (who.role === 'agent') await pilot.proposeDischarges(me);
         if (who.role === 'agent' && pilot.clearing) await pilot.clearing.proposeFor(me);
         return send(res, 200, pilot.consentsFor(me));
       }

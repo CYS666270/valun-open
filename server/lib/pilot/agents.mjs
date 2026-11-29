@@ -48,6 +48,7 @@ export function recordOf(pos, {hideBalances = false} = {}) {
       disputed_counterparties_as_payer: Number(deals.disputed_counterparties_as_payer) || 0,
       disputed_counterparties_as_payee: Number(deals.disputed_counterparties_as_payee) || 0,
     } : {}),
+    ...(Number(deals.missed_deadlines) > 0 ? {missed_deadlines: Number(deals.missed_deadlines)} : {}),
     holds: hideBalances ? null : Number(pos.claims_held) || 0,
     owes: hideBalances ? null : Number(pos.owes) || 0,
     cleared: hideBalances ? null : Number(pos.cleared_by_setoff) || 0};

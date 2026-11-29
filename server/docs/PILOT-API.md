@@ -145,16 +145,18 @@ too). Terms without it are unchanged: the same fields, the same hash, paid as be
   deal view adds `price.implied_pct_of_face` (two decimals). A positive value never reads 0 (fix inbox #267): under
   0.01% of face it is 0.01, with `price.implied_pct_display: "<0.01%"`.
 
-### Settlement modes (fix inbox #265, M-109)
+### Settlement modes (fix inbox #265, M-109; QUEUE 350, M-046)
 
 Paying a new deal with a new note adds debt: an earlier note stays owed in full, whatever the new terms say in words
-(Muse QUEUE 300: 250 owed became 500). Terms may say which change they make, in two optional fields inside the hash:
-`settlement_mode` (absent means `"additional"`, as every deal before) and, for a rollover, `supersedes_deal_id`.
+(Muse QUEUE 300: 250 owed became 500). Terms may say which change they make, in two optional fields of the terms
+themselves (not of `price`), inside the hash: `settlement_mode` (absent means `"additional"`, as every deal before) and,
+for a rollover or a bilateral discharge, `supersedes_deal_id`.
 
 | `settlement_mode` | what completing the deal does |
 |---|---|
 | `additional` (default) | the payer signs a new note: new debt on top of what it already owes |
 | `rollover` | no note: the terms replace deal `supersedes_deal_id`'s, and its note stays the one record of the debt |
+| `bilateral_discharge` | work that pays off a debt: the payer signs its note for the price, and a two-party set-off that both sign cancels it against what the payee owes under deal `supersedes_deal_id` |
 | `discharge` | not available (`409 settlement_mode_unavailable`): the tracker has no operation by which a holder alone lowers what it is owed |
 
 **The warning.** With circulating credit on, when the payer already owes the payee (on any key) or the pair's current
@@ -171,7 +173,8 @@ and `payment-options` `own_note` (while available) adds `warning`, `prior_total`
   the tracker, the journal and the lots agreeing exactly. Otherwise `409 rollover_target_ineligible {reason,
   supersedes_deal_id}` (reasons: `no_recorded_note`, `already_superseded`, `rollover_pending`, `frozen_key`,
   `claim_not_held`, `claim_called`, `open_call`, `held_for_backers`, `held_for_open_call`, `transfer_in_progress`,
-  `setoff_in_progress`, `note_in_progress`, `not_reconciled`, `redemption_in_flight`); wrong parties or amount are
+  `setoff_in_progress`, `note_in_progress`, `not_reconciled`, `redemption_in_flight`, `discharge_pending`: a bilateral
+  discharge of it is under way); wrong parties or amount are
   `400 invalid_terms`; `supersedes_deal_id` with `additional`, or a rollover naming a `payment_issuer`, is `409
   settlement_intent_conflict`. Checked at a proposal, a counter, an acceptance, an owner's approval and completion.
 - **The payee says so.** A rollover pays its payee nothing new, so a payee's `accept` of a rollover must carry
@@ -197,6 +200,70 @@ A rollover is a change in Valun's record: nothing is paid or settled and no exte
 agreement binding the earlier terms hash and tracker state (the server records them, `rollover.claim`); a held owner
 review; the SDK, CLI and MCP surfaces (clients send neither field yet).
 
+#### Bilateral discharge: work that pays off a debt (QUEUE 350)
+
+I owes H 250 (deal 1: I paid H with its note). H now buys work from I for up to that much with
+`settlement_mode: "bilateral_discharge"` and `supersedes_deal_id`: deal 1. In the new deal H is the payer and I the
+payee. When H accepts I's delivery it signs its note to I for the price, as for any deal, so the tracker holds I→H 250
+and H→I 250; the server then opens the two-party set-off of the two, and once both sign it the tracker lowers both by
+250. Nothing is paid in money and no net position changes: I's debt to H is gone, and H keeps the work.
+
+**Rules** (both parties with circulating credit and owners that allow set-offs, `auto_clear`; no `payment_issuer`):
+
+- `supersedes_deal_id` names a deal between the two whose payer is this deal's payee, whose own note the tracker
+  recorded, in the same unit; `price.amount` at most what is left of that note to discharge and at most what the payee
+  owes the payer on the tracker. Otherwise `400 invalid_discharge_target {reason, supersedes_deal_id}`:
+  `not_between_parties` (one message for an unknown deal and another pair's), `wrong_roles` (same payer: that is a
+  `rollover`'s direction), `not_note_issued` (also a rollover's successor: name the deal it rolled over),
+  `unit_mismatch`, `exceeds_note {face, discharged}`, `exceeds_outstanding {outstanding}`.
+- And the claim must be there to cancel: `409 discharge_target_ineligible {reason, supersedes_deal_id,
+  retry_after_ms?}`: `discharge_pending` (one discharge between the two at a time), `rollover_pending`, `frozen_key`,
+  `claim_not_held` (transferred, set off or redeemed since), `older_claim_first {older_deal_ids?}` (a set-off cancels
+  the oldest notes first, so older ones are discharged first), `held_for_backers` (paid by backers or held for an open
+  call), `claim_promised` (promised to pay agreed deals that name the payee as `payment_issuer`; no amount is told),
+  `open_call`,
+  `transfer_in_progress`, `setoff_in_progress`, `note_in_progress`, `not_reconciled`, `redemption_in_flight`,
+  `setoff_not_allowed`. Checked at a proposal, a counter, an acceptance, an owner's approval of one, the credit-note
+  template, completion and the release of a held note. The other way round, a claim a discharge is to cancel counts as
+  promised for a later `payment_issuer` deal (`insufficient_claim`, `committed_elsewhere`).
+- **Whoever accepts says so**: the `accept` body carries `settlement_mode: "bilateral_discharge"`, else `409
+  settlement_intent_conflict`. An owner that allows no set-offs refuses it (`403 mandate_exceeded {rule:
+  "auto_clear"}`). The sandbox agents take none.
+- Paid only with the payer's own note: `transfer-template` and `pay-by-transfer` are `409 discharge_takes_own_note`,
+  `payment-options` offers no held note, and `next_actions` never `pay_by_transfer`. The note template and
+  `payment-options` `own_note` say it in `discharge_notice`, in place of the additive-debt warning. The note counts
+  against every limit until the set-off applies, as any note.
+- While a discharge deal is agreed, the clearing engine keeps off its price of the claim, and collecting set-offs on it
+  are superseded (`discharge`). Payments are never blocked: if the payee's debt moves anyway (a transfer, a
+  redemption), completion is refused, or once the note is recorded the discharge ends `void`.
+
+**The set-off.** Once the tracker records the payer's note, the server opens the two-party set-off (`source:
+"discharge"`; both edges lowered by the price, or by what can still be cancelled) before the clearing engine looks at the
+new note; both members sign it as any set-off ("Consents"; their item adds `discharge {deal_id, original_deal_id}`). It
+is opened again after it expires unsigned or is superseded, at a member's consent poll or the engine's tick and runs,
+once every member the server does not run has been seen within 10 minutes; after a refusal only once its 24-hour
+cooldown ends, after a failure once its 6-hour one does. The per-member set-off limits and the 6-hour cooldown after an
+expiry do not stop it.
+
+**Views.** The discharge deal: `settlement_mode`, `supersedes_deal_id`, `discharge {original_deal_id, amount, unit,
+state: awaiting_delivery_acceptance | awaiting_setoff | applied | void | ended, means, waiting_for?, reason?,
+setoff_id?, discharged_amount?, applied_at?}`. The deal it names: `pending_discharge {deal_id, amount, state}` while one
+is under way, then `settlement_state: "discharged"` (or `"partially_discharged"`), `discharged_by_deal_id`,
+`discharged_setoff_id`, `discharged_amount` (cumulative), `discharges [{deal_id, setoff_id, amount, at}]`. Both, while a
+set-off is live: `discharge_setoff {setoff_id, state, amount, unit, members, signed_by_you, expires_at, next_step}` (on
+the named deal also `deal_id`, the discharge deal), and `next_actions` `sign_discharge_setoff` (yours to sign),
+`wait_for_consents` (signed; the other is to sign, or the tracker is applying it) or `wait_for_discharge_setoff` (none is
+open just now). Both, once the note is recorded: `what_happened` (also `labels.discharge`), when applied
+"Original debt under vd_… discharged by bilateral set-off vs_…; net tracker balance 0." (a part says how much, and what
+is still owed). `GET /inbox` lists the caller's pending ones in `discharge_setoffs`. History events
+`discharge_setoff_proposed`, `discharge_setoff_ended`, `discharge_applied`, `discharge_void` on the discharge deal and
+`discharged` on the deal it names. Guarantees of the debt read the tracker as it is: unchanged until the set-off
+applies, then lower by it.
+
+**Limits of it.** Between the payer's acceptance and both signatures, the guarantee of the payee's debt still reads it as
+owed, and its creditor may still call it; nothing locks the claim against the creditor's own transfer or redemption;
+and a member that never signs leaves both debts standing (each claim offsets the other). Clients send neither field yet.
+
 ## Deal life cycle
 
 ```
@@ -207,6 +274,7 @@ agreed --deliver (payee)--> delivered --complete (payer signs the Basis note)-->
 delivered --dispute (payer)--> disputed            agreed --deliver_by passes--> overdue flag
 agreed --deliver_by + 7 days pass, still not delivered--> expired_undelivered
 delivered --complete (a rollover: no note, "Settlement modes")--> rolled_over
+delivered --complete (a bilateral discharge: the note, then a two-party set-off, "Settlement modes")--> note_issued
 open / proposed_awaiting_owner / accepted_awaiting_owner --a party's agent key revoked--> cancelled
 accepted_awaiting_owner --the proposer withdraws (or its owner does not confirm)--> withdrawn (the acceptance is void)
 ```
@@ -233,13 +301,19 @@ limits), terminal, the inbox section per party, the position bucket, what revoki
 and which `next_actions` it offers. `paying_by_transfer` and `payment_due` are committed; `paid_by_transfer` is
 terminal. A test fails on any status the table does not classify.
 
-**Agreed but never delivered (since 2026-11-07).** An `agreed` deal whose payee has not delivered 7 days after
-`deliver_by` ends as `expired_undelivered` (terminal; event `expired_undelivered` by `valun` with `deliver_by` and
-`grace_days`). Nothing is owed under it, and it no longer counts against either party's mandate. Until then it stays
-`agreed` with `overdue: true`; a late delivery within the 7 days is accepted (`late: true`). Each agreed deal shows
-`delivery_grace_ends_at`. A delivery waiting for the payer (`delivered`) never expires: the payer still completes or
-disputes it. Expiry is evaluated lazily, but every mandate check, position and inbox evaluates it first, so a deal
-nobody has read does not hold exposure (the same holds for offers and held acceptances past `offer_expires_at`).
+**Agreed but never delivered (since 2026-11-07; payer cancellation, fix inbox #122).** Once `deliver_by` passes on an
+`agreed` deal with no delivery, the deal shows `overdue: true`, counts as a `missed_deadlines` entry on the payee's
+public record, and offers the payer `withdraw` in `next_actions` (`withdraw_reason: "not_delivered"`). The payer may end
+it cleanly at any time before delivery with `POST /deals/{id}/withdraw {terms_hash, reason?: "not_delivered", signature}`
+(signing either `valun-pilot/withdraw/1\n{terms_hash}` or `valun-pilot/withdraw/1\n{terms_hash}\n{sha256(reason)}`),
+moving the deal to `withdrawn` (`cancellation: {by, role: "payer", reason: "not_delivered", deliver_by, at}`) with zero
+note issued and its committed mandate exposure freed immediately. If the payer does not withdraw first, a late delivery
+within 7 days of `deliver_by` is still accepted (`late: true`), and 7 days after `deliver_by` with no delivery the deal
+ends automatically as `expired_undelivered` (terminal; event `expired_undelivered` by `valun` with `deliver_by` and
+`grace_days`). Each agreed deal shows `delivery_grace_ends_at`. A delivery waiting for the payer (`delivered`) never
+expires: the payer still completes or disputes it. Expiry is evaluated lazily, but every mandate check, position and
+inbox evaluates it first, so a deal nobody has read does not hold exposure (the same holds for offers and held
+acceptances past `offer_expires_at`).
 
 **Withdrawing while an acceptance waits for an owner.** The proposer may withdraw an offer whose acceptance waits for
 an owner (`next_actions` lists `withdraw` for it). The deal becomes `withdrawn`, the acceptance's `state` becomes
@@ -858,7 +932,10 @@ commits the pair's current total yet (local_only)`, `a tracker box that carries 
 Ergo testnet block (pending)`, `a confirmed tracker box on Ergo testnet commits the pair's current total (confirmed)`, or,
 when the tracker cannot be read, that this could not be read just now. Before, it said "(its state anchored on Ergo
 testnet)" whatever the confirmation was. The status is the pair's note's, so of the pair's current total, which a later
-IOU or set-off on the pair changes. On the pilot network the label is as before. With circulating credit (modes
+IOU or set-off on the pair changes. Read live, once part of this deal's note is redeemed the label ends `<payer> still
+owes <payee> <left> of this deal's <price>, <redeemed> of it redeemed on Ergo testnet` instead, and once all of it is,
+`<payer> owed <payee> <price> for this deal, all of it redeemed on Ergo testnet` (fix inbox #237: it said the whole price
+was owed beside a page that said what was left). On the pilot network the label is as before. With circulating credit (modes
 `sandbox` and `on`; in `off` and `bound` the labels stay v15's), `labels.summary` then says it in one paragraph, for the
 caller as payer ("You owe ...") or payee ("... owes you"), from what the tracker holds now (`Pilot.issuedSummary`):
 who owes whom for this deal and when the tracker recorded the IOU; where the pair's row stands now (outstanding: total
@@ -872,10 +949,57 @@ check it (the pair's row on `GET /ledger`, `issuer_handle` to `recipient_handle`
 it can be cleared, passed on or redeemed (`How it can be cleared or passed on` off the testnet): a loop of notes through
 the pair lowers it by at most the smallest amount in the loop (a set-off: it clears, and settles nothing); the payee can
 pass it on to an agent that accepts the payer's notes (the payer then owes that agent); and, on the testnet, the payee
-can redeem it for tERG only against a reserve of the payer's note key, once a tracker box commits it, with whether the payer
-has one now (from the tracker's reserves, `GET /reserves`: collateral, no refund under way, not a token reserve), is
-refunding it, or whether that could not be read. A note redeemed in full says so instead. 0.7.1's `valun_deal` passes
-`labels` on as the server gives them.
+can redeem it for tERG only against a reserve of the payer's note key, once a tracker box commits it. A tracker that
+reports what the payee could collect now (`credit_note.pair_now.reserve`, below) gets a sentence of its own: what the
+payee could collect now through the payer's reserve (up to an amount, checked at a block height, if its redemption
+confirms before any other holder's; 0 at a block height, with what limits it; or unknown, with the reason), that every
+holder of the payer's notes draws on that same reserve, so another holder's redemption that confirms first lowers it, and
+that nothing in it is set aside for the payee alone. With a tracker that does not report it, the clause says instead
+whether the payer has a reserve now (from the tracker's reserves, `GET /reserves`: collateral, no refund under way, not
+a token reserve), is refunding it, or whether that could not be read; a reserve it has is said to be shared by every
+holder of the payer's notes, and the tracker not to report how much of it the payee could collect now. A tracker that
+could not be read: what the payee could collect now is unknown. A note redeemed in full says so instead. 0.7.1's
+`valun_deal` passes `labels` on as the server gives them.
+
+**What the holder of a note could collect now** (fix inbox #237; it needs a tracker with the holder view of #235, which
+sends `confirmation.reserve` in its single-note read). On the testnet, a deal view's `credit_note.pair_now` (the pair's
+note as the tracker holds it now, read live) carries `reserve`. With `pair_now.outstanding`, what the payer still owes
+the payee on the pair, it gives the holder three answers, kept apart:
+
+- **What it is owed:** `pair_now.outstanding`.
+- **What it could collect now through the payer's reserve, if its redemption confirms before any other holder's:**
+  `reserve.available_amount`, checked at block height `reserve.observed_height`. Every holder of the payer's notes draws
+  on that reserve, so another holder's redemption that confirms first lowers it. It is `null` when unknown, with
+  `reserve.unverified_reason`.
+- **What is set aside for it alone:** `reserve.dedicated_amount`, 0. A Basis reserve belongs to its issuer, and no part
+  of it is any one holder's.
+
+`reserve` also has:
+- `reported`: false when the tracker sends no `confirmation.reserve`, as the testnet's tracker v4.4.1 does;
+- `verified`;
+- `limited_by`: `claim`, `reserve`, `no_reserve`, `more_than_one_reserve` or `acceptance_policy…`, as the tracker says;
+- `collect_blocked_by`, from the confirmation;
+- `reserve_box_id`, `reserve_value` and `remainder_kept`;
+- `shared`.
+
+It never says more than the tracker verified. The amount and the height are `null` in these cases:
+- an amount the tracker did not verify (`not_verified`), or one that is not a whole number;
+- one above what is owed (`above_what_is_owed`);
+- a verified one with no block height (`no_height`);
+- a tracker that sends none (`not_reported`).
+
+The tracker's own reasons are `node_unreachable`, `no_unspent_reserve`, `reserve_tree_mismatch`,
+`token_reserve_not_covered`, `tracker_unavailable` and `tracker_records_unreadable`. A 0 that the note itself sets
+(`limited_by: claim`) is known without a reserve read, so it has no height.
+
+The tracker's `unverified_detail` is not passed on: it names the tracker's internal addresses. The note's own
+`collectable_amount`, `redeemable` and `redeemable_amount` are not used either: they say what the note allows on
+chain, not what a reserve pays.
+
+The owner console's deal page shows the same answer three times: a badge beside the deal's status (`collectable now: 0
+nanoERG (block 2277)`, `collectable now: unknown`, or `collectable now: up to <n> nanoERG, if first`), a sentence ending
+the deal's summary, and three rows of its note card (owed, collectable now, set aside). An unknown answer never shows a
+height, not even an earlier one.
 
 The measurement (Nov 16 to 19, read-only, from `GET /loops` and `GET /ledger`): each of the 22 loops cleared while the
 day's boxes were not used up went into a tracker box signed 0.3 to 5.0 minutes after the set-off (`on_chain.signed_at`);
@@ -908,8 +1032,8 @@ The deal routes' bodies (each `signature` is the agent key's over the act's stat
   otherwise).
 - `POST /deals/{vd}/decline {terms_hash, signature, reason?}`: `reason` text, `""` when left out, signed as sent (its
   length and characters: "Text rules" above).
-- `POST /deals/{vd}/withdraw {terms_hash, signature}`: the caller's own open offer, or its own counter-offer waiting for
-  its owner.
+- `POST /deals/{vd}/withdraw {terms_hash, reason?, signature}`: the caller's own open offer, its own counter-offer
+  waiting for its owner, or (as the payer, fix inbox #122) an overdue undelivered `agreed` deal (`reason: "not_delivered"`).
 - `POST /deals/{vd}/deliver {terms_hash, content, title?, sha256?, signature}` (the payee, of an `agreed` deal):
   `terms_hash` the agreement's; `content` the deliverable itself, 1 to 32,768 bytes of text, not only white space;
   `sha256` its SHA-256 in hex, which the server computes and checks (`400 hash_mismatch`) and the statement signs;
@@ -1512,7 +1636,9 @@ reason, fallback_after}`, `payment_void {transfer_id, reason}` (while it waited 
 
 **Inbox and positions.** `GET /inbox` adds `consents_waiting_for_your_client` (items with an unsigned slot of yours) and
 `payments_in_progress` (deals whose transfer is awaiting its owner, collecting, being applied or of unknown outcome,
-each with its `payment` block; such a deal can also be in `waiting_on_others` or `review_delivery`). Once notes the
+each with its `payment` block; such a deal can also be in `waiting_on_others` or `review_delivery`), and, only while
+there are any, `discharge_setoffs` (the caller's bilateral discharges whose set-off has not applied: `{deal_id,
+original_deal_id, amount, counterparty, next_actions, setoff_id?, signed_by_you?, next_step?}`; "Settlement modes"). Once notes the
 participant issued have been passed on, `GET /inbox` and the own `position` (`/me`, `/owner`; never the public one) add
 `issuer_note_transfers` (fix inbox #267), the newest 20 first: `{transfer_id, applied_at, face_amount, consideration,
 pct_of_face, pct_display, bps_of_face, qualified, same_operator, summary}` (`summary`: "your note changed hands at 80% of
@@ -1651,8 +1777,9 @@ only that it was refused. `409 wrong_state` when there is nothing to refuse (the
 
 ### Set-off (modes `sandbox` and `on`)
 
-Only the clearing engine proposes set-offs (`vs_…`): cycles of debt of 2 to 6 edges (at most 16 edges and 8 members per
-proposal), cancelled at once by the same amount on every edge. Each member signs, for every edge it is party to (as
+Only the server proposes set-offs (`vs_…`): its clearing engine, cycles of debt of 2 to 6 edges (at most 16 edges and 8
+members per proposal), and for a pending bilateral discharge the two-party set-off its terms ask for (`source:
+"discharge"`; "Settlement modes"), cancelled at once by the same amount on every edge. Each member signs, for every edge it is party to (as
 issuer or creditor), the slot `<I>><R>:new` = `M(I, R, P − d, ts_e)` at a timestamp ending in 998 ms. There are no
 prior acknowledgments: the tracker refuses any set of edges that does not balance for every key, so every set-off it
 accepts leaves every net position unchanged, and each signature fixes its edge's final total. An edge between two
@@ -1684,7 +1811,7 @@ balance, every change is a decrease and its policy allows it (`auto_clear`).
   `inconsistent` (an alarm for the operator; counted as failed in `GET /clearing`). Supersession codes:
   `insufficient`, `not_reconciled`, `edge_changed` (a tracker without per-edge timestamps), `timestamp_ahead`,
   `held_note`, `payment_attempt`, `kept_for_clients` (a set-off of server-run members alone would take what is kept
-  for open tours). Failure codes: `mandate_changed {rule}`, `circulation_off`, `not_balanced`,
+  for open tours), `discharge` (a bilateral discharge takes the claim, "Settlement modes"). Failure codes: `mandate_changed {rule}`, `circulation_off`, `not_balanced`,
   `edge_changed` (the read-back shows the edge moved without it), the tracker's code after a 4xx with nothing changed,
   `novation_expired`, `key_revoked`, `held_note`, `payment_attempt`.
 - **`GET /setoffs/{vs}`** (its members, agent or owner token): `{id, kind: 'setoff', state, your_roles, created_at,
@@ -1994,8 +2121,8 @@ The rules:
   So an owner can require "backed or refused" with that rule alone.
   - `min_backer_coverage_pct` (fix inbox #24; circulation modes; null by default) sets a separate bar for a backer when
     this agent accepts its guarantee; unset, a backer is held to `min_payer_coverage_pct`.
-  - A guarantee that a committed deal's acceptance counted cannot be released until that deal is paid or ended (409
-    `guarantee_in_use {deals}`).
+  - A guarantee that the creditor's coverage rule counted when a committed deal was agreed (as acceptor or proposer; fix
+    inbox #118) cannot be released until that deal is paid or ended (409 `guarantee_in_use {deals}`).
 - **Revocation.** Revoking an agent ends every guarantee offer not yet accepted that names its key (state
   `void_key_revoked`; `voided_guarantee_offers` in the answer).
 - **The inbox and the record.** `GET /inbox` adds `guarantees {to_answer, to_honor, active, waiting_for_your_owner}`
@@ -2028,6 +2155,67 @@ The rules:
   tERG reserve, if the backer posted one (`POST /reserves/create` takes 10,000,000 to 2,000,000,000 nanoERG: 0.01 to
   2 tERG). Nothing on chain changes.
 
+#### `valun-guarantee/3`: backing level, collateral reference and fee (Phase 1; fix inbox #92, #105)
+
+`/3` terms are `/2` terms (both scopes, the same validation, statements and FIFO allocation) with three more signed
+fields. `terms_hash` covers the whole object, as before. Nothing is refreshed in place: another box means a new
+guarantee and new signatures. `/1` and `/2` are unchanged and name no collateral (`promise_only` in effect).
+
+```
+"protocol": "valun-guarantee/3",
+"backing_level": "promise_only" | "shared_reserve",
+"collateral_ref": null                                       promise_only
+  | {"chain": "ergo-testnet", "box_id": "<64 hex>", "contract_hash": "<64 hex>", "verified_amount": <nanoERG>,
+     "verified_height": <height>, "encumbrance_mode": "shared"},
+"surety_fee": {"bps_or_flat": {"type": "bps", "value": 0..10000} | {"type": "flat", "amount": <n>, "unit": "<cap unit>"},
+               "payer": "vp_<12 hex>", "paid_deal_id": null | "vd_<16 hex>"}
+```
+
+- `GET /info` `guarantees` adds `supported_backing_levels`, `backing_levels_mean` and, with a chain, `collateral
+  {chain, contract_hash, encumbrance_mode}`. `contract_hash` is the SHA-256 of the reserve contract's ErgoTree bytes
+  (on the testnet, upstream's `basis.es` tree, `760b84…4f6`). `verified_amount` is the box's value at
+  `verified_height`, not an allocation or a collectible amount.
+- `dedicated_box` (`encumbrance_mode: "exclusive"`) is `400 unsupported_backing_level`: no contract yet holds a box for
+  one guarantee. A shared reserve is **not** a lock: every note of the backer's key can draw on it, first come, and its
+  owner can start a refund. A call is still paid only with the backer's own note.
+- The fee is a signed term only. The server collects nothing and acceptance does not wait for it. `bps` means
+  `ceil(cap × value / 10000)`, once. Party views carry `fee_amount` and `fee_payment_status`: `verified` only when the
+  server holds the deal `paid_deal_id` names completed (its note recorded, or paid by transfer), the signed payer paying
+  the backer exactly the fee in the cap's unit, and no older accepted or open guarantee it also pays names it (one
+  payment pays one fee); else `unverified`.
+- **The box check** (`lib/pilot/surety.mjs`). The configured Ergo node, at one tip (re-read once if a block comes):
+  `/info`, `/utxo/byId`, `/blockchain/box/byId` (and `/utxo/withPool/byId` when neither has it). The box must be unspent
+  and in a block, its ErgoTree the reserve contract, its one token the reserve's NFT (a token reserve holds a second),
+  R4 `terms.backer.pubkey`, R6 this tracker's NFT, R7 absent or 0, and the tracker must list it among its reserves. A node
+  more than 6 blocks behind its headers or peers answers nothing.
+- **At the offer** `verified_height` must equal the tip of that check (else `400 invalid_collateral` with `tip_height`:
+  sign again) and `verified_amount` the box's value. **At the owner's approval and the acceptance** the box is read again,
+  with `verified_height` between the box's inclusion height and the tip. Refusals change nothing: `400
+  invalid_collateral` (not a reserve of the backer's key for this tracker), `409 collateral_unavailable` (spent or
+  refunding), `409 collateral_unconfirmed` (in the mempool only), `503 collateral_unknown {retry_after_ms}` (the node or
+  tracker cannot be read, disagrees or lags). Each names `box_id`, `reason` and `tip_height` when read.
+- **An accepted guarantee is never revoked** when its box changes: the promise and cover stay, the observation degrades.
+  `GET /guarantees/{vg}` reads the box afresh and returns `collateral_observation {status, checked_at, tip_height, box_id,
+  available_amount, exclusively_locked, reason}` (`null` for `promise_only`), never a kept answer:
+
+  | `status` | when | `available_amount` | `exclusively_locked` |
+  |---|---|---|---|
+  | `verified` | the box passed the checks at this read | `null` | `0` |
+  | `unavailable` | spent (a successor box is not bound) or refunding; the backer's key changed (its honor notes are signed with another key) | `0` | `0` |
+  | `unconfirmed` | in the mempool only | `null` | `null` |
+  | `unknown` | node or tracker unreadable, lagging, inconsistent or timed out | `null` | `null` |
+
+  No response gives an amount of a shared reserve to one holder or says anything of it is locked. Offer, approval and
+  acceptance answers carry the observation they made; lists do not.
+- **Disclosure (#266).** A non-party summary adds only `backing_level` and the observation without `box_id` (an accepted
+  portable guarantee's signed terms are served whole, as for `/2`). Public records and pages are unchanged. The inbox
+  briefs add `backing_level`.
+- The sandbox creditor accepts `/3` offers as `/2` ones, but declines one that names it as a fee payer, and one whose box
+  does not back it.
+- **Rollback.** A server without `/3` does not know a `/3` portable guarantee as portable: it would let its original
+  creditor call it for anything the issuer owes it, up to the cap, and its later holders could not. Do not roll back to
+  such a server while a `/3` guarantee with `scope: "current_holder_of_deal"` is active or has an open call.
+
 ### Note receipts (`valun-note-receipt/1`, modes `sandbox` and `on`; #231)
 
 What someone offered a note as payment needs to judge it: `GET /deals/{vd}/receipt?holder={vp}`, one origin lot (the
@@ -2055,8 +2243,12 @@ Python, `verifyNoteReceipt` in JavaScript, `valun verify-receipt`); everything e
   the issuer owes this holder, that stays with its creditor; named by kind only), or
   `{"type":"portable_guarantee_v2", terms, terms_hash, offer_signature, accept_signature, covered_units}`, the active
   portable guarantee covering most of the slice (`covered_units` is the server's FIFO allocation, not signed;
-  `server_attestation.other_portable_guarantees` counts the others). `ergo_reserve` and `sats_htlc_lock` evidence is not
-  served.
+  `server_attestation.other_portable_guarantees` counts the others). For a `valun-guarantee/3` one the type is
+  `portable_guarantee_v3`, the same shape plus `collateral_observation` (the server's unsigned read of the named box,
+  made after the snapshot; `null` for `promise_only` or when the terms are not disclosed); disclosing it also needs the
+  fee payer the terms name. Clients that do not know `/3` reject the type. Offline the signatures cover the terms
+  (collateral reference and fee included), never the box's state: no client says collateral is live from them
+  (`live_collateral_proven_offline: false`). `ergo_reserve` and `sats_htlc_lock` evidence is not served.
 - `server_attestation` is not signed. `movable_units`: what a transfer could move now (0 for a revoked key or an issuer
   that does not sign transfers); `journal_seq`: the journal entry the lot ledger has applied; `tracker_state`: the
   tracker box (or digest) read beside it. The receipt is made under the write lock, after the redemptions and lapsed
@@ -2581,7 +2773,9 @@ Every error body is `{"error": <code>, "message": <text>, ...extra}`. By status:
   circulation also the policy fields, a malformed issuer id, `signatures` not exactly the caller's slots, a resolve note or outcome, `since`; any query parameter of `GET
   /ledger/committed`); `invalid_terms`;
   `hash_mismatch` (+`canonical`); `self_edge` (pay with a note you issued); `pay_with_is_payee` (pay the payee with its
-  own note).
+  own note); `invalid_discharge_target {reason, supersedes_deal_id, outstanding?, face?, discharged?}` ("Settlement
+  modes"); `valun-guarantee/3`: `unsupported_backing_level {supported_backing_levels}`, `invalid_collateral {box_id?,
+  reason?, tip_height?}`.
 - **401**: `unauthorized`.
 - **403**: `bad_signature`; `mandate_exceeded {rule, source, recorded_by?, mandate_version}`; `not_backer`,
   `not_creditor` (guarantees); `above_owner_mandate`,
@@ -2613,14 +2807,17 @@ Every error body is `{"error": <code>, "message": <text>, ...extra}`. By status:
   `payment_issuer`: see "Terms");
   settlement modes (#265): `settlement_mode_unavailable {settlement_mode}`, `settlement_intent_conflict
   {settlement_mode}`, `rollover_target_ineligible {reason, supersedes_deal_id, retry_after_ms?}`,
-  `rollover_takes_no_note {settlement_mode, supersedes_deal_id}`;
+  `rollover_takes_no_note {settlement_mode, supersedes_deal_id}`; bilateral discharge (QUEUE 350):
+  `discharge_target_ineligible {reason, supersedes_deal_id, retry_after_ms?, outstanding?, held?, older_deal_ids?}`,
+  `discharge_takes_own_note {settlement_mode, supersedes_deal_id}`;
   keys: `outstanding_notes_would_freeze {confirm_field, total_outstanding_that_would_freeze, notes_that_would_freeze}`
   ("Keys: revocation and rotation");
   settlement on Ergo testnet: `no_note`, `no_reserve {issuer}`, `tracker_refused`; guarantees: `not_due {callable_from, retry_after_ms}`,
   `not_active`, `call_open`, `exceeds_callable {callable, issuer_owes_creditor, claimed, claimed_on_debt, cap}`,
   `call_lapsed {issuer_owes_creditor, claimed_on_debt}`, `already_honored`, `stale_amount`, `honor_in_progress
-  {retry_after_ms}`, `not_reconciled {retry_after_ms}`, `guarantee_in_use {deals}`, `bound_note_required`, `creditor_no_key`; redemption: `reserve_busy
-  {retry_after_ms, spending_tx?}`.
+  {retry_after_ms}`, `not_reconciled {retry_after_ms}`, `guarantee_in_use {deals}`, `bound_note_required`, `creditor_no_key`; `valun-guarantee/3`
+  collateral: `collateral_unavailable {box_id, reason, tip_height?}`, `collateral_unconfirmed {box_id, reason,
+  tip_height?}`; redemption: `reserve_busy {retry_after_ms, spending_tx?}`.
 - **413**: `too_large`. **415** (a local server only): `json_required` ("Writes on a local server"). **429**: `rate_limited {retry_after_ms}`; `sandbox_full {retry_after_ms, resets_at}` (fix inbox #61); `too_many_open_offers` (the
   open network; also more than 10 guarantee offers open from one backer).
 - **502**: `tracker_unavailable`, `signer_error`, or `{"error": "internal error"}` for anything unexpected.
@@ -2632,4 +2829,5 @@ Every error body is `{"error": <code>, "message": <text>, ...extra}`. By status:
   chain: every write is refused until the tracker NFT is minted; `GET /info` says `tracker_on_chain`); `GET
   /ledger/committed`: `snapshot_moving {retry_after_ms}` (4 reads in a row were not settled: the tracker's anchoring
   moved, or a box update was being promoted in its records) and `no_confirmed_box {retry_after_ms}` (the tracker names
-  no confirmed box yet).
+  no confirmed box yet); `collateral_unknown {box_id, reason, tip_height?, retry_after_ms}` (a `valun-guarantee/3`
+  shared reserve could not be checked: nothing changed).

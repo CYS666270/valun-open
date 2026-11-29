@@ -54,10 +54,16 @@ import {readReserveList, reservesOfKeys, guaranteeReserves} from './reserves-vie
 import {statusClass} from './status.mjs';
 // rollover.mjs imports PilotError from core.mjs and uses it only inside functions (as this module does).
 import {isRollover} from './rollover.mjs';
+// valun-guarantee/3 (surety.mjs imports PilotError and BACKING_LEVELS and uses them only inside functions).
+import {isSurety, validateSurety, startCheck, requireCollateral, observeCollateral, publicObservation, suretyView, suretyWords} from './surety.mjs';
 
 export const GUARANTEE_PROTOCOL = 'valun-guarantee/1';
 export const GUARANTEE_PROTOCOL_V2 = 'valun-guarantee/2';
-export const GUARANTEE_PROTOCOLS = Object.freeze([GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOL_V2]);
+export const GUARANTEE_PROTOCOL_V3 = 'valun-guarantee/3';
+export const GUARANTEE_PROTOCOLS = Object.freeze([GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOL_V2, GUARANTEE_PROTOCOL_V3]);
+// What valun-guarantee/3 terms add to /2's (surety.mjs), and the backing levels this server takes.
+export const SURETY_FIELDS = Object.freeze(['backing_level', 'collateral_ref', 'surety_fee']);
+export const BACKING_LEVELS = Object.freeze(['promise_only', 'shared_reserve']);
 export const GUARANTEE_SCOPES = Object.freeze(['creditor', 'current_holder_of_deal']);
 export const COVERS = 'issuer_debt_to_creditor';
 // The deal mode (fix inbox #29): the guarantee names the deals it backs (terms.deals, 1 to MAX_DEALS deal ids between the
@@ -116,6 +122,8 @@ const WHAT_IT_MEANS = `A guarantee is the backer's signed promise to pay the cre
 export const GUARANTEE_INFO = Object.freeze({
   protocol: GUARANTEE_PROTOCOL,
   supported_protocols: GUARANTEE_PROTOCOLS,
+  supported_backing_levels: BACKING_LEVELS,
+  backing_levels_mean: 'valun-guarantee/3 signs a backing level, a collateral reference and a surety fee. promise_only names no collateral. shared_reserve names a confirmed tERG reserve box of the backer\'s key, which is not locked for the guarantee: every note of that key can draw on it, and its owner can start a refund. collateral_observation is this server\'s fresh read of it, unsigned. dedicated_box is not supported.',
   scopes: GUARANTEE_SCOPES,
   covers: COVERS,
   covers_means: COVERS_TEXT,
@@ -515,18 +523,20 @@ export class GuaranteeBook {
     const P = this.P, bad = m => { throw new PilotError('invalid_terms', m); };
     if (!t || typeof t !== 'object' || Array.isArray(t)) bad('terms must be an object');
     if (!GUARANTEE_PROTOCOLS.includes(t.protocol)) bad(`protocol must be ${GUARANTEE_PROTOCOLS.join(' or ')}`);
-    const isV2 = t.protocol === GUARANTEE_PROTOCOL_V2;
-    if (!isV2) {
+    // /2 and /3 are scoped; /3 also signs the backing level, collateral and fee (SURETY_FIELDS).
+    const scoped = t.protocol !== GUARANTEE_PROTOCOL;
+    const fields = isSurety(t) ? [...GUARANTEE_FIELDS, ...SURETY_FIELDS] : GUARANTEE_FIELDS;
+    if (!scoped) {
       for (const k of Object.keys(t)) if (!GUARANTEE_FIELDS.includes(k) && k !== 'deals') bad(`unknown terms field ${k}`);
       for (const k of GUARANTEE_FIELDS) if (!(k in t)) bad(`terms field ${k} is missing`);
     } else {
-      for (const k of GUARANTEE_FIELDS) if (!(k in t)) bad(`terms field ${k} is missing`);
+      for (const k of fields) if (!(k in t)) bad(`terms field ${k} is missing`);
       if (!('scope' in t)) bad('terms field scope is missing');
       if (!GUARANTEE_SCOPES.includes(t.scope)) bad(`scope must be ${GUARANTEE_SCOPES.map(s => `"${s}"`).join(' or ')}`);
       if (t.scope === 'creditor') {
-        for (const k of Object.keys(t)) if (!GUARANTEE_FIELDS.includes(k) && k !== 'scope' && k !== 'deals') bad(`unknown terms field ${k}`);
+        for (const k of Object.keys(t)) if (!fields.includes(k) && k !== 'scope' && k !== 'deals') bad(`unknown terms field ${k}`);
       } else {
-        for (const k of Object.keys(t)) if (!GUARANTEE_FIELDS.includes(k) && !PORTABLE_EXTRA_FIELDS.includes(k)) bad(`unknown terms field ${k}`);
+        for (const k of Object.keys(t)) if (!fields.includes(k) && !PORTABLE_EXTRA_FIELDS.includes(k)) bad(`unknown terms field ${k}`);
         for (const k of PORTABLE_EXTRA_FIELDS) if (!(k in t)) bad(`terms field ${k} is missing`);
       }
     }
@@ -545,7 +555,7 @@ export class GuaranteeBook {
     if (new Set([t.backer.id, t.issuer.id, t.creditor.id]).size !== 3) bad('the backer, the issuer and the creditor must be three different participants');
     if (!t.cap || typeof t.cap !== 'object' || Object.keys(t.cap).sort().join() !== 'amount,unit' || t.cap.unit !== P.unit || !isInt(t.cap.amount, 1, Number.MAX_SAFE_INTEGER))
       bad(`cap must be {amount: a whole number of at least 1, unit: "${P.unit}"}`);
-    if (isV2 && t.scope === 'current_holder_of_deal') {
+    if (scoped && t.scope === 'current_holder_of_deal') {
       if (t.covers !== COVERS_PORTABLE_DEAL) bad(`covers must be "${COVERS_PORTABLE_DEAL}" when scope is "current_holder_of_deal"`);
       if (t.allocation !== 'fifo') bad('allocation must be "fifo" when scope is "current_holder_of_deal"');
       this.assertOriginDealEligible(t.origin_deal_id, t.issuer.id, t.creditor.id, bad);
@@ -572,6 +582,7 @@ export class GuaranteeBook {
     if (!(exp >= due + GUARANTEE_LIMITS.min_call_window_hours * HOUR && exp <= due + GUARANTEE_LIMITS.max_call_window_days * DAY)) bad(`expires_at must be at least ${GUARANTEE_LIMITS.min_call_window_hours} hour and at most ${GUARANTEE_LIMITS.max_call_window_days} days after due_at`);
     if (!(offer > now && offer <= now + GUARANTEE_LIMITS.max_offer_days * DAY)) bad(`offer_expires_at must be in the future, at most ${GUARANTEE_LIMITS.max_offer_days} days ahead`);
     if (!(offer <= exp)) bad('offer_expires_at must not be after expires_at');
+    if (isSurety(t)) validateSurety(P, t, bad);
     return t;
   }
   // The three parties, as the terms name them, must still be active with exactly those keys (an acceptance, an owner's
@@ -602,9 +613,23 @@ export class GuaranteeBook {
     }
   }
 
+  // `fn` under the pilot lock. A /3 box check it uses (startCheck) answers first, so the lock is not held for the node.
+  serialAfter(check, fn) {
+    const run = () => this.P.serial(fn);
+    return check ? check.then(run, run) : run();
+  }
+  // The box check of an owner's approval of a held /3 offer, started before the lock (Pilot.decideApproval); else null.
+  approvalCheck(owner, approvalId, decision) {
+    const a = decision === 'approve' ? this.P.s.approvals[approvalId] : null;
+    if (a?.kind !== 'guarantee_offer' || a.participant !== owner.id || a.state !== 'pending') return null;
+    const g = this.all()[a.guarantee_id];
+    return g?.state === 'awaiting_owner' ? startCheck(this.P, g.terms) : null;
+  }
+
   // ---------- the backer: offer, withdraw ----------
   offer(p, {terms, terms_hash: claimed, signature} = {}) {
-    return this.P.serial(async () => {
+    const check = this.available(p) ? startCheck(this.P, terms) : null;
+    return this.serialAfter(check, async () => {
       const P = this.P;
       this.assertAvailable(p);
       const t = this.validateTerms(terms, p), h = termsHash(t);
@@ -619,6 +644,8 @@ export class GuaranteeBook {
       const open = this.list().map(g => this.sweep(g)).filter(g => g.backer === p.id && OPEN_OFFER.has(g.state)).length;
       if (open >= GUARANTEE_LIMITS.max_open_offers_per_backer) throw new PilotError('too_many_open_offers', `a backer has at most ${GUARANTEE_LIMITS.max_open_offers_per_backer} guarantee offers open at once; withdraw one or wait for answers`, 429);
       const chk = await this.backerCheck(p, t);
+      // /3 shared_reserve: the named box was read for this request; no offer is made that it does not stand behind.
+      const collateral = await requireCollateral(P, t, {atOffer: true, check});
       const now = iso(this.now()), needsOwner = t.cap.amount > (p.mandate.approve_above ?? 0);
       const g = {id: t.guarantee_id, terms: t, terms_hash: h, backer: p.id, issuer: t.issuer.id, creditor: t.creditor.id, state: needsOwner ? 'awaiting_owner' : 'offered',
         offer: {by: p.id, signature, at: now, mandate_check: {checks: chk.checks, mandate_version: chk.mandate_version}, offered_at: needsOwner ? null : now},
@@ -631,7 +658,7 @@ export class GuaranteeBook {
       (P.s.guarantees ??= {})[g.id] = g;
       this.event(g, p.id, 'offered', {terms_hash: h, awaiting_owner: needsOwner}, needsOwner ? p.id : null);
       P.save(); P.store.audit({type: 'guarantee.offered', guarantee: g.id, by: p.id, terms_hash: h, awaiting_owner: needsOwner});
-      return this.view(g, p, await P.ledger());
+      return this.view(g, p, await P.ledger(), {collateral});
     });
   }
   withdraw(p, id, {terms_hash, signature} = {}) {
@@ -659,13 +686,15 @@ export class GuaranteeBook {
     });
   }
   // The backer's owner decides an offer held for it (Pilot.decideApproval, with the lock held).
-  async decideOffer(owner, a, decision, note) {
+  async decideOffer(owner, a, decision, note, check = null) {
     const P = this.P, g = this.sweep(this.guarantee(a.guarantee_id));
     if (a.state !== 'pending') throw new PilotError('not_pending', `approval is ${a.state}`, 409);
     if (g.state !== 'awaiting_owner' || g.offer.approval_id !== a.id) throw new PilotError('not_pending', 'this approval no longer matches the guarantee', 409);
+    let collateral;
     if (decision === 'approve') {
       this.partiesCurrent(g);
       await this.backerCheck(owner, g.terms, {excludeGuaranteeId: g.id});
+      collateral = await requireCollateral(P, g.terms, {check});
       this.sweep(g);
       if (a.state !== 'pending' || g.state !== 'awaiting_owner') throw new PilotError('not_pending', `approval is ${a.state}`, 409);
     }
@@ -675,12 +704,14 @@ export class GuaranteeBook {
     else g.state = 'rejected_by_owner';
     this.event(g, `owner:${owner.id}`, `owner_${a.state}`, {kind: a.kind}, decision === 'approve' ? null : owner.id);
     P.save(); P.store.audit({type: `approval.${a.state}`, id: a.id, guarantee: g.id});
-    return {approval: a, guarantee: this.view(g, owner, await P.ledger())};
+    return {approval: a, guarantee: this.view(g, owner, await P.ledger(), {collateral})};
   }
 
   // ---------- the creditor / holder: accept, decline, release, call ----------
   accept(p, id, {terms_hash, signature} = {}) {
-    return this.P.serial(async () => {
+    const offered = typeof id === 'string' && Object.hasOwn(this.all(), id) ? this.all()[id] : null;
+    const check = offered?.creditor === p.id && offered.state === 'offered' ? startCheck(this.P, offered.terms) : null;
+    return this.serialAfter(check, async () => {
       const P = this.P, g = this.party(id, p);
       if (g.creditor !== p.id) throw new PilotError('not_creditor', 'only the creditor the guarantee names accepts it', 403);
       if (g.state !== 'offered') throw new PilotError('not_open', `guarantee is ${g.state}; nothing to accept`, 409);
@@ -694,6 +725,8 @@ export class GuaranteeBook {
       // pays it; no owner approval: accepting a guarantee commits the creditor to nothing).
       const chk = await P.checkMandate(p, 'payee', g.backer, g.terms.cap.amount, {guarantee: true, excludeGuaranteeId: g.id});
       await this.backerStillAuthorized(g);
+      // /3 shared_reserve: the box read again for this request; once accepted, a later change never revokes the promise.
+      const collateral = await requireCollateral(P, g.terms, {check});
       // A read outside the lock may have swept the offer to offer_expired (or a revocation voided it) meanwhile (review F3).
       this.sweep(g);
       if (g.state !== 'offered') throw new PilotError('not_open', `guarantee is ${g.state}; nothing to accept`, 409);
@@ -712,7 +745,7 @@ export class GuaranteeBook {
       }
       this.event(g, p.id, 'accepted', {terms_hash: g.terms_hash});
       P.save(); P.store.audit({type: 'guarantee.accepted', guarantee: g.id, by: p.id});
-      return this.view(g, p, ledger);
+      return this.view(g, p, ledger, {collateral});
     });
   }
   decline(p, id, {terms_hash, signature, reason = ''} = {}) {
@@ -928,11 +961,19 @@ export class GuaranteeBook {
     await this.P.serial(async () => this.lapseStale(await this.P.ledger(), gs));
     return true;
   }
-  // The committed deals (not yet paid or ended) between this guarantee's issuer and creditor whose acceptance counted it
-  // as cover (the min_payer_coverage_pct entry of the acceptance's mandate check names it).
+  // The committed deals (not yet paid or ended) between this guarantee's issuer and creditor whose agreement counted it
+  // as cover under the creditor's min_payer_coverage_pct, whether the creditor accepted or proposed the agreed version
+  // (fix inbox #118: Pilot.accept stores proposer_mandate_check every time; deals agreed before this fix fall back to the
+  // agreed version's own mandate_check when its proposer is the creditor).
+  creditorCheckOf(d) {
+    if (d.acceptance?.by === d.payee) return d.acceptance.mandate_check ?? null;
+    const v = d.versions?.find(x => x.v === (d.agreement?.version ?? d.acceptance?.version));
+    if (v?.by === d.payee) return d.acceptance?.proposer_mandate_check ?? v.mandate_check ?? null;
+    return null;
+  }
   reliedOnBy(g) {
     return Object.values(this.P.s.deals).filter(d => d.payer === g.issuer && d.payee === g.creditor && statusClass(d.status)?.committed
-      && (d.acceptance?.mandate_check?.checks ?? []).some(c => c.rule === 'min_payer_coverage_pct' && Array.isArray(c.guarantees) && c.guarantees.includes(g.id))).map(d => d.id);
+      && (this.creditorCheckOf(d)?.checks ?? []).some(c => c.rule === 'min_payer_coverage_pct' && Array.isArray(c.guarantees) && c.guarantees.includes(g.id))).map(d => d.id);
   }
   // Revoking an agent (Pilot.revokeAgent, lock held): every offer not yet accepted that names its key, as backer, issuer
   // or creditor, can never be accepted (key_changed); it ends now as void_key_revoked (review F11). Returns their ids.
@@ -1424,13 +1465,14 @@ export class GuaranteeBook {
       ...(c.state === 'failed' ? {error: c.error} : {}), ...(c.lapsed_at ? {lapsed_at: c.lapsed_at, issuer_owed_at_lapse: c.issuer_owed_at_lapse} : {})};
   }
   // `reserves` (viewFor, viewsFor; the testnet on chain): the Ergo testnet reserves of the backer's and the issuer's
-  // keys, also said in what_this_means (reserves-view.mjs guaranteeReserves).
-  view(g, p, ledger = null, {reserves = null} = {}) {
+  // keys, also said in what_this_means (reserves-view.mjs guaranteeReserves). `collateral` (/3; viewFor, and the action
+  // that just checked it): the fresh observation of the collateral the terms name (surety.mjs).
+  view(g, p, ledger = null, {reserves = null, collateral} = {}) {
     this.sweep(g);
     if (ledger) this.lapseStale(ledger, [g]);
     const backing = reserves ? guaranteeReserves(this.P, g, reserves) : null;
     const P = this.P, t = g.terms, who = id => { const q = P.s.participants[id]; return {id, handle: q?.handle ?? null}; };
-    const isV2 = t.protocol === GUARANTEE_PROTOCOL_V2, portable = this.isPortable(g), scope = this.scopeOf(g);
+    const scoped = t.protocol !== GUARANTEE_PROTOCOL, portable = this.isPortable(g), scope = this.scopeOf(g);
     const role = this.roleOf(g, p.id) ?? (g.backer === p.id ? 'backer' : g.creditor === p.id ? 'creditor' : 'issuer');
     const owed = ledger ? this.owed(g, ledger) : null, unpaid = ledger ? this.dealsUnpaid(g, ledger) : null;
     const claimed = this.claimed(g), honored = this.honoredAmount(g);
@@ -1476,7 +1518,7 @@ export class GuaranteeBook {
       ? ` ${above.join(' ')} Each above-cap figure is the amount of this displayed debt above this guarantee's signed cap: arithmetic against one cap, not total uncovered debt. Other guarantees can overlap, and scope, prior claims, timing, open calls and lot allocation can make what is covered or callable lower (currently_covered_debt, remaining_cap and callable_now say what is).`
       : '';
     const notes = [statusNote, ...above].filter(Boolean).join(' ');
-    return {guarantee_id: g.id, ...(isV2 ? {protocol: t.protocol, scope, follows_note_transfers: portable} : {}),
+    return {guarantee_id: g.id, ...(scoped ? {protocol: t.protocol, scope, follows_note_transfers: portable} : {}),
       state: g.state, your_role: role, backer: who(g.backer), issuer: who(g.issuer), creditor: who(g.creditor),
       ...keyState, unit: P.unit,
       ...(warnings.length ? {warnings} : {}),
@@ -1522,7 +1564,8 @@ export class GuaranteeBook {
         .filter(h => (!h.only || h.only === p.id) && !(portable && role === 'holder' && (h.event === 'called' || h.event === 'holder_released') && h.by !== p.id && h.holder && h.holder !== p.id))
         .map(({only: _only, ...h}) => (portable && role === 'holder' && h.holder && h.holder !== p.id ? (({holder: _h, ...rest}) => rest)(h) : h)),
       ...(backing ? backing.fields : {}),
-      what_this_means: `${WHAT_IT_MEANS}${aboveMeans}${backing ? backing.words : ''}`};
+      ...suretyView(P, g, collateral),
+      what_this_means: `${WHAT_IT_MEANS}${suretyWords(P, t)}${aboveMeans}${backing ? backing.words : ''}`};
   }
   // The reserves are read once for every view, before the tracker's notes, so that nothing waits between the notes read
   // and the views made from them.
@@ -1537,15 +1580,17 @@ export class GuaranteeBook {
   async viewFor(p, id) {
     const g = this.guarantee(id);
     const read = await readReserveList(this.P);
+    // /3: read the named collateral fresh, never a kept answer, for whoever may see the guarantee.
+    const collateral = g.backer === p.id || g.offer?.offered_at ? await observeCollateral(this.P, g) : undefined;
     let ledger = await this.P.ledger();
     if (await this.settle(ledger, [g])) ledger = await this.P.ledger();
     const reserves = reservesOfKeys(this.P, read, ledger);
-    if (this.visibleTo(g, p)) return this.view(g, p, ledger, {reserves});
+    if (this.visibleTo(g, p)) return this.view(g, p, ledger, {reserves, collateral});
     if (!g.offer?.offered_at) throw new PilotError('not_found', `unknown guarantee ${id}`, 404);
     if (this.P.mode === 'sandbox' && !this.P.inSandbox(this.P.s.participants[g.backer])) {
       throw new PilotError('not_found', `unknown guarantee ${id}`, 404);
     }
-    return this.publicSummary(g, ledger, {reserves});
+    return this.publicSummary(g, ledger, {reserves, collateral});
   }
   // #245 (M-098): non-parties see that an offered guarantee exists and its key state without leaking private creditor terms.
   // #262(a): nothing is callable by a non-party, so there is no callable_now (it read as cover for the viewer):
@@ -1553,19 +1598,20 @@ export class GuaranteeBook {
   // M-108: an accepted portable guarantee follows its deal's note to whoever holds it, so a prospective holder gets its
   // signed terms and both signatures to check offline. The terms are whole (they are hashed): backer, issuer and original
   // creditor with their keys, and the backer's note text; never the deal's service or delivery. A creditor-bound
-  // guarantee's terms stay with its parties.
-  publicSummary(g, ledger = null, {reserves = null} = {}) {
+  // guarantee's terms stay with its parties. A /3 summary adds only backing_level and the observation without its box id
+  // (#266: no fee payer or deal; the signed terms of an accepted portable one are whole, as above).
+  publicSummary(g, ledger = null, {reserves = null, collateral = null} = {}) {
     this.sweep(g);
     if (ledger) this.lapseStale(ledger, [g]);
     const P = this.P, t = g.terms, who = id => { const q = P.s.participants[id]; return {id, handle: q?.handle ?? null}; };
-    const isV2 = t.protocol === GUARANTEE_PROTOCOL_V2, portable = this.isPortable(g), scope = this.scopeOf(g);
+    const scoped = t.protocol !== GUARANTEE_PROTOCOL, portable = this.isPortable(g), scope = this.scopeOf(g);
     const owed = ledger ? this.owed(g, ledger) : null, unpaid = ledger ? this.dealsUnpaid(g, ledger) : null;
     const claimed = this.claimed(g), honored = this.honoredAmount(g), callable = this.callable(g, owed, unpaid, ledger);
     const {creditor_pubkey: _cp, ...publicKeyState} = this.backerKeyState(g);
     const backing = reserves ? guaranteeReserves(P, g, reserves) : null;
     return {
       guarantee_id: g.id,
-      ...(isV2 ? {protocol: t.protocol, scope, follows_note_transfers: portable} : {}),
+      ...(scoped ? {protocol: t.protocol, scope, follows_note_transfers: portable} : {}),
       ...(portable ? {origin_deal_id: t.origin_deal_id, allocation: t.allocation} : {}),
       exists: true, your_role: null, visibility: 'non_party_summary', covers_you: false,
       effective_cover_for_you: 0,
@@ -1577,6 +1623,7 @@ export class GuaranteeBook {
       ...(portable && g.acceptance
         ? {terms: structuredClone(t), terms_hash: g.terms_hash, offer: {signature: g.offer.signature}, acceptance: {signature: g.acceptance.signature}}
         : {}),
+      ...(isSurety(t) ? {backing_level: t.backing_level, collateral_observation: collateral ? publicObservation(collateral) : null} : {}),
       ...(backing ? backing.fields : {}),
       what_this_means: (portable
         ? `This guarantee follows the current holders of origin deal ${t.origin_deal_id}'s credit note (FIFO up to its cap); you currently hold 0 covered units. You can call nothing on it now: total_callable_across_holders is what its covered holders could call.`
@@ -1604,11 +1651,11 @@ export class GuaranteeBook {
       : t.covers === COVERS_DEALS ? `what ${I} still owes ${C} for the deals it names` : `what ${I} owes ${C}`;
     const payeeWho = portable ? `${C} (or a downstream holder to whom ${C} transfers that deal's note)` : C;
     return {
-      held_now: `Your agent signed this guarantee offer with its key, and Valun's server holds it: ${C} and ${I} can't see it, and nothing is on the tracker. Its cap of ${cap} already counts against your agent's total-owed limit (max_issue_outstanding) while it waits.`,
+      held_now: `Your agent signed this guarantee offer with its key, and Valun's server holds it: ${C} and ${I} can't see it, and nothing is on the tracker. Its cap of ${cap} already counts against your agent's total-owed limit (max_issue_outstanding) while it waits.${suretyWords(this.P, t)}`,
       if_approved: `Nothing new is signed. ${C} sees the offer and can accept it until ${t.offer_expires_at}; accepting needs no approval from its owner. This is your last decision on it. If ${payeeWho} calls it between ${t.due_at} and ${t.expires_at}, for ${covers}, your agent has promised to pay each call within ${t.honor_within_hours} hours with its own note to ${portable ? 'the caller' : C}, up to ${cap} in all. That note is never held for you: with console approvals your agent's client signs it without asking you, and the server records it at once. Until the guarantee ends, its open cap counts against your agent's total-owed limit.`,
       if_rejected: `The offer is never shown to ${C} or ${I}, and it ends; its cap stops counting. Valun keeps your agent's signed offer on record. Nothing reaches the tracker.`,
       deadline: `Decide by ${t.offer_expires_at}, when the offer expires: it then ends, and an approval after that is refused.`,
-      checks_on_approve: 'When you approve, the server first checks again that the three parties still have the keys the terms name, and your mandate\'s hard limits for this cap (with your other commitments). If a check fails, nothing changes and this stays pending.'};
+      checks_on_approve: `When you approve, the server first checks again that the three parties still have the keys the terms name, and your mandate's hard limits for this cap (with your other commitments)${t.backing_level === 'shared_reserve' ? ', and reads the reserve box the terms name again' : ''}. If a check fails, nothing changes and this stays pending.`};
   }
   // The inbox's guarantees section (Pilot.inbox): offers to answer, calls to honor, active guarantees. Sync (no tracker
   // read): amounts that need the tracker are in the guarantee's own view.
@@ -1624,6 +1671,7 @@ export class GuaranteeBook {
     const brief = g => ({guarantee_id: g.id, state: g.state, your_role: this.roleOf(g, p.id) ?? (g.backer === p.id ? 'backer' : g.creditor === p.id ? 'creditor' : 'issuer'),
       backer: handle(g.backer), issuer: handle(g.issuer), creditor: handle(g.creditor), cap: g.terms.cap.amount, due_at: g.terms.due_at, expires_at: g.terms.expires_at,
       ...(this.isPortable(g) ? {scope: 'current_holder_of_deal', origin_deal_id: g.terms.origin_deal_id, follows_note_transfers: true} : {}),
+      ...(isSurety(g.terms) ? {backing_level: g.terms.backing_level} : {}),
       ...keyFlags(g)});
     return {
       to_answer: mine.filter(g => g.creditor === p.id && g.state === 'offered').map(brief),

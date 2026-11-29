@@ -49,6 +49,9 @@ const STATIC = new Map([['/', 'index.html'], ['/app.js', 'app.js'], ['/styles.cs
   ['/start', 'start.html'], ['/start/', 'start.html'], ['/start.css', 'start.css'], ['/start.js', 'start.js'],
   // The record's evidence and the attacks run on it (public, read-only); the report is written by scripts/evidence-attacks.mjs.
   ['/memory', 'memory.html'], ['/memory.js', 'memory.js'], ['/memory.css', 'memory.css'], ['/evidence-attacks.json', 'evidence-attacks.json'],
+  // A note receipt checked in the browser, and the clearing orrery (public/verify.js; no read of the server beyond these
+  // three files).
+  ['/verify', 'verify.html'], ['/verify/', 'verify.html'], ['/verify.css', 'verify.css'], ['/verify.js', 'verify.js'],
   ['/og.png', 'og.png'],   // the link-preview image (Open Graph) of the landing and the loop cards
   ['/favicon.svg', 'favicon.svg'],   // the mark (every public page links it)
   // For agents: the one-file onboarding any agent can follow ("Read valun.tech/skill.md and follow it"), the same file

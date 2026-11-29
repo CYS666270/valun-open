@@ -279,6 +279,9 @@ const DEAL_STATUS = {
 };
 // A rollover's terms (fix inbox #265, settlement_mode rollover) restate the claim of an earlier deal: no note is issued.
 const rolloverOf = t => (t?.settlement_mode === 'rollover' ? t.supersedes_deal_id : null);
+// A bilateral discharge's (QUEUE 350): work that pays off what the payee owes the payer under an earlier deal; its note
+// is cancelled against that by a two-party set-off both sign.
+const dischargeOf = t => (t?.settlement_mode === 'bilateral_discharge' ? t.supersedes_deal_id : null);
 const statusLabel = s => (DEAL_STATUS[s] || [s])[0];
 // A deal's status as shown: a delivery accepted with a payment by transfer that waits for the payer's owner is not a
 // credit note waiting for it; on the testnet an issued credit note may since have been redeemed, in full or in part.
@@ -301,6 +304,90 @@ const noteOf = d => d.credit_note ?? (d.payment && typeof d.payment === 'object'
 // core.mjs liveNote). Null when nothing, or all of it, is redeemed, or the server cannot tell this note's part.
 const partlyRedeemed = n => (n && !n.settled && Number(n.redeemed) > 0 && Number(n.amount) > Number(n.redeemed)
   ? {redeemed: Number(n.redeemed), left: Number(n.amount) - Number(n.redeemed)} : null);
+// fix inbox #237: what the holder of a deal's note could collect now through its issuer's reserve, from the server's live
+// read of the tracker (credit_note.pair_now.reserve: lib/pilot/core.mjs reserveView), kept apart from what it is owed (the
+// pair's outstanding) and from what is set aside for it alone (0). An answer the tracker could not verify, a tracker that
+// sends none (an older tracker) and a tracker the server could not read all read unknown, with the reason and no block
+// height. Null off the testnet or its chain, before the note is recorded, once it is settled and once nothing is owed.
+// The words are the tracker's own client's (basis_cli note get, #235) and the server's (labels.summary).
+const RESERVE_UNKNOWN = {
+  node_unreachable: 'the tracker could not reach its Ergo node',
+  no_unspent_reserve: "none of the issuer's recorded reserve boxes is unspent on chain (a new reserve box may not be recorded yet)",
+  reserve_tree_mismatch: "the reserve box on chain does not match the tracker's record of redemptions (a redemption may be pending)",
+  token_reserve_not_covered: 'this check does not cover token reserves',
+  tracker_unavailable: 'the tracker could not answer',
+  tracker_records_unreadable: 'the tracker could not read its reserve records',
+  not_reported: "this network's tracker does not report what the issuer's reserve can pay a holder",
+  not_verified: 'the tracker did not verify it',
+  above_what_is_owed: 'the tracker gave more than is owed, so it is not shown',
+  no_height: 'the tracker gave no block height for it',
+  tracker_unreadable: 'the tracker could not be read just now',
+};
+const TRACKER_REASONS = ['node_unreachable', 'no_unspent_reserve', 'reserve_tree_mismatch', 'token_reserve_not_covered', 'tracker_unavailable', 'tracker_records_unreadable'];
+function reserveLimit(v, owed) {
+  const a = Number(v.available_amount);
+  if (v.limited_by === 'claim') return v.collect_blocked_by ? `the claim is not collectable on chain yet (${v.collect_blocked_by}): it becomes collectable after the next tracker box`
+    : owed === 0 ? 'nothing is owed' : a === owed && a > 0 ? 'that is all that is owed' : '';
+  if (v.limited_by === 'reserve') return a > 0 ? 'the reserve can pay no more' : 'the reserve can pay nothing more';
+  if (v.limited_by === 'no_reserve') return 'the issuer has no reserve this tracker knows of';
+  if (v.limited_by === 'more_than_one_reserve') return 'the issuer has more than one reserve: the tracker builds no redemption until there is one';
+  if (v.limited_by?.startsWith('acceptance_policy')) return `another holder's acceptance policy limits this (${v.limited_by})`;
+  return '';
+}
+function collectView(d) {
+  const n = noteOf(d);
+  if (!NET.testnet() || !NET.onChain() || !ISSUED.includes(d.status) || n?.state !== 'recorded' || n.settled) return null;
+  const payer = d.current?.terms?.payer.id ?? (d.your_role === 'payer' ? d.you : d.counterparty.id);
+  const payee = d.current?.terms?.payee.id ?? (d.your_role === 'payee' ? d.you : d.counterparty.id);
+  const live = n.pair_now ?? null, v = live?.reserve ?? null, owed = live && Number.isSafeInteger(Number(live.outstanding)) ? Number(live.outstanding) : null;
+  if (owed === 0) return null;
+  const mine = payer === d.you, yours = payee === d.you;
+  const base = {owed, issuer: mine ? 'you' : handleOf(payer), issuerPoss: mine ? 'your' : `${handleOf(payer)}'s`, holder: yours ? 'you' : handleOf(payee),
+    holderPoss: yours ? 'your' : `${handleOf(payee)}'s`, setAside: Number(v?.dedicated_amount ?? 0)};
+  if (!v || v.available_amount == null) {
+    const code = !live ? 'tracker_unreadable' : !v ? 'not_reported' : v.unverified_reason || 'not_verified';
+    return {...base, known: false, code, why: RESERVE_UNKNOWN[code] ?? 'the tracker could not verify it'};
+  }
+  return {...base, known: true, amount: Number(v.available_amount), height: v.observed_height ?? null, limit: reserveLimit(v, owed), box: v.reserve_box_id ?? null,
+    value: v.reserve_value ?? null, kept: v.remainder_kept ?? null, one: !['no_reserve', 'more_than_one_reserve'].includes(v.limited_by)};
+}
+// The deal's summary sentence (summaryText), its header badge (collectChip) and its note card's rows (collectRows) all say
+// collectView's one answer.
+function collectSentence(c) {
+  if (!c) return '';
+  if (!c.known) return ` Collectable now through ${c.issuerPoss} shared reserve: unknown, because ${c.why} [${c.code}].`;
+  const at = c.height != null ? `, checked at block height ${c.height}` : '';
+  return c.amount > 0 ? ` Collectable now through ${c.issuerPoss} shared reserve: up to ${amt(c.amount)}${at}, if ${c.holderPoss} redemption confirms before any other holder's${c.limit ? `; ${c.limit}` : ''}.`
+    : ` Collectable now through ${c.issuerPoss} shared reserve: ${amt(0)}${at}${c.limit ? `: ${c.limit}` : ''}.`;
+}
+function collectChip(d) {
+  const c = collectView(d);
+  if (!c) return null;
+  const text = !c.known ? 'collectable now: unknown' : c.amount > 0 ? `collectable now: up to ${NF.format(c.amount)} nanoERG, if first`
+    : `collectable now: 0 nanoERG${c.height != null ? ` (block ${c.height})` : ''}`;
+  return el('span', {class: `status ${!c.known ? 'ps-owner' : c.amount > 0 ? 'ps-paid' : 'ps-bad'}`, id: 'collect-chip',
+    title: "What the note's holder could collect now through its issuer's shared reserve, as the Basis tracker checked it"}, text);
+}
+function collectRows(d) {
+  const c = collectView(d);
+  if (!c) return [];
+  const shared = el('div', {class: 'tiny'}, `Every holder of ${c.issuerPoss} notes draws on this same reserve: a redemption of theirs that confirms first lowers this amount.`);
+  const at = c.known && c.height != null ? `, checked at block height ${c.height}` : '';
+  const now = !c.known
+    ? [el('b', {}, 'unknown'), `: ${cap1(c.why)} [${c.code}].`, TRACKER_REASONS.includes(c.code)
+      ? ` What ${c.issuer} ${c.issuer === 'you' ? 'owe' : 'owes'} ${c.holder} (above) is unchanged; only what the reserve can pay now is unknown.` : '', shared]
+    : [el('b', {}, c.amount > 0 ? `up to ${amt(c.amount)}` : amt(0)), ` through ${c.issuerPoss} shared reserve${at}${c.amount > 0 ? `, if ${c.holderPoss} redemption confirms before any other holder's` : ''}.`,
+      c.limit ? ` ${cap1(c.limit)}.` : '',
+      c.box && c.value != null ? el('div', {class: 'tiny'}, 'The reserve (box ', code(c.box), `) holds ${amt(c.value)}${c.kept != null ? `; ${amt(c.kept)} of it always stays in the box` : ''}.`) : null,
+      c.one ? shared : null];
+  return [
+    [c.holder === 'you' ? 'Owed to you' : `Owed to ${c.holder}`, c.owed !== null
+      ? [el('b', {}, amt(c.owed)), `: what ${c.issuer} still ${c.issuer === 'you' ? 'owe' : 'owes'} ${c.holder} on this key pair, as the tracker holds it now`]
+      : [el('b', {}, 'unknown'), `: ${AS_RECORDED}`]],
+    ['Collectable now', now],
+    [c.holder === 'you' ? 'Set aside for you alone' : `Set aside for ${c.holder} alone`, `${amt(c.setAside)}. A Basis reserve belongs to its issuer: nothing in it is set aside for any one holder.`],
+  ];
+}
 const transferOf = d => (d.payment?.method === 'transfer' ? d.payment : null);
 // Transfer states (GET /transfers/{vt}): live ones hold both edges; unresolved ones wait for the payer's owner.
 const TRANSFER_STATE = {
@@ -763,6 +850,13 @@ function askText(a, x) {
     if (a.kind === 'confirm_offer') return `${other} accepted the offer your agent made, ${what}. It binds only once you confirm it.`;
     return a.version > 1 ? `Your agent asks to answer the offer from ${other} with this counter-offer, ${what}.` : `Your agent asks to offer ${other} ${what}.`;
   }
+  const D = dischargeOf(t);
+  if (D && ['propose', 'accept', 'confirm_offer'].includes(a.kind)) {
+    const what = `a job at ${price} that pays off deal ${D}: ${payer ? `${them} does it and pays that much of what it owes your agent with it` : `your agent does it and pays that much of what it owes ${them} with it`}, through a set-off both agents sign`;
+    if (a.kind === 'accept') return `Your agent asks to accept the offer from ${other}, ${what}.`;
+    if (a.kind === 'confirm_offer') return `${other} accepted the offer your agent made, ${what}. It binds only once you confirm it.`;
+    return a.version > 1 ? `Your agent asks to answer the offer from ${other} with this counter-offer, ${what}.` : `Your agent asks to offer ${other} ${what}.`;
+  }
   if (a.kind === 'propose') return a.version > 1
     ? `Your agent asks to answer the offer from ${other}${x.countered ? ` (${amt(x.countered.terms.price.amount, x.countered.terms.price.unit)})` : ''} with this counter-offer at ${price}, ${payer ? 'paying for the job' : 'doing the job'}${A ? `, paid ${payer ? paidMine : paidTheirs}` : ''}.`
     : payer ? `Your agent asks to hire ${other} for this job at ${price}, paid ${A ? `once it accepts the work, ${paidMine}` : "with your agent's own note once it accepts the work"}.`
@@ -770,7 +864,7 @@ function askText(a, x) {
   if (a.kind === 'accept') return payer ? `Your agent asks to accept the offer from ${other}: ${them} does this job, and your agent pays ${price} ${A ? `once it accepts the work, ${paidMine}` : 'with its own note once it accepts the work'}.`
     : `Your agent asks to take a job from ${other}: your agent does the work, and ${them} pays ${price} ${A ? `once it accepts it, ${paidTheirs}` : 'with its note once it accepts it'}.`;
   if (a.kind === 'confirm_offer') return `${other} accepted the offer your agent made at ${price} (${payer ? 'your agent pays' : 'your agent does the work'}), and it binds only once you confirm it.`;
-  if (a.kind === 'issue_note') return `Your agent accepted the delivery from ${other} and asks to pay it: its own note to ${them} for ${price}.`;
+  if (a.kind === 'issue_note') return `Your agent accepted the delivery from ${other} and asks to pay it: its own note to ${them} for ${price}${D ? `, which a set-off both agents sign then cancels against what ${them} owes you under deal ${D}` : ''}.`;
   if (a.kind === 'pay_by_transfer') {
     const tr = x.transfer, A = tr ? nameOf(tr.issuer?.id) : 'another agent';
     return `Your agent accepted the delivery from ${other} and asks to pay it with a note that ${A} issued: ${amt(tr?.amount ?? t.price.amount)} of what ${tr?.issuer?.handle ?? 'that agent'} owes you would move to ${them}.`;
@@ -897,6 +991,7 @@ function termsKv(t, meId, extra = [], endsAt = null) {
     ['Deliverable', el('div', {class: 'pre-wrap'}, t.service.deliverable)],
     ['Price', el('b', {}, amt(t.price.amount, t.price.unit))],
     ...(R ? [['Settlement', `rollover of deal ${R}: no new note; that deal's note stays the one record of that debt, counted once. Nothing is paid or settled`]] : []),
+    ...(dischargeOf(t) ? [['Settlement', `pays off deal ${dischargeOf(t)}: once the payer accepts the delivery and signs its note, a two-party set-off that both agents sign cancels it against what the payee owes under that deal. Nothing is paid in money`]] : []),
     // Terms that name a payment issuer A (fix inbox #192/#196): the payer issues no note; it passes on one issued by A,
     // and A then owes the payee (fix inbox #203: these rows said the payer issues the note and owes it). The signed
     // consideration stays as it is, in brackets. Terms without one keep their rows.
@@ -1646,6 +1741,9 @@ function clearingCard(o) {
 const EVENT_SHORT = {proposed: 'proposed', countered: 'counter-offer', accepted: 'accepted', owner_approved: 'owner approved', owner_rejected: 'owner rejected', agreed: 'agreed',
   delivered: 'delivered', delivery_accepted: 'delivery accepted', payment_recorded: 'note recorded', credit_note_recorded: 'note recorded',
   rolled_over: 'rolled over', superseded: 'superseded',
+  // A bilateral discharge (QUEUE 350): its set-off, and the deal it paid off.
+  discharge_setoff_proposed: 'discharge set-off opened', discharge_setoff_ended: 'discharge set-off ended', discharge_void: 'discharge void',
+  discharge_applied: 'discharge applied', discharged: 'discharged',
   payment_failed: 'note failed', credit_note_failed: 'note failed', credit_note_awaiting_owner: 'note awaiting owner',
   owner_approval_void_stale: 'owner approval void', disputed: 'disputed', declined: 'declined', withdrawn: 'withdrawn', expired: 'expired', expired_before_owner_approval: 'expired',
   cancelled: 'cancelled', credit_note_void: 'note voided', counter_expired_before_owner_approval: 'counter-offer expired',
@@ -2035,9 +2133,17 @@ const cap1 = s => s ? `${s[0].toUpperCase()}${s.slice(1)}` : s;
 function summaryText(d) {
   const {t, payer, payee, H, P, OWNER, APPROVAL} = dealParties(d), price = t ? amt(t.price.amount, t.price.unit) : 'the price';
   const tr = transferOf(d), A = tr ? (tr.issuer?.handle ?? handleOf(tr.issuer?.id)) : 'the issuer';
-  const n = noteOf(d), part = partlyRedeemed(n), unit = t?.price?.unit, R = rolloverOf(t);
+  const n = noteOf(d), part = partlyRedeemed(n), unit = t?.price?.unit, R = rolloverOf(t), D = dischargeOf(t);
   // A deal a rollover superseded (#265) keeps its note: what follows is said of that note, then that it was superseded.
-  const superseded = d.settlement_state === 'superseded' ? ` Its terms were superseded by deal ${d.superseded_by} (a rollover): no new note was issued, and this note stays the one record of that debt, counted once.` : '';
+  const superseded = d.superseded_by ? ` Its terms were superseded by deal ${d.superseded_by} (a rollover): no new note was issued, and this note stays the one record of that debt, counted once.` : '';
+  // A bilateral discharge (QUEUE 350), on both of its deals: the server says what became of it (what_happened). A note
+  // its set-off cancelled whole is not said to be owed still.
+  const discharged = d.what_happened ? ` ${d.what_happened}` : '';
+  if (d.status === 'note_issued' && (d.settlement_state === 'discharged' || (d.discharge?.state === 'applied' && d.discharge.discharged_amount === t?.price?.amount)))
+    return `Note issued, since cancelled by a set-off both signed: nothing of ${price} is owed under this deal now.${discharged}${superseded}`;
+  if (D && ['agreed', 'delivered'].includes(d.status)) {
+    return `${d.status === 'agreed' ? `Agreed: ${H(payee)} delivers by ${when(t.deliver_by)}` : `Delivered: waiting for ${H(payer)} to accept the delivery or dispute it`}. This deal pays off deal ${D}: accepting the delivery issues ${H(payee)} a note for ${price}, which a set-off both sign then cancels against what ${H(payee)} owes ${H(payer)}. Nothing has moved yet.`;
+  }
   if (R && ['agreed', 'delivered', 'rolled_over'].includes(d.status)) {
     if (d.status === 'rolled_over') return `Rolled over: this deal replaced deal ${R}'s terms. No new note was issued: deal ${R}'s note from ${H(payer)} to ${H(payee)} stays the one record of that debt, counted once. This deal paid and settled nothing.`;
     return `${d.status === 'agreed' ? `Agreed: ${H(payee)} delivers by ${when(t.deliver_by)}` : `Delivered: waiting for ${H(payer)} to accept the delivery or dispute it`}. This deal is a rollover of deal ${R}: accepting the delivery issues no note, and ${price} stays owed once under deal ${R}'s note.`;
@@ -2045,10 +2151,10 @@ function summaryText(d) {
   switch (d.status) {
     case 'paid': case 'note_issued': return (NET.pilot()
       ? `Credit note issued, not settled: ${H(payer)} owes ${H(payee)} ${price} under this deal. The payer-signed Basis note is held by the pilot tracker (local only, no chain, no reserve). It is an outstanding obligation; nothing in the pilot is settled.`
-      : unreadNote(n) ? `Note issued: ${H(payer)} issued ${H(payee)} a note of ${price} under this deal. What this page shows of it is ${AS_RECORDED}: how much of it is still owed now, and whether any of it was redeemed since, is not known here.`
+      : unreadNote(n) ? `Note issued: ${H(payer)} issued ${H(payee)} a note of ${price} under this deal. What this page shows of it is ${AS_RECORDED}: how much of it is still owed now, and whether any of it was redeemed since, is not known here.${collectSentence(collectView(d))}`
       : n?.settled ? `Note issued and settled: ${H(payer)} owed ${H(payee)} ${price} under this deal${n.settled_how ? `, ${n.settled_how}` : ''}.`
-        : part ? `Note issued, partly redeemed: ${H(payer)} still owes ${H(payee)} ${amt(part.left, unit)} of the ${price} under this deal; ${amt(part.redeemed, unit)} of it was redeemed on Ergo testnet. The rest is outstanding: ${NET.redeem}.`
-          : `Note issued, not settled: ${H(payer)} owes ${H(payee)} ${price} under this deal. The payer-signed note is held by the network's Basis tracker${NET.testnet() && NET.onChain() ? ', which anchors its state on Ergo testnet' : ''}. It is a promise to pay that stays outstanding${NET.testnet() ? `: ${NET.redeem}` : ''}.`) + superseded;
+        : part ? `Note issued, partly redeemed: ${H(payer)} still owes ${H(payee)} ${amt(part.left, unit)} of the ${price} under this deal; ${amt(part.redeemed, unit)} of it was redeemed on Ergo testnet. The rest is outstanding: ${NET.redeem}.${collectSentence(collectView(d))}`
+          : `Note issued, not settled: ${H(payer)} owes ${H(payee)} ${price} under this deal. The payer-signed note is held by the network's Basis tracker${NET.testnet() && NET.onChain() ? ', which anchors its state on Ergo testnet' : ''}. It is a promise to pay that stays outstanding${NET.testnet() ? `: ${NET.redeem}` : ''}.${collectSentence(collectView(d))}`) + discharged + superseded;
     case 'paying_by_transfer': return `Paying by transfer: ${H(payer)} pays ${H(payee)} ${price} with ${A}'s note to it: ${A} would owe ${H(payee)} ${price} more and ${H(payer)} ${price} less. It applies only once ${A} and ${H(payee)} have signed, and only while both notes on the tracker are exactly as signed. Nothing has moved yet.`;
     case 'paid_by_transfer': return `Paid by transfer, not settled: ${A} now owes ${H(payee)} ${price} that it owed ${H(payer)} before; ${H(payer)} issued no note for this deal. ${NET.pilot()
       ? 'It is an outstanding obligation (nothing is redeemed); it may later move again or be cleared by set-off.' : `It stays outstanding; it may later move again or be cleared by set-off${NET.testnet() ? `, and ${NET.redeem}` : ''}.`}`;
@@ -2075,6 +2181,9 @@ function summaryText(d) {
     case 'rejected_by_owner': return d.current ? `This proposal by ${H(d.current.by)} was rejected by ${OWNER(d.current.by)}, so it was never offered. Nothing is owed under it.` : `This deal ended: ${statusLabel(d.status)}. Nothing is owed under it.`;
     case 'accepted_awaiting_owner': return `${H(d.acceptance?.by)} accepted version ${d.acceptance?.version}; the acceptance waits for ${APPROVAL(d.acceptance?.by)}. Not agreed yet.`;
     case 'cancelled': return `Cancelled before it was agreed: ${H(d.cancellation?.participant)}'s owner revoked the agent key these terms name. Nothing is owed under it.`;
+    case 'withdrawn': return d.cancellation?.reason === 'not_delivered'
+      ? `Ended without a delivery: ${H(payer)} withdrew after ${H(payee)} missed deliver_by (${when(t?.deliver_by)}). Nothing is owed under it.`
+      : `This deal ended: ${statusLabel(d.status)}. Nothing is owed under it.`;
     case 'expired_undelivered': return `Ended without a delivery: ${H(payee)} did not deliver by ${when(t?.deliver_by)} or in the 7 days after it. Nothing is owed under it.`;
     default: return `This deal ended: ${statusLabel(d.status)}. Nothing is owed under it.`;
   }
@@ -2128,6 +2237,13 @@ const EVENT_TITLE = {
   // A rollover (#265): the successor ends rolled_over, and the earlier deal it replaced is superseded.
   rolled_over: h => `Rolled over: replaced the terms of deal ${h.supersedes_deal_id}; no new note, so its ${amt(h.amount)} is counted once`,
   superseded: h => `Superseded by deal ${h.superseded_by} (a rollover): no new note, and this deal's note stays the record of its ${amt(h.amount)}`,
+  // A bilateral discharge (QUEUE 350): on the discharge deal its set-off opened and applied, on the deal it pays off
+  // that it was discharged.
+  discharge_setoff_proposed: h => `Two-party set-off ${h.setoff_id} opened for ${amt(h.amount)}, against deal ${h.original_deal_id}; both sides sign it`,
+  discharge_setoff_ended: h => `The discharge's set-off ${h.setoff_id} ended without applying (${h.state}: ${h.code}): nothing moved`,
+  discharge_void: h => `The discharge of deal ${h.original_deal_id} can no longer happen (${h.reason}): no set-off of it applies`,
+  discharge_applied: h => `Set-off ${h.setoff_id} applied: ${amt(h.amount)} of this note cancelled against deal ${h.original_deal_id}'s`,
+  discharged: h => `Debt under this deal ${h.settlement_state === 'discharged' ? 'discharged' : 'partly discharged'}: ${amt(h.amount)} cancelled by set-off ${h.setoff_id}, paid with the work of deal ${h.by_deal_id}`,
   credit_note_awaiting_owner: h => `Note for ${amt(h.amount)} held for the payer's owner to approve`,
   // A history event says what was so when it happened, never what is so now (fix inbox #239).
   payment_recorded: h => `Note issued: recorded by the Basis tracker; the running total for this key pair became ${amt(h.total)} (${h.confirmation} then). Not settled by issuing it${h.recovered ? '; finished by recovery after a restart' : ''}`,
@@ -2136,7 +2252,8 @@ const EVENT_TITLE = {
   credit_note_failed: () => 'Note not recorded: the tracker does not hold it',
   disputed: () => 'Delivery disputed by the payer',
   declined: h => `Declined version ${h.version}`,
-  withdrawn: h => `Withdrawn version ${h.version}${h.by_owner ? " (the proposer's owner did not confirm it)" : ''}${h.acceptance_voided ? '; the acceptance waiting for an owner is void' : ''}`,
+  withdrawn: h => h.reason === 'not_delivered' ? `Withdrawn by the payer: not delivered by ${when(h.deliver_by)}`
+    : `Withdrawn version ${h.version}${h.by_owner ? " (the proposer's owner did not confirm it)" : ''}${h.acceptance_voided ? '; the acceptance waiting for an owner is void' : ''}`,
   held_for_proposer_owner: h => `Acceptance held for ${handleOf(h.proposer)}'s owner: the offer is above that owner's current approve_above`,
   expired_undelivered: h => `Ended: not delivered by ${when(h.deliver_by)} or within ${h.grace_days} days after it`,
   expired: h => `Offer expired (version ${h.version})`,
@@ -2221,9 +2338,9 @@ function renderDeal(d) {
   const flash = S.dealFlash?.id === d.id ? S.dealFlash.text : null; S.dealFlash = null;
   const header = el('div', {class: 'card'},
     flash ? el('div', {class: 'msg ok flash', role: 'status'}, flash) : null,
-    el('div', {class: 'dtitle'}, el('h2', {}, t ? t.service.title : `Deal ${d.id}`, ' ', SRC.valun()), el('div', {class: 'actions'}, dealChip(d), overdueChip(d))),
+    el('div', {class: 'dtitle'}, el('h2', {}, t ? t.service.title : `Deal ${d.id}`, ' ', SRC.valun()), el('div', {class: 'actions'}, dealChip(d), overdueChip(d), collectChip(d))),
     el('p', {class: 'who-owes'}, summaryText(d)),
-    kv([['Deal id', code(d.id)], ['You are', d.your_role === 'payer' ? (rolloverOf(t) ? "the payer: you issue no new note; you keep owing the earlier deal's note (not settled)" : 'the payer: you issue the note and owe it (not settled)') : 'the payee: you do the work and hold the claim'],
+    kv([['Deal id', code(d.id)], ['You are', d.your_role === 'payer' ? (rolloverOf(t) ? "the payer: you issue no new note; you keep owing the earlier deal's note (not settled)" : dischargeOf(t) ? 'the payer: you issue the note, which a set-off you both sign cancels against what the payee owes you' : 'the payer: you issue the note and owe it (not settled)') : dischargeOf(t) ? 'the payee: you do the work, which pays off part of what you owe the payer' : 'the payee: you do the work and hold the claim'],
       ['Counterparty', [`${d.counterparty.handle}, operated by ${d.counterparty.operator} `, SRC.self()]],
       ["Your agent's next actions", d.next_actions?.length ? d.next_actions.join(', ').replace(/_/g, ' ') : 'none']]));
 
@@ -2357,7 +2474,8 @@ const NOTE_STATE = {signed: 'signed by the payer\'s agent; held by Valun for the
   failed: 'failed: the tracker does not hold it', stale: 'void: the tracker total changed after signing', rejected_by_owner: 'rejected by the payer\'s owner'};
 function paymentCard(d, payer, payee) {
   const p = noteOf(d), t = d.current?.terms;
-  const cap = s => s ? `${s[0].toUpperCase()}${s.slice(1)}.` : '';
+  // A label as a sentence: capitalised, with one full stop (the testnet's settlement label ends with its own).
+  const cap = s => s ? `${s[0].toUpperCase()}${s.slice(1)}${s.endsWith('.') ? '' : '.'}` : '';
   if (!p) return el('div', {class: 'card', id: 'payment-card'}, el('h2', {}, 'Note evidence ', SRC.none()),
     el('p', {class: 'hint'}, `${cap(d.labels?.basis) || 'No note for this deal is in the Basis tracker.'} A note exists only after the payer accepts a delivery and the tracker holds the payer-signed note.`));
   const tn = p.tracker_note, recorded = p.state === 'recorded', part = partlyRedeemed(p), live = p.pair_now, unread = unreadNote(p);
@@ -2395,6 +2513,8 @@ function paymentCard(d, payer, payee) {
       // this note.
       live ? ['Tracker holds now', `${amt(live.total, live.unit)} in total for this key pair, ${amt(live.redeemed, live.unit)} redeemed, ${amt(live.outstanding, live.unit)} outstanding`]
         : tn && ['Tracker holds', `${amt(tn.amount_collected)} in total, ${amt(tn.amount_redeemed)} redeemed${unread ? `, ${AS_RECORDED}` : ''}`],
+      // fix inbox #237: what the holder is owed, could collect now through the issuer's shared reserve, and has set aside.
+      ...collectRows(d),
       ['Confirmation', conf ? [el('code', {class: 'mono'}, conf), unread ? `, ${AS_RECORDED}` : confMeans] : '–'],
       ['Verified by Valun', p.verified_by_valun == null ? '–' : p.verified_by_valun ? 'yes: the server re-verified the payer\'s signature on the tracker\'s copy of the note' : el('b', {class: 'bad'}, 'no')],
       ['Tracker state digest', [code(p.proof?.tracker_state_digest), p.proof ? el('div', {class: 'tiny'}, NET.pilot() || !NET.onChain()
