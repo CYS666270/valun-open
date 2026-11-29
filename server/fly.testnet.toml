@@ -32,6 +32,7 @@ swap_size_mb = 256
   # otherwise the server runs as off and says why (GET /info).
   PILOT_CIRCULATION = "on"
   ERGO_NODE_URL = "http://176.9.15.237:9052"
+  ERGO_PEER_URLS = "http://128.253.41.110:9052,http://213.239.193.208:9052"
   # The tracker box updater's cycle: it anchors a changed state at most once a cycle and confirms an anchor on the next
   # one, so a note is redeemable (and a netting final) about 2 cycles after it lands. Spending stays bounded: an update
   # happens only when the state changed (or the keep-alive is due), and the wallet adapter signs at most 50 tracker-box

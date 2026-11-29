@@ -41,6 +41,7 @@
 // compactJournal() and Pilot.maybeCompactJournal().
 import fs from 'node:fs';
 import path from 'node:path';
+import {applyJournalEntriesToLots} from './lots.mjs';
 
 export const EDGE_LOG_TAIL = 500, JOURNAL_PAGE = 200, EDGE_LOG_FILE = 'pilot-edge-log.jsonl';
 export const JOURNAL_KINDS = Object.freeze(['issue', 'transfer_out', 'transfer_in', 'setoff', 'backfill']);
@@ -108,6 +109,7 @@ export function appendEntries(pilot, entries) {
     out.push(entry);
   }
   if (s.edge_log_tail.length > EDGE_LOG_TAIL) s.edge_log_tail.splice(0, s.edge_log_tail.length - EDGE_LOG_TAIL);
+  applyJournalEntriesToLots(pilot, out);
   return out;
 }
 

@@ -328,7 +328,7 @@ test('consistent false: a confirmed total the box never committed (the mark_note
   assert.ok(s.inconsistency.endsWith(`disagree with it (${committed.KNOWN_RACE})`), s.inconsistency);
   assert.equal(committed.KNOWN_RACE, 'tracker v4.4\'s known race after a box update, fix inbox #65: not tampering; it lasts until the tracker\'s next box');
   assert.match(s.what_this_means, /During or right after a box update this is tracker v4\.4's known race \(fix inbox #65\), not tampering/);
-  assert.match(s.what_this_means, /What to do: wait for the tracker's next box \(GET \/pilot\/v1\/chain anchoring names it: usually within minutes, up to about 30 when Ergo testnet blocks are slow, or after 00:00 UTC once the daily cap of boxes is used up\) and read this again\./);
+  assert.match(s.what_this_means, /What to do: wait for the tracker's next box \(GET \/pilot\/v1\/chain anchoring\.state and node_tip show whether the next box is waiting, in flight, at the daily cap until 00:00 UTC, or stalled\) and read this again\./);
   assert.match(s.what_this_means, /The race never makes digest differ from R5 of the box: check that on a chain source of your own\.$/);
   const [line, ...more] = w.anchorAudit();
   assert.deepEqual(more, []);

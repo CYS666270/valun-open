@@ -23,6 +23,10 @@ import {evidenceOf, evidenceTotals} from './evidence.mjs';
 // Guarantees (fix inbox #18; lib/pilot/guarantees.mjs). guarantees.mjs imports PilotError and helpers from this module
 // and uses them only inside functions, so the import cycle is safe (as with novation.mjs).
 import {GuaranteeBook, guaranteeStatements} from './guarantees.mjs';
+import {
+  migrateOriginLots, portableOpenCallHold, portableOpenCallHoldOnEdge,
+  previewPortableTransfer, applySubmittedRedemption,
+} from './lots.mjs';
 import {grounded} from './grounding.mjs';
 // The committed snapshot (fix inbox #62): pure helpers, no import of this module.
 import {CONSTRUCTION, SNAPSHOT_RETRIES, SNAPSHOT_PAUSE_MS, SNAPSHOT_RETRY_AFTER_MS, NO_BOX_RETRY_AFTER_MS, settleRead, committedRows, selfCheck,
@@ -596,6 +600,7 @@ export class Pilot {
     const backfilled = backfillJournal(this);
     if (backfilled) { changed = true; this.store.audit({type: 'journal.backfilled', entries: backfilled, first: !this.s.counters.journal_backfilled}); }
     if (!this.s.counters.journal_backfilled) { this.s.counters.journal_backfilled = true; changed = true; }
+    if (migrateOriginLots(this)) changed = true;
     // With circulation on, a participant who joined before has the credit-policy fields at their LEGACY values: nothing
     // moves, is cleared or is accepted for it until its owner says so.
     if (this.circulating) for (const p of Object.values(this.s.participants)) if (p.mandate) for (const [k, v] of Object.entries(LEGACY_CIRCULATION())) {
@@ -3204,6 +3209,8 @@ export class Pilot {
     if (!e || e.expected_total !== total || !this.exactEdge(k, note)) return 'not_reconciled';
     if (this.spendableNote(B, A, note, {ledger}) < minAmount) {
       const hb = this.heldForBackersOnEdge(k, ledger, note);
+      const pcHold = this.portableCallHoldOnEdge(k, ledger, note);
+      if (pcHold && this.spendableNote(B, A, note, {lessHeld: false, ledger}) - hb >= minAmount) return 'held_for_open_call';
       return hb && this.spendableNote(B, A, note, {lessHeld: false, ledger}) >= minAmount ? 'held_for_backers' : 'insufficient_claim';
     }
     return null;
@@ -3217,14 +3224,18 @@ export class Pilot {
     const k = edgeKey(A.pubkey, B.pubkey), e = this.s.edges[k], total = Number(note.amount_collected);
     if (!e || e.expected_total !== total || !this.exactEdge(k, note) || !this.issuerCanNovate(A)) return 0;
     if (this.transfersOnEdge(k, exceptTransfer).length) return 0;
-    // Less what backers paid B for A's debt, allocated first to frozen/past-key edges and only any remainder here (#107, #216 §2).
-    const hb = lessHeld ? this.heldForBackersOnEdge(k, ledger, note) : 0;
+    // Less what backers paid B for A's debt (#107, #216 §2) and any units frozen by an open portable guarantee call (#195b).
+    const hb = lessHeld ? this.heldForBackersOnEdge(k, ledger, note) + this.portableCallHoldOnEdge(k, ledger, note) : 0;
     return Math.max(0, total - Number(note.amount_redeemed ?? 0) - hb);   // no live transfer holds it
   }
-  // Why B cannot spend `a` of A's note `note` (an insufficient_claim refusal's text): the hold for backers when it is the
-  // cause (fix inbox #107), else reconciliation.
+  // Why B cannot spend `a` of A's note `note` (an insufficient_claim refusal's text): open portable call reservation,
+  // the hold for backers when it is the cause (fix inbox #107), else reconciliation.
   cannotSpendWhy(B, A, note, a, prefix = '', {ledger = null} = {}) {
-    const held = this.heldForBackersOnEdge(edgeKey(A.pubkey, B.pubkey), ledger, note);
+    const k = edgeKey(A.pubkey, B.pubkey);
+    const held = this.heldForBackersOnEdge(k, ledger, note);
+    const pcHold = this.portableCallHoldOnEdge(k, ledger, note);
+    if (pcHold && this.spendableNote(B, A, note, {lessHeld: false, ledger}) - held >= a)
+      return `${amt(a)} of ${A.handle}'s note to you cannot be spent: ${amt(pcHold)} of it is frozen while your guarantee call on it is open; you can spend at most ${amt(this.spendableNote(B, A, note, {ledger}))}`;
     if (held && this.spendableNote(B, A, note, {lessHeld: false, ledger}) >= a)
       return `${amt(a)} of ${A.handle}'s note to you cannot be spent: ${amt(held)} of it is held: backers already paid you that much for what ${A.handle} owes you (guarantee calls they honored), so you are not paid twice; you can spend at most ${amt(this.spendableNote(B, A, note, {ledger}))}`;
     return `${amt(a)} of ${A.handle}'s note to you cannot be spent now (${prefix}it must reconcile exactly with Valun's journal)`;
@@ -3311,6 +3322,22 @@ export class Pilot {
     if (!(totalHeld > 0)) return 0;
     if (!(A.past_pubkeys?.length || C.past_pubkeys?.length)) return totalHeld;
     return this.heldForBackersByEdge(A.id, C.id, await this.ledger()).get(k) ?? 0;
+  }
+  // #195b: units frozen by an open/failed portable guarantee call on (issuerId, holderId).
+  portableCallHold(issuerId, holderId) { return portableOpenCallHold(this, issuerId, holderId); }
+  portableCallHoldOnEdge(k, ledger = null, activeNote = null) { return portableOpenCallHoldOnEdge(this, k, ledger, activeNote); }
+  async portableCallHoldOnEdgeAsync(k) {
+    const [i, r] = String(k).split('>'), A = this.byPubkey(i), C = this.byPubkey(r);
+    if (!A || !C) return 0;
+    const total = this.portableCallHold(A.id, C.id);
+    if (!(total > 0)) return 0;
+    if (!(A.past_pubkeys?.length || C.past_pubkeys?.length)) return total;
+    return portableOpenCallHoldOnEdge(this, k, await this.ledger(), null);
+  }
+  recordRedemption(issuerPubkey, recipientPubkey, newTotalRedeemed) {
+    return this.serial(async () => {
+      if (applySubmittedRedemption(this, issuerPubkey, recipientPubkey, newTotalRedeemed)) this.save();
+    });
   }
   async roleCheck(t, role, {ledger = null} = {}) {
     const A = this.s.participants[t.issuer.id], B = this.s.participants[t.payer.id], C = this.s.participants[t.payee.id];
@@ -3586,8 +3613,12 @@ export class Pilot {
   payerBackingFor(issuerId, payerId) {
     if (!this.guarantees) return [];
     return this.guarantees.list().map(g => this.guarantees.sweep(g))
-      .filter(g => g.state === 'active' && g.issuer === issuerId && g.creditor === payerId)
+      .filter(g => g.state === 'active' && g.issuer === issuerId && g.creditor === payerId && !this.guarantees.isPortable(g))
       .map(g => ({guarantee_id: g.id, backer_id: g.backer, backer: this.s.participants[g.backer]?.handle ?? g.backer}));
+  }
+  portableTransferBacking(issuerId, payerId, amount, {recorded = null, ledger = null} = {}) {
+    if (recorded && typeof recorded === 'object' && recorded.follows_transfer) return recorded;
+    return previewPortableTransfer(this, issuerId, payerId, amount, {ledger});
   }
   transferBackingWarning(issuerId, payerId, payeeId, {viewerRole = 'payer', recorded = null} = {}) {
     const active = Array.isArray(recorded) && recorded.length ? recorded : this.payerBackingFor(issuerId, payerId);
@@ -3600,13 +3631,15 @@ export class Pilot {
     }
     return `This note carries ${backers}'s relationship guarantee (${active.map(g => g.guarantee_id).join(', ')}) covering ${B} only while ${B} holds the note; it does not follow the note to ${C} (${C} gets none).`;
   }
-  newTransfer(d, {A, B, C, a, T, from, to, quote}) {
+  newTransfer(d, {A, B, C, a, T, from, to, quote, ledger = null}) {
     const now = this.now(), payerBacking = this.payerBackingFor(A.id, B.id);
+    const portableBacking = this.portableTransferBacking(A.id, B.id, a, {ledger});
     return {id: rid('vt_', 8), kind: 'transfer', deal_id: d.id, state: 'collecting', attempt: this.transfersOf(d).length + 1, regenerated_from: null,
       created_at: iso(now), expires_at: iso(now + TRANSFER_TTL_MS), updated_at: iso(now),
       network: d.agreement.terms.network, tracker_nft_id: this.basis.nft, denomination: this.basis.denomination,
       timestamp: T, amount: a, quote_digest: quote,
       ...(payerBacking.length ? {payer_backing_at_transfer: payerBacking} : {}),
+      ...(portableBacking ? {portable_backing_at_transfer: portableBacking} : {}),
       issuer: {id: A.id, pubkey: A.pubkey}, payer: {id: B.id, pubkey: B.pubkey}, payee: {id: C.id, pubkey: C.pubkey},
       from_edge: {edge: edgeKey(A.pubkey, B.pubkey), before: from, new_total: from.total - a, revision: 1},
       to_edge: {edge: edgeKey(A.pubkey, C.pubkey), before: to, new_total: (to?.total ?? 0) + a, revision: 1},
@@ -3676,11 +3709,13 @@ export class Pilot {
     for (const {A, activeRow, frozenRows} of byIssuer.values()) {
       const frozenSum = frozenRows.reduce((s, r) => s + r.outstanding, 0);
       const bw = this.transferBackingWarning(A.id, B.id, C.id, {viewerRole: 'payer'});
+      const pb = activeRow ? this.portableTransferBacking(A.id, B.id, price, {ledger}) : null;
       if (activeRow) {
         const c = await this.evalTransferCandidate({issuer: A, payer: B, payee: C, price, deal: d, row: activeRow, ledger, payerWhy, named});
         held.push({issuer: {id: A.id, handle: A.handle, pubkey: activeRow.issuer_pubkey, operator_run: this.serverRun(A)}, held: c.held, reserved: c.reserved,
           ...(c.heldForBackers ? {held_for_backers: c.heldForBackers} : {}), ...(frozenSum ? {frozen_under_past_keys: frozenSum} : {}),
           ...(bw ? {backing_warning: bw} : {}),
+          ...(pb ? {portable_backing: pb} : {}),
           spendable: c.spendable, enough: c.enough, payee_accepts: c.payeeAccepts, issuer_consents: c.issuer_consents, payee_consents: c.payee_consents, why_not: c.why_not});
       } else if (frozenRows.length) {
         const rep = frozenRows.at(-1);
@@ -3725,8 +3760,10 @@ export class Pilot {
     const busy = x => { try { this.assertTransferEdgeFree(x); return false; } catch (e) { if (e instanceof PilotError && e.code === 'edge_busy') return true; throw e; } };
     if (!why && k && (busy(k) || busy(edgeKey(A.pubkey, C.pubkey)))) why = 'edge_busy';
     const heldForBackers = l ? this.heldForBackersOnEdge(edgeKey(l.issuer_pubkey, l.recipient_pubkey), ledger, note) : this.heldForBackers(A.id, B.id);   // #107, #216 §2
-    if (!why && spendable < price) why = heldForBackers && this.spendableNote(B, A, note, {lessHeld: false, ledger}) >= price ? 'held_for_backers'
-      : spendable === 0 && (l?.outstanding ?? 0) > 0 && !this.transfersOnEdge(k).length ? 'not_reconciled' : 'insufficient_claim';
+    const pcHold = l ? this.portableCallHoldOnEdge(edgeKey(l.issuer_pubkey, l.recipient_pubkey), ledger, note) : this.portableCallHold(A.id, B.id);
+    if (!why && spendable < price) why = pcHold && this.spendableNote(B, A, note, {lessHeld: false, ledger}) - heldForBackers >= price ? 'held_for_open_call'
+      : heldForBackers && this.spendableNote(B, A, note, {lessHeld: false, ledger}) >= price ? 'held_for_backers'
+        : spendable === 0 && (l?.outstanding ?? 0) > 0 && !this.transfersOnEdge(k).length ? 'not_reconciled' : 'insufficient_claim';
     return {held: l?.outstanding ?? 0, reserved: onActivePair && k ? this.transferReserved(k) : 0, heldForBackers, spendable, enough: spendable >= price,
       payeeAccepts, issuer_consents: this.consentSpeed(A, 'issuer'), payee_consents: this.consentSpeed(C, 'creditor'), why_not: why};
   }
@@ -3837,11 +3874,13 @@ export class Pilot {
       await new Promise(res => setTimeout(res, r.ahead_ms + 5));
       return this.transferTemplate(p, id, issuerId, {wait: false});           // read the tracker again
     }
-    const T = r.timestamp, draft = this.newTransfer(d, {A, B, C, a, T, from, to, quote: null});
+    const T = r.timestamp, draft = this.newTransfer(d, {A, B, C, a, T, from, to, quote: null, ledger});
     const bw = this.transferBackingWarning(A.id, B.id, C.id, {viewerRole: 'payer', recorded: draft.payer_backing_at_transfer});
+    const pb = this.portableTransferBacking(A.id, B.id, a, {recorded: draft.portable_backing_at_transfer, ledger});
     const who = q => ({id: q.id, handle: q.handle, pubkey: q.pubkey});
     return {deal_id: d.id, terms_hash: d.agreement.terms_hash, deliverable_sha256: d.delivery.sha256, issuer: who(A), payer: who(B), payee: who(C), amount: a, timestamp: T,
       ...(bw ? {backing_warning: bw} : {}),
+      ...(pb ? {portable_backing: pb} : {}),
       from_edge: {edge: fromEdge, before: from, prior_timestamp: from.timestamp, new_total: from.total - a},
       to_edge: {edge: toEdge, before: to, prior_timestamp: to ? to.timestamp : 0, new_total: (to?.total ?? 0) + a},
       tracker_nft_id: this.basis.nft, denomination: this.basis.denomination, quote_digest: this.quoteFor(d, A, B, C, a),
@@ -4091,8 +4130,11 @@ export class Pilot {
     const net = edges.filter(e => e.your_role === 'creditor').reduce((x, e) => x + e.change, 0) - owed;
     const bw = role === 'payee' || role === 'payer'
       ? this.transferBackingWarning(t.issuer.id, t.payer.id, t.payee.id, {viewerRole: role, recorded: t.payer_backing_at_transfer}) : null;
+    const pb = role === 'payee' || role === 'payer'
+      ? this.portableTransferBacking(t.issuer.id, t.payer.id, t.amount, {recorded: t.portable_backing_at_transfer}) : null;
     return {kind: 'transfer', id: t.id, state: t.state, your_roles: [role], created_at: t.created_at, expires_at: t.expires_at,
       ...(bw ? {backing_warning: bw} : {}),
+      ...(pb ? {portable_backing: pb} : {}),
       network: t.network, tracker_nft_id: t.tracker_nft_id, denomination: t.denomination, edges,
       context: {amount: t.amount, issuer: who(t.issuer.id), payer: who(t.payer.id), payee: who(t.payee.id),
         ...(role !== 'issuer' && d ? {deal: {deal_id: d.id, terms_hash: d.agreement.terms_hash, price: d.agreement.terms.price.amount, quote_digest: t.quote_digest}} : {})},
@@ -4210,9 +4252,12 @@ export class Pilot {
     const result = t.result && Object.hasOwn(t.result, 'edges') ? {...t.result, edges: onOwnEdges(t.result.edges)} : t.result;
     const bw = roles.includes('payer') || roles.includes('payee')
       ? this.transferBackingWarning(t.issuer.id, t.payer.id, t.payee.id, {viewerRole: roles.includes('payee') && !roles.includes('payer') ? 'payee' : 'payer', recorded: t.payer_backing_at_transfer}) : null;
+    const pb = roles.includes('payer') || roles.includes('payee')
+      ? this.portableTransferBacking(t.issuer.id, t.payer.id, t.amount, {recorded: t.portable_backing_at_transfer}) : null;
     return {id: t.id, kind: 'transfer', state: t.state, your_roles: roles, attempt: t.attempt, regenerated_from: t.regenerated_from ?? null, regenerated_as: t.regenerated_as ?? null,
       created_at: t.created_at, expires_at: t.expires_at, updated_at: t.updated_at, timestamp: t.timestamp, amount: t.amount,
       ...(bw ? {backing_warning: bw} : {}),
+      ...(pb ? {portable_backing: pb} : {}),
       ...(applied && t.consideration !== undefined ? {consideration: t.consideration} : {}),
       issuer: who(t.issuer.id), payer: who(t.payer.id), payee: who(t.payee.id), edges,
       ...(roles.some(r => r !== 'issuer') && d ? {deal: {deal_id: d.id, terms_hash: d.agreement.terms_hash, price: d.agreement.terms.price.amount, quote_digest: t.quote_digest}} : {}),
@@ -4256,15 +4301,18 @@ export class Pilot {
     // Fix inbox #107: never into what is held for backers, whenever the transfer was created (a backer may have paid the
     // payer for the issuer's debt since), on a recovery resubmit too. GuaranteeBook.assertDebtFree keeps an honor waiting
     // while this transfer is live; this is the second guard.
-    let heldNow = 0;
+    let heldNow = 0, callFrozenNow = 0;
     if (this.heldForBackers(t.issuer.id, t.payer.id)) {
       try { heldNow = await this.heldForBackersOnEdgeAsync(t.from_edge.edge); } catch (e) { if (e instanceof BasisError) return this.stillApplying(t, null); throw e; }
     }
-    if (heldNow) {
+    if (this.portableCallHold(t.issuer.id, t.payer.id)) {
+      try { callFrozenNow = await this.portableCallHoldOnEdgeAsync(t.from_edge.edge); } catch (e) { if (e instanceof BasisError) return this.stillApplying(t, null); throw e; }
+    }
+    if (heldNow || callFrozenNow) {
       let fromNote;
       try { fromNote = await this.basis.note(t.issuer.pubkey, t.payer.pubkey); } catch (e) { if (e instanceof BasisError) return this.stillApplying(t, null); throw e; }
-      const room = Number(fromNote?.amount_collected ?? 0) - Number(fromNote?.amount_redeemed ?? 0) - heldNow;
-      if (room < t.amount) return this.endTransfer(t, 'failed', 'held_for_backers');
+      const room = Number(fromNote?.amount_collected ?? 0) - Number(fromNote?.amount_redeemed ?? 0) - heldNow - callFrozenNow;
+      if (room < t.amount) return this.endTransfer(t, 'failed', callFrozenNow && room + callFrozenNow >= t.amount ? 'held_for_open_call' : 'held_for_backers');
     }
     if (this.writeRefusal()) return t;              // MIG-1: nothing is sent; left applying for recovery (a backstop)
     let r = null;
@@ -4760,9 +4808,8 @@ export class Pilot {
       const k = edgeKey(l.issuer_pubkey, l.recipient_pubkey), note = TRACKER_NOTE.get(l), j = this.s.edges[k], on = live.get(k) ?? [];
       return {edge: k, issuer_pubkey: l.issuer_pubkey, recipient_pubkey: l.recipient_pubkey, issuer: l.issuer, recipient: l.recipient, total: l.total, outstanding: l.outstanding,
         timestamp: l.timestamp, signature: note?.signature ?? null, reconciled: !!j && j.expected_total === l.total && this.exactEdge(k, note),
-        // What live set-offs reserve, and what is held for the backers who paid the recipient for this debt (fix inbox
-        // #107, #216 §2: allocated across the pair's edges, frozen edges first): neither may be cleared.
-        reserved: on.reduce((a, x) => a + x.e.decrease, 0) + Math.min(l.outstanding, this.heldForBackersOnEdge(k, ledger, note)),
+        // What live set-offs reserve, what is held for backers (#107, #216 §2), and what open portable calls freeze (#195b): none may be cleared.
+        reserved: on.reduce((a, x) => a + x.e.decrease, 0) + Math.min(l.outstanding, this.heldForBackersOnEdge(k, ledger, note) + this.portableCallHoldOnEdge(k, ledger, note)),
         exclusive: moving.has(k) || on.some(x => !x.e.server_only),
         busy: held.has(k) || on.some(x => x.o.state === 'applying') || attempts.has(k), kept: kept.get(k) ?? 0};
     });
@@ -4850,8 +4897,8 @@ export class Pilot {
       if (!st || (r.seen && !sameState(st, r.seen))) return skip('edge_changed');
       if (!j || j.expected_total !== st.total || !this.exactEdge(r.k, n)) return skip('not_reconciled');
       let hb = 0;
-      try { hb = await this.heldForBackersOnEdgeAsync(r.k); } catch (e) { if (e instanceof BasisError) return skip('tracker_unavailable'); throw e; }
-      const room = st.total - Number(n.amount_redeemed ?? 0) - this.setoffReserved(r.k) - hb;   // #107, #216 §2
+      try { hb = (await this.heldForBackersOnEdgeAsync(r.k)) + (await this.portableCallHoldOnEdgeAsync(r.k)); } catch (e) { if (e instanceof BasisError) return skip('tracker_unavailable'); throw e; }
+      const room = st.total - Number(n.amount_redeemed ?? 0) - this.setoffReserved(r.k) - hb;   // #107, #216 §2, #195b
       if (room < r.d) return skip('insufficient');
       if (room - r.d < (kept.get(r.k) ?? 0)) return skip('kept_for_clients');
       r.before = st;
@@ -5067,9 +5114,8 @@ export class Pilot {
     const kept = o.edges.every(e => e.server_only) ? this.keptOnEdges() : new Map();
     for (const [i, e] of o.edges.entries()) {
       const n = notes[i], st = edgeState(n), room = st ? st.total - Number(n.amount_redeemed ?? 0) : 0;
-      // Never into what is held for backers (fix inbox #107, #216 §2), every edge, an unchanged one too: a backer may have
-      // paid the recipient for this debt after the set-off was created, and that changes no edge of it.
-      if (st && room - (await this.heldForBackersOnEdgeAsync(e.edge)) < e.decrease) return end('insufficient');
+      // Never into what is held for backers (fix inbox #107, #216 §2) or frozen by an open portable call (#195b).
+      if (st && room - (await this.heldForBackersOnEdgeAsync(e.edge)) - (await this.portableCallHoldOnEdgeAsync(e.edge)) < e.decrease) return end('insufficient');
       if (e.server_only && perEdge) {
         if (!st || room < e.decrease) return end('insufficient');
         const left = room - this.setoffReserved(e.edge, o.id) - e.decrease;
@@ -5233,10 +5279,10 @@ export class Pilot {
     if (!this.setoffKeysCurrent(o)) return this.endSetoff(o, 'failed', 'key_revoked');
     const blocked = this.setoffPaymentBlock(o);
     if (blocked) return this.endSetoff(o, 'failed', blocked);
-    // Fix inbox #107: never into what is held for backers, as refreshSetoff checks before an apply.
+    // Fix inbox #107 & #195b: never into what is held for backers or frozen by an open portable guarantee call.
     for (const [i, e] of o.edges.entries()) {
       const st = states[i], room = st ? st.total - Number(notes[i]?.amount_redeemed ?? 0) : 0;
-      if (st && room - this.heldForBackersOnEdge(e.edge) < e.decrease) return this.endSetoff(o, 'failed', 'insufficient');
+      if (st && room - this.heldForBackersOnEdge(e.edge) - this.portableCallHoldOnEdge(e.edge) < e.decrease) return this.endSetoff(o, 'failed', 'insufficient');
     }
     return this.submitSetoff(o);
   }

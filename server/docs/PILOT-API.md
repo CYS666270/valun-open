@@ -1710,7 +1710,7 @@ Routes (agent token for every action; the owner token reads):
 | `POST /guarantees/{vg}/accept` `{terms_hash, signature}` | the creditor accepts |
 | `POST /guarantees/{vg}/decline` `{terms_hash, signature, reason?}` | the creditor declines |
 | `POST /guarantees/{vg}/withdraw` `{terms_hash, signature}` | the backer withdraws an offer not yet accepted |
-| `POST /guarantees/{vg}/release` `{terms_hash, signature}` | the creditor ends an accepted guarantee; its unhonored calls end with it |
+| `POST /guarantees/{vg}/release` `{terms_hash, signature}` | the creditor (or, on a portable `current_holder_of_deal` guarantee, a recognized holder) ends its cover and its unhonored calls (409 `nothing_to_release` when a holder has no unclaimed covered units or unhonored calls left to relinquish; transitions to `released` once no covered units or open calls remain across all holders) |
 | `POST /guarantees/{vg}/calls` `{call_id: "vgc_<16 hex>", amount, terms_hash, signature}` | the creditor calls (201) |
 | `GET /guarantees/{vg}/calls/{vgc}/note-template[?bound=1][&prior=1]` | the backer's credit-note template for the call: as a deal's (`prior_total`, `total` = prior + the call's amount, `timestamp`, `message_hex`; `bound=1` adds `prior_note`, `prior_timestamp`, `prior_message_hex`) |
 | `POST /guarantees/{vg}/calls/{vgc}/honor` `{terms_hash, amount, signature, credit_note}` | the backer honors the call with its own credit note to the creditor (`credit_note` as at a deal's completion, bound or ordinary). Never held for the backer's owner, whatever `approve_above` and `review_deliveries` say: the note goes to the tracker in the same request |
@@ -1735,7 +1735,7 @@ The rules:
     guarantees to it as a backer (`issuer_honor_debt` in the view; `issuer_owes_creditor` is what is left). So a chain
     of guarantees, each backing the last backer's honor note, recovers at most the root debt.
   - **The refusal** names the other guarantees' claims (`claimed_by_other_guarantees` [{guarantee_id, claimed}]).
-- **What it covers.** `covers` is one of two modes.
+- **What it covers.** `covers` is one of two modes in `valun-guarantee/1` (and `valun-guarantee/2` with `scope: "creditor"`), plus opt-in portable deal-note cover in `valun-guarantee/2`.
   - `issuer_debt_to_creditor`: everything the issuer owes the creditor when it calls, including debt created after
     the guarantee was accepted. The cap, not today's debt, is the backer's exposure. The view shows
     `owed_at_acceptance`, and flags a call above it (`above_debt_at_acceptance`).
@@ -1744,6 +1744,13 @@ The rules:
     once its credit note is recorded, less what the issuer repaid since. Repayments retire the oldest debt first, so
     debt created after a deal's note never counts toward it. A creditor's coverage rule counts such a guarantee only for
     the deals it names.
+  - `issuer_payment_for_deal` (`valun-guarantee/2` with `scope: "current_holder_of_deal"`, `origin_deal_id: "vd_..."`,
+    `allocation: "fifo"`, fix inbox #195b): opt-in portable cover for the issuer's own credit note recorded on
+    `origin_deal_id` (never `paid_by_transfer`), moving FIFO with confirmed note transfers and partial splits across
+    downstream holders (`your_role: "holder"`, `your_covered_units`, `portable_backing` on transfer endpoints) while
+    conserving `unclaimed + claimed <= cap` and retiring without refill on set-off or redemption. Open calls freeze the
+    called units on the holder's edge (`why_not: "held_for_open_call"`), and honors issue the backer's note directly to
+    `call.holder`.
 - **The honor.** The backer's credit note to the creditor, between their current keys, for exactly the call's amount,
   checked as a deal's note is at completion (the tracker's total, the timestamp rules and residues, a bound note's
   prior acknowledgment; `pair_busy`, `novation_pending`, `edge_busy` as for a deal's note). A call can be honored while

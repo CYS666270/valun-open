@@ -48,7 +48,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {statements, circulationStatements, termsHash, NETWORK, PROTOCOL} from './core.mjs';
-import {GUARANTEE_PROTOCOL, COVERS, COVERS_DEALS, DEAD_DEAL, guaranteeStatements} from './guarantees.mjs';
+import {GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOLS, COVERS, COVERS_DEALS, COVERS_PORTABLE_DEAL, DEAD_DEAL, guaranteeStatements} from './guarantees.mjs';
 import {statusClass} from './status.mjs';
 import {BOUND_NOTE_MS, SETOFF_MS, TRANSFER_MS, PRIOR_ACK} from './caps.mjs';
 import {classifyEdge, quoteDigest, MAX_AGE_MS} from './novation.mjs';
@@ -771,9 +771,16 @@ export class Sandbox {
   guaranteeProblem(x, g) {
     const p = this.pilot, t = g.terms ?? {}, issuer = p.s.participants[g.issuer]?.handle ?? g.issuer;
     if (termsHash(t) !== g.terms_hash) return 'its terms do not hash to its terms_hash';
-    if (t.protocol !== GUARANTEE_PROTOCOL || t.network !== NETWORK || t.tracker_nft_id !== p.basis.nft || t.denomination !== p.basis.denomination || t.cap?.unit !== p.unit)
-      return `its terms are not ${GUARANTEE_PROTOCOL} for this network, its tracker and its unit`;
+    if (!GUARANTEE_PROTOCOLS.includes(t.protocol) || t.network !== NETWORK || t.tracker_nft_id !== p.basis.nft || t.denomination !== p.basis.denomination || t.cap?.unit !== p.unit)
+      return `its terms are not ${GUARANTEE_PROTOCOL} (or valun-guarantee/2) for this network, its tracker and its unit`;
     if (t.creditor?.id !== x.id || t.creditor?.pubkey !== x.pubkey) return 'its terms do not name me, with my current key, as the creditor';
+    if (t.protocol === 'valun-guarantee/2' && t.scope === 'current_holder_of_deal') {
+      if (t.covers !== COVERS_PORTABLE_DEAL || t.allocation !== 'fifo') return `it has scope current_holder_of_deal without ${COVERS_PORTABLE_DEAL} and fifo allocation`;
+      const d = typeof t.origin_deal_id === 'string' && Object.hasOwn(p.s.deals, t.origin_deal_id) ? p.sweep(p.s.deals[t.origin_deal_id]) : null;
+      if (!d || d.payer !== g.issuer || d.payee !== x.id) return `${typeof t.origin_deal_id === 'string' ? t.origin_deal_id.slice(0, 40) : 'origin_deal_id'} is not a deal in which ${issuer} pays me`;
+      if (DEAD_DEAL.has(d.status) || d.status === 'paid_by_transfer') return `deal ${d.id} is ${d.status}, so it would cover nothing there`;
+      return null;
+    }
     if (t.covers === COVERS) return t.deals === undefined ? null : `it names deals but does not cover ${COVERS_DEALS}`;
     if (t.covers !== COVERS_DEALS) return `it covers neither ${COVERS} nor ${COVERS_DEALS}`;
     if (!Array.isArray(t.deals) || !t.deals.length) return 'it covers deals but names none';

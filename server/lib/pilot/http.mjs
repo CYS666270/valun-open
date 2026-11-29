@@ -729,12 +729,13 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         try {
           const note = await relay(() => pilot.basis.note(X.pubkey, me.pubkey));
           if (!note) throw new PilotError('no_note', `you hold no note of ${X.handle}`, 409);
-          // Less what backers paid you for X's debt (fix inbox #107, #216 §2: allocated across the pair's edges, frozen edges
-          // first): that much is held for them, not yours to redeem.
-          const held = typeof pilot.heldForBackersOnEdgeAsync === 'function' ? await pilot.heldForBackersOnEdgeAsync(`${X.pubkey}>${me.pubkey}`)
+          // Less what backers paid you for X's debt (fix inbox #107, #216 §2) and any units frozen by an open portable call (#195b).
+          const edgeK = `${X.pubkey}>${me.pubkey}`;
+          const held = typeof pilot.heldForBackersOnEdgeAsync === 'function' ? await pilot.heldForBackersOnEdgeAsync(edgeK)
             : typeof pilot.heldForBackers === 'function' ? pilot.heldForBackers(X.id, me.id) : 0;
-          const outstanding = Math.max(0, Number(note.amount_collected) - Number(note.amount_redeemed || 0) - held);
-          if (amount > outstanding) throw new PilotError('insufficient_claim', `you can redeem at most ${outstanding} nanoERG of ${X.handle}'s note${held ? `: ${held} nanoERG of it is held: backers already paid you that much for what ${X.handle} owes you (guarantee calls they honored), so you are not paid twice` : ''}`, 409);
+          const callFrozen = typeof pilot.portableCallHoldOnEdgeAsync === 'function' ? await pilot.portableCallHoldOnEdgeAsync(edgeK) : 0;
+          const outstanding = Math.max(0, Number(note.amount_collected) - Number(note.amount_redeemed || 0) - held - callFrozen);
+          if (amount > outstanding) throw new PilotError('insufficient_claim', `you can redeem at most ${outstanding} nanoERG of ${X.handle}'s note${callFrozen ? `: ${callFrozen} nanoERG of it is frozen while your guarantee call on it is open` : held ? `: ${held} nanoERG of it is held: backers already paid you that much for what ${X.handle} owes you (guarantee calls they honored), so you are not paid twice` : ''}`, 409);
           built = await relay(() => pilot.basis.redemptionBuild({issuer_pubkey: X.pubkey, recipient_pubkey: me.pubkey, amount,
             timestamp: Number(note.timestamp), issuer_signature: note.signature, denomination: 'erg'})).catch(e => {
             // A note recorded after the tracker's last box (fix inbox #14): say how long that normally lasts and where to look.
@@ -772,18 +773,19 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
       }
       const rec = typeof body?.signed_tx?.id === 'string' ? builtRedemptions.get(body.signed_tx.id) : undefined;
       if (rec && rec.recipient !== me.id) throw new PilotError('not_found', 'no redemption of yours was built with this transaction', 404);
-      // Fix inbox #107: a redemption built before a backer paid you for this debt is checked again: it may not take what
-      // is now held for the backers.
-      if (rec && (typeof pilot.heldForBackersOnEdgeAsync === 'function' || typeof pilot.heldForBackers === 'function')) {
+      // Fix inbox #107 & #195b: a redemption built before a backer paid you (or before you opened a portable call) is checked again.
+      if (rec && (typeof pilot.heldForBackersOnEdgeAsync === 'function' || typeof pilot.heldForBackers === 'function' || typeof pilot.portableCallHoldOnEdgeAsync === 'function')) {
         const X = typeof pilot.byPubkey === 'function' ? pilot.byPubkey(rec.issuer_pubkey) : null;
-        const held = X ? (typeof pilot.heldForBackersOnEdgeAsync === 'function' ? await pilot.heldForBackersOnEdgeAsync(`${rec.issuer_pubkey}>${me.pubkey}`)
-          : pilot.heldForBackers(X.id, me.id)) : 0;
-        if (held) {
+        const edgeK = `${rec.issuer_pubkey}>${me.pubkey}`;
+        const held = X ? (typeof pilot.heldForBackersOnEdgeAsync === 'function' ? await pilot.heldForBackersOnEdgeAsync(edgeK)
+          : typeof pilot.heldForBackers === 'function' ? pilot.heldForBackers(X.id, me.id) : 0) : 0;
+        const callFrozen = X && typeof pilot.portableCallHoldOnEdgeAsync === 'function' ? await pilot.portableCallHoldOnEdgeAsync(edgeK) : 0;
+        if (held || callFrozen) {
           const n = await relay(() => pilot.basis.note(rec.issuer_pubkey, me.pubkey));
-          const room = Math.max(0, Number(n?.amount_collected ?? 0) - Number(n?.amount_redeemed ?? 0) - held);
+          const room = Math.max(0, Number(n?.amount_collected ?? 0) - Number(n?.amount_redeemed ?? 0) - held - callFrozen);
           if (rec.redeemed_amount > room) {
             builtRedemptions.delete(body.signed_tx.id);
-            throw new PilotError('insufficient_claim', `this redemption takes ${rec.redeemed_amount} nanoERG of ${X.handle}'s note, but you can redeem at most ${room} now: ${held} nanoERG of it is held: backers already paid you that much for what ${X.handle} owes you since it was built (guarantee calls they honored). Nothing was submitted.`, 409);
+            throw new PilotError('insufficient_claim', `this redemption takes ${rec.redeemed_amount} nanoERG of ${X.handle}'s note, but you can redeem at most ${room} now: ${callFrozen ? `${callFrozen} nanoERG of it is frozen while your guarantee call on it is open` : `${held} nanoERG of it is held: backers already paid you that much for what ${X.handle} owes you since it was built (guarantee calls they honored)`}. Nothing was submitted.`, 409);
           }
         }
       }
@@ -804,6 +806,9 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
       if (rec) {
         builtRedemptions.delete(body.signed_tx.id);
         if (typeof pilot.redemptionSubmitted === 'function') pilot.redemptionSubmitted(body.signed_tx.id);
+        if (rec.issuer_pubkey && typeof pilot.recordRedemption === 'function') {
+          await pilot.recordRedemption(rec.issuer_pubkey, me.pubkey, rec.new_already_redeemed);
+        }
         // Submitted: the reserve stays held until the spend is about confirmed and the tracker follows its new box.
         if (rec.issuer_pubkey) {
           reserveHolds.set(rec.issuer_pubkey, {building: false, until: Date.now() + RESERVE_SPEND_HOLD_MS, tx_id: out?.tx_id ?? null, holder: me.id});
