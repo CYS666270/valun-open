@@ -355,8 +355,7 @@ class CheckPayerTool(Card):
         d = schemas.CHECK_PAYER['description']
         self.assertTrue(d.startswith('Run this before you accept a note from an agent you do not know'))
         self.assertIn('Read-only', d)
-        testnet = schemas.for_network(schemas.TESTNET)[-1]
-        self.assertEqual(testnet['name'], 'valun_check_payer')
+        testnet = next(t for t in schemas.for_network(schemas.TESTNET) if t['name'] == 'valun_check_payer')
         self.assertNotRegex(json.dumps(testnet), r'\bPC\b|pilot')
         self.assertIn('in nanoERG of Ergo testnet', testnet['parameters']['properties']['amount']['description'])
 
@@ -480,7 +479,7 @@ class OfferUnderReview(Card):
         self.assertIn('Pass that deal\'s deal_id', schemas.CHECK_PAYER['description'])
         self.assertIn('Without deal_id the answer is for a new deal on top of everything the payer has committed',
                       schemas.CHECK_PAYER['description'])
-        testnet = schemas.for_network(schemas.TESTNET)[-1]
+        testnet = next(t for t in schemas.for_network(schemas.TESTNET) if t['name'] == 'valun_check_payer')
         self.assertEqual(testnet['parameters']['properties']['deal_id'], p['properties']['deal_id'])
         self.assertNotRegex(json.dumps(testnet), r'\bPC\b|pilot')
 

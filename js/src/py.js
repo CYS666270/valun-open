@@ -314,6 +314,17 @@ function isoAware(s) {
   return {day, clockMs: ((t.h * 60 + t.mi) * 60 + t.s) * 1000, us: t.us, offsetUs: (rest[k] === '-' ? -1 : 1) * offsetUs};
 }
 
+/** The ms since the epoch of an ISO 8601 UTC time ('2026-11-28T12:00:00.000Z'), or null (records.py's _iso_ms). */
+export function isoUtcMs(s) {
+  const m = typeof s === 'string' ? /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,3}))?Z$/.exec(s) : null;
+  if (!m || Number(m[1]) < 1970) return null;
+  const [y, mo, d, h, mi, sec] = m.slice(1, 7).map(Number);
+  const at = Date.UTC(y, mo - 1, d, h, mi, sec);
+  const back = new Date(at);
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d || h > 23 || mi > 59 || sec > 59) return null;
+  return at + Number((m[7] ?? '0').padEnd(3, '0'));
+}
+
 /**
  * Milliseconds since the epoch of datetime.fromisoformat(s) when that gives an AWARE datetime (one with a UTC offset);
  * null where Python gives a naive datetime or raises ValueError. Covers the forms Python accepts for dates (extended

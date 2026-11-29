@@ -1268,6 +1268,7 @@ export class Client {
   #queue = {tail: Promise.resolve()};           // this client's state changes, one after another (shared by fresh())
   #advertised = [];                             // the features the last GET /info listed (for the capability header)
   #novation = null;                             // the last GET /info novation: the tracker contract (novation.CONTRACT)
+  #readCache = null;                            // cachedReads(): what a composed read has read already
 
   /**
    * @param {object} options
@@ -1672,7 +1673,7 @@ export class Client {
    * acknowledgments are signed (novation.contractProblem: tracker v3.2 only).
    */
   async info() {
-    const r = await this.request('GET', '/pilot/v1/info', undefined, {auth: false});
+    const r = await this.#readOnce('info', () => this.request('GET', '/pilot/v1/info', undefined, {auth: false}));
     await this.#pinFrom(r);
     this.#advertised = isObject(r) ? featuresOf(r) : [];
     this.#novation = isObject(r) ? (pyGet(r, 'novation') ?? null) : null;
@@ -1712,8 +1713,10 @@ export class Client {
   inbox() { return this.request('GET', '/pilot/v1/inbox'); }
   deals() { return this.request('GET', '/pilot/v1/deals'); }
   deal(dealId) { return this.request('GET', `/pilot/v1/deals/${seg(dealId)}`); }
-  directory() { return this.request('GET', '/pilot/v1/participants', undefined, {auth: false}); }
-  participant(pid) { return this.request('GET', `/pilot/v1/participants/${seg(pid)}`, undefined, {auth: false}); }
+  directory() { return this.#readOnce('directory', () => this.request('GET', '/pilot/v1/participants', undefined, {auth: false})); }
+  participant(pid) {
+    return this.#readOnce(`participant ${pid}`, () => this.request('GET', `/pilot/v1/participants/${seg(pid)}`, undefined, {auth: false}));
+  }
   ledger() { return this.request('GET', '/pilot/v1/ledger', undefined, {auth: false}); }
 
   /** Record limits and goals the owner gave this agent; the server keeps them within the owner's mandate. */
@@ -1843,6 +1846,55 @@ export class Client {
     const token = strip(ownerToken);
     await this.#checkOwner(token);
     return this.request('PUT', '/pilot/v1/owner/mandate', {public_card: on}, {token});
+  }
+
+  // ---------- one-call offer evaluation and payment matching (offers.js; QUEUE 388) ----------
+  /**
+   * Within fn, GET /info, GET /participants and GET /participants/{id} are read once each: a composed read
+   * (evaluateOffer, matchPayment) checks many signatures against the same records. Errors are not kept. The Python
+   * client's cached_reads.
+   */
+  async cachedReads(fn) {
+    const before = this.#readCache;
+    this.#readCache = before ?? new Map();
+    try {
+      return await fn();
+    } finally {
+      this.#readCache = before;
+    }
+  }
+
+  #readOnce(key, read) {
+    const cache = this.#readCache;
+    if (cache === null) return read();
+    if (!cache.has(key)) {
+      const made = read();
+      cache.set(key, made);
+      Promise.resolve(made).catch(() => cache.delete(key));
+    }
+    return cache.get(key);
+  }
+
+  /**
+   * The decision packet of an offer that would pay this agent: whose note pays it, the offer, every note receipt
+   * (verifyNoteReceipt) and every guarantee counted checked offline (cryptographic_proof; anything that fails counts for
+   * nothing), and its accounting: face, value of the work, discount, what is covered and not, the loop holding it would
+   * close, the reserves the server reports, the fit with the owner's mandate and the exact call for each choice. Reads
+   * only: signs nothing, chooses nothing. The Python client's evaluate_offer.
+   */
+  async evaluateOffer(dealId) {
+    const {evaluateOffer} = await import('./offers.js');
+    return evaluateOffer(this, dealId);
+  }
+
+  /**
+   * Which of this agent's notes gives `payee` (a handle or participant id) the strongest reason to accept `amount` at
+   * par: its own note and each note it can spend, ranked, with the payee's published acceptance and the valun_propose
+   * arguments of each. Reads only: signs nothing. The Python client's match_payment.
+   */
+  async matchPayment(payee, amount) {
+    const {matchPayment} = await import('./offers.js');
+    return matchPayment(this, payee, amount);
   }
 
   // ---------- note receipts (#231, valun-note-receipt/1; verifyNoteReceipt checks one offline) ----------

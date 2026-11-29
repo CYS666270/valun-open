@@ -1,0 +1,1316 @@
+// One call that replaces the reads an agent makes to judge a note offered as payment (QUEUE 388), and its mirror for the
+// payer: which of its notes to offer. Both only read (GETs): nothing here signs, consents or chooses. A port of the
+// Python reference (python/src/valun/offers.py), result for result and request for request.
+//
+// evaluateOffer(c, dealId): the decision packet of an offer that would pay this agent: the offer's own signatures, every
+// note receipt (verifyNoteReceipt) and every guarantee it relies on (Client.verifyGuarantee) checked by this client, the
+// accounting (face, value of the work, discount, what is covered and not), the loop holding the note would close, the
+// reserves the server reports, the fit with the owner's mandate and the exact call of each choice. It fails closed:
+// evidence that cannot be verified counts for nothing, and after a check that fails no cover counts and neither accept
+// nor counter is offered.
+//
+// matchPayment(c, payee, amount): this agent's own note and each note it can spend, ranked by the reason each gives the
+// payee to accept it at par (TIERS), with the payee's published acceptance and the valun_propose arguments of each.
+//
+// Client.evaluateOffer / matchPayment load this module when first called (it builds on agent.js, which builds on
+// client.js).
+
+import {
+  RECEIPTS_READ_MAX, belowPctFloor, consentPolicyInForce, noteReceiptItem, noteReceiptPointer, pctDisplay, pctOfFace,
+  receiptOfferProblems, shown,
+} from './agent.js';
+import {ValunError} from './errors.js';
+import {MAX_SAFE_INTEGER} from './novation.js';
+import {GUARANTEE_PROTOCOL_V3, amountText, termsHash} from './protocol.js';
+import {cmpCodePoints, isDict, isoUtcMs, or, truthy} from './py.js';
+import {verifyNoteReceipt} from './records.js';
+
+export const MAX_LOOP_HOPS = 6;                 // the server's clearing takes loops of 2 to 6 notes
+const GUARANTEE_READ_MAX = 8;                   // portable guarantees read beyond the agent's own
+const COUNTER_PCTS = Object.freeze([95, 90, 80]); // a counter example: the face asked so the same work is this % of today's
+const CALLABLE_MARGIN_MS = 3_600_000;           // a guarantee counts only if still callable an hour after the deadline
+const COVER_DUE_AFTER_MS = 24 * 3_600_000;      // the guarantee to ask for: due a day after the delivery deadline
+const COVER_DUE_HOURS_MAX = 1440;
+const COVER_CALLABLE_HOURS = 168;
+export const TIERS = Object.freeze(['loop_fit', 'portable_cover_and_reserve', 'portable_cover', 'issuer_reserve', 'unbacked_discount_needed']);
+const PORTABLE = ['portable_guarantee_v2', 'portable_guarantee_v3'];
+const OFFER_PHASE = ['open', 'proposed_awaiting_owner', 'accepted_awaiting_owner'];
+const ENDED = ['note_issued', 'paid_by_transfer', 'rolled_over', 'disputed', 'declined', 'withdrawn', 'expired',
+  'rejected_by_owner', 'cancelled', 'expired_undelivered'];
+// Faults of the profile or the connection stop the call; any other failed read is listed and counts for nothing.
+const FATAL_READS = ['not_connected', 'not_configured', 'tracker_mismatch', 'redirected', 'plain_http', 'wrong_server',
+  'tls_unverified', 'unauthorized'];
+// A guarantee check that fails with one of these is a failed proof; with another, the guarantee is only not verified.
+const GUARANTEE_FAILED = ['hash_mismatch', 'bad_signature', 'bad_terms', 'wrong_network', 'wrong_tracker'];
+const DEAL_ID_RE = /^vd_[0-9a-f]{16}$/, PARTICIPANT_ID_RE = /^vp_[0-9a-f]{12}$/, GUARANTEE_ID_RE = /^vg_[0-9a-f]{16}$/;
+const HANDLE_RE = /^[a-z][a-z0-9_-]{2,23}$/;
+
+export const SHARED_POOL_CAVEAT = 'A Basis reserve is one shared pool of the key that owns it: every note that key signed draws on it, '
+  + 'first come, first served; nothing in it is locked for you or for any guarantee, and its owner can '
+  + 'take it back 60 days after starting a refund. These figures are the server\'s unsigned read of its '
+  + 'tracker: nothing here verified them on chain.';
+const PROOF_MEANS = 'Checked by your own client, offline: the signatures and hashes of the offer, of each note receipt and of each '
+  + 'guarantee it relies on. A signature shows what a key signed; it does not show that the units are still held, '
+  + 'that a note will be paid or that any collateral exists (live_collateral_proven_offline is false). '
+  + 'verified_offline is true only when every check that applies passed and, for a note passed on to you, every '
+  + 'offered unit has a verified receipt.';
+const COVER_MEANS = 'covered_for_you counts only cover whose signatures your client verified: portable cover of the units the offered '
+  + 'payment would move (which units move is the server\'s unsigned FIFO statement), and guarantees naming you, '
+  + 'above what the note issuer already owes you. Cover is a backer\'s promise to pay with its own note, not money '
+  + 'and not collateral.';
+const LOOP_MEANS = 'A loop on the public ledger: you owe an agent who owes ... who owes the note issuer, so holding the new note would '
+  + `close it, and a set-off could clear up to the smallest note in it (loops of at most ${MAX_LOOP_HOPS} notes). The `
+  + 'ledger does not show holds or consents: the server\'s clearing decides, every member\'s client must sign, and '
+  + 'a set-off clears without settling.';
+const MANDATE_MEANS = 'Your client\'s read of your mandate and limits against the figures it can see; the server also counts your '
+  + 'agreed and open deals and computes payer coverage, and its own check (server_payee_side) leaves out the '
+  + 'payment issuer rules. The server enforces every limit when you sign.';
+const ACCOUNTING_MEANS = 'face_amount: what the note says its issuer owes; consideration_amount: the value these terms give the work; '
+  + 'discount_spread and implied_pct_of_face compare the two. uncovered_after_cover: the face no counted '
+  + 'cover reaches; uncovered_consideration_after_cover: the value of your work no counted cover reaches. '
+  + 'A note is a promise to pay, not a payment.';
+const DECIDE_MEANS = 'Nothing was signed and nothing is recommended: each choice names the exact call for it. Counter-offers are '
+  + 'signed offers, binding if accepted.';
+const MATCH_MEANS = 'Ranked by the reason each note gives the payee to accept it at par: loop_fit (it could clear what the payee '
+  + 'owes), portable_cover_and_reserve, portable_cover (cover certain to move with it), issuer_reserve, then '
+  + 'unbacked_discount_needed. payee_accepts reads only the payee\'s published credit policy (null: not '
+  + 'published); the payee decides. Nothing was signed: add the service fields (you_add) to a candidate\'s '
+  + 'propose_args and call valun_propose.';
+
+// ---------- small helpers (the Python module's) ----------
+const d_ = v => (isDict(v) ? v : {});
+const l_ = v => (Array.isArray(v) ? v : []);
+/** o.get(k) on a dict, null when o is not one or lacks k. */
+const g_ = (o, k) => (isDict(o) && Object.hasOwn(o, k) ? o[k] : null);
+const n_ = v => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null);
+const s_ = v => (typeof v === 'string' && v ? v : null);
+const pid = v => (typeof v === 'string' && PARTICIPANT_ID_RE.test(v) ? v : null);
+const gidOf = v => (typeof v === 'string' && GUARANTEE_ID_RE.test(v) ? v : null);
+const dealIdOf = v => (typeof v === 'string' && DEAL_ID_RE.test(v) ? v : null);
+const when = v => (typeof v === 'string' ? isoUtcMs(v) : null);
+const nameOf = (handle, id) => shown(or(handle, id));
+// What a suggested tool call names a participant by: its handle when it is one the server could have given, else its id.
+const refOf = (handle, id) => (typeof handle === 'string' && HANDLE_RE.test(handle) ? handle : id);
+const ceilDiv = (a, b) => Number((BigInt(a) + BigInt(b) - 1n) / BigInt(b));
+const sum = xs => xs.reduce((a, x) => a + x, 0);
+/** The cap a guarantee's signed terms name (0 when unreadable). */
+const signedCap = terms => n_(g_(d_(g_(d_(terms), 'cap')), 'amount')) ?? 0;
+/** What a guarantee view can still cover: the server's remaining_cap, never more than the signed cap. */
+const leftOf = g => Math.min(n_(g_(g, 'remaining_cap')) ?? 0, signedCap(g_(g, 'terms')));
+/** The guarantees of a listing that name an id, each once. */
+const guaranteeRows = listed => [...new Map(l_(listed).filter(g => isDict(g) && gidOf(g_(g, 'guarantee_id')))
+  .map(g => [g.guarantee_id, g])).values()];
+const isValunError =e => e instanceof ValunError || (e instanceof Error && e.name === 'ValunError' && typeof e.code === 'string');
+
+/** The reads of one call that may fail: listed in unavailable_reads, and counted for nothing. */
+class Reads {
+  constructor() { this.unavailable = []; }
+
+  async attempt(what, read) {
+    try {
+      return await read();
+    } catch (e) {
+      if (!isValunError(e) || FATAL_READS.includes(e.code)) throw e;
+      this.unavailable.push({read: what, error: e.code, message: e.message});
+      return null;
+    }
+  }
+}
+
+async function ledgerNotes(reads, c) {
+  const ledger = await reads.attempt('ledger', () => c.ledger());
+  const notes = isDict(ledger) ? g_(ledger, 'notes') : ledger;
+  return Array.isArray(notes) ? notes : null;
+}
+
+const directoryKeys = listed => new Map(l_(listed).filter(p => isDict(p) && s_(g_(p, 'id')) && s_(g_(p, 'pubkey'))).map(p => [p.id, p.pubkey]));
+
+/** What `issuer` owes `recipient` on the tracker (the ledger's outstanding), or null when the ledger was not read. */
+function owedOn(notes, issuer, recipient) {
+  if (notes === null) return null;
+  return sum(notes.filter(x => isDict(x) && g_(x, 'issuer') === issuer && g_(x, 'recipient') === recipient)
+    .map(x => n_(g_(x, 'outstanding')) ?? 0));
+}
+
+function handlesOf(notes) {
+  const out = new Map();
+  for (const x of notes ?? []) {
+    if (!isDict(x)) continue;
+    for (const [who, handle] of [['issuer', 'issuer_handle'], ['recipient', 'recipient_handle']]) {
+      if (s_(g_(x, who)) && s_(g_(x, handle)) && !out.has(x[who])) out.set(x[who], x[handle]);
+    }
+  }
+  return out;
+}
+
+/**
+ * The shortest path of debts start -> ... -> target on the ledger (each note: its issuer owes its recipient), the widest
+ * of the shortest (its smallest note largest), at most MAX_LOOP_HOPS - 1 notes: [path, bottleneck] or null. With `keys`
+ * (the directory's id -> pubkey), notes under a key a participant no longer has are left out (frozen).
+ */
+function findLoop(notes, start, target, keys = null) {
+  const graph = new Map();
+  for (const x of notes) {
+    if (!isDict(x)) continue;
+    const i = s_(g_(x, 'issuer')), r = s_(g_(x, 'recipient')), o = n_(g_(x, 'outstanding'));
+    if (!(i && r && i !== r && o)) continue;
+    if (keys && [[i, 'issuer_pubkey'], [r, 'recipient_pubkey']].some(([who, field]) => keys.get(who) && s_(g_(x, field)) && keys.get(who) !== x[field])) {
+      continue;
+    }
+    if (!graph.has(i)) graph.set(i, new Map());
+    const row = graph.get(i);
+    row.set(r, (row.get(r) ?? 0) + o);
+  }
+  if (start === target) return null;
+  const best = new Map([[start, [MAX_SAFE_INTEGER, [start]]]]);
+  let frontier = [start];
+  for (let depth = 1; depth < MAX_LOOP_HOPS; depth++) {
+    const reached = new Map();
+    for (const u of frontier) {
+      const row = graph.get(u) ?? new Map();
+      for (const v of [...row.keys()].sort(cmpCodePoints)) {
+        if (best.has(v)) continue;
+        const width = Math.min(best.get(u)[0], row.get(v));
+        if (!reached.has(v) || width > reached.get(v)[0]) reached.set(v, [width, [...best.get(u)[1], v]]);
+      }
+    }
+    for (const [v, x] of reached) best.set(v, x);
+    if (reached.has(target)) return [reached.get(target)[1], reached.get(target)[0]];
+    frontier = [...reached.keys()].sort(cmpCodePoints);
+    if (!frontier.length) break;
+  }
+  return null;
+}
+
+/** [closes, hopCount, clears, path of names] of the loop a new note of `issuer` to `start` would close. */
+async function ledgerLoop(reads, c, notes, start, issuer, amount, startLabel) {
+  if (notes === null) return [null, null, null, null];
+  let found = findLoop(notes, start, issuer);
+  if (found) {
+    const keys = directoryKeys(await reads.attempt('directory', () => c.directory()));
+    if (keys.size) found = findLoop(notes, start, issuer, keys);
+  }
+  if (!found) return [false, 0, 0, []];
+  const [path, width] = found;
+  const handles = handlesOf(notes);
+  const names = [startLabel, ...path.slice(1).map(x => handles.get(x) ?? x)];
+  return [true, path.length, Math.min(amount, width), names];
+}
+
+/** A loop_fit the server sends, read strictly, or null when it sends none. */
+function serverLoop(raw, face) {
+  if (!(isDict(raw) && typeof g_(raw, 'closes_loop') === 'boolean')) return null;
+  let clears = n_(g_(raw, 'clears_your_debt_up_to'));
+  clears = clears === null ? null : Math.min(clears, face);
+  let net = n_(g_(raw, 'net_exposure_after_loop'));
+  if (net === null && clears !== null) net = face - clears;
+  return {source: 'server', closes_loop: raw.closes_loop, hop_count: n_(g_(raw, 'hop_count')),
+    clears_your_debt_up_to: clears, net_exposure_after_loop: net, path: null, means: LOOP_MEANS};
+}
+
+/** The reserves GET /reserves lists for `pubkey`, as one summary (token reserves left out, a refunding one not counted). */
+function reserveRows(rows, pubkey) {
+  const own = rows.filter(r => isDict(r) && g_(r, 'owner_pubkey') === pubkey && !s_(g_(r, 'reserve_token_id')));
+  const refunding = own.filter(r => (n_(g_(r, 'refund_initiation_height')) ?? 0) > 0);
+  const live = own.filter(r => !refunding.includes(r) && (n_(g_(r, 'collateral_nanoerg')) ?? 0) > 0);
+  const collateral = sum(live.map(r => n_(g_(r, 'collateral_nanoerg'))));
+  const debt = own.length ? n_(g_(own[0], 'total_debt_nanoerg')) : null;
+  return {status: live.length ? 'locked' : refunding.length ? 'refund_pending' : 'none', owner_pubkey: pubkey,
+    collateral_nanoerg: collateral, total_debt_nanoerg: debt,
+    collateralization_ratio: collateral > 0 && debt ? Number(BigInt(collateral) * 10000n / BigInt(debt)) / 10000 : null,
+    box_ids: [...live, ...refunding].map(r => g_(r, 'box_id')), source: 'server_read_of_tracker_reserves'};
+}
+
+const backingLevelOf = terms => (g_(terms, 'protocol') === GUARANTEE_PROTOCOL_V3 ? g_(terms, 'backing_level') : 'promise_only');
+
+/** Whether a guarantee's signed expires_at is late enough to count (still callable `until`). */
+function windowOk(terms, until) {
+  const expires = when(g_(terms, 'expires_at'));
+  return expires !== null && expires >= until;
+}
+
+/** [backer id, issuer id, creditor id] of a guarantee view. */
+const idsOf = g => ['backer', 'issuer', 'creditor'].map(k => g_(d_(g_(g, k)), 'id'));
+
+/** Client.verifyGuarantee once per guarantee, with what failed. */
+class Checks {
+  constructor(c) { this.c = c; this.done = new Map(); this.problems = []; this.failed = false; }
+
+  async guarantee(g) {
+    const gid = g_(g, 'guarantee_id');
+    if (this.done.has(gid)) return this.done.get(gid);
+    let r;
+    try {
+      const chk = await this.c.verifyGuarantee(g);
+      // verifyGuarantee checks the acceptance signature only when one is shown; active cover needs it.
+      if (g_(g, 'state') === 'active' && !isDict(g_(g, 'acceptance'))) {
+        throw new ValunError('acceptance_not_shown', "it is shown active without the creditor's acceptance signature");
+      }
+      r = {guarantee_id: gid, verified: true, terms_hash: chk.terms_hash};
+    } catch (e) {
+      if (isValunError(e)) {
+        if (FATAL_READS.includes(e.code)) throw e;
+        r = {guarantee_id: gid, verified: false, problem: e.code, message: e.message};
+      } else {
+        r = {guarantee_id: gid, verified: false, problem: 'bad_signature', message: 'the guarantee or its signatures cannot be read'};
+      }
+    }
+    if (!r.verified) {
+      this.problems.push(`guarantee ${gid}: ${r.problem}: ${r.message}`);
+      if (GUARANTEE_FAILED.includes(r.problem)) this.failed = true;
+    }
+    this.done.set(gid, r);
+    return r;
+  }
+}
+
+const without = (o, key) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key));
+const nowOf = (c, nowMs) => nowMs ?? (typeof c.nowMs === 'function' ? c.nowMs() : Date.now());
+const cachedOn = (c, fn) => (typeof c.cachedReads === 'function' ? c.cachedReads(fn) : fn());
+
+// ---------- evaluateOffer ----------
+/**
+ * The decision packet of the offer of deal `dealId`, which would pay this agent (see the module comment). Reads only.
+ * bad_arguments for a deal id that is not one; not_a_party or not_payee for a deal that does not pay this agent.
+ */
+export async function evaluateOffer(c, dealId, {nowMs = null} = {}) {
+  if (!dealIdOf(dealId)) throw new ValunError('bad_arguments', 'deal_id is the deal id of the offer (vd_ + 16 hex); nothing was read');
+  if (!c.participantId) throw new ValunError('not_connected', 'this client is not joined: it has no offers to evaluate');
+  const now = nowOf(c, nowMs);
+  return cachedOn(c, () => new Offer(c, dealId, now).run());
+}
+
+class Offer {
+  constructor(c, dealId, now) {
+    this.c = c; this.dealId = dealId; this.now = now;
+    this.reads = new Reads(); this.checks = new Checks(c);
+    this.problems = []; this.failed = false;      // the offer's and receipts' (guarantees': this.checks)
+  }
+
+  async run() {
+    await this.readDeal();
+    await this.readParties();
+    await this.readGuarantees();
+    await this.readReceipts();
+    await this.readPortable();
+    this.notes = await ledgerNotes(this.reads, this.c);
+    this.check = null;
+    if (OFFER_PHASE.includes(this.status) && pid(this.payerId)) {
+      const r = await this.reads.attempt('check', () => this.c.checkPayer(this.payerId, this.face, {dealId: this.dealId}));
+      this.check = isDict(r) ? r : null;
+    }
+    await this.verifyRelevant();
+    await this.countCover();
+    const loop = await this.loopFit();
+    const reserves = this.ergoReserves();
+    const fit = this.mandateFit();
+    return this.packet(loop, reserves, fit);
+  }
+
+  // ----- reads -----
+  async readDeal() {
+    const c = this.c;
+    const d = await c.deal(this.dealId);
+    if (!isDict(d)) throw new ValunError('bad_response', 'the server returned no deal');
+    if (g_(d, 'visibility') === 'non_party_summary') {
+      throw new ValunError('not_a_party', `you are not a party to deal ${this.dealId}: it offers you nothing (valun_deal `
+        + 'shows what a non-party may see)');
+    }
+    if (g_(d, 'your_role') !== 'payee') {
+      throw new ValunError('not_payee', `you are not the payee of deal ${this.dealId}: this evaluates offers that would `
+        + 'pay you (valun_deal shows the deal; valun_match_payment ranks what you could pay with)');
+    }
+    const cur = d_(g_(d, 'current'));
+    const terms = g_(cur, 'terms');
+    if (!isDict(terms)) throw new ValunError('no_offer', 'this deal has no visible offer');
+    const price = d_(g_(terms, 'price'));
+    const face = n_(g_(price, 'amount'));
+    if (!face) throw new ValunError('bad_response', 'the terms name no price');
+    const cons = n_(g_(price, 'consideration'));
+    this.d = d; this.cur = cur; this.terms = terms; this.status = g_(d, 'status');
+    this.face = face;
+    this.consideration = cons && cons <= face ? cons : face;
+    this.unit = s_(g_(price, 'unit')) ? price.unit : c.unit;
+    this.payer = d_(g_(terms, 'payer'));
+    this.payerId = s_(g_(this.payer, 'id'));
+    this.pi = isDict(g_(terms, 'payment_issuer')) ? terms.payment_issuer : null;
+    this.settlement = s_(g_(terms, 'settlement_mode'));
+    const transferIssuer = s_(g_(d_(g_(d_(g_(d, 'payment')), 'issuer')), 'id'));
+    if (this.settlement === 'rollover') {
+      this.kind = 'rollover'; this.issuerId = this.payerId;
+    } else if (this.pi !== null) {
+      this.kind = 'second_hand_note'; this.issuerId = s_(g_(this.pi, 'id'));
+    } else if (['paying_by_transfer', 'paid_by_transfer'].includes(this.status) && transferIssuer) {
+      this.kind = 'second_hand_note'; this.issuerId = transferIssuer;
+    } else {
+      this.kind = 'own_note'; this.issuerId = this.payerId;
+    }
+    this.mine = g_(cur, 'by') === c.participantId;
+    if (this.status === 'open') this.phase = this.mine ? 'your_offer' : 'offer_to_you';
+    else if (['proposed_awaiting_owner', 'accepted_awaiting_owner'].includes(this.status)) this.phase = 'awaiting_owner';
+    else if (this.status === 'paying_by_transfer') this.phase = 'awaiting_consents';
+    else this.phase = ENDED.includes(this.status) ? 'ended' : 'in_progress';
+    this.deliverBy = when(g_(terms, 'deliver_by'));
+    this.until = Math.max(this.deliverBy || this.now, this.now) + CALLABLE_MARGIN_MS;
+    this.me = d_(await c.me());
+    this.mandate = {...d_(g_(this.me, 'mandate')), ...d_(g_(this.me, 'effective_limits'))};
+    this.position = d_(g_(this.me, 'position'));
+    this.offerCheck = await this.checkSignatures();
+  }
+
+  /**
+   * An open offer as before accepting it (verifyOffer), an agreed one by both parties' signatures (verifiedAgreement),
+   * its terms naming this agent with its key as payee.
+   */
+  async checkSignatures() {
+    const c = this.c, d = this.d;
+    let what, check;
+    if (this.status === 'open') {
+      what = 'offer'; check = async () => (await c.verifyOffer(d)).terms_hash;
+    } else if (truthy(g_(d, 'agreement'))) {
+      what = 'agreement';
+      check = async () => {
+        const agreed = c.verifiedAgreement(d);
+        const payee = d_(g_(agreed, 'payee'));
+        if (g_(payee, 'id') !== c.participantId || g_(payee, 'pubkey') !== c.pubkey) {
+          throw new ValunError('wrong_key', 'the agreed terms do not name you, with your key, as the payee');
+        }
+        return termsHash(agreed);
+      };
+    } else {
+      return {checked: null, ok: null};
+    }
+    let code, message;
+    try {
+      return {checked: what, ok: true, terms_hash: await check()};
+    } catch (e) {
+      if (isValunError(e)) {
+        if (FATAL_READS.includes(e.code)) throw e;
+        if (e.code === 'expired') {             // thrown only after the signature verified
+          return {checked: what, ok: true, terms_hash: g_(this.cur, 'terms_hash'), expired: true};
+        }
+        code = e.code; message = e.message;
+      } else {
+        code = 'bad_signature'; message = 'the signed terms or their signatures cannot be read';
+      }
+    }
+    this.problems.push(`${what}: ${code}: ${message}`);
+    if (code !== 'counterparty_inactive') this.failed = true;
+    return {checked: what, ok: code === 'counterparty_inactive' ? null : false, error: code, message};
+  }
+
+  async record(id) {
+    if (!pid(id)) return {};
+    return d_(await this.reads.attempt(`participant ${id}`, () => this.c.participant(id)));
+  }
+
+  async readParties() {
+    const cp = d_(g_(this.d, 'counterparty'));
+    this.payerRecord = await this.record(this.payerId);
+    this.issuerRecord = this.issuerId === this.payerId ? this.payerRecord : await this.record(this.issuerId);
+    const view = d_(g_(this.d, 'payment_issuer'));
+    this.piView = g_(view, 'id') === this.issuerId ? view : {};
+    this.payerHandle = s_(g_(cp, 'handle')) ?? s_(g_(this.payerRecord, 'handle'));
+    this.issuerHandle = this.issuerId === this.payerId ? this.payerHandle
+      : s_(g_(this.piView, 'handle')) ?? s_(g_(this.issuerRecord, 'handle'));
+  }
+
+  async readGuarantees() {
+    this.mineG = guaranteeRows(await this.reads.attempt('guarantees', () => this.c.guarantees()));
+    this.views = new Map(this.mineG.map(g => [g.guarantee_id, g]));
+  }
+
+  /** For a note passed on to you: each offered origin lot's receipt, checked offline, and its origin deal. */
+  async readReceipts() {
+    this.receipts = []; this.origins = new Map(); this.without = 0; this.offeredUnits = null; this.limitations = [];
+    if (this.kind !== 'second_hand_note') return;
+    const pointer = noteReceiptPointer(this.d);
+    if (pointer === null) {
+      this.problems.push('the server names no note receipt for the offered units');
+      this.without = this.face;
+      return;
+    }
+    this.without = n_(g_(pointer, 'units_without_receipt')) ?? 0;
+    this.offeredUnits = n_(g_(pointer, 'offered_units'));
+    const entries = l_(g_(pointer, 'receipts'));
+    if (entries.length > RECEIPTS_READ_MAX) {
+      this.problems.push(`${entries.length - RECEIPTS_READ_MAX} receipts were not read (at most ${RECEIPTS_READ_MAX})`);
+    }
+    for (const raw of entries.slice(0, RECEIPTS_READ_MAX)) {
+      const entry = d_(raw);
+      const origin = dealIdOf(g_(entry, 'origin_deal_id')), units = n_(g_(entry, 'units'));
+      if (!(origin && units)) {
+        this.problems.push('a note receipt pointer names no deal or units');
+        continue;
+      }
+      if (this.origins.has(origin)) {          // the server lists each origin lot once: again would count its cover twice
+        this.failed = true;
+        this.problems.push(`receipt ${origin}: the server lists it twice`);
+        continue;
+      }
+      this.receipts.push(await this.readReceipt(origin, units));
+      this.origins.set(origin, d_(await this.reads.attempt(`deal ${origin}`, () => this.c.deal(origin))));
+    }
+    if (this.without) this.problems.push(`${amountText(this.without, this.unit)} of the offered units have no note receipt`);
+    const listedUnits = sum(this.receipts.map(x => x.units));
+    if (listedUnits + this.without < this.face) this.problems.push('the note receipts name fewer units than the price');
+  }
+
+  async readReceipt(origin, units) {
+    const item = {origin_deal_id: origin, units_offered: units};
+    const entry = {origin, units, receipt: null, v: null, failed: false};
+    let r;
+    try {
+      r = await this.c.dealReceipt(origin, {holder: this.payerId});
+    } catch (e) {
+      if (!isValunError(e) || FATAL_READS.includes(e.code)) throw e;
+      this.problems.push(`receipt ${origin}: ${e.code}: ${e.message}`);
+      return {...entry, item: {...item, error: e.code, message: e.message, checks_passed: 0, checks_total: 0}};
+    }
+    const v = verifyNoteReceipt(r, {nowMs: this.now});
+    const claims = v.server_claims;
+    const other = receiptOfferProblems(r, claims, origin, this.terms, this.issuerId);
+    if (claims) {
+      if (units > claims.slice.amount) other.push('it is offered more units than the receipt says the payer holds of this note');
+      const registered = s_(g_(this.issuerRecord, 'pubkey'));
+      if (this.pi === null && registered && claims.issuer.pubkey !== registered) {
+        other.push('its issuer key is not the issuer\'s registered key');
+      }
+    }
+    const failed = v.status === 'invalid' || other.length > 0;
+    if (failed) {
+      this.failed = true;
+      this.problems.push(...[...v.errors, ...other].map(x => `receipt ${origin}: ${x}`));
+    } else if (v.status === 'incomplete') {
+      const missing = v.signature_checks.filter(x => x.ok === null).map(x => x.check).join(', ');
+      this.problems.push(`receipt ${origin}: not disclosed: ${missing}`);
+    }
+    for (const x of v.limitations) if (!this.limitations.includes(x)) this.limitations.push(x);
+    const passed = v.signature_checks.filter(x => x.ok === true).length + (claims && !other.length ? 1 : 0);
+    const full = {...noteReceiptItem(v, item, other), checks_passed: passed, checks_total: v.signature_checks.length + 1};
+    return {...entry, item: full, receipt: isDict(r) ? r : null, v, failed};
+  }
+
+  /** The portable guarantees over the offered units that are not among the agent's own. */
+  async readPortable() {
+    const ids = this.receipts.map(x => g_(d_(g_(d_(g_(d_(x.receipt), 'backing')), 'terms')), 'guarantee_id'));
+    for (const o of this.origins.values()) ids.push(...l_(g_(o, 'portable_guarantees')).map(x => g_(d_(x), 'guarantee_id')));
+    ids.push(...l_(g_(this.piView, 'portable_backing_reserves')).map(x => g_(d_(x), 'guarantee_id')));
+    const want = [];
+    for (const id of ids) if (gidOf(id) && !this.views.has(id) && !want.includes(id)) want.push(id);
+    if (want.length > GUARANTEE_READ_MAX) {
+      this.problems.push(`${want.length - GUARANTEE_READ_MAX} guarantees were not read (at most ${GUARANTEE_READ_MAX})`);
+    }
+    for (const id of want.slice(0, GUARANTEE_READ_MAX)) {
+      const g = await this.reads.attempt(`guarantee ${id}`, () => this.c.guarantee(id));
+      if (isDict(g) && g_(g, 'guarantee_id') === id) this.views.set(id, g);
+    }
+  }
+
+  /** A guarantee naming this agent as creditor (active or offered), or an active portable one over an offered lot. */
+  relevant(g) {
+    const [, issuer, creditor] = idsOf(g);
+    if (issuer !== this.issuerId || !['active', 'offered'].includes(g_(g, 'state'))) return false;
+    if (creditor === this.c.participantId) return true;
+    const t = d_(g_(g, 'terms'));
+    return g_(g, 'state') === 'active' && g_(t, 'scope') === 'current_holder_of_deal' && this.origins.has(g_(t, 'origin_deal_id'));
+  }
+
+  async verifyRelevant() {
+    for (const g of this.views.values()) if (this.relevant(g) && isDict(g_(g, 'terms'))) await this.checks.guarantee(g);
+  }
+
+  // ----- accounting -----
+  owedToMe(who) {
+    const owed = owedOn(this.notes, who, this.c.participantId);
+    if (owed !== null) return owed;
+    return sum(l_(g_(this.position, 'claims')).filter(x => isDict(x) && g_(x, 'issuer_id') === who).map(x => n_(g_(x, 'amount')) ?? 0));
+  }
+
+  source(kind, gid, terms, units, proof, origin = null) {
+    const view = d_(this.views.get(gid));
+    const listed = d_(l_(g_(this.piView, 'portable_backing_reserves')).find(x => g_(d_(x), 'guarantee_id') === gid));
+    const backer = g_(d_(g_(terms, 'backer')), 'id');
+    const handle = or(g_(d_(g_(view, 'backer')), 'handle'), g_(d_(g_(listed, 'backer')), 'handle'));
+    return {kind, guarantee_id: gid, ...(origin ? {origin_deal_id: origin} : {}),
+      backer: {id: backer, handle}, units, backing_level: backingLevelOf(terms), expires_at: g_(terms, 'expires_at'), proof};
+  }
+
+  skip(reason, gid = null, origin = null, units = null) {
+    this.notCounted.push({...(gid ? {guarantee_id: gid} : {}), ...(origin ? {origin_deal_id: origin} : {}),
+      ...(units !== null ? {units} : {}), reason});
+  }
+
+  /** The units of one offered lot that portable cover would take with them, its signed terms verified. */
+  async coverOfReceipt(x) {
+    if (x.receipt === null || x.failed) return 0;
+    const origin = x.origin, backing = d_(g_(x.receipt, 'backing'));
+    const kind = g_(backing, 'type');
+    if (kind === 'creditor_bound_not_portable') {
+      this.skip('creditor_bound_cover_does_not_follow_the_note', null, origin);
+      return 0;
+    }
+    if (!PORTABLE.includes(kind)) return 0;
+    const claims = x.v.server_claims;
+    let terms = isDict(g_(backing, 'terms')) ? backing.terms : null;
+    const proven = terms !== null && ['backing.parties_and_units', 'backing.terms_hash', 'backing.offer_signature', 'backing.accept_signature']
+      .every(name => x.v.signature_checks.some(chk => chk.check === name && chk.ok === true));
+    let gid = terms ? gidOf(g_(terms, 'guarantee_id')) : null;
+    if (gid === null) {
+      const live = l_(g_(d_(this.origins.get(origin)), 'portable_guarantees')).map(d_).filter(g => g_(g, 'state') === 'active');
+      gid = live.length === 1 ? gidOf(g_(live[0], 'guarantee_id')) : null;
+    }
+    const view = gid ? this.views.get(gid) ?? null : null;
+    let proof = proven ? 'note_receipt' : null;
+    if (proof === null && view !== null && await this.portableViewMatches(view, origin, claims.issuer.pubkey)) {
+      proof = 'guarantee_signatures'; terms = view.terms;
+    }
+    if (proof === null) {
+      this.skip('signed_terms_not_verified', gid, origin);
+      return 0;
+    }
+    if (claims.guarantee_state !== 'active' || (view !== null && g_(view, 'state') !== 'active')) {
+      this.skip('not_active', gid, origin);
+      return 0;
+    }
+    if (!windowOk(terms, this.until)) {
+      this.skip('expires_too_soon', gid, origin);
+      return 0;
+    }
+    let moving = Math.min(x.units, claims.covered_units || 0, signedCap(terms));
+    const remaining = n_(g_(d_(view), 'remaining_cap'));
+    if (remaining !== null) moving = Math.min(moving, remaining);
+    if (moving <= 0) {
+      this.skip('no_covered_units_move', gid, origin);
+      return 0;
+    }
+    this.sources.push(this.source('portable_after_transfer', gid, terms, moving, proof, origin));
+    return moving;
+  }
+
+  /** A guarantee summary that verifies and is the portable cover of this origin lot of this issuer's note. */
+  async portableViewMatches(view, origin, issuerPubkey) {
+    if (!isDict(g_(view, 'terms')) || !(await this.checks.guarantee(view)).verified) return false;
+    const t = view.terms;
+    const summary = d_(this.origins.get(origin));
+    const creditor = g_(d_(g_(t, 'creditor')), 'id');
+    const payee = d_(g_(summary, 'payee'));
+    return g_(t, 'scope') === 'current_holder_of_deal' && g_(t, 'origin_deal_id') === origin
+      && g_(d_(g_(t, 'issuer')), 'id') === this.issuerId && g_(d_(g_(t, 'issuer')), 'pubkey') === issuerPubkey
+      && creditor === (Object.hasOwn(payee, 'id') ? payee.id : creditor);
+  }
+
+  async countCover() {
+    this.sources = []; this.notCounted = []; this.offeredToMe = [];
+    let portable = 0;
+    for (const x of this.receipts) portable += await this.coverOfReceipt(x);
+    // Other live offers of this payer to you share the lots the server counts: assume they take covered units first.
+    if (portable && this.offeredUnits !== null && this.offeredUnits > this.face) {
+      let excess = Math.min(portable, this.offeredUnits - this.face);
+      portable -= excess;
+      this.skip('other_live_offers_of_this_payer_may_take_covered_units_first', null, null, excess);
+      for (const s of [...this.sources].reverse()) {
+        const cut = Math.min(excess, s.units);
+        s.units -= cut;
+        excess -= cut;
+      }
+      this.sources = this.sources.filter(s => s.units > 0);
+    }
+    if (portable > this.face) portable = this.face;
+    const named = [], onThis = [], floating = [];
+    for (const g of this.mineG) {
+      const [, issuer, creditor] = idsOf(g);
+      const state = g_(g, 'state');
+      if (issuer !== this.issuerId || creditor !== this.c.participantId || this.kind === 'rollover'
+          || !['active', 'offered'].includes(state)) continue;
+      const gid = g.guarantee_id, t = d_(g_(g, 'terms'));
+      if (this.sources.some(s => s.guarantee_id === gid)) continue;    // counted already: units coming back to me
+      const covers = g_(t, 'covers');
+      let bucket;
+      if (covers === 'issuer_debt_to_creditor') bucket = floating;
+      else if (covers === 'issuer_payment_for_deals' && this.kind === 'own_note' && l_(g_(t, 'deals')).includes(this.dealId)) bucket = named;
+      else if (covers === 'issuer_payment_for_deal' && this.kind === 'own_note' && g_(t, 'origin_deal_id') === this.dealId) bucket = onThis;
+      else {
+        this.skip('covers_other_deals_or_notes_only', gid);
+        continue;
+      }
+      if (!(await this.checks.guarantee(g)).verified) this.skip('verification_failed', gid);
+      else if (!windowOk(t, this.until)) this.skip('expires_too_soon', gid);
+      else if (state === 'offered') {
+        this.offeredToMe.push(g);
+        this.skip('offered_to_you_not_accepted', gid);
+      } else bucket.push(g);
+    }
+    let covered = portable, left = this.face - portable;
+    for (const [kind, bucket] of [['names_this_deal', named], ['portable_on_this_deal', onThis]]) {
+      for (const g of bucket) {
+        const remaining = leftOf(g);
+        const take = Math.min(left, remaining);
+        if (take > 0) {
+          this.sources.push(this.source(kind, g.guarantee_id, g.terms, take, 'guarantee_signatures'));
+          covered += take;
+          left -= take;
+        } else this.skip(left <= 0 ? 'already_fully_covered' : 'nothing_left_of_its_cap', g.guarantee_id);
+      }
+    }
+    // Guarantees naming you cover one debt together: what the issuer already owes you takes their room first.
+    let room = floating.length ? sum(floating.map(leftOf)) - this.owedToMe(this.issuerId) : 0;
+    for (const g of floating) {
+      const remaining = leftOf(g);
+      const take = Math.min(left, remaining, Math.max(0, room));
+      if (take > 0) {
+        this.sources.push(this.source('names_you_on_the_issuer', g.guarantee_id, g.terms, take, 'guarantee_signatures'));
+        covered += take;
+        left -= take;
+        room -= take;
+      } else {
+        this.skip(left <= 0 ? 'already_fully_covered' : remaining <= 0 ? 'nothing_left_of_its_cap'
+          : 'no_room_above_what_the_issuer_already_owes_you', g.guarantee_id);
+      }
+    }
+    if (this.failed || this.checks.failed) {
+      for (const s of this.sources) this.skip('a_check_failed', s.guarantee_id, s.origin_deal_id ?? null, s.units);
+      this.sources = [];
+      covered = 0;
+    }
+    this.covered = covered;
+  }
+
+  async loopFit() {
+    if (this.kind === 'rollover') {
+      return {source: null, closes_loop: null, hop_count: null, clears_your_debt_up_to: null, net_exposure_after_loop: null,
+        path: null, means: 'A rollover issues no new note, so there is no new loop.'};
+    }
+    const served = serverLoop(or(g_(this.d, 'loop_fit'), g_(d_(g_(this.d, 'payment_issuer')), 'loop_fit')), this.face);
+    if (served !== null) return served;
+    const [closes, hops, clears, path] = await ledgerLoop(this.reads, this.c, this.notes, this.c.participantId, this.issuerId, this.face, 'you');
+    return {source: 'client_from_public_ledger', closes_loop: closes, hop_count: hops, clears_your_debt_up_to: clears,
+      net_exposure_after_loop: clears === null ? null : this.face - clears, path, means: LOOP_MEANS};
+  }
+
+  ergoReserves() {
+    const candidates = [];
+    if (this.kind === 'second_hand_note') {
+      candidates.push(g_(this.piView, 'ergo_reserve'));
+      for (const o of this.origins.values()) {
+        if (g_(d_(g_(o, 'payer')), 'id') === this.issuerId) candidates.push(g_(o, 'issuer_ergo_reserve'));
+      }
+    }
+    if (this.issuerId === this.payerId && truthy(this.check)) candidates.push(g_(this.check, 'payer_ergo_reserve'));
+    for (const g of this.views.values()) if (idsOf(g)[1] === this.issuerId) candidates.push(g_(g, 'issuer_ergo_reserve'));
+    const issuer = candidates.find(isDict) ?? null;
+    const backers = [], seen = new Set();
+    const backer = (gid, who, row) => {
+      if (!(gidOf(gid) && !seen.has(gid) && isDict(g_(row, 'backer_ergo_reserve')))) return;
+      seen.add(gid);
+      backers.push({guarantee_id: gid, backer: who, ...Object.fromEntries(['backer_ergo_reserve', 'backer_current_key_ergo_reserve',
+        'backer_key_rotated', 'backer_key_revoked'].filter(k => Object.hasOwn(row, k)).map(k => [k, row[k]]))});
+    };
+    for (const raw of l_(g_(this.piView, 'portable_backing_reserves'))) {
+      const row = d_(raw);
+      backer(g_(row, 'guarantee_id'), g_(d_(g_(row, 'backer')), 'handle'), row);
+    }
+    for (const o of this.origins.values()) {
+      for (const raw of l_(g_(o, 'portable_guarantees'))) {
+        const row = d_(raw);
+        backer(g_(row, 'guarantee_id'), g_(d_(g_(row, 'backer')), 'handle'), row);
+      }
+    }
+    for (const g of this.views.values()) {
+      if (this.relevant(g)) backer(g_(g, 'guarantee_id'), g_(d_(g_(g, 'backer')), 'handle'), g);
+    }
+    const observations = [], observed = new Set();
+    for (const g of this.views.values()) {
+      if (this.relevant(g) && isDict(g_(g, 'collateral_observation'))) {
+        observed.add(g.guarantee_id);
+        observations.push({guarantee_id: g.guarantee_id, ...g.collateral_observation, signed: false});
+      }
+    }
+    for (const x of this.receipts) {
+      const claims = d_(g_(d_(x.v), 'server_claims'));
+      const gid = g_(d_(g_(d_(g_(d_(x.receipt), 'backing')), 'terms')), 'guarantee_id');
+      if (isDict(g_(claims, 'collateral_observation')) && !observed.has(gid)) {
+        observed.add(gid);
+        observations.push({guarantee_id: gid, ...claims.collateral_observation, signed: false});
+      }
+    }
+    return {issuer_ergo_reserve: issuer, backer_ergo_reserves: backers, collateral_observations: observations,
+      live_collateral_proven_offline: false,
+      ...(truthy(issuer) ? {} : {issuer_reserve_note: 'the server showed no reserve figure here: unknown, not none'}),
+      shared_pool_caveat: SHARED_POOL_CAVEAT};
+  }
+
+  mandateFit() {
+    const m = this.mandate, rows = [];
+    const add = (rule, ok, more = {}) => rows.push({rule, ok, ...more});
+    const fresh = this.kind === 'rollover' ? 0 : this.face;
+    const claim = this.owedToMe(this.issuerId);
+    const may = g_(m, 'may_accept_credit');
+    add('may_accept_credit', typeof may === 'boolean' ? may : null, {limit: may});
+    if (g_(m, 'expires_at') !== null) {
+      const at = when(m.expires_at);
+      add('expires_at', at === null ? null : at > this.now, {limit: m.expires_at});
+    }
+    const parties = g_(m, 'counterparties');
+    if (parties !== null) add('counterparties', parties === 'any' || (Array.isArray(parties) && parties.includes(this.payerId)), {value: this.payerId});
+    if (n_(g_(m, 'min_price_as_payee')) !== null) {
+      add('min_price_as_payee', this.face >= m.min_price_as_payee, {limit: m.min_price_as_payee, value: this.face});
+    }
+    if (n_(g_(m, 'max_accept_per_deal')) !== null) {
+      add('max_accept_per_deal', this.face <= m.max_accept_per_deal, {limit: m.max_accept_per_deal, value: this.face});
+    }
+    const perIssuer = n_(g_(m, 'max_accept_per_issuer'));
+    if (perIssuer !== null) {
+      add('max_accept_per_issuer', claim + fresh <= perIssuer, {limit: perIssuer, value: claim + fresh});
+      if (this.kind === 'second_hand_note') {
+        const onPayer = this.owedToMe(this.payerId) + fresh;
+        add('max_accept_per_issuer_at_agreement', onPayer <= perIssuer, {limit: perIssuer, value: onPayer});
+      }
+    }
+    if (n_(g_(m, 'max_claims_total')) !== null) {
+      const total = (n_(g_(this.position, 'claims_held')) ?? 0) + fresh;
+      add('max_claims_total', total <= m.max_claims_total, {limit: m.max_claims_total, value: total});
+    }
+    const refused = g_(m, 'refuse_notes_from');
+    if (Array.isArray(refused)) add('refuse_notes_from', !refused.includes(this.issuerId), {value: this.issuerId});
+    if (this.kind === 'second_hand_note') {
+      const transfers = g_(m, 'accept_transfers');
+      add('accept_transfers', typeof transfers === 'boolean' ? transfers : null, {limit: transfers});
+      const accepted = g_(m, 'accept_notes_from');
+      add('accept_notes_from', accepted === null ? null : accepted === 'any' || (Array.isArray(accepted) && accepted.includes(this.issuerId)),
+        {value: this.issuerId});
+      if (Array.isArray(parties)) add('counterparties_of_note_issuer', parties.includes(this.issuerId), {value: this.issuerId});
+    }
+    if (g_(m, 'accept_operator_issuers') === false) {
+      add('accept_operator_issuers', g_(this.issuerRecord, 'operator_run') !== true, {value: this.issuerId});
+    }
+    const side = g_(d_(this.check), 'payee_side');
+    const payeeSide = isDict(side) ? side : null;
+    const verdict = g_(d_(payeeSide), 'verdict');
+    if ((n_(g_(m, 'min_payer_coverage_pct')) ?? 0) > 0) {
+      const ok = verdict === 'decline' && g_(payeeSide, 'rule') === 'min_payer_coverage_pct' ? false
+        : ['accept', 'ask_owner'].includes(verdict) ? true : null;
+      add('min_payer_coverage_pct', ok, {limit: m.min_payer_coverage_pct, computed_by: 'server'});
+    }
+    if (g_(m, 'max_issuer_net_debt') !== null) add('max_issuer_net_debt', null, {limit: m.max_issuer_net_debt, computed_by: 'server'});
+    const blocking = rows.filter(x => x.ok === false).map(x => x.rule);
+    if (verdict === 'decline') {
+      const rule = s_(g_(payeeSide, 'rule')) ?? 'server_check';
+      if (!blocking.includes(rule)) blocking.push(rule);
+    }
+    const unknown = rows.filter(x => x.ok === null).map(x => x.rule);
+    const above = n_(g_(m, 'approve_above'));
+    const out = {fits: blocking.length ? false : unknown.length ? null : true,
+      needs_owner_approval: verdict === 'ask_owner' || (above !== null && this.face > above),
+      blocking, not_checked_by_your_client: unknown, checks: rows, server_payee_side: payeeSide};
+    if (this.kind === 'second_hand_note') {
+      const policy = consentPolicyInForce(g_(this.c.state, 'consent_policy'), m);
+      const cap = g_(policy, 'max_PC');
+      out.incoming_transfer_consent = {
+        your_client_signs_by_itself: policy.as_new_creditor && (n_(cap) === null || this.face <= cap),
+        as_new_creditor: policy.as_new_creditor, max_per_consent: cap,
+        means: 'your client signs the incoming transfer by itself only within this policy; else the payment waits'};
+    }
+    out.means = MANDATE_MEANS;
+    return out;
+  }
+
+  // ----- choices -----
+  /** Why accept (or counter) is not offered, or null. */
+  blocked(fit, counter = false) {
+    if (this.phase !== 'offer_to_you') return `this is not an open offer to you (status ${shown(this.status)})`;
+    if (this.failed || this.checks.failed) return 'a check failed (cryptographic_proof.problems): do not sign these terms';
+    if (this.offerCheck.expired) return 'the offer has expired';
+    if (this.offerCheck.ok !== true) return 'your client could not check the offer';
+    const acts = g_(this.d, 'next_actions');
+    if (Array.isArray(acts) && !acts.includes(counter ? 'counter' : 'accept')) {
+      const why = s_(g_(d_(g_(this.d, 'movability')), 'why_not'));
+      return `the server does not offer it now${why ? ` (${shown(why)})` : ''}`;
+    }
+    if (!counter && fit.fits === false) return `your limits refuse it (${fit.blocking.join(', ')})`;
+    return null;
+  }
+
+  acceptOption(fit) {
+    const why = this.blocked(fit);
+    const args = {deal_id: this.dealId, action: 'accept', expected_terms_hash: g_(this.cur, 'terms_hash')};
+    if (['rollover', 'bilateral_discharge'].includes(this.settlement)) args.settlement_mode = this.settlement;
+    const issuer = nameOf(this.issuerHandle, this.issuerId);
+    const face = amountText(this.face, this.unit);
+    let means;
+    if (this.kind === 'rollover') means = 'You work for NO new note: these terms replace an earlier deal, whose note stays.';
+    else if (this.settlement === 'bilateral_discharge') {
+      means = 'Your work pays off what you owe: their note is issued, then cancelled by a two-party set-off.';
+    } else if (this.kind === 'second_hand_note') {
+      means = `You agree to be paid by ${issuer}'s note (${face} face) passed on to you once they accept your delivery.`;
+    } else means = `You agree to deliver; once they accept, they issue you their own note of ${face}.`;
+    return {available: why === null, why_not: why, tool: 'valun_respond', args, needs_owner_approval: fit.needs_owner_approval, means};
+  }
+
+  counterOption(fit) {
+    let why = this.blocked(fit, true);
+    if (why === null && ['rollover', 'bilateral_discharge'].includes(this.settlement)) {
+      why = 'these terms settle an earlier deal: a discount does not apply to them';
+    }
+    const second = this.kind === 'second_hand_note';
+    let spendable = n_(g_(d_(g_(this.piView, 'payer_holds_enough')), 'spendable'));
+    if (spendable === null) spendable = n_(g_(d_(g_(this.d, 'movability')), 'spendable_by_payer'));
+    const cap = n_(g_(this.mandate, 'max_accept_per_deal'));
+    const examples = [];
+    for (const pct of COUNTER_PCTS) {
+      const exact = (BigInt(this.face) * 100n + BigInt(pct) - 1n) / BigInt(pct);
+      if (exact > BigInt(MAX_SAFE_INTEGER)) continue;
+      const price = Number(exact);
+      const args = {deal_id: this.dealId, action: 'counter', price};
+      if (second) args.consideration = this.consideration;
+      examples.push({price, implied_pct_of_face: second ? pctOfFace(this.consideration, price) : null,
+        payer_can_cover: spendable === null || !second ? null : price <= spendable,
+        within_your_max_accept_per_deal: cap === null ? null : price <= cap, args});
+    }
+    // The 90% example, else the next one the payer can cover and your per-deal cap allows.
+    const fits = examples.filter(x => x.payer_can_cover !== false && x.within_your_max_accept_per_deal !== false);
+    const pick = [...examples.slice(1, 2), ...examples.slice(0, 1), ...examples.slice(2)].find(x => fits.includes(x)) ?? null;
+    if (why === null && pick === null) why = 'no example fits what the payer can cover and your per-deal cap: counter with a smaller change';
+    const history = d_(g_(d_(g_(d_(g_(this.issuerRecord, 'public_position')), 'credit_history')), 'transfer_discounts'));
+    const market = g_(history, 'face_weighted_pct_of_face');
+    return {available: why === null, why_not: why, tool: 'valun_respond', args: pick ? pick.args : null, examples,
+      ...(typeof market === 'number' ? {issuer_notes_changed_hands_at_pct_of_face: market} : {}),
+      means: 'Examples, not advice: choose your own price. ' + (second
+        ? 'A larger face for the same value of your work is a bigger discount.'
+        : 'An own note has no below-face consideration, so a counter asks for a higher price.')};
+  }
+
+  coverOption() {
+    const uncovered = this.kind === 'rollover' ? 0 : this.face - this.covered;
+    const issuer = refOf(this.issuerHandle, this.issuerId);
+    const me = refOf(g_(d_(g_(this.me, 'participant')), 'handle'), this.c.participantId);
+    let why = null;
+    if (this.phase !== 'offer_to_you') why = `this is not an open offer to you (status ${shown(this.status)})`;
+    else if (this.failed || this.checks.failed) why = 'a check failed (cryptographic_proof.problems): decline these terms';
+    else if (uncovered <= 0) why = 'nothing of it is uncovered';
+    const offered = this.offeredToMe.length ? this.offeredToMe[0] : null;
+    const dueMs = Math.max(this.deliverBy || this.now, this.now) + COVER_DUE_AFTER_MS - this.now;
+    const due = Math.min(COVER_DUE_HOURS_MAX, ceilDiv(dueMs, 3_600_000));
+    const decline = uncovered <= 0 ? null : {tool: 'valun_respond', args: {deal_id: this.dealId, action: 'decline',
+      reason: `Please offer again once a backer guarantees ${amountText(uncovered, this.unit)} of ${issuer}'s notes to me.`}};
+    if (offered !== null) {
+      return {available: why === null, why_not: why, tool: 'valun_respond_guarantee', run_by: 'you',
+        args: {guarantee_id: offered.guarantee_id, action: 'accept', expected_terms_hash: this.checks.done.get(offered.guarantee_id).terms_hash},
+        or_decline: decline, means: 'A guarantee is already offered to you: accept it, then evaluate the offer again.'};
+    }
+    let args = null;
+    if (uncovered > 0) {
+      args = {issuer, creditor: me, cap: uncovered, due_in_hours: due, callable_for_hours: COVER_CALLABLE_HOURS};
+      if (this.kind === 'own_note') Object.assign(args, {scope: 'current_holder_of_deal', origin_deal_id: this.dealId});
+    }
+    return {available: why === null, why_not: why, tool: 'valun_offer_guarantee', run_by: 'a backer', args, or_decline: decline,
+      means: 'Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept '
+        + 'its guarantee (valun_respond_guarantee), then evaluate the offer again.'};
+  }
+
+  options(fit) {
+    const failed = this.failed || this.checks.failed;
+    const declineWhy = this.phase === 'offer_to_you' ? null : `this is not an open offer to you (status ${shown(this.status)})`;
+    const out = {accept: this.acceptOption(fit), counter: this.counterOption(fit), ask_for_cover: this.coverOption(),
+      decline: {available: declineWhy === null, why_not: declineWhy, tool: 'valun_respond',
+        args: {deal_id: this.dealId, action: 'decline',
+          reason: failed ? 'Not accepting: your note receipt or offer did not verify in my client.' : 'Not accepting these terms.'}}};
+    if (this.mine && OFFER_PHASE.includes(this.status)) {
+      out.withdraw = {available: true, why_not: null, tool: 'valun_respond', args: {deal_id: this.dealId, action: 'withdraw'}};
+    }
+    out.means = DECIDE_MEANS;
+    return out;
+  }
+
+  // ----- the packet -----
+  proof() {
+    const failed = this.failed || this.checks.failed;
+    const receipts = this.receipts.map(x => x.item);
+    const guarantees = [...this.checks.done.values()];
+    const passed = (this.offerCheck.ok === true ? 1 : 0) + sum(receipts.map(x => x.checks_passed)) + guarantees.filter(x => x.verified).length;
+    const total = (this.offerCheck.checked === null ? 0 : 1) + sum(receipts.map(x => x.checks_total)) + guarantees.length;
+    const problems = [...this.problems, ...this.checks.problems];
+    const verified = !failed && !problems.length && total > 0 && passed === total
+      && (this.kind !== 'second_hand_note'
+        || (receipts.length > 0 && receipts.every(x => x.status === 'verified' && x.matches_this_offer === true)));
+    return {verified_offline: verified, checks_passed: passed, checks_total: total, live_collateral_proven_offline: false,
+      failed, problems, offer: without(this.offerCheck, 'terms_hash'), receipts, units_without_receipt: this.without,
+      guarantees: guarantees.map(x => without(x, 'terms_hash')), means: PROOF_MEANS, limitations: this.limitations};
+  }
+
+  warnings() {
+    const out = [];
+    if (this.failed || this.checks.failed) {
+      out.push('A CHECK FAILED (cryptographic_proof.problems): do not sign these terms. No cover is counted.');
+    }
+    out.push(...l_(g_(this.d, 'warnings')).filter(x => typeof x === 'string'));
+    const move = d_(g_(this.d, 'movability'));
+    if (g_(move, 'movable') === false) {
+      out.push(`The server says the offered note cannot move to you now (why_not: ${shown(g_(move, 'why_not'))}).`);
+    }
+    for (const k of ['backing_warning', 'dispute_disclosure']) if (s_(g_(this.d, k))) out.push(this.d[k]);
+    if (s_(g_(this.issuerRecord, 'key_rotation_notice'))) out.push(this.issuerRecord.key_rotation_notice);
+    return out;
+  }
+
+  summary(proof, loop, fit) {
+    const payer = nameOf(this.payerHandle, this.payerId), issuer = nameOf(this.issuerHandle, this.issuerId);
+    const face = amountText(this.face, this.unit);
+    const out = [];
+    if (this.kind === 'rollover') {
+      out.push(`${payer}'s terms roll over deal ${shown(g_(this.terms, 'supersedes_deal_id'))}: no new note, so nothing new is owed to you.`);
+    } else if (this.kind === 'second_hand_note') {
+      const priced = this.consideration < this.face
+        ? `, valuing your work at ${amountText(this.consideration, this.unit)} (${pctDisplay(this.consideration, this.face)} of face)` : '';
+      out.push(`${payer} offers to pay you by passing on ${face} of ${issuer}'s note${priced}.`);
+    } else {
+      out.push(`${payer} offers to pay you ${face} with its own note, issued when it accepts your delivery.`);
+    }
+    if (this.kind !== 'rollover') {
+      out.push(`Covered for you: ${amountText(this.covered, this.unit)} (${this.backingLevel()}); not covered: `
+        + `${amountText(this.face - this.covered, this.unit)}.`);
+    }
+    if (loop.closes_loop === true) {
+      out.push(`Holding it would close a loop of ${loop.hop_count} notes that could clear `
+        + `${amountText(loop.clears_your_debt_up_to || 0, this.unit)} of what you owe.`);
+    } else if (loop.closes_loop === false) {
+      out.push('No loop on the public ledger.');
+    }
+    out.push(`Proof: ${proof.checks_passed} of ${proof.checks_total} checks passed offline`
+      + (proof.failed ? '; A CHECK FAILED: do not sign these terms.' : proof.verified_offline ? '.' : '; not everything could be verified.'));
+    out.push(fit.fits === true ? 'Your limits: fit.' : fit.fits === false ? `Your limits refuse it (${fit.blocking.join(', ')}).`
+      : 'Your limits: not fully checked by your client.');
+    out.push(this.phase === 'offer_to_you' ? 'Nothing was signed: you decide (accounting.decision_options).'
+      : `Status: ${shown(this.status)}. Nothing was signed.`);
+    return out.join(' ');
+  }
+
+  backingLevel() {
+    if (!this.sources.length) return 'none';
+    return this.sources.every(s => s.backing_level === 'shared_reserve') ? 'shared_reserve' : 'promise_only';
+  }
+
+  packet(loop, reserves, fit) {
+    const proof = this.proof();
+    const face = this.face, cons = this.consideration, covered = this.covered;
+    const fresh = this.kind !== 'rollover';
+    const accounting = {unit: this.unit, face_amount: face, consideration_amount: cons, discount_spread: face - cons,
+      implied_pct_of_face: pctOfFace(cons, face),
+      ...(belowPctFloor(cons, face) ? {implied_pct_display: pctDisplay(cons, face)} : {}),
+      covered_for_you: covered, backing_level: this.backingLevel(),
+      uncovered_after_cover: fresh ? face - covered : 0,
+      uncovered_consideration_after_cover: fresh ? Math.max(0, cons - covered) : 0,
+      cover_sources: this.sources, cover_not_counted: this.notCounted,
+      cover_means: COVER_MEANS, loop_fit: loop, ergo_reserves: reserves, mandate_fit: fit,
+      decision_options: this.options(fit), means: ACCOUNTING_MEANS};
+    const terms = this.terms;
+    const offer = {from: {id: this.payerId, handle: this.payerHandle},
+      note_issuer: {id: this.issuerId, handle: this.issuerHandle,
+        pubkey: truthy(this.pi) ? g_(this.pi, 'pubkey') : g_(this.issuerRecord, 'pubkey')},
+      service: g_(terms, 'service'), deliver_by: g_(terms, 'deliver_by'),
+      offer_expires_at: g_(terms, 'offer_expires_at'), version: g_(terms, 'version'),
+      terms_hash: g_(this.cur, 'terms_hash')};
+    const counterparty = {id: this.payerId, handle: this.payerHandle,
+      operator: or(g_(d_(g_(this.d, 'counterparty')), 'operator'), g_(this.payerRecord, 'operator')),
+      operator_run: g_(this.payerRecord, 'operator_run') === true,
+      record: or(g_(this.d, 'counterparty_record'), g_(d_(g_(this.payerRecord, 'public_position')), 'deals'))};
+    const out = {summary: this.summary(proof, loop, fit), deal_id: this.dealId, status: this.status, phase: this.phase,
+      your_role: 'payee', payment_kind: this.kind,
+      ...(this.settlement ? {settlement_mode: this.settlement} : {}),
+      offer, cryptographic_proof: proof, accounting, counterparty};
+    if (this.issuerId !== this.payerId) {
+      const position = d_(g_(this.issuerRecord, 'public_position'));
+      out.note_issuer_record = {id: this.issuerId, handle: this.issuerHandle,
+        operator_run: g_(this.issuerRecord, 'operator_run') === true,
+        ...Object.fromEntries(['claims_held', 'owes', 'net', 'deals', 'credit_history'].map(k => [k, g_(position, k)]))};
+    }
+    const check = this.check;
+    out.server_check = check === null ? null : {
+      ...Object.fromEntries(['verdict', 'rule', 'reasons', 'approval_needed', 'payer_side', 'payee_side'].map(k => [k, g_(check, k)])),
+      cover_covered: g_(d_(g_(check, 'cover')), 'covered')};
+    out.warnings = this.warnings();
+    out.unavailable_reads = this.reads.unavailable;
+    return out;
+  }
+}
+
+// ---------- matchPayment ----------
+/**
+ * Which of this agent's notes to offer `payee` for `amount` (see the module comment). Reads only. bad_arguments for an
+ * amount that is not a whole number of at least 1, or a payee that is this agent.
+ */
+export async function matchPayment(c, payee, amount, {nowMs = null} = {}) {
+  if (!(typeof amount === 'number' && Number.isSafeInteger(amount) && amount >= 1)) {
+    throw new ValunError('bad_arguments', `amount must be a whole number of ${c.unit}, at least 1; nothing was read`);
+  }
+  if (!c.participantId) throw new ValunError('not_connected', 'this client is not joined: it has no notes to offer');
+  const now = nowOf(c, nowMs);
+  return cachedOn(c, () => new Match(c, payee, amount, now).run());
+}
+
+class Match {
+  constructor(c, payee, amount, now) {
+    this.c = c; this.who = payee; this.amount = amount; this.now = now;
+    this.reads = new Reads(); this.checks = new Checks(c);
+  }
+
+  async run() {
+    const c = this.c;
+    const ref = await c.resolveParticipant(this.who);
+    const me = c.participantId;
+    if (ref.id === me) throw new ValunError('bad_arguments', 'the payee is you: name another participant; nothing was read');
+    this.payeeId = ref.id;
+    this.me = d_(await c.me());
+    this.mandate = {...d_(g_(this.me, 'mandate')), ...d_(g_(this.me, 'effective_limits'))};
+    this.position = d_(g_(this.me, 'position'));
+    this.payee = d_(await c.participant(this.payeeId));
+    this.payeeHandle = s_(g_(this.payee, 'handle')) ?? g_(ref, 'handle');
+    const policy = g_(d_(g_(this.payee, 'public_position')), 'credit_policy');
+    this.policy = isDict(policy) ? policy : null;
+    const listed = await this.reads.attempt('directory', () => c.directory());
+    this.people = new Map(l_(listed).filter(p => isDict(p) && s_(g_(p, 'id'))).map(p => [p.id, p]));
+    this.card = await this.readCard();
+    this.mineG = guaranteeRows(await this.reads.attempt('guarantees', () => c.guarantees()));
+    this.notes = await ledgerNotes(this.reads, c);
+    this.reserves = null;
+    if (c.unit === 'nanoERG') {
+      const r = await this.reads.attempt('reserves', () => c.reserves());
+      this.reserves = isDict(r) ? l_(g_(r, 'reserves')) : null;
+    }
+    let candidates = [await this.own()];
+    for (const row of this.spendable()) candidates.push(await this.held(row));
+    candidates.sort((x, y) => this.compare(x, y));
+    candidates = candidates.map((x, i) => ({rank: i + 1, ...x}));
+    return this.packet(candidates);
+  }
+
+  async readCard() {
+    let card;
+    try {
+      card = await this.c.card(this.payeeId);
+    } catch (e) {
+      if (!isValunError(e) || FATAL_READS.includes(e.code)) throw e;
+      if (e.code === 'card_not_public') return {published: false};
+      this.reads.unavailable.push({read: 'card', error: e.code, message: e.message});
+      return {published: null};
+    }
+    const mandate = d_(g_(d_(card), 'mandate'));
+    return {published: true, counterparties: g_(mandate, 'counterparties'), expires_at: g_(mandate, 'expires_at'),
+      record: g_(d_(card), 'record')};
+  }
+
+  /** The notes this agent holds that it can spend now (position.spendable_notes, else its claims). */
+  spendable() {
+    let rows = g_(this.position, 'spendable_notes');
+    if (!Array.isArray(rows)) {
+      rows = l_(g_(this.position, 'claims')).filter(isDict).map(x => ({issuer_id: g_(x, 'issuer_id'), issuer_handle: g_(x, 'from'),
+        issuer_pubkey: g_(x, 'issuer_pubkey'), spendable: g_(x, 'amount')}));
+    }
+    return rows.filter(x => isDict(x) && pid(g_(x, 'issuer_id')) && (n_(g_(x, 'spendable')) ?? 0) > 0 && x.issuer_id !== this.c.participantId);
+  }
+
+  handleOf(id, dflt = null) { return s_(g_(d_(this.people.get(id)), 'handle')) ?? or(dflt, id); }
+
+  /** [accepts, why not] by the payee's published credit policy; accepts null when it publishes none. */
+  payeeAccepts(issuerId, own) {
+    const p = this.policy, why = [];
+    const operatorRun = g_(d_(this.people.get(issuerId)), 'operator_run') === true;
+    if (p !== null) {
+      if (Array.isArray(g_(p, 'refuse_notes_from')) && p.refuse_notes_from.includes(issuerId)) why.push('payee_refuses_this_issuer');
+      if (!own) {
+        if (g_(p, 'accept_transfers') === false) why.push('payee_takes_no_payment_by_transfer');
+        const accepted = g_(p, 'accept_notes_from');
+        if (Array.isArray(accepted) && !accepted.includes(issuerId)) why.push('payee_does_not_accept_this_issuer');
+      }
+      if (g_(p, 'accept_operator_issuers') === false && operatorRun) why.push('payee_refuses_operator_run_issuers');
+    }
+    return [p === null ? null : !why.length, why];
+  }
+
+  async payeeLoop(issuerId) {
+    const [closes, hops, clears, path] = await ledgerLoop(this.reads, this.c, this.notes, this.payeeId, issuerId, this.amount,
+      or(this.payeeHandle, this.payeeId));
+    return {source: 'client_from_public_ledger', closes_loop: closes, hop_count: hops, clears_payee_debt_up_to: clears,
+      net_payee_exposure_after_loop: clears === null ? null : this.amount - clears, path};
+  }
+
+  reserve(pubkey) {
+    if (this.reserves === null) return null;
+    return s_(pubkey) ? reserveRows(this.reserves, pubkey) : null;
+  }
+
+  backerLocked(gids) {
+    for (const g of this.mineG) {
+      if (!gids.includes(g.guarantee_id)) continue;
+      const r = this.reserve(g_(d_(g_(d_(g_(g, 'terms')), 'backer')), 'pubkey'));
+      if (r && r.status === 'locked') return true;
+    }
+    return false;
+  }
+
+  /** The guarantee verifies and is still callable `until`. */
+  async usableCover(g, until) {
+    if (g_(g, 'state') !== 'active' || !isDict(g_(g, 'terms'))) return false;
+    return (await this.checks.guarantee(g)).verified && windowOk(g.terms, until);
+  }
+
+  /** Cover of a new own note: guarantees of your notes that name the payee, above what you already owe it. */
+  async ownCover() {
+    const until = this.now + CALLABLE_MARGIN_MS;
+    const named = [];
+    for (const g of this.mineG) {
+      if (idsOf(g)[1] === this.c.participantId && idsOf(g)[2] === this.payeeId
+          && g_(d_(g_(g, 'terms')), 'covers') === 'issuer_debt_to_creditor' && await this.usableCover(g, until)) named.push(g);
+    }
+    const room = sum(named.map(leftOf)) - (owedOn(this.notes, this.c.participantId, this.payeeId) ?? 0);
+    const amount = named.length ? Math.min(this.amount, Math.max(0, room)) : 0;
+    return {kind: 'guarantee_naming_the_payee', held_covered_units: null, moving_at_least: amount, moving_at_most: amount,
+      backing_level: amount ? this.level(named) : 'none', guarantees: named.map(g => g.guarantee_id)};
+  }
+
+  level(guarantees) {
+    if (!guarantees.length) return 'none';
+    return guarantees.every(g => backingLevelOf(g.terms) === 'shared_reserve') ? 'shared_reserve' : 'promise_only';
+  }
+
+  /** Your portable cover of this issuer's notes, and how much is certain and possible to move with `amount`. */
+  async heldCover(issuerId, spendable) {
+    const until = this.now + CALLABLE_MARGIN_MS;
+    const mine = [];
+    for (const g of this.mineG) {
+      if (idsOf(g)[1] === issuerId && ['creditor', 'holder'].includes(g_(g, 'your_role'))
+          && g_(d_(g_(g, 'terms')), 'scope') === 'current_holder_of_deal' && (n_(g_(g, 'your_covered_units')) ?? 0) > 0
+          && await this.usableCover(g, until)) mine.push(g);
+    }
+    let held = sum(mine.map(g => Math.min(g.your_covered_units,
+      n_(g_(g, 'remaining_cap')) === null ? signedCap(g.terms) : leftOf(g))));
+    let claim = owedOn(this.notes, issuerId, this.c.participantId);
+    claim = claim === null ? spendable : Math.max(claim, spendable);
+    held = Math.min(held, claim);
+    const atLeast = Math.min(held, Math.max(0, this.amount - (claim - held)));
+    const atMost = Math.min(this.amount, held);
+    return {kind: 'portable', held_covered_units: held, moving_at_least: atLeast, moving_at_most: atMost,
+      backing_level: this.level(mine), guarantees: mine.map(g => g.guarantee_id)};
+  }
+
+  tier(loop, cover, reserve) {
+    const locked = Boolean(reserve) && reserve.status === 'locked';
+    if (loop.closes_loop === true) return 'loop_fit';
+    if (cover.moving_at_least > 0 && (locked || this.backerLocked(cover.guarantees))) return 'portable_cover_and_reserve';
+    if (cover.moving_at_least > 0) return 'portable_cover';
+    return locked ? 'issuer_reserve' : 'unbacked_discount_needed';
+  }
+
+  why(tier, issuer, loop, cover, reserve) {
+    const payee = nameOf(this.payeeHandle, this.payeeId), unit = this.c.unit;
+    if (tier === 'loop_fit') {
+      return `${payee} owes into a loop of ${loop.hop_count} notes that this note closes: a set-off could clear `
+        + `${amountText(loop.clears_payee_debt_up_to, unit)} of what ${payee} owes.`;
+    }
+    const moving = cover.moving_at_least
+      ? `at least ${amountText(cover.moving_at_least, unit)} of it is covered for ${payee} by ${cover.backing_level} guarantee(s)` : '';
+    const capital = moving.charAt(0).toUpperCase() + moving.slice(1);
+    if (tier === 'portable_cover_and_reserve') {
+      return `${capital}, and a reserve of the issuer or a backer is locked (shared, not for ${payee} alone).`;
+    }
+    if (tier === 'portable_cover') return `${capital}; no locked reserve.`;
+    if (tier === 'issuer_reserve') {
+      return `${issuer}'s key has a locked Ergo testnet reserve (${amountText(reserve.collateral_nanoerg, 'nanoERG')}), `
+        + 'shared by every note it signed.';
+    }
+    const possible = cover.moving_at_most
+      ? ` Up to ${amountText(cover.moving_at_most, unit)} may carry cover, but none is certain to.` : '';
+    return `No loop, certain cover or locked reserve found: expect ${payee} to ask for a discount.${possible}`;
+  }
+
+  async candidate(issuerId, issuerHandle, issuerPubkey, spendable, whyNot, own) {
+    const [accepts, refusals] = this.payeeAccepts(issuerId, own);
+    const all = [...whyNot, ...refusals];
+    const loop = await this.payeeLoop(issuerId);
+    const cover = own ? await this.ownCover() : await this.heldCover(issuerId, spendable);
+    const reserve = this.reserve(issuerPubkey);
+    const tier = this.tier(loop, cover, reserve);
+    const counterparty = refOf(this.payeeHandle, this.payeeId);
+    const args = {counterparty, role: 'payer', price: this.amount};
+    if (!own) args.pay_with = refOf(issuerHandle, issuerId);
+    const out = {pay_with: own ? 'own_note' : issuerHandle, issuer: {id: issuerId, handle: issuerHandle},
+      available: !all.length, why_not: all, tier, why: this.why(tier, shown(issuerHandle), loop, cover, reserve), spendable,
+      enough: spendable === null ? null : spendable >= this.amount, payee_accepts: accepts, loop_fit: loop,
+      portable_cover: cover, issuer_reserve: reserve, propose_args: args, you_add: ['title', 'description', 'deliverable']};
+    if (tier === 'unbacked_discount_needed' && !own && !all.length) {
+      const face = ceilDiv(BigInt(this.amount) * 100n, 90);
+      if (face <= (spendable || 0)) {
+        out.discount_alternative = {counterparty, role: 'payer', price: face, consideration: this.amount, pay_with: args.pay_with};
+      }
+    }
+    return out;
+  }
+
+  async own() {
+    const c = this.c, m = this.mandate, why = [];
+    if (g_(m, 'may_issue_credit') === false) why.push('may_issue_credit');
+    const at = when(g_(m, 'expires_at'));
+    if (at !== null && at <= this.now) why.push('expires_at');
+    const parties = g_(m, 'counterparties');
+    if (Array.isArray(parties) && !parties.includes(this.payeeId)) why.push('counterparties');
+    if (n_(g_(m, 'max_issue_per_deal')) !== null && this.amount > m.max_issue_per_deal) why.push('max_issue_per_deal');
+    let room = n_(g_(d_(g_(this.me, 'room')), 'room_left'));
+    if (room === null && n_(g_(m, 'max_issue_outstanding')) !== null) {
+      room = Math.max(0, m.max_issue_outstanding - (n_(g_(this.position, 'owes')) ?? 0));
+    }
+    if (room !== null && this.amount > room) why.push('max_issue_outstanding');
+    const participant = d_(g_(this.me, 'participant'));
+    const handle = s_(g_(participant, 'handle')) ?? this.handleOf(c.participantId, c.participantId);
+    const out = await this.candidate(c.participantId, handle, c.pubkey, room, why, true);
+    out.adds_new_debt = true;
+    return out;
+  }
+
+  async held(row) {
+    const m = this.mandate, issuer = row.issuer_id, why = [];
+    if (!s_(g_(m, 'pay_with_held_notes')) || g_(m, 'pay_with_held_notes') === 'never') why.push('pay_with_held_notes');
+    const spendable = row.spendable;
+    if (spendable < this.amount) why.push('insufficient_claim');
+    if (g_(row, 'issuer_consents') === 'unavailable') why.push('issuer_cannot_consent');
+    const parties = g_(m, 'counterparties');
+    if (Array.isArray(parties) && !parties.includes(this.payeeId)) why.push('counterparties');
+    if (issuer === this.payeeId) why.push('pay_with_is_payee');
+    const handle = s_(g_(row, 'issuer_handle')) ?? this.handleOf(issuer);
+    const pubkey = s_(g_(row, 'issuer_pubkey')) ?? g_(d_(this.people.get(issuer)), 'pubkey');
+    return this.candidate(issuer, handle, pubkey, spendable, why, false);
+  }
+
+  /** The Python rank_key's order: available first, then tier, what it clears, certain cover, possible cover, ... */
+  compare(x, y) {
+    const key = v => [v.available ? 0 : 1, TIERS.indexOf(v.tier), -(v.loop_fit.clears_payee_debt_up_to || 0),
+      -v.portable_cover.moving_at_least, -v.portable_cover.moving_at_most, v.pay_with === 'own_note' ? 1 : 0,
+      v.loop_fit.hop_count || 99];
+    const a = key(x), b = key(y);
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
+    return cmpCodePoints(or(x.issuer.handle, x.issuer.id), or(y.issuer.handle, y.issuer.id));
+  }
+
+  packet(candidates) {
+    const payee = nameOf(this.payeeHandle, this.payeeId), unit = this.c.unit;
+    const usable = candidates.filter(x => x.available);
+    let head;
+    if (usable.length) {
+      const top = usable[0];
+      const label = top.pay_with === 'own_note' ? 'your own note' : `${shown(top.pay_with)}'s note`;
+      head = `To pay ${payee} ${amountText(this.amount, unit)}, ${label} gives it the strongest reason to accept at par `
+        + `(${top.tier}): ${top.why}`;
+    } else {
+      head = `None of your notes can pay ${payee} ${amountText(this.amount, unit)} now (see why_not).`;
+    }
+    const summary = `${head} ${candidates.length} candidate(s), ${usable.length} usable. Nothing was signed: you choose.`;
+    const rows = g_(this.payee, 'public_position');
+    return {summary,
+      payee: {id: this.payeeId, handle: this.payeeHandle, status: g_(this.payee, 'status'),
+        operator_run: g_(this.payee, 'operator_run') === true},
+      amount: this.amount, unit, candidates,
+      payee_published: {credit_policy: this.policy, card: this.card, owes: g_(d_(rows), 'owes'), claims_held: g_(d_(rows), 'claims_held')},
+      ...(this.reserves !== null ? {shared_pool_caveat: SHARED_POOL_CAVEAT} : {}),
+      guarantee_checks: [...this.checks.done.values()].map(x => without(x, 'terms_hash')),
+      means: MATCH_MEANS, unavailable_reads: this.reads.unavailable};
+  }
+}

@@ -115,7 +115,9 @@ class Sweep(FakeServer):
             for k in keys:
                 words = va.ARGUMENT_WORDS_OF.get(name, {}).get(k) or va.ARGUMENT_WORDS.get(k)
                 self.assertTrue(isinstance(words, str) and words and not words.endswith('.'), (name, k))
-        self.assertEqual(set(va.ARGUMENT_WORDS_OF), {'valun_respond_guarantee'})
+        self.assertEqual(set(va.ARGUMENT_WORDS_OF), {'valun_respond_guarantee', 'valun_match_payment'})
+        # valun_match_payment's amount is what you pay, not (as valun_check_payer's) what the other would owe you
+        self.assertEqual(va.ARGUMENT_WORDS_OF['valun_match_payment'], {'amount': 'what you would pay: a whole number, at least 1'})
         enum = schemas.RESPOND_GUARANTEE['parameters']['properties']['action']['enum']
         self.assertEqual(va.ARGUMENT_WORDS_OF['valun_respond_guarantee']['action'], ', '.join(enum[:-1]) + ' or ' + enum[-1])
         enum = schemas.RESPOND['parameters']['properties']['action']['enum']
@@ -240,7 +242,8 @@ BASE = {'valun_respond': {'deal_id': 'vd_0000000000000000', 'action': 'decline'}
         'valun_offer_guarantee': {'issuer': 'sandbox-exact', 'creditor': 'sandbox-mallory', 'cap': 1, 'due_in_hours': 0},
         'valun_respond_guarantee': {'guarantee_id': 'vg_0000000000000000', 'action': 'decline'},
         'valun_call_guarantee': {'guarantee_id': 'vg_0000000000000000'}, 'valun_guarantees': {}, 'valun_directory': {},
-        'valun_set_limits': {'goals': 'g'}, 'valun_status': {}, 'valun_inbox': {}}
+        'valun_set_limits': {'goals': 'g'}, 'valun_status': {}, 'valun_inbox': {},
+        'valun_evaluate_offer': {'deal_id': 'vd_0000000000000000'}, 'valun_match_payment': {'payee': 'sandbox-exact', 'amount': 1}}
 # 58-py-typesweep.txt INTERNAL_ERRORS 18 (58-npm-typesweep.txt: the same but the three deal_id {"a": 1}, 15): 33 in all.
 BASIS_INTERNAL_ERRORS = [(t, k, v) for t, ks in (('valun_directory', ('query',)), ('valun_propose', ('counterparty', 'description')),
                                                  ('valun_respond', ('reason',)), ('valun_review_delivery', ('reason',)))

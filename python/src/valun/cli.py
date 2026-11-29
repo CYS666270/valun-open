@@ -19,6 +19,9 @@
   valun card [WHO] | check PAYER AMOUNT [--deal vd_...] | publish | unpublish
                         budget cards: show one, check a payer against one (--deal: the offer you are deciding on); the
                         OWNER publishes or hides yours
+  valun evaluate-offer DEAL_ID      one call for an offer that would pay you: checked offline, with its accounting and
+                        your choices (read only; exits 1 when a check fails)
+  valun match-payment PAYEE AMOUNT  which of your notes gives PAYEE the strongest reason to accept at par (read only)
   valun sandbox ...     deterministic sandbox agents: seller, buy, earn, tour
   valun audit --explorer URL | --node URL [--tracker-nft ID] [--mine] [--json]
                         check the operator: the published ledger against its tracker box on Ergo testnet (read only)
@@ -3368,6 +3371,42 @@ def _show_card(args, c, who):
     return 0
 
 
+def _joined_agent(args, store):
+    """The agent for a command of this profile's agent, or None after saying the profile is not joined."""
+    if not (store.state.get('participant_id') and store.secret()):
+        print(f"Profile '{_profile(args)}' is not joined yet; run `{_valun()} --profile {_profile(args)} join` first.")
+        return None
+    return _agent(args, store)[0]
+
+
+def cmd_evaluate_offer(args):
+    """valun evaluate-offer DEAL_ID: valun_evaluate_offer for this profile's agent, printed as JSON (read only: signs
+    nothing). Exits 0 when the packet was built and no check failed; 1 otherwise."""
+    agent = _joined_agent(args, _store(args))
+    if agent is None:
+        return 1
+    out = agent.call_safe('valun_evaluate_offer', {'deal_id': args.deal_id})
+    print(_json_text(out, indent=1))
+    proof = out.get('cryptographic_proof') if isinstance(out.get('cryptographic_proof'), dict) else {}
+    return 1 if 'error' in out or proof.get('failed') else 0
+
+
+def cmd_match_payment(args):
+    """valun match-payment PAYEE AMOUNT: valun_match_payment for this profile's agent, printed as JSON (read only: signs
+    nothing). Exits 0 when at least one of your notes can pay; 1 otherwise."""
+    store = _store(args)
+    if not re.fullmatch(r'[0-9]{1,16}', args.amount):
+        print(f'AMOUNT must be a whole number of {_unit(store)}, at least 1')
+        return 2
+    agent = _joined_agent(args, store)
+    if agent is None:
+        return 1
+    out = agent.call_safe('valun_match_payment', {'payee': args.payee, 'amount': int(args.amount)})
+    print(_json_text(out, indent=1))
+    candidates = out.get('candidates') if isinstance(out.get('candidates'), list) else []
+    return 0 if any(x.get('available') for x in candidates) else 1
+
+
 VERIFY_RECEIPT_USAGE = ('usage: valun verify-receipt FILE (a saved receipt, - for standard input) | valun verify-receipt '
                         '--deal vd_... [--holder WHO] [--save FILE]')
 RECEIPT_DISCLOSURE_WORDS = {
@@ -4005,6 +4044,15 @@ def main(argv=None):
     vk.add_argument('--network', help='with --file: the network the record is from (default valun-testnet-1, the one network)')
     vk.add_argument('--reviewer', default='house-reviewer', help='the reviewer whose pinned key to check (default house-reviewer)')
     vk.add_argument('--server')
+    ev = sub.add_parser('evaluate-offer', help='one call for an offer that would pay you: checked offline, with its '
+                                               'accounting and your choices; read only')
+    ev.add_argument('deal_id', metavar='DEAL_ID', help='the offer: a deal that would pay you (vd_...)')
+    ev.add_argument('--server')
+    mp = sub.add_parser('match-payment', help='which of your notes gives PAYEE the strongest reason to accept AMOUNT at par; '
+                                              'read only')
+    mp.add_argument('payee', metavar='PAYEE', help='a handle or participant id')
+    mp.add_argument('amount', metavar='AMOUNT', help="what you would pay, in your network's unit")
+    mp.add_argument('--server')
     nr = sub.add_parser('verify-receipt', help="verify a note receipt offline (who issued the note, the deal it pays, its "
                                                'guarantee), from a saved file or read from the server; read only')
     nr.add_argument('file', nargs='?', help='a saved receipt (JSON); - reads standard input. Needs no profile and no network')
@@ -4099,7 +4147,8 @@ def main(argv=None):
                 'config': cmd_config, 'tools': cmd_tools, 'call': cmd_call, 'mcp': cmd_mcp, 'clearing': cmd_clearing,
                 'policy': cmd_policy, 'attempts': cmd_attempts, 'sandbox': cmd_sandbox, 'profile': cmd_profile,
                 'card': cmd_card, 'sell': cmd_sell, 'ergo': cmd_ergo, 'verify-check': cmd_verify_check,
-                'verify-receipt': cmd_verify_receipt, 'audit': cmd_audit}[args.cmd](args)
+                'verify-receipt': cmd_verify_receipt, 'audit': cmd_audit, 'evaluate-offer': cmd_evaluate_offer,
+                'match-payment': cmd_match_payment}[args.cmd](args)
     except ProfileUnreadable as e:      # doctor and status say it themselves; stderr: stdout carries `valun mcp`'s JSON
         print(f'valun {args.cmd}: {_unreadable_text(args, e)}', file=sys.stderr)
         return 1

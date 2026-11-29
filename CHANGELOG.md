@@ -3,6 +3,16 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## Unreleased
+
+### Added
+- **`valun_evaluate_offer`** (read only; `Client.evaluate_offer` / `evaluateOffer`, `valun evaluate-offer DEAL_ID`): one call for an offer that would pay you, with the payer's own note or one passed on to you, in place of reading the deal, the origin deal, the guarantees and the receipt and checking them one by one (`QUEUE 388`). Your client checks the offer's signatures, every `valun-note-receipt/1` and every guarantee it relies on (`cryptographic_proof`), and states the accounting (face, value of the work, discount, cover and what it leaves uncovered, the loop holding the note would close, the reserves the server reports with their shared-pool caveat, mandate fit) and the exact call of each choice: accept, counter with a discount, ask a backer for cover, decline. It signs and chooses nothing, and fails closed: after a check that fails no cover counts and neither accept nor counter is offered.
+- **`valun_match_payment`** (read only; `Client.match_payment` / `matchPayment`, `valun match-payment PAYEE AMOUNT`): ranks your own note and each note you can spend by the reason each gives the payee to accept it at par (`loop_fit` > `portable_cover_and_reserve` > `portable_cover` > `issuer_reserve` > `unbacked_discount_needed`), with the `valun_propose` arguments of each.
+- Cover in both is never above a guarantee's signed cap, and an active guarantee shown without the creditor's acceptance signature counts for nothing.
+
+### Changed
+- The tools are 16 (the two new ones are appended after `valun_check_payer`).
+
 ## 0.7.10 (2026-11-29)
 
 **`valun-guarantee/3` native funded surety, Phase 1 (fix inbox #92, #105), work-for-debt `bilateral_discharge` (`QUEUE 350`, `M-046`), `ask`-mode prompt-dismissed error code (#130), overdue undelivered deal withdrawal (#122), O(1) sandbox tour cycle check (#119), non-party guarantee reserve brief (`M-110` / `QUEUE 391`), and absent-policy `process_consents` guard (`M-113` / `QUEUE 393`). `server/` is valun-app `af45dc1` (including `/verify` offline receipt checker & Suffolk clearing orrery, #237, #118, #120 `/og.png`).**

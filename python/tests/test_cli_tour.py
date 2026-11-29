@@ -3443,7 +3443,7 @@ class WhatTheNotesSayOf071(unittest.TestCase):
 
     def test_the_changelog_and_the_readme_say_what_0_7_1_did(self):
         changelog = self.read('CHANGELOG.md')
-        notes = changelog[changelog.index('## 0.7.2 '):changelog.index('## 0.7.1 ')]
+        notes = changelog[changelog.index('## 0.7.2 '):changelog.index('## 0.7.1 (')]   # not 0.7.10's heading
         self.assertNotIn('so doctor said "no profile file yet" and "Not connected"', notes)
         self.assertIn("so 0.7.1's doctor called it private and said \"Approvals: ask\" and \"Not connected\" with a join, "
                       'status "(not joined)" and "approvals: ask"', notes)

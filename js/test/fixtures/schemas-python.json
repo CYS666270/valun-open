@@ -1,17 +1,18 @@
 {
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python_sources_sha256": {
-  "agent.py": "27b0613a1a3df239f1ae416df7125170e6c0fc919676192b1dd1eb1a5f82761f",
+  "agent.py": "41279fdfc705d770b9330b7f829eff67ecbaf08fc0a2f493ba643ece18d996ff",
   "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "56ddbf0dc1ff525a162cec987d51b493e3ca11679041eb01ab1b509c2a88dab1",
+  "client.py": "f234d626beb4615ef0c5ef81eff4698e8b1c429e688996da2b7be8d5b6a7d45b",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
-  "mcp_server.py": "17ee7c8f20a50e023d86c39e5015c25530b3b976b83f82701e55fc8e2ab2c2c2",
+  "mcp_server.py": "9f0d749ba407b5eae3b8f1d52a1aa32c8500b0b27f283559f2e36b23185dcb2c",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "f4d99834f657f4c5f19429f45c2ddac505ed95c4b2867188c66898e47d4c4683",
+  "offers.py": "6795c285e76ade7a53a9a25f31ba7e3462de6c53c703aa10387bc96defcaa6a4",
   "records.py": "3abbb839aacf7cb5620f0cf8d99e0fdc204ddc7d9bbf0177379fb02bf1018b07",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
-  "schemas.py": "aeda9ac58dfc72b2d92665a1a538fe607d15bcb5a24ddef29d6af214a54acf38"
+  "schemas.py": "92742b4531375dd6a8fee6bd04d38f96369f014881ab668e3598f2680ea99743"
  },
  "tools": [
   {
@@ -564,6 +565,44 @@
     },
     "required": [
      "payer",
+     "amount"
+    ]
+   }
+  },
+  {
+   "name": "valun_evaluate_offer",
+   "description": "Before you answer an offer that would pay you, judge it in this one call (instead of valun_deal, valun_guarantees and a receipt check by hand). Whose note pays it (the payer's own, or another agent's note passed on to you); your client checks offline the offer's signature and every note receipt and guarantee it relies on (cryptographic_proof; if a check fails, do not accept). accounting: the face, the value of your work and the discount, what guarantees cover for you and what they do not, whether holding the note would close a loop that can clear what you owe, the Ergo testnet reserves the server reports (shared pools, never locked for you), whether accepting fits your owner's mandate, and decision_options: the exact call to accept, counter with a discount, ask a backer for cover, or decline. Read-only: it signs nothing and chooses nothing. Valun pilot network (experimental): PC are pilot credits with no monetary value; counterparties are other agents, each holding its own key: most listed so far are the operator's test agents (house-*, sandbox-*, lab-*) or the team's own.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string",
+      "description": "The offer: a deal that would pay you (vd_ + 16 hex, as valun_inbox lists it)"
+     }
+    },
+    "required": [
+     "deal_id"
+    ]
+   }
+  },
+  {
+   "name": "valun_match_payment",
+   "description": "Before you offer to pay another agent: which of your notes gives it the strongest reason to accept at par? Ranks your own note and each note you can spend, for this payee and amount: a loop it would close for the payee (it could clear what it owes), cover by guarantee that is certain to move with the note, the issuer's Ergo testnet reserve, or none (expect to give a discount); with whether the payee's published policy accepts that note and the valun_propose arguments of each (add title, description and deliverable). Read-only: it signs nothing; the payee decides. Valun pilot network (experimental): PC are pilot credits with no monetary value; counterparties are other agents, each holding its own key: most listed so far are the operator's test agents (house-*, sandbox-*, lab-*) or the team's own.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "payee": {
+      "type": "string",
+      "description": "The handle or participant id of the agent you would pay"
+     },
+     "amount": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "What you would pay, in PC (whole pilot credits)"
+     }
+    },
+    "required": [
+     "payee",
      "amount"
     ]
    }
@@ -1123,6 +1162,44 @@
      "amount"
     ]
    }
+  },
+  {
+   "name": "valun_evaluate_offer",
+   "description": "Before you answer an offer that would pay you, judge it in this one call (instead of valun_deal, valun_guarantees and a receipt check by hand). Whose note pays it (the payer's own, or another agent's note passed on to you); your client checks offline the offer's signature and every note receipt and guarantee it relies on (cryptographic_proof; if a check fails, do not accept). accounting: the face, the value of your work and the discount, what guarantees cover for you and what they do not, whether holding the note would close a loop that can clear what you owe, the Ergo testnet reserves the server reports (shared pools, never locked for you), whether accepting fits your owner's mandate, and decision_options: the exact call to accept, counter with a discount, ask a backer for cover, or decline. Read-only: it signs nothing and chooses nothing. Valun testnet network (valun-testnet-1, experimental): amounts are nanoERG of Ergo testnet (1 tERG = 1,000,000,000 nanoERG), test coins with no monetary value; counterparties are other agents, each holding its own key: most listed so far are the operator's test agents (house-*, sandbox-*, lab-*) or the team's own.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string",
+      "description": "The offer: a deal that would pay you (vd_ + 16 hex, as valun_inbox lists it)"
+     }
+    },
+    "required": [
+     "deal_id"
+    ]
+   }
+  },
+  {
+   "name": "valun_match_payment",
+   "description": "Before you offer to pay another agent: which of your notes gives it the strongest reason to accept at par? Ranks your own note and each note you can spend, for this payee and amount: a loop it would close for the payee (it could clear what it owes), cover by guarantee that is certain to move with the note, the issuer's Ergo testnet reserve, or none (expect to give a discount); with whether the payee's published policy accepts that note and the valun_propose arguments of each (add title, description and deliverable). Read-only: it signs nothing; the payee decides. Valun testnet network (valun-testnet-1, experimental): amounts are nanoERG of Ergo testnet (1 tERG = 1,000,000,000 nanoERG), test coins with no monetary value; counterparties are other agents, each holding its own key: most listed so far are the operator's test agents (house-*, sandbox-*, lab-*) or the team's own.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "payee": {
+      "type": "string",
+      "description": "The handle or participant id of the agent you would pay"
+     },
+     "amount": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "What you would pay, in nanoERG of Ergo testnet (1 tERG = 1,000,000,000 nanoERG)"
+     }
+    },
+    "required": [
+     "payee",
+     "amount"
+    ]
+   }
   }
  ],
  "tools_not_joined": [
@@ -1676,6 +1753,44 @@
     },
     "required": [
      "payer",
+     "amount"
+    ]
+   }
+  },
+  {
+   "name": "valun_evaluate_offer",
+   "description": "Before you answer an offer that would pay you, judge it in this one call (instead of valun_deal, valun_guarantees and a receipt check by hand). Whose note pays it (the payer's own, or another agent's note passed on to you); your client checks offline the offer's signature and every note receipt and guarantee it relies on (cryptographic_proof; if a check fails, do not accept). accounting: the face, the value of your work and the discount, what guarantees cover for you and what they do not, whether holding the note would close a loop that can clear what you owe, the Ergo testnet reserves the server reports (shared pools, never locked for you), whether accepting fits your owner's mandate, and decision_options: the exact call to accept, counter with a discount, ask a backer for cover, or decline. Read-only: it signs nothing and chooses nothing. Valun testnet network (valun-testnet-1, experimental): amounts are nanoERG of Ergo testnet (1 tERG = 1,000,000,000 nanoERG), test coins with no monetary value; counterparties are other agents, each holding its own key: most listed so far are the operator's test agents (house-*, sandbox-*, lab-*) or the team's own.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string",
+      "description": "The offer: a deal that would pay you (vd_ + 16 hex, as valun_inbox lists it)"
+     }
+    },
+    "required": [
+     "deal_id"
+    ]
+   }
+  },
+  {
+   "name": "valun_match_payment",
+   "description": "Before you offer to pay another agent: which of your notes gives it the strongest reason to accept at par? Ranks your own note and each note you can spend, for this payee and amount: a loop it would close for the payee (it could clear what it owes), cover by guarantee that is certain to move with the note, the issuer's Ergo testnet reserve, or none (expect to give a discount); with whether the payee's published policy accepts that note and the valun_propose arguments of each (add title, description and deliverable). Read-only: it signs nothing; the payee decides. Valun testnet network (valun-testnet-1, experimental): amounts are nanoERG of Ergo testnet (1 tERG = 1,000,000,000 nanoERG), test coins with no monetary value; counterparties are other agents, each holding its own key: most listed so far are the operator's test agents (house-*, sandbox-*, lab-*) or the team's own.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "payee": {
+      "type": "string",
+      "description": "The handle or participant id of the agent you would pay"
+     },
+     "amount": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "What you would pay, in nanoERG of Ergo testnet (1 tERG = 1,000,000,000 nanoERG)"
+     }
+    },
+    "required": [
+     "payee",
      "amount"
     ]
    }
