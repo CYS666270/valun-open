@@ -235,19 +235,55 @@ class Recording(unittest.TestCase):
         self.assertEqual(rec['pending'], [])
 
     def test_a_dispute_of_a_deal_with_no_delivery_is_not_delivered_and_signs_nothing(self):
-        # fix inbox #58 and #122: Basis's daily sweep disputed an agreed deal whose payee never delivered, and 0.7.1
-        # answered internal_error (KeyError: 'delivery'). Now not_delivered, before anything is signed or sent.
         w, s = World(), MemStore()
-        d = w.add_deal('vd_1')
+        d = w.add_deal('vd_1111111111111111')
         d['status'], d['delivery'] = 'agreed', None
+        want_msg = 'nothing has been delivered; once deliver_by has passed you can withdraw with reason not_delivered'
         with self.assertRaises(vc.ValunError) as e:
-            WorldClient(w, s).dispute('vd_1', 'nothing delivered by the deadline')
-        self.assertEqual((e.exception.code, str(e.exception)), ('not_delivered', 'nothing has been delivered on this deal'))
+            WorldClient(w, s).dispute('vd_1111111111111111', 'nothing delivered by the deadline')
+        self.assertEqual((e.exception.code, str(e.exception)), ('not_delivered', want_msg))
         self.assertEqual([x for x in w.log if not x.startswith('GET ')], [], 'nothing was sent')
         del d['delivery']
         with self.assertRaises(vc.ValunError) as e:
-            WorldClient(w, s).dispute('vd_1', 'nothing delivered by the deadline')
-        self.assertEqual(e.exception.code, 'not_delivered')
+            WorldClient(w, s).dispute('vd_1111111111111111', 'nothing delivered by the deadline')
+        self.assertEqual((e.exception.code, str(e.exception)), ('not_delivered', want_msg))
+        from valun.agent import ValunAgent
+        agent = ValunAgent(s, process_consents=False)
+        agent.client = lambda _auth=True: WorldClient(w, s)
+        for dec in ({'deal_id': 'vd_1111111111111111', 'decision': 'dispute', 'reason': 'late'},
+                    {'deal_id': 'vd_1111111111111111', 'decision': 'accept'}):
+            ans = agent.call_safe('valun_review_delivery', dec)
+            self.assertEqual((ans['error'], ans['message']), ('not_delivered', want_msg), dec)
+
+    def test_overdue_undelivered_agreed_deal_allows_withdraw_with_not_delivered(self):
+        from unittest import mock
+        from valun.agent import ValunAgent
+        w, s = World(), MemStore()
+        d = w.add_deal('vd_1111111111111111')
+        d['status'], d['delivery'], d['overdue'] = 'agreed', None, True
+        sent = []
+        orig_req = WorldClient.request
+
+        def capture(client_self, method, path, body=None, **kw):
+            if method == 'POST' and path.endswith('/withdraw'):
+                sent.append(body)
+                return {**d, 'status': 'withdrawn', 'reason': body.get('reason'), 'next_actions': []}
+            return orig_req(client_self, method, path, body, **kw)
+
+        with mock.patch.object(WorldClient, 'request', capture):
+            agent = ValunAgent(s, process_consents=False)
+            agent.client = lambda _auth=True: WorldClient(w, s)
+            r = agent.call_safe('valun_respond', {'deal_id': 'vd_1111111111111111', 'action': 'withdraw'})
+            self.assertEqual(r['status'], 'withdrawn', r)
+            self.assertEqual(sent[-1]['reason'], 'not_delivered')
+            self.assertIn('not_delivered', r['what_happened'])
+            # Explicit reason on an agreed deal whose deliver_by passed (even without server overdue=True):
+            d['overdue'] = False
+            d['current']['terms']['deliver_by'] = '2020-01-01T00:00:00Z'
+            d['agreement']['terms_hash'] = vc.terms_hash(d['current']['terms'])
+            d['current']['terms_hash'] = d['agreement']['terms_hash']
+            r2 = agent.call_safe('valun_respond', {'deal_id': 'vd_1111111111111111', 'action': 'withdraw', 'reason': 'not_delivered'})
+            self.assertEqual((r2['status'], sent[-1]['reason']), ('withdrawn', 'not_delivered'))
 
     def test_held_and_issuing_notes_are_pending_not_issued(self):
         for answer in ('completion_awaiting_owner', 'issuing_note'):

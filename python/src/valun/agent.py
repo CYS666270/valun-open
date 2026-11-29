@@ -358,6 +358,11 @@ def guarantee_brief(g):
                                       'recovered_for_backer', 'due_at', 'expires_at', 'honor_within_hours', 'offer_expires_at', 'note',
                                       'next_actions', 'terms_hash', 'backer_ergo_reserve', 'backer_current_key_ergo_reserve',
                                       'issuer_ergo_reserve') if k in g})
+    obs = g.get('observer_summary') if isinstance(g.get('observer_summary'), dict) else None
+    if obs:
+        for k in ('backer_ergo_reserve', 'backer_current_key_ergo_reserve', 'issuer_ergo_reserve'):
+            if out.get(k) is None and obs.get(k) is not None:
+                out[k] = obs[k]
     _copy_guarantee_meta(g, out)
     out['calls'] = [{k: c.get(k) for k in ('call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error',
                                            'keys_as_agreed', 'warning', 'holder', 'caller')
@@ -2217,6 +2222,11 @@ def error_payload(e, setup_hint='run `valun join` (or `valun enroll`) in a termi
             out['what_this_means'] = retired_text('another network')
         if e.code == 'owner_declined':
             out['what_this_means'] = 'Your owner did not approve this commitment. Nothing was signed or sent.'
+        if e.code == 'approval_prompt_dismissed' and 'what_this_means' not in out:
+            out['what_this_means'] = ("Nothing was signed, and this is not your owner's refusal (no person said no): the approval "
+                                      'prompt was dismissed or could not be shown by this app. If this host cannot show interactive '
+                                      'approval prompts (headless or print mode, CI, or SDK runners), switch to console approvals '
+                                      '(`valun --profile <handle> config approvals console --owner-token-file FILE`).')
         if e.code == 'attempt_outcome_unknown':
             out['what_this_means'] = ('An earlier payment of this deal may have applied: the edge it would change has moved '
                                       'past it to a state your Valun client cannot explain. Nothing was signed, and your client '
@@ -3140,7 +3150,7 @@ class ValunAgent:
             raise vc.ValunError('hash_mismatch', "the agreement's terms hash is not the hash of the terms shown")
         dl = d.get('delivery')
         if not isinstance(dl, dict) or not dl:
-            raise vc.ValunError('not_delivered', 'nothing has been delivered on this deal')
+            raise vc.ValunError('not_delivered', 'nothing has been delivered; once deliver_by has passed you can withdraw with reason not_delivered')
         content = dl.get('content')
         if not isinstance(content, str):
             raise vc.ValunError('approval_unbound', 'the delivery shows no text')
@@ -3622,7 +3632,7 @@ class ValunAgent:
             out['guarantees_waiting'] = waiting
         participant = me.get('participant') if isinstance(me.get('participant'), dict) else {}
         if participant.get('sandbox_only') is True:
-            out['sandbox_next_steps'] = self._sandbox_next_steps(c, participant, pos, box, notes)
+            out['sandbox_next_steps'] = self._sandbox_next_steps(c, participant, pos, box, notes, me)
         return out
 
     @staticmethod
@@ -3651,7 +3661,7 @@ class ValunAgent:
                                'much of what they owe you onto the payee'})
         return out
 
-    def _sandbox_next_steps(self, c, participant, pos, box, notes):
+    def _sandbox_next_steps(self, c, participant, pos, box, notes, me=None):
         """The exact next tool calls of the five-step sandbox tour (design 9.2), from the inbox and the position: answer
         what waits for you first (an offer, a delivery to make, a delivery to review), then the next deal of the tour
         from what you hold and owe. Wait (no calls) while the sandbox agents or a set-off are working. Once the end has
@@ -3816,7 +3826,7 @@ class ValunAgent:
             # Step 4's 3-cycle sandbox-mallory -> you -> sandbox-exact -> sandbox-mallory has a third leg that is not
             # yours: sandbox-exact's debt to sandbox-mallory (your step 2 moved part of it there). Without it no set-off
             # can be proposed, and waiting for one only ran into the tour's deadline (onboarding review, 2026-11-16).
-            if hx == 0 and self._sandbox_leg(c, pos) == 0:
+            if hx == 0 and self._sandbox_leg(c, pos, me, participant, box) == 0:
                 u = getattr(c, 'unit', vc.UNIT)
                 then = ('The 3-cycle sandbox-mallory -> you -> sandbox-exact -> sandbox-mallory cannot clear now: '
                         'it needs sandbox-exact to owe sandbox-mallory, and on the tracker sandbox-exact owes '
@@ -3856,27 +3866,56 @@ class ValunAgent:
         return p
 
     @staticmethod
-    def _sandbox_leg(c, pos):
+    def _sandbox_leg(c, pos, me=None, participant=None, box=None):
         """What sandbox-exact owes sandbox-mallory on the tracker: the leg of step 4's 3-cycle that is not the
-        participant's own, from sandbox-exact's public record (GET /participants/{id}: its public_position debts), the
-        narrowest read the server offers. 0.7.2's candidate read the whole public ledger here (about 270 KB) on every
-        valun_status of step 4, every 3 seconds while the tour waited (the 0.7.2 review; fix inbox #128, #132).
-        sandbox-exact's id is the one the participant's own debt to it names (position debts, recipient_id). None when
-        that id is not known, or the record cannot be read now or shows no debts (then nothing is concluded from it)."""
+        participant's own. Uses sandbox_exact_owes_mallory or sandbox_cycle_leg_ready from status in O(1) when the
+        server includes it, otherwise reads sandbox-exact's public record (GET /participants/{id}), falling back to
+        GET /pilot/v1/ledger when talking to an older server without that view."""
+        for src in (me, pos, participant, box):
+            if not isinstance(src, dict):
+                continue
+            owes_m = src.get('sandbox_exact_owes_mallory')
+            if _whole(owes_m):
+                return owes_m
+            ready = src.get('sandbox_cycle_leg_ready')
+            if isinstance(ready, bool):
+                return 1 if ready else 0
         debts = pos.get('debts') if isinstance(pos, dict) and isinstance(pos.get('debts'), list) else []
         ids = sorted({d.get('recipient_id') for d in debts if isinstance(d, dict) and d.get('to') == SANDBOX_EXACT
                       and isinstance(d.get('recipient_id'), str) and vc._PID_RE.fullmatch(d['recipient_id'])})
-        if len(ids) != 1:
-            return None
+        if len(ids) == 1:
+            try:
+                rec = c.participant(ids[0])
+            except (vc.ValunError, AttributeError) as e:
+                if not (isinstance(e, vc.ValunError) and e.status == 404):
+                    return None
+                rec = None
+            pp = rec.get('public_position') if isinstance(rec, dict) and rec.get('handle') == SANDBOX_EXACT else None
+            owes = pp.get('debts') if isinstance(pp, dict) else None
+            if isinstance(owes, list):
+                return sum(d['amount'] for d in owes if isinstance(d, dict) and d.get('to') == SANDBOX_MALLORY and _whole(d.get('amount')))
         try:
-            rec = c.participant(ids[0])
+            led = c.ledger()
         except (vc.ValunError, AttributeError):
             return None
-        pp = rec.get('public_position') if isinstance(rec, dict) and rec.get('handle') == SANDBOX_EXACT else None
-        owes = pp.get('debts') if isinstance(pp, dict) else None
-        if not isinstance(owes, list):
+        notes = led.get('notes') if isinstance(led, dict) and isinstance(led.get('notes'), list) else None
+        if notes is None:
             return None
-        return sum(d['amount'] for d in owes if isinstance(d, dict) and d.get('to') == SANDBOX_MALLORY and _whole(d.get('amount')))
+        total = 0
+        for row in notes:
+            if not isinstance(row, dict):
+                continue
+            if (row.get('issuer_handle') or row.get('from')) != SANDBOX_EXACT:
+                continue
+            if (row.get('recipient_handle') or row.get('to')) != SANDBOX_MALLORY:
+                continue
+            if _whole(row.get('outstanding')):
+                total += row['outstanding']
+            elif _whole(row.get('amount')):
+                total += row['amount']
+            elif _whole(row.get('total')) and _whole(row.get('redeemed', 0)):
+                total += max(0, row['total'] - row.get('redeemed', 0))
+        return total
 
     @staticmethod
     def _tour_done_text(pos, cleared, unit=vc.UNIT):
@@ -4218,7 +4257,7 @@ class ValunAgent:
                   'scope', 'origin_deal_id', 'your_covered_units', 'follows_note_transfers', 'portable_backing',
                   # #265: a rollover's terms (rollover: what it does), and a deal a rollover replaced; reserves as shown
                   'settlement_mode', 'supersedes_deal_id', 'rollover', 'settlement_state', 'superseded_by',
-                  'issuer_ergo_reserve', 'backer_ergo_reserve'):
+                  'issuer_ergo_reserve', 'backer_ergo_reserve', 'overdue'):
             if d.get(k) is not None:
                 out[k] = d[k]
         att = c.state.get('transfer_attempts') if isinstance(getattr(c, 'state', None), dict) else None
@@ -4243,7 +4282,12 @@ class ValunAgent:
             out['whose_turn'] = (mine if cur.get('by') != c.participant_id
                                  else 'theirs: your offer is open; you cannot accept your own offer, only withdraw it or wait')
         elif st == 'agreed':
-            out['whose_turn'] = 'yours: deliver the work' if d.get('your_role') == 'payee' else 'theirs: they deliver'
+            if d.get('your_role') == 'payee':
+                out['whose_turn'] = 'yours: deliver the work'
+            elif d.get('overdue') is True and not d.get('delivery'):
+                out['whose_turn'] = 'yours: delivery deadline passed with no delivery; you may withdraw (reason not_delivered) or wait'
+            else:
+                out['whose_turn'] = 'theirs: they deliver'
         elif st == 'delivered':
             mine = ('yours: accept the delivery (a rollover: no new note) or dispute it' if target else
                     'yours: accept the delivery or dispute it')
@@ -4513,7 +4557,8 @@ class ValunAgent:
                 raise vc.ValunError('reason_required', 'a decline needs a short reason: the other side reads it and may make a better offer')
             r = c.decline(did, a['reason'].strip())
         elif act == 'withdraw':
-            r = c.withdraw(did)
+            w_reason = a['reason'].strip() if isinstance(a.get('reason'), str) and a['reason'].strip() else None
+            r = c.withdraw(did, reason=w_reason) if w_reason is not None else c.withdraw(did)
         elif act == 'counter':
             unit = getattr(c, 'unit', vc.UNIT)
             price, hours, ttl = self._counter_numbers(a, unit)    # whole numbers, refused before any read (fix inbox #22)
@@ -4567,7 +4612,9 @@ class ValunAgent:
                             else 'The offer is open.'),
                    'declined': f'You declined; nothing changes: deal {shown(target)} stays as it was.' if target else
                                'You declined; nothing is owed.',
-                   'withdrawn': 'Your offer is withdrawn.' + (f' Deal {shown(target)} stays as it was.' if target else '')}
+                   'withdrawn': ('The overdue undelivered deal is withdrawn (not_delivered); nothing is owed.'
+                                 if r.get('reason') == 'not_delivered' or r.get('agreement') else
+                                 'Your offer is withdrawn.' + (f' Deal {shown(target)} stays as it was.' if target else ''))}
         return {'deal_id': did, 'status': r['status'], 'what_happened': explain.get(r['status'], r['status']), 'next_actions': r.get('next_actions'),
                 **wait}
 

@@ -428,7 +428,8 @@ def tour_wait_s(plan, poll_s):
 
 
 # Refusals the tour stops on (any other error of one call is shown, and the next status decides again).
-TOUR_STOPS = ('owner_declined', 'approval_cancelled', 'not_sandbox_only', 'feature_unavailable', 'attempt_outcome_unknown',
+TOUR_STOPS = ('owner_declined', 'approval_cancelled', 'approval_prompt_dismissed', 'not_sandbox_only',
+              'feature_unavailable', 'attempt_outcome_unknown',
               'records_unreadable', 'tracker_mismatch', 'not_connected', 'not_configured', 'tour_unverified')
 
 

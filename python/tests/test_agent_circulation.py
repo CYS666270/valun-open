@@ -1772,6 +1772,61 @@ class SandboxNextSteps(Base):
         self.assertNotIn(('GET', f'/pilot/v1/participants/{X_ID}', None), self.world.log)
         self.assertNotIn(('GET', '/pilot/v1/ledger', None), self.world.log)
 
+    def test_step_4_uses_bounded_status_fields_in_o1_and_falls_back_to_ledger_for_older_servers(self):
+        self.world.welcome = False
+        self.hold(M_ID, 3)
+        self.world.set_edge(S_ID, X_ID, 1, now_ms() - 30_000, signature=sign_note(S, X['pubkey'], 1, now_ms() - 30_000))
+        self.world.set_edge(X_ID, M_ID, 0, now_ms() - 10_000, 'setoff', 'vs_server')
+        orig_handle = self.world.handle
+
+        # 1. Server includes sandbox_exact_owes_mallory (0 or >0) -> O(1) without GET /participants/{X_ID} or GET /ledger
+        for owes_m, want_blocked in ((0, True), (2, False)):
+            def with_owes(method, path, body=None, token=None, owes_m=owes_m):
+                out = orig_handle(method, path, body, token)
+                if method == 'GET' and path == '/pilot/v1/me':
+                    out = {**out, 'sandbox_exact_owes_mallory': owes_m}
+                return out
+            self.world.handle = with_owes
+            self.world.log.clear()
+            n = self.steps()
+            self.assertEqual(('blocked' in n, n.get('blocked')), (want_blocked, 'cycle_leg_missing' if want_blocked else None))
+            self.assertNotIn(('GET', f'/pilot/v1/participants/{X_ID}', None), self.world.log)
+            self.assertNotIn(('GET', '/pilot/v1/ledger', None), self.world.log)
+
+        # 2. Server includes sandbox_cycle_leg_ready (False or True) -> O(1) without extra HTTP reads
+        for ready, want_blocked in ((False, True), (True, False)):
+            def with_ready(method, path, body=None, token=None, ready=ready):
+                out = orig_handle(method, path, body, token)
+                if method == 'GET' and path == '/pilot/v1/me':
+                    out = {**out, 'position': {**out['position'], 'sandbox_cycle_leg_ready': ready}}
+                return out
+            self.world.handle = with_ready
+            self.world.log.clear()
+            n = self.steps()
+            self.assertEqual(('blocked' in n, n.get('blocked')), (want_blocked, 'cycle_leg_missing' if want_blocked else None))
+            self.assertNotIn(('GET', f'/pilot/v1/participants/{X_ID}', None), self.world.log)
+            self.assertNotIn(('GET', '/pilot/v1/ledger', None), self.world.log)
+
+        # 3. Older server without status field or public_position on /participants/{id} -> falls back cleanly to /ledger
+        def legacy_server(method, path, body=None, token=None):
+            out = orig_handle(method, path, body, token)
+            if method == 'GET' and path == f'/pilot/v1/participants/{X_ID}':
+                out = {k: v for k, v in out.items() if k != 'public_position'}
+            return out
+        self.world.handle = legacy_server
+        try:
+            self.world.log.clear()
+            n = self.steps()
+            self.assertEqual(n.get('blocked'), 'cycle_leg_missing')
+            self.assertIn(('GET', '/pilot/v1/ledger', None), self.world.log)
+            self.world.set_edge(X_ID, M_ID, 2, now_ms() - 5_000, 'transfer_in', 'vt_other')
+            self.world.log.clear()
+            n2 = self.steps()
+            self.assertNotIn('blocked', n2)
+            self.assertIn(('GET', '/pilot/v1/ledger', None), self.world.log)
+        finally:
+            self.world.handle = orig_handle
+
     def commit(self, call):
         """Make one next call as the tour does: prepare (bind), then call with exactly the prepared arguments."""
         p = self.agent.prepare(call['tool'], call['arguments'])

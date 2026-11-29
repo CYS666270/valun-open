@@ -3057,10 +3057,42 @@ class Client:
         return self.request('POST', f'/pilot/v1/deals/{deal_id}/decline', {'terms_hash': h, 'reason': reason,
                                                                            'signature': self._sign(statement('decline', h, sha256_hex(reason)))})
 
-    def withdraw(self, deal_id):
+    def withdraw(self, deal_id, reason=None):
+        if reason is not None and not isinstance(reason, str):
+            raise ValunError('bad_arguments', 'reason must be a string')
         d = self.deal(deal_id)
-        h = (d.get('pending_counter') or d['current'])['terms_hash']
-        return self.request('POST', f'/pilot/v1/deals/{deal_id}/withdraw', {'terms_hash': h, 'signature': self._sign(statement('withdraw', h))})
+        offer = (d.get('pending_counter') or d.get('current') or d.get('agreement')) if isinstance(d, dict) else None
+        if not isinstance(offer, dict) or not isinstance(offer.get('terms_hash'), str):
+            raise ValunError('no_offer', 'this deal has no visible offer')
+        if offer.get('terms') is not None and terms_hash(offer['terms']) != offer['terms_hash']:
+            raise ValunError('hash_mismatch', 'the terms do not hash to the stated terms_hash; refusing to sign')
+        h = offer['terms_hash']
+        eff_reason = reason.strip() if isinstance(reason, str) and reason.strip() else None
+        if eff_reason is None and self._is_overdue_undelivered(d):
+            eff_reason = 'not_delivered'
+        body = {'terms_hash': h, 'signature': self._sign(statement('withdraw', h))}
+        if eff_reason is not None:
+            body['reason'] = eff_reason
+        return self.request('POST', f'/pilot/v1/deals/{deal_id}/withdraw', body)
+
+    @staticmethod
+    def _is_overdue_undelivered(d):
+        if not isinstance(d, dict) or d.get('delivery'):
+            return False
+        st = d.get('status')
+        if st not in ('agreed', 'overdue') and not (d.get('agreement') and st not in ('open', 'accepted_awaiting_owner')):
+            return False
+        if d.get('overdue') is True or st == 'overdue':
+            return True
+        terms = (d.get('current') or {}).get('terms') if isinstance(d.get('current'), dict) else None
+        due = (terms.get('deliver_by') if isinstance(terms, dict) else None) or d.get('deliver_by')
+        if not isinstance(due, str) or not due:
+            return False
+        try:
+            dt = datetime.fromisoformat(due.replace('Z', '+00:00'))
+            return dt.tzinfo is not None and dt <= datetime.now(timezone.utc)
+        except ValueError:
+            return False
 
     def deliver(self, deal_id, content, title=''):
         d = self.deal(deal_id)
@@ -3275,10 +3307,11 @@ class Client:
         (verified_agreement), are terms of `deal_id` (deal_mismatch) and hash to the ones the caller reviewed
         (stale_terms). Returns (terms, terms_hash, deliverable_sha256). The payee's signature on the delivery is checked
         once the payee's current key is known (check_delivery_signature)."""
-        if not isinstance(d, dict) or not d.get('delivery') or not d.get('agreement'):
-            raise ValunError('not_delivered', 'nothing has been delivered on this deal')
-        dh = d['delivery']['sha256']
-        if sha256_hex(d['delivery']['content']) != dh:
+        dl = d.get('delivery') if isinstance(d, dict) else None
+        if not isinstance(dl, dict) or not isinstance(dl.get('sha256'), str) or not d.get('agreement'):
+            raise ValunError('not_delivered', 'nothing has been delivered; once deliver_by has passed you can withdraw with reason not_delivered')
+        dh = dl['sha256']
+        if not isinstance(dl.get('content'), str) or sha256_hex(dl['content']) != dh:
             raise ValunError('hash_mismatch', 'the delivered content does not match its hash')
         if expected_deliverable_sha256 and expected_deliverable_sha256 != dh:
             raise ValunError('stale_delivery', 'the delivery changed since you reviewed it')
@@ -3452,7 +3485,7 @@ class Client:
         # KeyError, which the agent answered as internal_error). As the JS client does.
         dl = d.get('delivery')
         if not isinstance(dl, dict) or not isinstance(dl.get('sha256'), str):
-            raise ValunError('not_delivered', 'nothing has been delivered on this deal')
+            raise ValunError('not_delivered', 'nothing has been delivered; once deliver_by has passed you can withdraw with reason not_delivered')
         if isinstance(dl.get('content'), str) and sha256_hex(dl['content']) != dl['sha256']:
             raise ValunError('hash_mismatch', 'the delivered content does not match its hash')
         h, dh = terms_hash(terms), dl['sha256']
@@ -4335,17 +4368,23 @@ class Client:
                 return 'waiting', self._consent_entry(item, None, code=code, error=code,
                                                       reason=f'could not be read now{_said(code)}; decided on a later run')
         signed_at = _iso(datetime.now(timezone.utc))
+        policy_absent = [False]
 
         def evaluate(state, edges):
+            eff_policy = policy if policy is not None else state.get('consent_policy')
+            policy_absent[0] = eff_policy is None
             approved = None
             if role == 'payer' and deal is not None:
                 ap = state.get('approved_payments')
                 approved = ap.get(deal['deal_id']) if isinstance(ap, dict) else None
             return nv.evaluate_consent(item, self._ctx(
-                state, now, features, consent_policy=policy if policy is not None else state.get('consent_policy'),
+                state, now, features, consent_policy=eff_policy,
                 mandate=mandate, deal=deal, payee_current_pk=payee_pk, approved_quote_digest=approved, edges=edges,
                 issuer_ids=issuer_ids))
         r = self._decide(evaluate, signed_at, edges=run['edges']['edges'] if run['edges'] else None, read_back=read_back)
+        if not r['ok'] and policy_absent[0] and r['code'] == 'policy_off' and role != 'payer':
+            return 'waiting', self._consent_entry(item, r, code='policy_absent',
+                                                  reason='no local consent_policy in this store; nothing was signed or refused')
         if not r['ok'] and not refuse:
             return 'waiting', self._consent_entry(item, r, reason='refused only by a consent run before a tool call that '
                                                                   'is not read-only')

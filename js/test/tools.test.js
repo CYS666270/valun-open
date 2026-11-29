@@ -4,7 +4,7 @@
 // commitment whose read fails is refused (approval_unbound) without asking. Offline.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {APPROVAL_TEXT, CONSENT_LOOP_MS, NO_APPROVAL_STEP, basis, bytesToHex, novation, schemas, startConsentLoop, statements, termsHash,
+import {APPROVAL_TEXT, CONSENT_LOOP_MS, NO_APPROVAL_STEP, approvalPromptDismissed, basis, bytesToHex, elicitationRefusal, novation, schemas, startConsentLoop, statements, termsHash,
   utf8, valunTools} from '../src/index.js';
 import {KEYS, posts, scenario, world} from './agent-world.js';
 
@@ -460,4 +460,32 @@ test('the agent lock covers isCommitment(), prepare(), bind() and consentsOnRead
     await site;
     assert.equal(settled, true, `${name} runs once the lock is free`);
   }
+});
+
+test('elicitation cancel vs decline: cancel returns approval_prompt_dismissed with console guidance; decline keeps owner_declined', async () => {
+  for (const answer of [{action: 'cancel'}, 'cancel']) {
+    const w = world(ACCEPT);
+    const r = await tool(valunTools(w.agent, {approve: hook(answer), command: 'valun --profile alice', server: 'https://valun.example'}),
+      'valun_respond').execute(ACCEPT.args);
+    assert.equal(r.error, 'approval_prompt_dismissed');
+    assert.equal(r.owner_answer, 'cancel');
+    assert.match(r.message, /nothing was signed \(no person said no\)/);
+    assert.match(r.message, /headless or print mode, CI, or SDK runners/);
+    assert.match(r.message, /valun --profile alice config approvals console --owner-token-file FILE/);
+    assert.match(r.what_this_means, /https:\/\/valun\.example\/pilot#owner/);
+    assert.equal(posts(w.fetch).length, 0);
+  }
+  for (const [answer, wantAns] of [[{action: 'decline'}, 'decline'], ['decline', 'decline'], [{action: 'accept', content: {approve: false}}, 'accept']]) {
+    const w = world(ACCEPT);
+    const r = await tool(valunTools(w.agent, {approve: hook(answer)}), 'valun_respond').execute(ACCEPT.args);
+    assert.equal(r.error, 'owner_declined');
+    assert.equal(r.owner_answer, wantAns);
+    assert.equal(r.message, 'your owner did not approve this commitment; nothing was signed');
+    assert.equal(posts(w.fetch).length, 0);
+  }
+  const wOk = world(ACCEPT);
+  const ok = await tool(valunTools(wOk.agent, {approve: hook({action: 'accept', content: {approve: true}})}), 'valun_respond').execute(ACCEPT.args);
+  assert.equal(ok.status, 'agreed');
+  assert.equal(elicitationRefusal('accept', {approve: true}), null);
+  assert.equal(approvalPromptDismissed().error, 'approval_prompt_dismissed');
 });

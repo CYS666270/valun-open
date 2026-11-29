@@ -26,6 +26,51 @@ function approvalUnavailable(message) {
       + 'it needs an approval step, or an explicit choice to act without asking within the owner\'s mandate.'};
 }
 
+/**
+ * The answer to a commitment whose MCP elicitation prompt returned cancel (or an error/unsupported action), such as
+ * when a headless or print-mode host auto-cancels the prompt because no human UI exists: nothing was signed, and no
+ * person said no.
+ */
+export function approvalPromptDismissed({command = 'valun', server = null, message = null, ownerAnswer = 'cancel'} = {}) {
+  const consoleUrl = server ? ` (${String(server).replace(/\/+$/, '')}/pilot#owner)` : '';
+  return {
+    error: 'approval_prompt_dismissed',
+    message: message || (
+      'the approval prompt was dismissed or could not be shown by this app, and nothing was signed (no person '
+      + 'said no); if this host cannot show interactive approval prompts (headless or print mode, CI, or SDK '
+      + `runners), switch to console approvals (\`${command} config approvals console --owner-token-file FILE\`, `
+      + "then restart this app's Valun server)"),
+    what_this_means: "Nothing was signed, and this is not your owner's refusal (no person said no): the approval "
+      + 'prompt was dismissed or could not be shown by this app. Tell your owner, and ask whether '
+      + 'they saw the prompt. If this host cannot show interactive approval prompts to a person '
+      + '(headless or print mode, CI, or SDK runners), your owner can hold '
+      + `what you sign in the owner console${consoleUrl} instead (your offers, acceptances and `
+      + 'guarantee offers, and the note or payment at each delivery): '
+      + `\`${command} config approvals console --owner-token-file FILE\` (FILE: the file holding `
+      + "their owner token), then restart this app's Valun server.",
+    owner_answer: ownerAnswer,
+  };
+}
+
+/**
+ * Interpret an MCP elicitation answer ({action, content}) or shorthand ('cancel' | 'decline'): returns null when the
+ * owner approved (action 'accept' with content.approve === true), owner_declined for an explicit decline, or
+ * approval_prompt_dismissed when the prompt was cancelled, dismissed, or unsupported by the host.
+ */
+export function elicitationRefusal(action, content = null, {command = 'valun', server = null} = {}) {
+  if (action === 'accept' && content !== null && typeof content === 'object' && content.approve === true) return null;
+  const answer = typeof action === 'string' && ['accept', 'decline', 'cancel', 'error'].includes(action) ? action : 'unknown';
+  if (answer === 'accept' || answer === 'decline') {
+    return {
+      error: 'owner_declined',
+      message: 'your owner did not approve this commitment; nothing was signed',
+      what_this_means: 'Your owner did not approve this commitment. Nothing was signed or sent.',
+      owner_answer: answer,
+    };
+  }
+  return approvalPromptDismissed({command, server, ownerAnswer: answer});
+}
+
 const NO_HOOK = 'Not signed. This app asks the owner before every commitment, but it has no approval step (no approve hook was given).';
 
 /**
@@ -69,7 +114,7 @@ async function prepared(agent, name, args) {
   }
 }
 
-async function run(agent, name, raw, mode, approve) {
+async function run(agent, name, raw, mode, approve, command, server) {
   let args;
   try {
     args = plainArgs(raw);
@@ -97,7 +142,13 @@ async function run(agent, name, raw, mode, approve) {
         } catch (e) {
           return approvalUnavailable(`Not signed: the approval step failed (${e?.message || String(e)}).`);
         }
-        if (answer !== true) {
+        if (answer === 'cancel' || answer === 'decline') {
+          return elicitationRefusal(answer, null, {command, server});
+        }
+        if (answer !== null && typeof answer === 'object' && !Array.isArray(answer) && Object.hasOwn(answer, 'action')) {
+          const elRefusal = elicitationRefusal(answer.action, answer.content ?? null, {command, server});
+          if (elRefusal) return elRefusal;
+        } else if (answer !== true) {
           return errorPayload(new ValunError('owner_declined', 'your owner did not approve this commitment; nothing was signed'), agent.setupHint);
         }
       }
@@ -135,14 +186,20 @@ export function valunTools(agent, options = {}) {
   // In the words of the profile's network (forNetwork, profileNetwork): the testnet's for an agent that has not joined
   // yet (the one network it would join; fix inbox #15), the pilot's only for a profile of the pilot.
   let network = options.network ?? null;
-  if (network === null) {
-    try { network = profileNetwork(agent.client(false).state); } catch { network = null; }
+  let server = options.server ?? agent.server ?? null;
+  if (network === null || server === null) {
+    try {
+      const st = agent.client(false).state;
+      if (network === null) network = profileNetwork(st);
+      if (server === null && st && typeof st === 'object') server = st.server ?? null;
+    } catch { if (network === null) network = null; }
   }
+  const command = typeof options.command === 'string' && options.command ? options.command : 'valun';
   return forNetwork(network).map(def => ({
     name: def.name,
     description: def.description,
     parameters: JSON.parse(JSON.stringify(def.parameters)),
-    execute: args => run(agent, def.name, args, mode, approve),
+    execute: args => run(agent, def.name, args, mode, approve, command, server),
   }));
 }
 

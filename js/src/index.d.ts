@@ -701,7 +701,7 @@ export class Client {
   accept(dealId: string, options?: {expectedTermsHash?: string; settlementMode?: SettlementMode | null}): Promise<DealView>;
   /** A null or absent reason is sent as "". A reason the server would refuse is refused locally (invalid_field). */
   decline(dealId: string, reason?: string | null): Promise<DealView>;
-  withdraw(dealId: string): Promise<DealView>;
+  withdraw(dealId: string, options?: string | {reason?: string | null}): Promise<DealView>;
   deliver(dealId: string, content: string, options?: {title?: string}): Promise<DealView>;
   /**
    * Accept the delivery and sign the Basis credit note (prior + price). Check `status` of the result. The payee's
@@ -1974,13 +1974,24 @@ export interface FrameworkTool {
  * Asked before every commitment, with the text ValunAgent.prepare() built; only `true` approves. `args` is a frozen copy
  * of the prepared arguments that will be executed. Not called when prepare() refuses (approval_unbound).
  */
-export type ApproveHook = (commitmentText: string, name: ToolName, args: Readonly<ToolArgs>) => boolean | Promise<boolean>;
+export interface ElicitationAnswer {
+  action?: string;
+  content?: Record<string, unknown> | null;
+}
+
+export type ApproveHook = (commitmentText: string, name: ToolName, args: Readonly<ToolArgs>) =>
+  boolean | 'cancel' | 'decline' | ElicitationAnswer | Promise<boolean | 'cancel' | 'decline' | ElicitationAnswer>;
 
 export interface ValunToolsOptions {
   approve?: ApproveHook | null;
   /** 'none': sign commitments without asking anyone. Without a hook and without 'none', commitments are refused. */
   approvals?: 'ask' | 'none' | null;
+  command?: string | null;
+  server?: string | null;
 }
+
+export function approvalPromptDismissed(options?: {command?: string; server?: string | null; message?: string | null; ownerAnswer?: string}): ToolError;
+export function elicitationRefusal(action: unknown, content?: Record<string, unknown> | null, options?: {command?: string; server?: string | null}): ToolError | null;
 
 /** What the model is told about approvals when no approve hook is given. */
 export const NO_APPROVAL_STEP: string;

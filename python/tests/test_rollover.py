@@ -322,6 +322,30 @@ class Views(unittest.TestCase):
             self.assertIn(k, out)
             self.assertEqual(out[k], g[k])
         self.assertNotIn('uncovered_owed_above_cap', va.guarantee_brief({'guarantee_id': 'vg_' + '2' * 16, 'state': 'offered'}))
+        # Party and non-party (non_party_summary / observer_summary) valun_guarantees views preserve backer_ergo_reserve
+        # and issuer_ergo_reserve intact.
+        locked = {'status': 'locked', 'collateral_nanoerg': 10_000_000}
+        iss_res = {'status': 'none', 'collateral_nanoerg': 0}
+
+        class GClient:
+            participant_id = 'vp_111111111111'
+
+            def guarantee(self, gid):
+                return {'guarantee_id': gid, 'state': 'active', 'your_role': None, 'visibility': 'non_party_summary',
+                        'follows_note_transfers': False, 'terms': None, 'cap': 250, 'unit': 'nanoERG',
+                        'observer_summary': {'backer_ergo_reserve': locked, 'issuer_ergo_reserve': iss_res}}
+
+            def guarantees(self):
+                return [{'guarantee_id': 'vg_' + '3' * 16, 'state': 'active', 'your_role': 'creditor', 'cap': 250,
+                         'unit': 'nanoERG', 'backer_ergo_reserve': locked, 'issuer_ergo_reserve': iss_res}]
+
+        agent = va.ValunAgent(GClient())
+        agent.client = lambda _auth=True: GClient()
+        single = agent.call('valun_guarantees', {'guarantee_id': 'vg_' + '3' * 16})
+        listed = agent.call('valun_guarantees', {})['guarantees'][0]
+        for got in (single, listed):
+            self.assertEqual(got['backer_ergo_reserve'], locked)
+            self.assertEqual(got['issuer_ergo_reserve'], iss_res)
 
     def test_how_you_can_pay_passes_the_own_note_warning_on(self):
         class C:

@@ -1149,10 +1149,16 @@ class Consents(Base):
         self.assertEqual({p['ref'] for p in records.get(s['records'], AB)['pending']}, {TID, SID})
 
     def test_without_a_policy_nothing_is_signed(self):
+        # A minimal store without consent_policy waits with policy_absent instead of posting a live policy_off refusal;
+        # an explicit consent_policy with the role set False still posts policy_off.
         self.net.consent_items = [issuer_item(self.T)]
         rep = self.client(profile(A_ID)).process_consents()
-        self.assertEqual([(e['id'], e['code']) for e in rep['refused']], [(TID, 'policy_off')])
+        self.assertEqual([(e['id'], e['code']) for e in rep['waiting']], [(TID, 'policy_absent')])
+        self.assertEqual(rep['refused'], [])
         self.assertEqual(self.net.consent_posts, [])
+        self.assertEqual(self.net.refusals, [])
+        rep2 = self.client(profile(A_ID, consent_policy=dict(POLICY, as_issuer=False))).process_consents()
+        self.assertEqual([(e['id'], e['code']) for e in rep2['refused']], [(TID, 'policy_off')])
         self.assertEqual(self.net.refusals, [(TID, {'reason': 'policy_off'})])
 
     def test_the_policy_argument_is_used(self):

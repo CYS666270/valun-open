@@ -2603,11 +2603,34 @@ export class Client {
       {terms_hash: h, reason, signature: this.#sign(statements.decline(h, reason))});
   }
 
-  /** Withdraw this agent's open offer, or its counter-offer held for its owner. */
-  async withdraw(dealId) {
+  /** Withdraw this agent's open offer, its counter-offer held for its owner, or an overdue undelivered agreed deal. */
+  async withdraw(dealId, options = undefined) {
+    const rawReason = typeof options === 'string' ? options : isObject(options) ? options.reason : undefined;
+    if (rawReason !== undefined && rawReason !== null && typeof rawReason !== 'string') {
+      throw new ValunError('bad_arguments', 'reason must be a string');
+    }
     const d = await this.deal(dealId);
-    const h = this.#offerHash(d?.pending_counter || d?.current);
-    return this.request('POST', `/pilot/v1/deals/${seg(dealId)}/withdraw`, {terms_hash: h, signature: this.#sign(statements.withdraw(h))});
+    const h = this.#offerHash(d?.pending_counter || d?.current || d?.agreement);
+    let effReason = typeof rawReason === 'string' && rawReason.trim() ? rawReason.trim() : null;
+    if (effReason === null && this.#isOverdueUndelivered(d)) effReason = 'not_delivered';
+    const body = {terms_hash: h, signature: this.#sign(statements.withdraw(h))};
+    if (effReason !== null) body.reason = effReason;
+    return this.request('POST', `/pilot/v1/deals/${seg(dealId)}/withdraw`, body);
+  }
+
+  #isOverdueUndelivered(d) {
+    if (!isObject(d) || truthy(d.delivery)) return false;
+    const st = d.status;
+    if (st !== 'agreed' && st !== 'overdue' && !(truthy(d.agreement) && st !== 'open' && st !== 'accepted_awaiting_owner')) {
+      return false;
+    }
+    if (d.overdue === true || st === 'overdue') return true;
+    const terms = isObject(d.current) ? d.current.terms : null;
+    const due = (isObject(terms) && typeof terms.deliver_by === 'string' ? terms.deliver_by : null)
+      || (typeof d.deliver_by === 'string' ? d.deliver_by : null);
+    if (!due) return false;
+    const ms = isoToMs(due);
+    return ms !== null && ms <= this.#now();
   }
 
   /** The terms_hash of an offer in a view, recomputed from its terms when the view carries them. */
@@ -2845,8 +2868,8 @@ export class Client {
    * [terms, terms_hash, deliverable_sha256].
    */
   #acceptedDelivery(d, dealId, expectedDeliverableSha256 = undefined, expectedTermsHash = undefined) {
-    if (!isObject(d) || !isObject(d.delivery) || !truthy(d.delivery) || !isObject(d.agreement) || !truthy(d.agreement)) {
-      throw new ValunError('not_delivered', 'nothing has been delivered on this deal');
+    if (!isObject(d) || !isObject(d.delivery) || typeof d.delivery.sha256 !== 'string' || !isObject(d.agreement) || !truthy(d.agreement)) {
+      throw new ValunError('not_delivered', 'nothing has been delivered; once deliver_by has passed you can withdraw with reason not_delivered');
     }
     const dh = d.delivery.sha256;
     if (typeof d.delivery.content !== 'string' || sha256Hex(d.delivery.content) !== dh) {
@@ -3027,7 +3050,9 @@ export class Client {
     refuseReason('dispute', reason);
     const d = await this.deal(dealId);
     this.verifiedAgreement(d);   // throws unless d.agreement.terms_hash is the hash of the terms, signed by both parties
-    if (!isObject(d.delivery) || typeof d.delivery.sha256 !== 'string') throw new ValunError('not_delivered', 'nothing has been delivered on this deal');
+    if (!isObject(d.delivery) || typeof d.delivery.sha256 !== 'string') {
+      throw new ValunError('not_delivered', 'nothing has been delivered; once deliver_by has passed you can withdraw with reason not_delivered');
+    }
     const dh = d.delivery.sha256;
     if (typeof d.delivery.content === 'string' && sha256Hex(d.delivery.content) !== dh) {
       throw new ValunError('hash_mismatch', 'the delivered content does not match its hash');
@@ -3823,17 +3848,24 @@ export class Client {
       }
     }
     const signedAt = isoSeconds(this.#now());
+    let policyAbsent = false;
     const evaluate = (state, edges) => {
+      const effPolicy = policy !== null && policy !== undefined ? policy : (state.consent_policy ?? null);
+      policyAbsent = effPolicy === null || effPolicy === undefined;
       let approved = null;
       if (role === 'payer' && deal !== null) {
         const ap = state.approved_payments;
         approved = isDict(ap) ? pyGet(ap, deal.deal_id) : null;
       }
       return nv.evaluateConsent(it, this.#ctx(state, now, features, {
-        consent_policy: policy !== null && policy !== undefined ? policy : (state.consent_policy ?? null), mandate, deal,
+        consent_policy: effPolicy, mandate, deal,
         payee_current_pk: payeePk, approved_quote_digest: approved, edges, issuer_ids: issuerIds}));
     };
     const r = await this.#decide(evaluate, signedAt, {edges: truthy(run.edges) ? run.edges.edges : null, readBack});
+    if (!r.ok && policyAbsent && r.code === 'policy_off' && role !== 'payer') {
+      return ['waiting', Client.#consentEntry(it, r, {code: 'policy_absent',
+        reason: 'no local consent_policy in this store; nothing was signed or refused'})];
+    }
     if (!r.ok && !refuse) {
       return ['waiting', Client.#consentEntry(it, r, {reason: 'refused only by a consent run before a tool call that is not read-only'})];
     }

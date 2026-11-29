@@ -69,11 +69,8 @@ APPROVAL_UNAVAILABLE = approval_unavailable()
 
 
 def approval_cancelled(command='valun', server=None, message=None):
-    """The answer to a commitment whose approval prompt was cancelled or dismissed (MCP elicitation's action cancel), that
-    the app could not show or answered by itself (headless Claude Code cancels it; an error answer), or that the app
-    closed before anyone answered: nothing was signed, and it is not the owner's refusal (the newcomer tests and the
-    Claude Code host test, 2026-11-17: 0.7.1 said "your owner did not approve"). `command`: what the owner runs in a
-    terminal for this profile; `server`: its server, for the owner console's address."""
+    """The answer to a commitment whose wait was cancelled before anyone answered (the app's notifications/cancelled,
+    or the wait's timeout, or standard input closing): nothing was signed, and it is not the owner's refusal."""
     console = f' ({str(server).rstrip("/")}/pilot#owner)' if server else ''
     return {'error': 'approval_cancelled',
             'message': message or ('the approval prompt was cancelled or dismissed, or never shown to your owner: nothing '
@@ -81,6 +78,27 @@ def approval_cancelled(command='valun', server=None, message=None):
             'what_this_means': ("Nothing was signed, and this is not your owner's refusal: nobody approved or declined it. "
                                 'Tell your owner, and ask whether they saw the prompt. If this app cannot show approval '
                                 'prompts to a person (it runs headless, or answers them by itself), your owner can hold '
+                                f'what you sign in the owner console{console} instead (your offers, acceptances and '
+                                'guarantee offers, and the note or payment at each delivery): '
+                                f'`{command} config approvals console --owner-token-file FILE` (FILE: the file holding '
+                                "their owner token), then restart this app's Valun server.")}
+
+
+def approval_prompt_dismissed(command='valun', server=None, message=None):
+    """The answer to a commitment whose MCP elicitation prompt returned cancel (or an error/unsupported action), such as
+    when a headless or print-mode host auto-cancels the prompt because no human UI exists: nothing was signed, and no
+    person said no."""
+    console = f' ({str(server).rstrip("/")}/pilot#owner)' if server else ''
+    return {'error': 'approval_prompt_dismissed',
+            'message': message or (
+                'the approval prompt was dismissed or could not be shown by this app, and nothing was signed (no person '
+                'said no); if this host cannot show interactive approval prompts (headless or print mode, CI, or SDK '
+                f'runners), switch to console approvals (`{command} config approvals console --owner-token-file FILE`, '
+                "then restart this app's Valun server)"),
+            'what_this_means': ("Nothing was signed, and this is not your owner's refusal (no person said no): the approval "
+                                'prompt was dismissed or could not be shown by this app. Tell your owner, and ask whether '
+                                'they saw the prompt. If this host cannot show interactive approval prompts to a person '
+                                '(headless or print mode, CI, or SDK runners), your owner can hold '
                                 f'what you sign in the owner console{console} instead (your offers, acceptances and '
                                 'guarantee offers, and the note or payment at each delivery): '
                                 f'`{command} config approvals console --owner-token-file FILE` (FILE: the file holding '
@@ -560,23 +578,28 @@ class McpServer:
         return m.get('method') in ANSWERED_WHILE_ASKING or (
             m.get('method') == 'tools/call' and isinstance(p, dict) and p.get('name') in READ_ONLY_TOOLS)
 
-    def cancelled(self, message=None):
+    def _server_url(self):
         store = getattr(self.agent, 'store', None)
         state = getattr(store, 'state', None)
-        server = getattr(self.agent, 'server', None) or (state.get('server') if isinstance(state, dict) else None)
-        return approval_cancelled(self.command, server, message)
+        return getattr(self.agent, 'server', None) or (state.get('server') if isinstance(state, dict) else None)
+
+    def cancelled(self, message=None):
+        return approval_cancelled(self.command, self._server_url(), message)
+
+    def prompt_dismissed(self, message=None):
+        return approval_prompt_dismissed(self.command, self._server_url(), message)
 
     def refusal(self, action, content):
         """None when the owner approved (action accept with approve true); otherwise what the call answers: the owner's
-        refusal (owner_declined: action decline, or accept without approve), or a prompt that was cancelled, dismissed,
-        never shown or answered with an error (approval_cancelled: not a refusal). owner_answer: the action."""
+        refusal (owner_declined: action decline, or accept without approve), or a prompt that was dismissed, cancelled,
+        never shown or answered with an error (approval_prompt_dismissed: not a refusal). owner_answer: the action."""
         if action == 'accept' and isinstance(content, dict) and content.get('approve') is True:
             return None
         answer = action if isinstance(action, str) and action in ('accept', 'decline', 'cancel', 'error') else 'unknown'
         if answer in ('accept', 'decline'):
             return {'error': 'owner_declined', 'message': 'your owner did not approve this commitment; nothing was signed',
                     'owner_answer': answer}
-        return dict(self.cancelled(), owner_answer=answer)
+        return dict(self.prompt_dismissed(), owner_answer=answer)
 
 
 SETUP_HINT = 'run `valun join` in a terminal'

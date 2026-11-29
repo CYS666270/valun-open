@@ -328,6 +328,12 @@ export function guaranteeBrief(g) {
     'note', 'next_actions', 'terms_hash', 'backer_ergo_reserve', 'backer_current_key_ergo_reserve', 'issuer_ergo_reserve']) {
     if (Object.hasOwn(g, k)) out[k] = g[k];
   }
+  const obs = isDict(get(g, 'observer_summary')) ? g.observer_summary : null;
+  if (obs) {
+    for (const k of ['backer_ergo_reserve', 'backer_current_key_ergo_reserve', 'issuer_ergo_reserve']) {
+      if ((out[k] === undefined || out[k] === null) && get(obs, k) !== null) out[k] = obs[k];
+    }
+  }
   copyGuaranteeMeta(g, out);
   out.calls = iterate(or(get(g, 'calls'), [])).filter(isDict).map(c => Object.fromEntries(
     ['call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error', 'keys_as_agreed', 'warning', 'holder', 'caller']
@@ -2314,6 +2320,12 @@ export function errorPayload(e, setupHint = DEFAULT_SETUP_HINT) {
       out.what_this_means = retiredText('another network');
     }
     if (e.code === 'owner_declined') out.what_this_means = 'Your owner did not approve this commitment. Nothing was signed or sent.';
+    if (e.code === 'approval_prompt_dismissed' && !Object.hasOwn(out, 'what_this_means')) {
+      out.what_this_means = "Nothing was signed, and this is not your owner's refusal (no person said no): the approval "
+        + 'prompt was dismissed or could not be shown by this app. If this host cannot show interactive '
+        + 'approval prompts (headless or print mode, CI, or SDK runners), switch to console approvals '
+        + '(`valun --profile <handle> config approvals console --owner-token-file FILE`).';
+    }
     if (e.code === 'attempt_outcome_unknown') {
       out.what_this_means = 'An earlier payment of this deal may have applied: the edge it would change has moved '
         + 'past it to a state your Valun client cannot explain. Nothing was signed, and your client '
@@ -3375,7 +3387,9 @@ export class ValunAgent {
     const ag = get(d, 'agreement');
     if (!isDict(ag) || get(ag, 'terms_hash') !== h) throw new ValunError('hash_mismatch', "the agreement's terms hash is not the hash of the terms shown");
     const dl = get(d, 'delivery');
-    if (!isDict(dl) || !truthy(dl)) throw new ValunError('not_delivered', 'nothing has been delivered on this deal');
+    if (!isDict(dl) || !truthy(dl)) {
+      throw new ValunError('not_delivered', 'nothing has been delivered; once deliver_by has passed you can withdraw with reason not_delivered');
+    }
     const content = get(dl, 'content');
     if (typeof content !== 'string') throw new ValunError('approval_unbound', 'the delivery shows no text');
     const sha = pySha256(content);
@@ -3857,7 +3871,7 @@ export class ValunAgent {
     const waiting = guaranteesWaiting(get(box, 'guarantees'));
     if (truthy(waiting)) out.guarantees_waiting = waiting;
     const participant = isDict(get(me, 'participant')) ? me.participant : {};
-    if (get(participant, 'sandbox_only') === true) out.sandbox_next_steps = await this.#sandboxNextSteps(c, participant, pos, box, notes);
+    if (get(participant, 'sandbox_only') === true) out.sandbox_next_steps = await this.#sandboxNextSteps(c, participant, pos, box, notes, me);
     return out;
   }
 
@@ -3896,7 +3910,7 @@ export class ValunAgent {
    * profile keeps it (TOUR_DONE_KEY) and the tour stays done, whatever is dealt with them later. A done plan asks for
    * no retry.
    */
-  async #sandboxNextSteps(c, participant, pos, box, notes) {
+  async #sandboxNextSteps(c, participant, pos, box, notes, me = null) {
     const amount = (rows, key, who) => (Array.isArray(rows) ? rows : [])
       .filter(r => isDict(r) && get(r, key) === who && whole(get(r, 'amount'))).reduce((t, r) => t + r.amount, 0);
     const hx = amount(get(pos, 'claims'), 'from', SANDBOX_EXACT), hm = amount(get(pos, 'claims'), 'from', SANDBOX_MALLORY);
@@ -4058,7 +4072,7 @@ export class ValunAgent {
       // Step 4's 3-cycle sandbox-mallory -> you -> sandbox-exact -> sandbox-mallory has a third leg that is not yours:
       // sandbox-exact's debt to sandbox-mallory (your step 2 moved part of it there). Without it no set-off can be
       // proposed, and waiting for one only ran into the tour's deadline (onboarding review, 2026-11-16).
-      if (hx === 0 && await ValunAgent.#sandboxLeg(c, pos) === 0) {
+      if (hx === 0 && await ValunAgent.#sandboxLeg(c, pos, me, participant, box) === 0) {
         const u = c.unit ?? UNIT;
         const then = 'The 3-cycle sandbox-mallory -> you -> sandbox-exact -> sandbox-mallory cannot clear now: '
           + 'it needs sandbox-exact to owe sandbox-mallory, and on the tracker sandbox-exact owes '
@@ -4100,28 +4114,56 @@ export class ValunAgent {
 
   /**
    * What sandbox-exact owes sandbox-mallory on the tracker: the leg of step 4's 3-cycle that is not the participant's
-   * own, from sandbox-exact's public record (GET /participants/{id}: its public_position debts), the narrowest read the
-   * server offers. 0.7.2's candidate read the whole public ledger here (about 270 KB) on every valun_status of step 4
-   * (the 0.7.2 review; fix inbox #128, #132). sandbox-exact's id is the one the participant's own debt to it names
-   * (position debts, recipient_id). null when that id is not known, or the record cannot be read now or shows no debts
-   * (then nothing is concluded from it).
+   * own. Uses sandbox_exact_owes_mallory or sandbox_cycle_leg_ready from status in O(1) when the server includes it,
+   * otherwise reads sandbox-exact's public record (GET /participants/{id}), falling back to GET /pilot/v1/ledger when
+   * talking to an older server without that view.
    */
-  static async #sandboxLeg(c, pos) {
+  static async #sandboxLeg(c, pos, me = null, participant = null, box = null) {
+    for (const src of [me, pos, participant, box]) {
+      if (!isDict(src)) continue;
+      const owesM = get(src, 'sandbox_exact_owes_mallory');
+      if (whole(owesM)) return owesM;
+      const ready = get(src, 'sandbox_cycle_leg_ready');
+      if (typeof ready === 'boolean') return ready ? 1 : 0;
+    }
     const debts = isDict(pos) && Array.isArray(get(pos, 'debts')) ? pos.debts : [];
     const ids = [...new Set(debts.filter(d => isDict(d) && get(d, 'to') === SANDBOX_EXACT && typeof get(d, 'recipient_id') === 'string'
       && /^vp_[0-9a-f]{12}$/.test(d.recipient_id)).map(d => d.recipient_id))].sort();
-    if (ids.length !== 1) return null;
-    let rec;
+    if (ids.length === 1) {
+      let rec = null;
+      try {
+        rec = await c.participant(ids[0]);
+      } catch (e) {
+        if (!isValunError(e) && !(e instanceof PyError && e.name === 'AttributeError')) throw e;
+        if (!(isValunError(e) && e.status === 404)) return null;
+      }
+      const pp = isDict(rec) && get(rec, 'handle') === SANDBOX_EXACT ? get(rec, 'public_position') : null;
+      const owes = isDict(pp) ? get(pp, 'debts') : null;
+      if (Array.isArray(owes)) {
+        return owes.filter(d => isDict(d) && get(d, 'to') === SANDBOX_MALLORY && whole(get(d, 'amount'))).reduce((t, d) => t + d.amount, 0);
+      }
+    }
+    let led;
     try {
-      rec = await c.participant(ids[0]);
+      if (typeof c?.ledger !== 'function') return null;
+      led = await c.ledger();
     } catch (e) {
       if (!isValunError(e) && !(e instanceof PyError && e.name === 'AttributeError')) throw e;
       return null;
     }
-    const pp = isDict(rec) && get(rec, 'handle') === SANDBOX_EXACT ? get(rec, 'public_position') : null;
-    const owes = isDict(pp) ? get(pp, 'debts') : null;
-    if (!Array.isArray(owes)) return null;
-    return owes.filter(d => isDict(d) && get(d, 'to') === SANDBOX_MALLORY && whole(get(d, 'amount'))).reduce((t, d) => t + d.amount, 0);
+    const notes = isDict(led) && Array.isArray(get(led, 'notes')) ? led.notes : null;
+    if (notes === null) return null;
+    let total = 0;
+    for (const row of notes) {
+      if (!isDict(row)) continue;
+      if ((get(row, 'issuer_handle') || get(row, 'from')) !== SANDBOX_EXACT) continue;
+      if ((get(row, 'recipient_handle') || get(row, 'to')) !== SANDBOX_MALLORY) continue;
+      const out = get(row, 'outstanding'), amt = get(row, 'amount'), tot = get(row, 'total'), red = or(get(row, 'redeemed'), 0);
+      if (whole(out)) total += out;
+      else if (whole(amt)) total += amt;
+      else if (whole(tot) && whole(red)) total += Math.max(0, tot - red);
+    }
+    return total;
   }
 
   /**
@@ -4485,7 +4527,7 @@ export class ValunAgent {
     const out = Object.fromEntries(DEAL_FIELDS.map(k => [k, get(d, k)]));
     // #265: a rollover's terms (rollover: what it does), and a deal a rollover replaced; reserves as the server shows them
     for (const k of ['counterparty_record', 'dispute_disclosure', 'dispute_retention_notice', 'backing_warning', ...PORTABLE_GUARANTEE_FIELDS,
-      'settlement_mode', 'supersedes_deal_id', 'rollover', 'settlement_state', 'superseded_by', 'issuer_ergo_reserve', 'backer_ergo_reserve']) {
+      'settlement_mode', 'supersedes_deal_id', 'rollover', 'settlement_state', 'superseded_by', 'issuer_ergo_reserve', 'backer_ergo_reserve', 'overdue']) {
       const v = get(d, k);
       if (v !== null && v !== undefined) out[k] = v;
     }
@@ -4510,7 +4552,13 @@ export class ValunAgent {
       out.whose_turn = get(cur, 'by') !== c.participantId ? mine
         : 'theirs: your offer is open; you cannot accept your own offer, only withdraw it or wait';
     } else if (st === 'agreed') {
-      out.whose_turn = get(d, 'your_role') === 'payee' ? 'yours: deliver the work' : 'theirs: they deliver';
+      if (get(d, 'your_role') === 'payee') {
+        out.whose_turn = 'yours: deliver the work';
+      } else if (get(d, 'overdue') === true && !truthy(get(d, 'delivery'))) {
+        out.whose_turn = 'yours: delivery deadline passed with no delivery; you may withdraw (reason not_delivered) or wait';
+      } else {
+        out.whose_turn = 'theirs: they deliver';
+      }
     } else if (st === 'delivered') {
       const mine = target ? 'yours: accept the delivery (a rollover: no new note) or dispute it' : 'yours: accept the delivery or dispute it';
       out.whose_turn = get(d, 'your_role') === 'payer' ? mine : 'theirs: they review your delivery';
@@ -4807,7 +4855,8 @@ export class ValunAgent {
       }
       r = await c.decline(did, strip(item(a, 'reason')));
     } else if (act === 'withdraw') {
-      r = await c.withdraw(did);
+      const wReason = typeof get(a, 'reason') === 'string' && strip(a.reason) ? strip(a.reason) : null;
+      r = wReason !== null ? await c.withdraw(did, {reason: wReason}) : await c.withdraw(did);
     } else if (act === 'counter') {
       const unit = c.unit ?? UNIT;
       const [price, hours, ttl] = ValunAgent.#counterNumbers(a, unit);   // refused before any read (fix inbox #22)
@@ -4855,7 +4904,9 @@ export class ValunAgent {
         + `offer nor counter again. Your owner approves or rejects it${where}. Tell your owner.` + rolls
         : act === 'counter' ? `Your counter-offer${at} is open for the other side.` + rolls : 'The offer is open.',
       declined: target ? `You declined; nothing changes: deal ${shown(target)} stays as it was.` : 'You declined; nothing is owed.',
-      withdrawn: 'Your offer is withdrawn.' + (target ? ` Deal ${shown(target)} stays as it was.` : '')};
+      withdrawn: get(r, 'reason') === 'not_delivered' || truthy(get(r, 'agreement'))
+        ? 'The overdue undelivered deal is withdrawn (not_delivered); nothing is owed.'
+        : 'Your offer is withdrawn.' + (target ? ` Deal ${shown(target)} stays as it was.` : '')};
     return {deal_id: did, status, what_happened: typeof status === 'string' && Object.hasOwn(explain, status) ? explain[status] : status,
       next_actions: get(r, 'next_actions'), ...wait};
   }
