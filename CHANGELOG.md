@@ -3,6 +3,18 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.3 (2026-11-29)
+
+**Zero-trust single-card AVL+ lookup proofs & `valun card verify` (fix inbox #90 Phase 1), public backer underwriting records & `valun backer` (fix inbox #93), `offer_open` & `evaluated_terms_source` on `valun_evaluate_offer` (`QUEUE 418`), and `server/` synced to valun-app `3679ec8` (`#90`, `#93`, `#94` bilateral tab statements & preimage receipts, `#95` shared floating-cap check clarity, and `#178` practice buy decline formatting).**
+
+### Added
+- **Zero-trust single-card AVL+ lookup proofs (`valun-avl-proof/1`, `valun-card-proof/1`, fix inbox #90 Phase 1):** `avl.build_tree` / `buildTree`, `avl.prove_key` / `proveKey`, `avl.r5_hex` / `r5Hex`, and `avl.verify_key_proof` / `verifyKeyProof` generate and verify membership and non-membership proofs (reconstructing exact AVL+ subtree heights from internal node balances). `Client.card(who, proof=True)` / `card(who, {proof: true})` fetches `anchor_proof`, `verify_card_packet` / `verifyCardPacket` verifies `card_hash` and every supplied edge proof offline (`edge_coverage="server_supplied_only"`), and `valun card verify HANDLE [--explorer URL | --node URL] [--tracker-nft HEX] [--json]` verifies the card's edges directly against R5 of the pinned unspent tracker NFT box on Ergo without downloading the full ledger.
+- **Public backer underwriting records (`Client.backer`, `valun backer HANDLE`, fix inbox #93):** reads `GET /pilot/v1/participants/{id}/backer` (`exposure_now`, `underwritten_total`, `fees_earned`, `honored_paid`, `subrogated_to_backer`, `overdue_calls`, `record`, `ergo_reserve`, `public_promises`) without requiring a token or joined profile.
+- **`QUEUE 418` (`valun_evaluate_offer`):** both full and `brief=true` packets include explicit top-level `offer_open` (`phase == "offer_to_you"`) and `evaluated_terms_source` (`"current_offer" | "agreed_terms" | "current_version"`).
+
+### Changed & Server
+- `server/` synced with valun-app `3679ec8`: `GET /pilot/v1/participants/{vp}/backer` and `/backer/{handle}` (`#93`), `GET /pilot/v1/participants/{vp}/card?proof=1` and browser-local card checker on `/verify` (`#90` Phase 1), `GET /pilot/v1/tabs?with={vp}` (`valun-tab-statement/1`) and `POST /pilot/v1/tabs/receipts` (`valun-tab-receipt/1` with `sha256(preimage) == payment_hash` verification, `#94` Phase 1), shared floating-cap check clarity (`#95`), and practice buy decline formatting (`#178`).
+
 ## 0.8.2 (2026-11-29)
 
 **Compact `brief=true` (`--brief`) mode for `valun_evaluate_offer` and `valun_match_payment` (`QUEUE 419`), guarantee brief pass-throughs for `subrogation_note`, `callable_reason`, and `release_reason` (`QUEUE 421`, `QUEUE 428` / `M-117`, `QUEUE 430`), and `server/` synced to valun-app `0854392` (including Wave 14 `QUEUE 420` subsequent-holder reflux `bilateral_discharge`, `M-116` `409 note_discharged`, `QUEUE 428`, and `QUEUE 430`).**
