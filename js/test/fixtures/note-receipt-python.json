@@ -1,18 +1,18 @@
 {
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python_sources_sha256": {
-  "agent.py": "0641e97afecdbff0bedcae9f80225db17e7fd382f58de1846bb5e020e87b4fd1",
+  "agent.py": "27ce6af3cee6ed6a8f6069e09544dc4a1683e763195244dbeebd0ee9d57b901a",
   "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "1fdd480f740f11261fb2b1856fe307290c1b875bed5ffae5956b48fc5ecbacfc",
+  "client.py": "3f1840bf925b22f96bee33840b3d5ad26114f82f8a845bf161be71d3b50b5bab",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "mcp_server.py": "9f0d749ba407b5eae3b8f1d52a1aa32c8500b0b27f283559f2e36b23185dcb2c",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "565244311d1948f389b02d92c5d6a6aa00d38d441cea5bfb9f750532955fc4c9",
-  "offers.py": "c9751c933db060644dd08693298f830ef8764e8e140e2d8576061ec81984b8a3",
+  "offers.py": "be0ebee1051726a615d0c480c59efe778b5ab928ed0e0e72a86086e2041ddc26",
   "records.py": "4f99fe9e64ac829efa49bd6327a4daa763b79fabc41a6531d7ac4fe9f03d6d67",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
-  "schemas.py": "92742b4531375dd6a8fee6bd04d38f96369f014881ab668e3598f2680ea99743"
+  "schemas.py": "51abeaded61865ccf3222b0e392bb14c1d6d6dd1e8b89583386c88cb409ebffe"
  },
  "vectors_sha256": "a085c9955824cfac18c58e871bf88073d098015df6786bc775bf44d61582abf4",
  "limits": [

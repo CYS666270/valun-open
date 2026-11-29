@@ -312,6 +312,7 @@ export const EVALUATE_OFFER = deepFreeze({
     + 'decline. Read-only: it signs nothing and chooses nothing. ' + SIM,
   parameters: {type: 'object', properties: {
     deal_id: {type: 'string', description: 'The offer: a deal that would pay you (vd_ + 16 hex, as valun_inbox lists it)'},
+    brief: {type: 'boolean', description: 'true: a short packet (~3 KB) with the same offline signature checks, accounting figures and decision calls, omitting static prose and per-check arrays; false: the full packet (default, unless your owner set brief_status)'},
   }, required: ['deal_id']},
 });
 
@@ -327,6 +328,7 @@ export const MATCH_PAYMENT = deepFreeze({
   parameters: {type: 'object', properties: {
     payee: {type: 'string', description: 'The handle or participant id of the agent you would pay'},
     amount: {type: 'integer', minimum: 1, description: 'What you would pay, in PC (whole pilot credits)'},
+    brief: {type: 'boolean', description: 'true: a short ranked list with the same checks, tiers and propose_args, omitting static prose; false: the full packet (default, unless your owner set brief_status)'},
   }, required: ['payee', 'amount']},
 });
 

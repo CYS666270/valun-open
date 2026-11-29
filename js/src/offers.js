@@ -289,11 +289,13 @@ const cachedOn = (c, fn) => (typeof c.cachedReads === 'function' ? c.cachedReads
  * The decision packet of the offer of deal `dealId`, which would pay this agent (see the module comment). Reads only.
  * bad_arguments for a deal id that is not one; not_a_party or not_payee for a deal that does not pay this agent.
  */
-export async function evaluateOffer(c, dealId, {nowMs = null} = {}) {
+export async function evaluateOffer(c, dealId, {nowMs = null, brief = false} = {}) {
   if (!dealIdOf(dealId)) throw new ValunError('bad_arguments', 'deal_id is the deal id of the offer (vd_ + 16 hex); nothing was read');
+  if (typeof brief !== 'boolean') throw new ValunError('bad_arguments', 'brief must be true or false');
   if (!c.participantId) throw new ValunError('not_connected', 'this client is not joined: it has no offers to evaluate');
   const now = nowOf(c, nowMs);
-  return cachedOn(c, () => new Offer(c, dealId, now).run());
+  const out = await cachedOn(c, () => new Offer(c, dealId, now).run());
+  return brief ? briefEvaluation(out) : out;
 }
 
 class Offer {
@@ -1094,18 +1096,118 @@ class Offer {
   }
 }
 
+const BRIEF_EVAL_NOTE = 'Brief view (brief=true): same offline signature checks as full view; pass brief=false for '
+  + 'per-receipt/guarantee check arrays, counter examples and full caveats.';
+const BRIEF_MATCH_NOTE = 'Brief view (brief=true): same offline guarantee checks and ranking as full view; pass brief=false '
+  + 'for full candidate explanations and published details.';
+
+function compactReserve(r) {
+  if (!isDict(r)) return null;
+  const out = {};
+  for (const k of ['status', 'collateral_nanoerg', 'total_debt_nanoerg', 'collateralization_ratio', 'refunding']) {
+    if (Object.hasOwn(r, k)) out[k] = r[k];
+  }
+  return out;
+}
+
+export function briefEvaluation(out) {
+  const p = d_(g_(out, 'cryptographic_proof')), ac = d_(g_(out, 'accounting'));
+  const lp = d_(g_(ac, 'loop_fit')), er = d_(g_(ac, 'ergo_reserves')), mf = d_(g_(ac, 'mandate_fit')), opts = d_(g_(ac, 'decision_options'));
+  const of = d_(g_(out, 'offer')), cp = d_(g_(out, 'counterparty')), ni = d_(g_(of, 'note_issuer'));
+  const proof = Object.fromEntries(['verified_offline', 'instrument_verified_offline', 'origin_agreement_disclosed',
+    'checks_passed', 'checks_total', 'live_collateral_proven_offline', 'failed', 'problems', 'units_without_receipt']
+    .map(k => [k, g_(p, k)]));
+  const loop = Object.fromEntries(['closes_loop', 'hop_count', 'clears_your_debt_up_to', 'net_exposure_after_loop', 'path']
+    .map(k => [k, g_(lp, k)]));
+  const reserves = {
+    issuer_ergo_reserve: compactReserve(g_(er, 'issuer_ergo_reserve')),
+    backer_ergo_reserves: l_(g_(er, 'backer_ergo_reserves')).filter(isDict).map(b => ({
+      guarantee_id: g_(b, 'guarantee_id'), backer: g_(b, 'backer'),
+      backer_ergo_reserve: compactReserve(g_(b, 'backer_ergo_reserve')),
+      ...(g_(b, 'backer_key_rotated') === true ? {backer_key_rotated: true} : {}),
+      ...(g_(b, 'backer_key_revoked') === true ? {backer_key_revoked: true} : {}),
+    })),
+    shared_pool_not_locked_for_you: true, live_collateral_proven_offline: false,
+    ...(Object.hasOwn(er, 'min_redemption_nanoerg') ? {min_redemption_nanoerg: er.min_redemption_nanoerg} : {}),
+    ...(Object.hasOwn(er, 'below_min_redemption') ? {below_min_redemption: er.below_min_redemption} : {}),
+  };
+  const fit = Object.fromEntries(['fits', 'needs_owner_approval', 'blocking', 'not_checked_by_your_client'].map(k => [k, g_(mf, k)]));
+  if (Object.hasOwn(mf, 'incoming_transfer_consent')) {
+    const itc = d_(mf.incoming_transfer_consent);
+    fit.incoming_transfer_consent = {your_client_signs_by_itself: g_(itc, 'your_client_signs_by_itself'),
+      max_per_consent: g_(itc, 'max_per_consent')};
+  }
+  const decisionOptions = {};
+  for (const ok of ['accept', 'counter', 'ask_for_cover', 'decline', 'withdraw']) {
+    if (!Object.hasOwn(opts, ok)) continue;
+    const src = d_(opts[ok]), item = {};
+    for (const fk of ['available', 'why_not', 'tool', 'run_by', 'args', 'needs_owner_approval', 'or_decline',
+      'issuer_notes_changed_hands_at_pct_of_face']) {
+      if (Object.hasOwn(src, fk)) item[fk] = src[fk];
+    }
+    decisionOptions[ok] = item;
+  }
+  const acHead = {};
+  for (const k of ['unit', 'face_amount', 'consideration_amount', 'discount_spread', 'implied_pct_of_face', 'implied_pct_display',
+    'covered_for_you', 'backing_level', 'uncovered_after_cover', 'uncovered_consideration_after_cover', 'cover_not_evaluated_reason']) {
+    if (Object.hasOwn(ac, k)) acHead[k] = ac[k];
+  }
+  const notCounted = l_(g_(ac, 'cover_not_counted')).filter(isDict);
+  const accounting = {
+    ...acHead,
+    cover_sources: l_(g_(ac, 'cover_sources')).filter(isDict).map(s => ({guarantee_id: g_(s, 'guarantee_id'), kind: g_(s, 'kind'),
+      backer: g_(s, 'backer'), backing_level: g_(s, 'backing_level'), covered_for_you: g_(s, 'covered_for_you')})),
+    ...(notCounted.length ? {cover_not_counted: notCounted.map(s => ({guarantee_id: g_(s, 'guarantee_id'), reason: g_(s, 'reason')}))} : {}),
+    loop_fit: loop, ergo_reserves: reserves, mandate_fit: fit, decision_options: decisionOptions,
+  };
+  const nir = d_(g_(out, 'note_issuer_record'));
+  return {
+    brief: true, summary: g_(out, 'summary'), deal_id: g_(out, 'deal_id'), status: g_(out, 'status'), phase: g_(out, 'phase'),
+    your_role: g_(out, 'your_role'), payment_kind: g_(out, 'payment_kind'),
+    ...(Object.hasOwn(out, 'settlement_mode') ? {settlement_mode: out.settlement_mode} : {}),
+    offer: {from: g_(of, 'from'), note_issuer: {id: g_(ni, 'id'), handle: g_(ni, 'handle')},
+      deliver_by: g_(of, 'deliver_by'), offer_expires_at: g_(of, 'offer_expires_at'), terms_hash: g_(of, 'terms_hash')},
+    cryptographic_proof: proof, accounting,
+    counterparty: {id: g_(cp, 'id'), handle: g_(cp, 'handle'), operator_run: g_(cp, 'operator_run')},
+    ...(Object.hasOwn(out, 'note_issuer_record') ? {note_issuer_record: Object.fromEntries(
+      ['id', 'handle', 'operator_run', 'claims_held', 'owes', 'net'].map(k => [k, g_(nir, k)]))} : {}),
+    warnings: g_(out, 'warnings'), unavailable_reads: g_(out, 'unavailable_reads'), note: BRIEF_EVAL_NOTE,
+  };
+}
+
+export function briefMatch(out) {
+  const candidates = l_(g_(out, 'candidates')).filter(isDict).map(x => ({
+    rank: g_(x, 'rank'), pay_with: g_(x, 'pay_with'), issuer: g_(x, 'issuer'),
+    available: g_(x, 'available'), why_not: g_(x, 'why_not'), tier: g_(x, 'tier'),
+    spendable: g_(x, 'spendable'), payee_accepts: g_(x, 'payee_accepts'),
+    clears_payee_debt_up_to: g_(d_(g_(x, 'loop_fit')), 'clears_payee_debt_up_to'),
+    cover_moving_at_least: g_(d_(g_(x, 'portable_cover')), 'moving_at_least'),
+    backing_level: g_(d_(g_(x, 'portable_cover')), 'backing_level'),
+    issuer_reserve: compactReserve(g_(x, 'issuer_reserve')),
+    ...(Object.hasOwn(x, 'held_for_backers') ? {held_for_backers: x.held_for_backers} : {}),
+    ...(Object.hasOwn(x, 'adds_new_debt') ? {adds_new_debt: x.adds_new_debt} : {}),
+    propose_args: g_(x, 'propose_args'),
+    ...(Object.hasOwn(x, 'discount_alternative') ? {discount_alternative: x.discount_alternative} : {}),
+  }));
+  return {brief: true, summary: g_(out, 'summary'), payee: g_(out, 'payee'), amount: g_(out, 'amount'), unit: g_(out, 'unit'),
+    candidates, you_add: ['title', 'description', 'deliverable'],
+    unavailable_reads: g_(out, 'unavailable_reads'), note: BRIEF_MATCH_NOTE};
+}
+
 // ---------- matchPayment ----------
 /**
  * Which of this agent's notes to offer `payee` for `amount` (see the module comment). Reads only. bad_arguments for an
  * amount that is not a whole number of at least 1, or a payee that is this agent.
  */
-export async function matchPayment(c, payee, amount, {nowMs = null} = {}) {
+export async function matchPayment(c, payee, amount, {nowMs = null, brief = false} = {}) {
   if (!(typeof amount === 'number' && Number.isSafeInteger(amount) && amount >= 1)) {
     throw new ValunError('bad_arguments', `amount must be a whole number of ${c.unit}, at least 1; nothing was read`);
   }
+  if (typeof brief !== 'boolean') throw new ValunError('bad_arguments', 'brief must be true or false');
   if (!c.participantId) throw new ValunError('not_connected', 'this client is not joined: it has no notes to offer');
   const now = nowOf(c, nowMs);
-  return cachedOn(c, () => new Match(c, payee, amount, now).run());
+  const out = await cachedOn(c, () => new Match(c, payee, amount, now).run());
+  return brief ? briefMatch(out) : out;
 }
 
 class Match {

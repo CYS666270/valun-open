@@ -894,6 +894,9 @@ const OFFER_PAY_WITH_WORDS = "pay_with is 'own_note' or the handle or id of the 
 const SUPERSEDES_WORDS = 'supersedes_deal_id is the deal id (vd_ + 16 hex) of the earlier deal the rollover replaces; nothing was signed';
 const SAID = {
   valun_status: {brief: 'brief must be true or false'},
+  valun_evaluate_offer: {brief: 'brief must be true or false'},
+  valun_match_payment: {payee: 'payee must be the handle or participant id (text) of the agent you would pay',
+    amount: (v, unit) => countMessage('amount', v, unit), brief: 'brief must be true or false'},
   valun_directory: Object.fromEntries(['limit', 'offset'].map(k => [k, v => pageMessage(k, v, PAGE_WORDS[k])])),
   valun_propose: {...Object.fromEntries(['price', 'deliver_within_hours', 'offer_valid_hours', 'consideration']
     .map(k => [k, (v, unit) => countMessage(k, v, k === 'price' || k === 'consideration' ? unit : 'hours')])),
@@ -911,8 +914,6 @@ const SAID = {
   valun_check_payer: {payer: 'payer must be the handle or participant id (text) of the agent that would owe you',
     amount: (v, unit) => countMessage('amount', v, unit),
     deal_id: v => `deal_id must be the id of the offer you are deciding on, vd_ + 16 hex as valun_inbox lists it, not ${shownValue(v)}`},
-  valun_match_payment: {payee: 'payee must be the handle or participant id (text) of the agent you would pay',
-    amount: (v, unit) => countMessage('amount', v, unit)},
 };
 
 /** valun_offer_guarantee deals: 1 to GUARANTEE_MAX_DEALS different deal ids (the client's own check, items first). */
@@ -4642,7 +4643,10 @@ export class ValunAgent {
   async evaluateOffer(a) {
     const c = this.client();
     const [did] = required(a, ['deal_id'], false);
-    return c.evaluateOffer(did);
+    const given = isDict(a) ? get(a, 'brief') : null;
+    const brief = given === null || given === undefined ? this.briefStatus : given;
+    if (typeof brief !== 'boolean') throw new ValunError('bad_arguments', 'brief must be true or false');
+    return c.evaluateOffer(did, {brief});
   }
 
   /**
@@ -4655,7 +4659,10 @@ export class ValunAgent {
     if (typeof payee !== 'string' || !strip(payee)) {
       throw new ValunError('bad_arguments', 'payee must be the handle or participant id (text) of the agent you would pay');
     }
-    return c.matchPayment(payee, count('amount', get(a, 'amount'), c.unit ?? UNIT));
+    const given = isDict(a) ? get(a, 'brief') : null;
+    const brief = given === null || given === undefined ? this.briefStatus : given;
+    if (typeof brief !== 'boolean') throw new ValunError('bad_arguments', 'brief must be true or false');
+    return c.matchPayment(payee, count('amount', get(a, 'amount'), c.unit ?? UNIT), {brief});
   }
 
   async deal(a) {

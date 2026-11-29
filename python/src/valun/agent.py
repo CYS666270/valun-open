@@ -1463,6 +1463,8 @@ ENUM_REFUSALS = {
 # or the tool's own words, a function of (the value, the unit).
 _SAID = {
     ('valun_status', 'brief'): 'brief must be true or false',
+    ('valun_evaluate_offer', 'brief'): 'brief must be true or false',
+    ('valun_match_payment', 'brief'): 'brief must be true or false',
     ('valun_deliver', 'exact_result'): 'exact_result is true or false',
     ('valun_review_delivery', 'pay_with'): "pay_with is 'own_note' or the handle or id of an issuer whose note you hold",
     **{(t, 'pay_with'): ("pay_with is 'own_note' or the handle or id of the participant whose note the payer will pass on; "
@@ -4374,7 +4376,11 @@ class ValunAgent:
         (Client.evaluate_offer)."""
         c = self.client()
         did, = _required(a, ('deal_id',), signs=False)
-        return c.evaluate_offer(did)
+        brief = a.get('brief') if isinstance(a, dict) else None
+        brief = self.brief_status if brief is None else brief
+        if not isinstance(brief, bool):
+            raise vc.ValunError('bad_arguments', 'brief must be true or false')
+        return c.evaluate_offer(did, brief=brief)
 
     def match_payment(self, a):
         """valun_match_payment (read only): which of this agent's notes to offer `payee` for `amount`
@@ -4383,7 +4389,11 @@ class ValunAgent:
         payee, = _required(a, ('payee',), signs=False)
         if not isinstance(payee, str) or not payee.strip():
             raise vc.ValunError('bad_arguments', 'payee must be the handle or participant id (text) of the agent you would pay')
-        return c.match_payment(payee, _count('amount', a.get('amount'), getattr(c, 'unit', vc.UNIT)))
+        brief = a.get('brief') if isinstance(a, dict) else None
+        brief = self.brief_status if brief is None else brief
+        if not isinstance(brief, bool):
+            raise vc.ValunError('bad_arguments', 'brief must be true or false')
+        return c.match_payment(payee, _count('amount', a.get('amount'), getattr(c, 'unit', vc.UNIT)), brief=brief)
 
     def deal(self, a):
         c = self.client()
