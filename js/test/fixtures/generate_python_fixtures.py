@@ -3229,7 +3229,20 @@ def avl_parity():
     entries = [[], [{'key': k1, 'value': '0000000000000005'}], [{'key': k1, 'value': ''}, {'key': k2, 'value': 'ff'}],
                [{'key': '07' * 32, 'value': '01'}, {'key': '07' * 32, 'value': '02'}], [{'key': '07' * 32, 'value': '02'}],
                [{'key': '00' * 32, 'value': '05'}], [{'key': 'ff' * 32, 'value': '05'}], [{'key': k2, 'value': '05'}, {'key': '00' * 32, 'value': ''}]]
-    return {'digest': [[r, out(lambda r=r: avl.digest(r))] for r in rows],
+    proofs = []
+    for numbers in ([], [20], [20, 40], [20, 40, 60, 80], [80, 20, 60, 40, 100],
+                    [60, 20, 40, 120, 100, 80, 140, 160, 180, 200], [20, 40, 20]):
+        inserted = [{'key': n.to_bytes(32, 'big'),
+                     'value': {20: 0, 40: 2 ** 64 - 1, 60: 2 ** 53 + 1}.get(n, 2 ** 64 - n).to_bytes(8, 'big')}
+                    for n in numbers]
+        tree = avl.insert_tree(inserted)
+        queries = sorted(set([1, 2 ** 256 - 2] + numbers + [n + 1 for n in numbers]))
+        witnesses = [avl.prove_key(tree, n.to_bytes(32, 'big')) for n in queries]
+        proofs.append({'entries': [{'key': e['key'].hex(), 'value': e['value'].hex()} for e in inserted],
+                       'digest': tree['digest'], 'height': tree['height'], 'size': tree['size'],
+                       'r5_hex': avl.r5_hex(tree['digest']), 'proofs': witnesses,
+                       'verified': [avl.verify_key_proof(p, tree['digest'], p['query_key']) for p in witnesses]})
+    return {'proofs': proofs, 'digest': [[r, out(lambda r=r: avl.digest(r))] for r in rows],
             'debt_key': [[k, out(lambda k=k: avl.debt_key(*k))] for k in keys],
             'insert_digest': [[e, out(lambda e=e: avl.insert_digest([{'key': bytes.fromhex(x['key']), 'value': bytes.fromhex(x['value'])}
                                                                      for x in e]))] for e in entries]}

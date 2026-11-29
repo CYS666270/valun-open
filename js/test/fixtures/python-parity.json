@@ -3,9 +3,9 @@
  "python": "3.14.7",
  "python_sources_sha256": {
   "agent.py": "83cc677a7034926f919950c28de290e25ec8a3ae88e9d654acc8e5baf09b927a",
-  "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
+  "avl.py": "e4f5c1fb95e6590426e2ea9c5bc8fa353da635488946fd3d44918f13dbef57ed",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "3f1840bf925b22f96bee33840b3d5ad26114f82f8a845bf161be71d3b50b5bab",
+  "client.py": "68363ce45cc389ca818932ccbae113a6fffc3b8134f9a4b85846f69fd46f0127",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "mcp_server.py": "9f0d749ba407b5eae3b8f1d52a1aa32c8500b0b27f283559f2e36b23185dcb2c",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
@@ -58452,6 +58452,2316 @@
   }
  ],
  "avl": {
+  "proofs": [
+   {
+    "entries": [],
+    "digest": "4ec61f485b98eb87153f7c57db4f5ecd75556fddbc403b41acf8441fde8e160900",
+    "height": 0,
+    "size": 0,
+    "r5_hex": "644ec61f485b98eb87153f7c57db4f5ecd75556fddbc403b41acf8441fde8e160900032000",
+    "proofs": [
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000001",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000000",
+       "value": "",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": []
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000000",
+       "value": "",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": []
+     }
+    ],
+    "verified": [
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000001",
+      "total": "0",
+      "digest": "4ec61f485b98eb87153f7c57db4f5ecd75556fddbc403b41acf8441fde8e160900",
+      "height": 0
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+      "total": "0",
+      "digest": "4ec61f485b98eb87153f7c57db4f5ecd75556fddbc403b41acf8441fde8e160900",
+      "height": 0
+     }
+    ]
+   },
+   {
+    "entries": [
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "value": "0000000000000000"
+     }
+    ],
+    "digest": "d42037bc694ed07e6ad819377c2993cff8b37c2d3bcb2ac95a63e59655020b0c01",
+    "height": 1,
+    "size": 1,
+    "r5_hex": "64d42037bc694ed07e6ad819377c2993cff8b37c2d3bcb2ac95a63e59655020b0c01032000",
+    "proofs": [
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000001",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000000",
+       "value": "",
+       "next": "0000000000000000000000000000000000000000000000000000000000000014"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "40027ef583c90dbd327fcd0f179dfa73b5db85d887eba4f278874c25906c18a7"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "found": true,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000014",
+       "value": "0000000000000000",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000015",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000014",
+       "value": "0000000000000000",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000014",
+       "value": "0000000000000000",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       }
+      ]
+     }
+    ],
+    "verified": [
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000001",
+      "total": "0",
+      "digest": "d42037bc694ed07e6ad819377c2993cff8b37c2d3bcb2ac95a63e59655020b0c01",
+      "height": 1
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "total": "0",
+      "digest": "d42037bc694ed07e6ad819377c2993cff8b37c2d3bcb2ac95a63e59655020b0c01",
+      "height": 1
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000015",
+      "total": "0",
+      "digest": "d42037bc694ed07e6ad819377c2993cff8b37c2d3bcb2ac95a63e59655020b0c01",
+      "height": 1
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+      "total": "0",
+      "digest": "d42037bc694ed07e6ad819377c2993cff8b37c2d3bcb2ac95a63e59655020b0c01",
+      "height": 1
+     }
+    ]
+   },
+   {
+    "entries": [
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "value": "0000000000000000"
+     },
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000028",
+      "value": "ffffffffffffffff"
+     }
+    ],
+    "digest": "ab89d36b56736f1b14fc1b4aef21b52fa8c839cd0ca906e8e27445d1ae570f8102",
+    "height": 2,
+    "size": 2,
+    "r5_hex": "64ab89d36b56736f1b14fc1b4aef21b52fa8c839cd0ca906e8e27445d1ae570f8102032000",
+    "proofs": [
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000001",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000000",
+       "value": "",
+       "next": "0000000000000000000000000000000000000000000000000000000000000014"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 1,
+        "sibling": "33834eec1de692d2f5eb54c4bd7115463e520d025d73ed3c2357485d786d27aa"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "found": true,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000014",
+       "value": "0000000000000000",
+       "next": "0000000000000000000000000000000000000000000000000000000000000028"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "616da5b8c1cdac19a03ec41b3b75854387822b21479f9318b8b20795e13962b6"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000015",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000014",
+       "value": "0000000000000000",
+       "next": "0000000000000000000000000000000000000000000000000000000000000028"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "616da5b8c1cdac19a03ec41b3b75854387822b21479f9318b8b20795e13962b6"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000028",
+      "found": true,
+      "total": "18446744073709551615",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000028",
+       "value": "ffffffffffffffff",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "54b263176106f4b745b5a4bae1b7984ccb91c0a65f5ea9d6d27ef0ce8e4ba5df"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000029",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000028",
+       "value": "ffffffffffffffff",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "54b263176106f4b745b5a4bae1b7984ccb91c0a65f5ea9d6d27ef0ce8e4ba5df"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000028",
+       "value": "ffffffffffffffff",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "54b263176106f4b745b5a4bae1b7984ccb91c0a65f5ea9d6d27ef0ce8e4ba5df"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       }
+      ]
+     }
+    ],
+    "verified": [
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000001",
+      "total": "0",
+      "digest": "ab89d36b56736f1b14fc1b4aef21b52fa8c839cd0ca906e8e27445d1ae570f8102",
+      "height": 2
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "total": "0",
+      "digest": "ab89d36b56736f1b14fc1b4aef21b52fa8c839cd0ca906e8e27445d1ae570f8102",
+      "height": 2
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000015",
+      "total": "0",
+      "digest": "ab89d36b56736f1b14fc1b4aef21b52fa8c839cd0ca906e8e27445d1ae570f8102",
+      "height": 2
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000028",
+      "total": "18446744073709551615",
+      "digest": "ab89d36b56736f1b14fc1b4aef21b52fa8c839cd0ca906e8e27445d1ae570f8102",
+      "height": 2
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000029",
+      "total": "0",
+      "digest": "ab89d36b56736f1b14fc1b4aef21b52fa8c839cd0ca906e8e27445d1ae570f8102",
+      "height": 2
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+      "total": "0",
+      "digest": "ab89d36b56736f1b14fc1b4aef21b52fa8c839cd0ca906e8e27445d1ae570f8102",
+      "height": 2
+     }
+    ]
+   },
+   {
+    "entries": [
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "value": "0000000000000000"
+     },
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000028",
+      "value": "ffffffffffffffff"
+     },
+     {
+      "key": "000000000000000000000000000000000000000000000000000000000000003c",
+      "value": "0020000000000001"
+     },
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000050",
+      "value": "ffffffffffffffb0"
+     }
+    ],
+    "digest": "feff9046c81309e1fea92ecf23412f7d2de71a2f589d8b54e99aaa6392264a3003",
+    "height": 3,
+    "size": 4,
+    "r5_hex": "64feff9046c81309e1fea92ecf23412f7d2de71a2f589d8b54e99aaa6392264a3003032000",
+    "proofs": [
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000001",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000000",
+       "value": "",
+       "next": "0000000000000000000000000000000000000000000000000000000000000014"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "54b263176106f4b745b5a4bae1b7984ccb91c0a65f5ea9d6d27ef0ce8e4ba5df"
+       },
+       {
+        "dir": "L",
+        "balance": 1,
+        "sibling": "5126e6742c657c75e8d785e425c59b8cbd245e642aea4e6317dd9da4d5fa9761"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "found": true,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000014",
+       "value": "0000000000000000",
+       "next": "0000000000000000000000000000000000000000000000000000000000000028"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       },
+       {
+        "dir": "L",
+        "balance": 1,
+        "sibling": "5126e6742c657c75e8d785e425c59b8cbd245e642aea4e6317dd9da4d5fa9761"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000015",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000014",
+       "value": "0000000000000000",
+       "next": "0000000000000000000000000000000000000000000000000000000000000028"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       },
+       {
+        "dir": "L",
+        "balance": 1,
+        "sibling": "5126e6742c657c75e8d785e425c59b8cbd245e642aea4e6317dd9da4d5fa9761"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000028",
+      "found": true,
+      "total": "18446744073709551615",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000028",
+       "value": "ffffffffffffffff",
+       "next": "000000000000000000000000000000000000000000000000000000000000003c"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 1,
+        "sibling": "2c47cf05eb2fd19d941ba116ab5b3649bdeb711e30d1d641c7a56dc2198121d2"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "1f79e6f950cec4e6ce5eaf928cc281b3c29014ea1799e0aab7a36f1094943b9e"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000029",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000028",
+       "value": "ffffffffffffffff",
+       "next": "000000000000000000000000000000000000000000000000000000000000003c"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 1,
+        "sibling": "2c47cf05eb2fd19d941ba116ab5b3649bdeb711e30d1d641c7a56dc2198121d2"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "1f79e6f950cec4e6ce5eaf928cc281b3c29014ea1799e0aab7a36f1094943b9e"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "000000000000000000000000000000000000000000000000000000000000003c",
+      "found": true,
+      "total": "9007199254740993",
+      "leaf": {
+       "key": "000000000000000000000000000000000000000000000000000000000000003c",
+       "value": "0020000000000001",
+       "next": "0000000000000000000000000000000000000000000000000000000000000050"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "9aae3c0a00bd1208d5c460bdd08df53e2465b1f825f5712338e207ee37ee361a"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "7d7d5aa3bacb1fc65a447b772219116689774d3b7ac0fb8ba14b6e1833562617"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "1f79e6f950cec4e6ce5eaf928cc281b3c29014ea1799e0aab7a36f1094943b9e"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "000000000000000000000000000000000000000000000000000000000000003d",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "000000000000000000000000000000000000000000000000000000000000003c",
+       "value": "0020000000000001",
+       "next": "0000000000000000000000000000000000000000000000000000000000000050"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "9aae3c0a00bd1208d5c460bdd08df53e2465b1f825f5712338e207ee37ee361a"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "7d7d5aa3bacb1fc65a447b772219116689774d3b7ac0fb8ba14b6e1833562617"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "1f79e6f950cec4e6ce5eaf928cc281b3c29014ea1799e0aab7a36f1094943b9e"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000050",
+      "found": true,
+      "total": "18446744073709551536",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000050",
+       "value": "ffffffffffffffb0",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "25cae062ae6045cf44f236581397d1339b49b21c68d2c569b6790913b3069117"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "7d7d5aa3bacb1fc65a447b772219116689774d3b7ac0fb8ba14b6e1833562617"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "1f79e6f950cec4e6ce5eaf928cc281b3c29014ea1799e0aab7a36f1094943b9e"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000051",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000050",
+       "value": "ffffffffffffffb0",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "25cae062ae6045cf44f236581397d1339b49b21c68d2c569b6790913b3069117"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "7d7d5aa3bacb1fc65a447b772219116689774d3b7ac0fb8ba14b6e1833562617"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "1f79e6f950cec4e6ce5eaf928cc281b3c29014ea1799e0aab7a36f1094943b9e"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000050",
+       "value": "ffffffffffffffb0",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "25cae062ae6045cf44f236581397d1339b49b21c68d2c569b6790913b3069117"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "7d7d5aa3bacb1fc65a447b772219116689774d3b7ac0fb8ba14b6e1833562617"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "1f79e6f950cec4e6ce5eaf928cc281b3c29014ea1799e0aab7a36f1094943b9e"
+       }
+      ]
+     }
+    ],
+    "verified": [
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000001",
+      "total": "0",
+      "digest": "feff9046c81309e1fea92ecf23412f7d2de71a2f589d8b54e99aaa6392264a3003",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "total": "0",
+      "digest": "feff9046c81309e1fea92ecf23412f7d2de71a2f589d8b54e99aaa6392264a3003",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000015",
+      "total": "0",
+      "digest": "feff9046c81309e1fea92ecf23412f7d2de71a2f589d8b54e99aaa6392264a3003",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000028",
+      "total": "18446744073709551615",
+      "digest": "feff9046c81309e1fea92ecf23412f7d2de71a2f589d8b54e99aaa6392264a3003",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000029",
+      "total": "0",
+      "digest": "feff9046c81309e1fea92ecf23412f7d2de71a2f589d8b54e99aaa6392264a3003",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "000000000000000000000000000000000000000000000000000000000000003c",
+      "total": "9007199254740993",
+      "digest": "feff9046c81309e1fea92ecf23412f7d2de71a2f589d8b54e99aaa6392264a3003",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "000000000000000000000000000000000000000000000000000000000000003d",
+      "total": "0",
+      "digest": "feff9046c81309e1fea92ecf23412f7d2de71a2f589d8b54e99aaa6392264a3003",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000050",
+      "total": "18446744073709551536",
+      "digest": "feff9046c81309e1fea92ecf23412f7d2de71a2f589d8b54e99aaa6392264a3003",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000051",
+      "total": "0",
+      "digest": "feff9046c81309e1fea92ecf23412f7d2de71a2f589d8b54e99aaa6392264a3003",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+      "total": "0",
+      "digest": "feff9046c81309e1fea92ecf23412f7d2de71a2f589d8b54e99aaa6392264a3003",
+      "height": 3
+     }
+    ]
+   },
+   {
+    "entries": [
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000050",
+      "value": "ffffffffffffffb0"
+     },
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "value": "0000000000000000"
+     },
+     {
+      "key": "000000000000000000000000000000000000000000000000000000000000003c",
+      "value": "0020000000000001"
+     },
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000028",
+      "value": "ffffffffffffffff"
+     },
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000064",
+      "value": "ffffffffffffff9c"
+     }
+    ],
+    "digest": "ccc98ff4745ccf92b521d15356811793696e223498eccb3512af7fbf7cc4a68a03",
+    "height": 3,
+    "size": 5,
+    "r5_hex": "64ccc98ff4745ccf92b521d15356811793696e223498eccb3512af7fbf7cc4a68a03032000",
+    "proofs": [
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000001",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000000",
+       "value": "",
+       "next": "0000000000000000000000000000000000000000000000000000000000000014"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 1,
+        "sibling": "6e2a83705f6781f9f8f69a53ac1a998605b44ce59fe7b162fee470b8dcc58c5e"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "b1c4ea454c3f17cdc8438b10c9cfc2c1a4d55aa151b7af75e71dab038768b806"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "found": true,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000014",
+       "value": "0000000000000000",
+       "next": "0000000000000000000000000000000000000000000000000000000000000028"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "7d7d5aa3bacb1fc65a447b772219116689774d3b7ac0fb8ba14b6e1833562617"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "b1c4ea454c3f17cdc8438b10c9cfc2c1a4d55aa151b7af75e71dab038768b806"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000015",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000014",
+       "value": "0000000000000000",
+       "next": "0000000000000000000000000000000000000000000000000000000000000028"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "7d7d5aa3bacb1fc65a447b772219116689774d3b7ac0fb8ba14b6e1833562617"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "b1c4ea454c3f17cdc8438b10c9cfc2c1a4d55aa151b7af75e71dab038768b806"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000028",
+      "found": true,
+      "total": "18446744073709551615",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000028",
+       "value": "ffffffffffffffff",
+       "next": "000000000000000000000000000000000000000000000000000000000000003c"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "54b263176106f4b745b5a4bae1b7984ccb91c0a65f5ea9d6d27ef0ce8e4ba5df"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "b1c4ea454c3f17cdc8438b10c9cfc2c1a4d55aa151b7af75e71dab038768b806"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000029",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000028",
+       "value": "ffffffffffffffff",
+       "next": "000000000000000000000000000000000000000000000000000000000000003c"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "54b263176106f4b745b5a4bae1b7984ccb91c0a65f5ea9d6d27ef0ce8e4ba5df"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "b1c4ea454c3f17cdc8438b10c9cfc2c1a4d55aa151b7af75e71dab038768b806"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "000000000000000000000000000000000000000000000000000000000000003c",
+      "found": true,
+      "total": "9007199254740993",
+      "leaf": {
+       "key": "000000000000000000000000000000000000000000000000000000000000003c",
+       "value": "0020000000000001",
+       "next": "0000000000000000000000000000000000000000000000000000000000000050"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 1,
+        "sibling": "360efebb1a2ba05b854f39439df78c4df47a958d7c28462c4857ba21e6fa6131"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "368ff2d9165884aad3625c66815d26007f1beb41dca212305fd9bd4d40f03b94"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "000000000000000000000000000000000000000000000000000000000000003d",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "000000000000000000000000000000000000000000000000000000000000003c",
+       "value": "0020000000000001",
+       "next": "0000000000000000000000000000000000000000000000000000000000000050"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 1,
+        "sibling": "360efebb1a2ba05b854f39439df78c4df47a958d7c28462c4857ba21e6fa6131"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "368ff2d9165884aad3625c66815d26007f1beb41dca212305fd9bd4d40f03b94"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000050",
+      "found": true,
+      "total": "18446744073709551536",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000050",
+       "value": "ffffffffffffffb0",
+       "next": "0000000000000000000000000000000000000000000000000000000000000064"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "4864f3c4f6065f88d2f857051656e57c9225952909cb28e2855d56c0f2d37f0b"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "25cae062ae6045cf44f236581397d1339b49b21c68d2c569b6790913b3069117"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "368ff2d9165884aad3625c66815d26007f1beb41dca212305fd9bd4d40f03b94"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000051",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000050",
+       "value": "ffffffffffffffb0",
+       "next": "0000000000000000000000000000000000000000000000000000000000000064"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "4864f3c4f6065f88d2f857051656e57c9225952909cb28e2855d56c0f2d37f0b"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "25cae062ae6045cf44f236581397d1339b49b21c68d2c569b6790913b3069117"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "368ff2d9165884aad3625c66815d26007f1beb41dca212305fd9bd4d40f03b94"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000064",
+      "found": true,
+      "total": "18446744073709551516",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000064",
+       "value": "ffffffffffffff9c",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "74a34ffd843246d19e0e5596ce06481cf67ed49caf460eca976ef4a5eb84c409"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "25cae062ae6045cf44f236581397d1339b49b21c68d2c569b6790913b3069117"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "368ff2d9165884aad3625c66815d26007f1beb41dca212305fd9bd4d40f03b94"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000065",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000064",
+       "value": "ffffffffffffff9c",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "74a34ffd843246d19e0e5596ce06481cf67ed49caf460eca976ef4a5eb84c409"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "25cae062ae6045cf44f236581397d1339b49b21c68d2c569b6790913b3069117"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "368ff2d9165884aad3625c66815d26007f1beb41dca212305fd9bd4d40f03b94"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000064",
+       "value": "ffffffffffffff9c",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "74a34ffd843246d19e0e5596ce06481cf67ed49caf460eca976ef4a5eb84c409"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "25cae062ae6045cf44f236581397d1339b49b21c68d2c569b6790913b3069117"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "368ff2d9165884aad3625c66815d26007f1beb41dca212305fd9bd4d40f03b94"
+       }
+      ]
+     }
+    ],
+    "verified": [
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000001",
+      "total": "0",
+      "digest": "ccc98ff4745ccf92b521d15356811793696e223498eccb3512af7fbf7cc4a68a03",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "total": "0",
+      "digest": "ccc98ff4745ccf92b521d15356811793696e223498eccb3512af7fbf7cc4a68a03",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000015",
+      "total": "0",
+      "digest": "ccc98ff4745ccf92b521d15356811793696e223498eccb3512af7fbf7cc4a68a03",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000028",
+      "total": "18446744073709551615",
+      "digest": "ccc98ff4745ccf92b521d15356811793696e223498eccb3512af7fbf7cc4a68a03",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000029",
+      "total": "0",
+      "digest": "ccc98ff4745ccf92b521d15356811793696e223498eccb3512af7fbf7cc4a68a03",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "000000000000000000000000000000000000000000000000000000000000003c",
+      "total": "9007199254740993",
+      "digest": "ccc98ff4745ccf92b521d15356811793696e223498eccb3512af7fbf7cc4a68a03",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "000000000000000000000000000000000000000000000000000000000000003d",
+      "total": "0",
+      "digest": "ccc98ff4745ccf92b521d15356811793696e223498eccb3512af7fbf7cc4a68a03",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000050",
+      "total": "18446744073709551536",
+      "digest": "ccc98ff4745ccf92b521d15356811793696e223498eccb3512af7fbf7cc4a68a03",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000051",
+      "total": "0",
+      "digest": "ccc98ff4745ccf92b521d15356811793696e223498eccb3512af7fbf7cc4a68a03",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000064",
+      "total": "18446744073709551516",
+      "digest": "ccc98ff4745ccf92b521d15356811793696e223498eccb3512af7fbf7cc4a68a03",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000065",
+      "total": "0",
+      "digest": "ccc98ff4745ccf92b521d15356811793696e223498eccb3512af7fbf7cc4a68a03",
+      "height": 3
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+      "total": "0",
+      "digest": "ccc98ff4745ccf92b521d15356811793696e223498eccb3512af7fbf7cc4a68a03",
+      "height": 3
+     }
+    ]
+   },
+   {
+    "entries": [
+     {
+      "key": "000000000000000000000000000000000000000000000000000000000000003c",
+      "value": "0020000000000001"
+     },
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "value": "0000000000000000"
+     },
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000028",
+      "value": "ffffffffffffffff"
+     },
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000078",
+      "value": "ffffffffffffff88"
+     },
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000064",
+      "value": "ffffffffffffff9c"
+     },
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000050",
+      "value": "ffffffffffffffb0"
+     },
+     {
+      "key": "000000000000000000000000000000000000000000000000000000000000008c",
+      "value": "ffffffffffffff74"
+     },
+     {
+      "key": "00000000000000000000000000000000000000000000000000000000000000a0",
+      "value": "ffffffffffffff60"
+     },
+     {
+      "key": "00000000000000000000000000000000000000000000000000000000000000b4",
+      "value": "ffffffffffffff4c"
+     },
+     {
+      "key": "00000000000000000000000000000000000000000000000000000000000000c8",
+      "value": "ffffffffffffff38"
+     }
+    ],
+    "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+    "height": 4,
+    "size": 10,
+    "r5_hex": "647221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904032000",
+    "proofs": [
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000001",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000000",
+       "value": "",
+       "next": "0000000000000000000000000000000000000000000000000000000000000014"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "54b263176106f4b745b5a4bae1b7984ccb91c0a65f5ea9d6d27ef0ce8e4ba5df"
+       },
+       {
+        "dir": "L",
+        "balance": -1,
+        "sibling": "7d7d5aa3bacb1fc65a447b772219116689774d3b7ac0fb8ba14b6e1833562617"
+       },
+       {
+        "dir": "L",
+        "balance": 1,
+        "sibling": "39b974cc78c7335b087602662fb12809711b5a9accafaabeb5e21d5ab777b0d6"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "found": true,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000014",
+       "value": "0000000000000000",
+       "next": "0000000000000000000000000000000000000000000000000000000000000028"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       },
+       {
+        "dir": "L",
+        "balance": -1,
+        "sibling": "7d7d5aa3bacb1fc65a447b772219116689774d3b7ac0fb8ba14b6e1833562617"
+       },
+       {
+        "dir": "L",
+        "balance": 1,
+        "sibling": "39b974cc78c7335b087602662fb12809711b5a9accafaabeb5e21d5ab777b0d6"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000015",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000014",
+       "value": "0000000000000000",
+       "next": "0000000000000000000000000000000000000000000000000000000000000028"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       },
+       {
+        "dir": "L",
+        "balance": -1,
+        "sibling": "7d7d5aa3bacb1fc65a447b772219116689774d3b7ac0fb8ba14b6e1833562617"
+       },
+       {
+        "dir": "L",
+        "balance": 1,
+        "sibling": "39b974cc78c7335b087602662fb12809711b5a9accafaabeb5e21d5ab777b0d6"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000028",
+      "found": true,
+      "total": "18446744073709551615",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000028",
+       "value": "ffffffffffffffff",
+       "next": "000000000000000000000000000000000000000000000000000000000000003c"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": -1,
+        "sibling": "1f79e6f950cec4e6ce5eaf928cc281b3c29014ea1799e0aab7a36f1094943b9e"
+       },
+       {
+        "dir": "L",
+        "balance": 1,
+        "sibling": "39b974cc78c7335b087602662fb12809711b5a9accafaabeb5e21d5ab777b0d6"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000029",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000028",
+       "value": "ffffffffffffffff",
+       "next": "000000000000000000000000000000000000000000000000000000000000003c"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": -1,
+        "sibling": "1f79e6f950cec4e6ce5eaf928cc281b3c29014ea1799e0aab7a36f1094943b9e"
+       },
+       {
+        "dir": "L",
+        "balance": 1,
+        "sibling": "39b974cc78c7335b087602662fb12809711b5a9accafaabeb5e21d5ab777b0d6"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "000000000000000000000000000000000000000000000000000000000000003c",
+      "found": true,
+      "total": "9007199254740993",
+      "leaf": {
+       "key": "000000000000000000000000000000000000000000000000000000000000003c",
+       "value": "0020000000000001",
+       "next": "0000000000000000000000000000000000000000000000000000000000000050"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "74a34ffd843246d19e0e5596ce06481cf67ed49caf460eca976ef4a5eb84c409"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "9c67a8b8cd5673e11750dbeb3b7fd4a7febc9ec4b1cf9175f047b58677446243"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "dd05b43d2205d2cab32a7c84d0993f0ab5c864b8ee97c9e5334da3521546b449"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "000000000000000000000000000000000000000000000000000000000000003d",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "000000000000000000000000000000000000000000000000000000000000003c",
+       "value": "0020000000000001",
+       "next": "0000000000000000000000000000000000000000000000000000000000000050"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "74a34ffd843246d19e0e5596ce06481cf67ed49caf460eca976ef4a5eb84c409"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "9c67a8b8cd5673e11750dbeb3b7fd4a7febc9ec4b1cf9175f047b58677446243"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "dd05b43d2205d2cab32a7c84d0993f0ab5c864b8ee97c9e5334da3521546b449"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000050",
+      "found": true,
+      "total": "18446744073709551536",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000050",
+       "value": "ffffffffffffffb0",
+       "next": "0000000000000000000000000000000000000000000000000000000000000064"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "25cae062ae6045cf44f236581397d1339b49b21c68d2c569b6790913b3069117"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "9c67a8b8cd5673e11750dbeb3b7fd4a7febc9ec4b1cf9175f047b58677446243"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "dd05b43d2205d2cab32a7c84d0993f0ab5c864b8ee97c9e5334da3521546b449"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000051",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000050",
+       "value": "ffffffffffffffb0",
+       "next": "0000000000000000000000000000000000000000000000000000000000000064"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "25cae062ae6045cf44f236581397d1339b49b21c68d2c569b6790913b3069117"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "9c67a8b8cd5673e11750dbeb3b7fd4a7febc9ec4b1cf9175f047b58677446243"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "dd05b43d2205d2cab32a7c84d0993f0ab5c864b8ee97c9e5334da3521546b449"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000064",
+      "found": true,
+      "total": "18446744073709551516",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000064",
+       "value": "ffffffffffffff9c",
+       "next": "0000000000000000000000000000000000000000000000000000000000000078"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "5baccb479244c0868acc144d52263e98f05c174ea83ae0e0aeb649902860c852"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "8fd63724667cbf80aa66c5a4bbd9ab8ec628996d4d8d526a8e66d6d4b22605ac"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "dd05b43d2205d2cab32a7c84d0993f0ab5c864b8ee97c9e5334da3521546b449"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000065",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000064",
+       "value": "ffffffffffffff9c",
+       "next": "0000000000000000000000000000000000000000000000000000000000000078"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "5baccb479244c0868acc144d52263e98f05c174ea83ae0e0aeb649902860c852"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "8fd63724667cbf80aa66c5a4bbd9ab8ec628996d4d8d526a8e66d6d4b22605ac"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "dd05b43d2205d2cab32a7c84d0993f0ab5c864b8ee97c9e5334da3521546b449"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000078",
+      "found": true,
+      "total": "18446744073709551496",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000078",
+       "value": "ffffffffffffff88",
+       "next": "000000000000000000000000000000000000000000000000000000000000008c"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "d8a5c5c357e31ce04a23d21bc569bd78a742effc9ec83dc306d31ae7f27878b6"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "8fd63724667cbf80aa66c5a4bbd9ab8ec628996d4d8d526a8e66d6d4b22605ac"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "dd05b43d2205d2cab32a7c84d0993f0ab5c864b8ee97c9e5334da3521546b449"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000079",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000078",
+       "value": "ffffffffffffff88",
+       "next": "000000000000000000000000000000000000000000000000000000000000008c"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "d8a5c5c357e31ce04a23d21bc569bd78a742effc9ec83dc306d31ae7f27878b6"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "8fd63724667cbf80aa66c5a4bbd9ab8ec628996d4d8d526a8e66d6d4b22605ac"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "dd05b43d2205d2cab32a7c84d0993f0ab5c864b8ee97c9e5334da3521546b449"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "000000000000000000000000000000000000000000000000000000000000008c",
+      "found": true,
+      "total": "18446744073709551476",
+      "leaf": {
+       "key": "000000000000000000000000000000000000000000000000000000000000008c",
+       "value": "ffffffffffffff74",
+       "next": "00000000000000000000000000000000000000000000000000000000000000a0"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "cb47d23bb20692ec3f511f5d1c8e80f39b0b5e3638342d671ce17b6698408032"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "e0a91b47fc7d93b61467d3b633033826f5b5fd343bc54fc1fcba437f2c74eb6e"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "06391516486908d70dc5d73ff276e36bfdcd50bbad43d1b9e59cd7baa9f46bf8"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "000000000000000000000000000000000000000000000000000000000000008d",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "000000000000000000000000000000000000000000000000000000000000008c",
+       "value": "ffffffffffffff74",
+       "next": "00000000000000000000000000000000000000000000000000000000000000a0"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "cb47d23bb20692ec3f511f5d1c8e80f39b0b5e3638342d671ce17b6698408032"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "e0a91b47fc7d93b61467d3b633033826f5b5fd343bc54fc1fcba437f2c74eb6e"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "06391516486908d70dc5d73ff276e36bfdcd50bbad43d1b9e59cd7baa9f46bf8"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "00000000000000000000000000000000000000000000000000000000000000a0",
+      "found": true,
+      "total": "18446744073709551456",
+      "leaf": {
+       "key": "00000000000000000000000000000000000000000000000000000000000000a0",
+       "value": "ffffffffffffff60",
+       "next": "00000000000000000000000000000000000000000000000000000000000000b4"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "435a13c0d3e30110bddff93338f72baf0150b3395b6729987aaf44b7fda2dd57"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "e0a91b47fc7d93b61467d3b633033826f5b5fd343bc54fc1fcba437f2c74eb6e"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "06391516486908d70dc5d73ff276e36bfdcd50bbad43d1b9e59cd7baa9f46bf8"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "00000000000000000000000000000000000000000000000000000000000000a1",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "00000000000000000000000000000000000000000000000000000000000000a0",
+       "value": "ffffffffffffff60",
+       "next": "00000000000000000000000000000000000000000000000000000000000000b4"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "435a13c0d3e30110bddff93338f72baf0150b3395b6729987aaf44b7fda2dd57"
+       },
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "e0a91b47fc7d93b61467d3b633033826f5b5fd343bc54fc1fcba437f2c74eb6e"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "06391516486908d70dc5d73ff276e36bfdcd50bbad43d1b9e59cd7baa9f46bf8"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "00000000000000000000000000000000000000000000000000000000000000b4",
+      "found": true,
+      "total": "18446744073709551436",
+      "leaf": {
+       "key": "00000000000000000000000000000000000000000000000000000000000000b4",
+       "value": "ffffffffffffff4c",
+       "next": "00000000000000000000000000000000000000000000000000000000000000c8"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "43f74fbc9bda8b4653753a1fe91cb1a4ab45a323e48586cd6c869fbd8cc238b4"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "d5e62c3da2b13a534edff9990bf1c16bf5cfda06ff632a4760a826cf9cf46e01"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "06391516486908d70dc5d73ff276e36bfdcd50bbad43d1b9e59cd7baa9f46bf8"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "00000000000000000000000000000000000000000000000000000000000000b5",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "00000000000000000000000000000000000000000000000000000000000000b4",
+       "value": "ffffffffffffff4c",
+       "next": "00000000000000000000000000000000000000000000000000000000000000c8"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "43f74fbc9bda8b4653753a1fe91cb1a4ab45a323e48586cd6c869fbd8cc238b4"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "d5e62c3da2b13a534edff9990bf1c16bf5cfda06ff632a4760a826cf9cf46e01"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "06391516486908d70dc5d73ff276e36bfdcd50bbad43d1b9e59cd7baa9f46bf8"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "00000000000000000000000000000000000000000000000000000000000000c8",
+      "found": true,
+      "total": "18446744073709551416",
+      "leaf": {
+       "key": "00000000000000000000000000000000000000000000000000000000000000c8",
+       "value": "ffffffffffffff38",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "95a94e429fd7d656af833e051998fa4e117da4470b1c71cad46fb8a43ab7123d"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "d5e62c3da2b13a534edff9990bf1c16bf5cfda06ff632a4760a826cf9cf46e01"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "06391516486908d70dc5d73ff276e36bfdcd50bbad43d1b9e59cd7baa9f46bf8"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "00000000000000000000000000000000000000000000000000000000000000c9",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "00000000000000000000000000000000000000000000000000000000000000c8",
+       "value": "ffffffffffffff38",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "95a94e429fd7d656af833e051998fa4e117da4470b1c71cad46fb8a43ab7123d"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "d5e62c3da2b13a534edff9990bf1c16bf5cfda06ff632a4760a826cf9cf46e01"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "06391516486908d70dc5d73ff276e36bfdcd50bbad43d1b9e59cd7baa9f46bf8"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "00000000000000000000000000000000000000000000000000000000000000c8",
+       "value": "ffffffffffffff38",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "95a94e429fd7d656af833e051998fa4e117da4470b1c71cad46fb8a43ab7123d"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "d5e62c3da2b13a534edff9990bf1c16bf5cfda06ff632a4760a826cf9cf46e01"
+       },
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "06391516486908d70dc5d73ff276e36bfdcd50bbad43d1b9e59cd7baa9f46bf8"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "e3937c43c2f396c9a0ab5a6c3ec4e16942e5afa6a90f61210186b7c6e9786fac"
+       }
+      ]
+     }
+    ],
+    "verified": [
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000001",
+      "total": "0",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "total": "0",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000015",
+      "total": "0",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000028",
+      "total": "18446744073709551615",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000029",
+      "total": "0",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "000000000000000000000000000000000000000000000000000000000000003c",
+      "total": "9007199254740993",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "000000000000000000000000000000000000000000000000000000000000003d",
+      "total": "0",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000050",
+      "total": "18446744073709551536",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000051",
+      "total": "0",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000064",
+      "total": "18446744073709551516",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000065",
+      "total": "0",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000078",
+      "total": "18446744073709551496",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000079",
+      "total": "0",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "000000000000000000000000000000000000000000000000000000000000008c",
+      "total": "18446744073709551476",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "000000000000000000000000000000000000000000000000000000000000008d",
+      "total": "0",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "00000000000000000000000000000000000000000000000000000000000000a0",
+      "total": "18446744073709551456",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "00000000000000000000000000000000000000000000000000000000000000a1",
+      "total": "0",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "00000000000000000000000000000000000000000000000000000000000000b4",
+      "total": "18446744073709551436",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "00000000000000000000000000000000000000000000000000000000000000b5",
+      "total": "0",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "00000000000000000000000000000000000000000000000000000000000000c8",
+      "total": "18446744073709551416",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "00000000000000000000000000000000000000000000000000000000000000c9",
+      "total": "0",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+      "total": "0",
+      "digest": "7221900f359de7cb25d8a0c7b67b204726df71c392d9c25560955bf87490fe8904",
+      "height": 4
+     }
+    ]
+   },
+   {
+    "entries": [
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "value": "0000000000000000"
+     },
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000028",
+      "value": "ffffffffffffffff"
+     },
+     {
+      "key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "value": "0000000000000000"
+     }
+    ],
+    "digest": "ab89d36b56736f1b14fc1b4aef21b52fa8c839cd0ca906e8e27445d1ae570f8102",
+    "height": 2,
+    "size": 2,
+    "r5_hex": "64ab89d36b56736f1b14fc1b4aef21b52fa8c839cd0ca906e8e27445d1ae570f8102032000",
+    "proofs": [
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000001",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000000",
+       "value": "",
+       "next": "0000000000000000000000000000000000000000000000000000000000000014"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 1,
+        "sibling": "33834eec1de692d2f5eb54c4bd7115463e520d025d73ed3c2357485d786d27aa"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "found": true,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000014",
+       "value": "0000000000000000",
+       "next": "0000000000000000000000000000000000000000000000000000000000000028"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "616da5b8c1cdac19a03ec41b3b75854387822b21479f9318b8b20795e13962b6"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000015",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000014",
+       "value": "0000000000000000",
+       "next": "0000000000000000000000000000000000000000000000000000000000000028"
+      },
+      "steps": [
+       {
+        "dir": "L",
+        "balance": 0,
+        "sibling": "616da5b8c1cdac19a03ec41b3b75854387822b21479f9318b8b20795e13962b6"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000028",
+      "found": true,
+      "total": "18446744073709551615",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000028",
+       "value": "ffffffffffffffff",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "54b263176106f4b745b5a4bae1b7984ccb91c0a65f5ea9d6d27ef0ce8e4ba5df"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000029",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000028",
+       "value": "ffffffffffffffff",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "54b263176106f4b745b5a4bae1b7984ccb91c0a65f5ea9d6d27ef0ce8e4ba5df"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       }
+      ]
+     },
+     {
+      "protocol": "valun-avl-proof/1",
+      "query_key": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+      "found": false,
+      "total": "0",
+      "leaf": {
+       "key": "0000000000000000000000000000000000000000000000000000000000000028",
+       "value": "ffffffffffffffff",
+       "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "steps": [
+       {
+        "dir": "R",
+        "balance": 0,
+        "sibling": "54b263176106f4b745b5a4bae1b7984ccb91c0a65f5ea9d6d27ef0ce8e4ba5df"
+       },
+       {
+        "dir": "R",
+        "balance": 1,
+        "sibling": "60656006d838f3f7baaecfabfac7ba013f7bfc8888a1e2e5cb1ced2f718f4552"
+       }
+      ]
+     }
+    ],
+    "verified": [
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000001",
+      "total": "0",
+      "digest": "ab89d36b56736f1b14fc1b4aef21b52fa8c839cd0ca906e8e27445d1ae570f8102",
+      "height": 2
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000014",
+      "total": "0",
+      "digest": "ab89d36b56736f1b14fc1b4aef21b52fa8c839cd0ca906e8e27445d1ae570f8102",
+      "height": 2
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000015",
+      "total": "0",
+      "digest": "ab89d36b56736f1b14fc1b4aef21b52fa8c839cd0ca906e8e27445d1ae570f8102",
+      "height": 2
+     },
+     {
+      "valid": true,
+      "found": true,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000028",
+      "total": "18446744073709551615",
+      "digest": "ab89d36b56736f1b14fc1b4aef21b52fa8c839cd0ca906e8e27445d1ae570f8102",
+      "height": 2
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "0000000000000000000000000000000000000000000000000000000000000029",
+      "total": "0",
+      "digest": "ab89d36b56736f1b14fc1b4aef21b52fa8c839cd0ca906e8e27445d1ae570f8102",
+      "height": 2
+     },
+     {
+      "valid": true,
+      "found": false,
+      "query_key": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe",
+      "total": "0",
+      "digest": "ab89d36b56736f1b14fc1b4aef21b52fa8c839cd0ca906e8e27445d1ae570f8102",
+      "height": 2
+     }
+    ]
+   }
+  ],
   "digest": [
    [
     [],

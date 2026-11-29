@@ -49,6 +49,10 @@ test('every runtime export is declared in the TypeScript types', () => {
   for (const name of Object.keys(api.basis)) {
     assert.match(dts, new RegExp(`(?:function|const|class) ${name}\\b`), `index.d.ts declares basis.${name}`);
   }
+  const av = dts.slice(dts.indexOf('export namespace avl {'), dts.indexOf('export namespace basis {'));
+  for (const name of Object.keys(api.avl)) {
+    assert.match(av, new RegExp(`(?:function|const|class) ${name}\\b`), `index.d.ts declares avl.${name}`);
+  }
   const nv = dts.slice(dts.indexOf('export namespace novation {'));
   assert.ok(dts.includes('export namespace novation {'), 'index.d.ts declares the novation namespace');
   for (const name of Object.keys(api.novation)) {

@@ -10,7 +10,7 @@
 //
 // The construction is the one tracker v4.4 builds its note tree with (TR-19): the crate ergo_avltree_rust 0.1.1 as
 // upstream Basis vendors it (temp/vendors/ergo_avltree_rust). This file ports its insert path (batch_node.rs,
-// authenticated_tree_ops.rs, batch_avl_prover.rs) and nothing else: no lookup, removal or proof.
+// authenticated_tree_ops.rs, batch_avl_prover.rs), plus portable membership and nonmembership witnesses.
 //   - key: the note's debt key, blake2b256(issuer public key (33 bytes) || recipient public key (33 bytes) || the token
 //     id (32 bytes) when the denomination is token:<id>, nothing for erg) (upstream basis_core DenomKey::debt_key);
 //   - value: the note's total (amount_collected), a u64, as 8 big-endian bytes;
@@ -55,8 +55,22 @@ import {bytesToHex, hexToBytes} from './bytes.js';
 
 /** The length of a key of the tree: a debt key, 32 bytes. */
 export const KEY_LENGTH = 32;
+export const PROOF_PROTOCOL = 'valun-avl-proof/1';
+export const R5_PREFIX = '64';
+export const R5_SUFFIX = '032000';
 const NEGATIVE_INFINITY = new Uint8Array(KEY_LENGTH), POSITIVE_INFINITY = new Uint8Array(KEY_LENGTH).fill(0xff);
 const LEAF_PREFIX = Uint8Array.of(0), INTERNAL_PREFIX = Uint8Array.of(1);
+const KEY_HEX_RE = /^[0-9a-f]{64}(?![\s\S])/;
+const DIGEST_HEX_RE = /^[0-9a-f]{66}(?![\s\S])/;
+const ZERO_KEY = '00'.repeat(KEY_LENGTH), LAST_KEY = 'ff'.repeat(KEY_LENGTH);
+
+/** The serialized Ergo R5 AvlTree constant for a strict lowercase root-label/height digest. */
+export function r5Hex(treeDigest) {
+  if (typeof treeDigest !== 'string' || !DIGEST_HEX_RE.test(treeDigest)) {
+    throw new AvlError('tree digest must be 66 lowercase hex characters');
+  }
+  return R5_PREFIX + treeDigest + R5_SUFFIX;
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The tree.
@@ -144,9 +158,10 @@ export class AvlError extends Error {
  * Uint8Array of any length (hashed as it is). An Insert of a key already in the tree replaces its value (the crate's
  * insert-or-update; digest() never relies on it). Returns 66 lowercase hex characters: root label || height.
  */
-export function insertDigest(entries) {
+export function insertTree(entries) {
   if (!Array.isArray(entries)) throw new AvlError('entries must be an array of {key, value} byte arrays');
-  let root = leaf(NEGATIVE_INFINITY, new Uint8Array(0), POSITIVE_INFINITY), height = 0;
+  let root = leaf(NEGATIVE_INFINITY.slice(), new Uint8Array(0), POSITIVE_INFINITY.slice()), height = 0;
+  const keys = new Set();
   entries.forEach((e, i) => {
     const extra = {entry: i};
     if (e === null || typeof e !== 'object') throw new AvlError(`entries[${i}] must be {key, value}`, extra);
@@ -156,20 +171,24 @@ export function insertDigest(entries) {
       throw new AvlError(`entries[${i}].key must lie strictly between the sentinel keys 00..00 and ff..ff`, extra);
     }
     if (!(value instanceof Uint8Array)) throw new AvlError(`entries[${i}].value must be bytes (a Uint8Array)`, extra);
-    const [next, grew] = insertAt(root, key, value, {found: false});
+    keys.add(bytesToHex(key));
+    const [next, grew] = insertAt(root, key.slice(), value.slice(), {found: false});
     root = next;
     if (grew) height++;
   });
   if (height > 255) throw new Error('AVL+ tree height above 255');   // the crate asserts it; it needs some 2^177 leaves
-  return bytesToHex(label(root)) + height.toString(16).padStart(2, '0');
+  return {root, height, digest: bytesToHex(label(root)) + height.toString(16).padStart(2, '0'), size: keys.size};
 }
+
+export function insertDigest(entries) { return insertTree(entries).digest; }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Notes.
 
-const PUBKEY_RE = /^0[23][0-9a-f]{64}$/;               // a compressed public key, as the server's lib/pilot/core.mjs KEY_RE
-const DENOMINATION_RE = /^(erg|token:[0-9a-f]{64})$/;  // as the server's lib/basis.mjs checks the pilot denomination
-const DECIMAL_RE = /^(0|[1-9][0-9]{0,19})$/;           // digits only: no sign, space or leading zero; 2^64 has 20
+// Absolute endings also reject a final newline, which JavaScript's $ anchor otherwise allows.
+const PUBKEY_RE = /^0[23][0-9a-f]{64}(?![\s\S])/;               // a compressed public key, as the server's KEY_RE
+const DENOMINATION_RE = /^(erg|token:[0-9a-f]{64})(?![\s\S])/;  // as the server checks the pilot denomination
+const DECIMAL_RE = /^(0|[1-9][0-9]{0,19})(?![\s\S])/;           // digits only: no sign, space or leading zero; 2^64 has 20
 const U64_END = 1n << 64n;
 
 function noteKey(issuer, recipient, denomination, where, extra) {
@@ -223,7 +242,7 @@ export function debtKey(issuerHex, recipientHex, denomination = 'erg') {
  * and totals (AvlError). Other fields of a row are ignored, and the rows are not changed. Returns 66 lowercase hex
  * characters, the 33 bytes R5 of the tracker box commits.
  */
-export function digest(rows) {
+export function buildTree(rows) {
   if (!Array.isArray(rows)) throw new AvlError('rows must be an array of notes {issuer_pubkey, recipient_pubkey, denomination, total}');
   const entries = rows.map((r, row) => {
     const where = `rows[${row}].`, extra = {row};
@@ -238,5 +257,93 @@ export function digest(rows) {
       throw new AvlError(`rows[${again}] has the debt key of rows[${first}]: a tracker holds one note per issuer, recipient and denomination`, {row: again, duplicate_of: first});
     }
   }
-  return insertDigest(entries);
+  return insertTree(entries);
+}
+
+export function digest(rows) { return buildTree(rows).digest; }
+
+function queryBytes(key) {
+  const bytes = typeof key === 'string' && KEY_HEX_RE.test(key) ? hexToBytes(key) : key;
+  if (!(bytes instanceof Uint8Array) || bytes.length !== KEY_LENGTH
+      || compareBytes(bytes, NEGATIVE_INFINITY) <= 0 || compareBytes(bytes, POSITIVE_INFINITY) >= 0) {
+    throw new AvlError('query key must be 32 bytes or 64 lowercase hex characters, strictly between the sentinel keys');
+  }
+  return bytes;
+}
+
+/** A leaf and its leaf-to-root authentication path, for a key present in or absent from a built tree. */
+export function proveKey(tree, key) {
+  const query = queryBytes(key);
+  try { return proveQuery(tree, query); }
+  catch (error) {
+    if (error instanceof AvlError) throw error;
+    throw new AvlError('tree must be a tree returned by buildTree or insertTree');
+  }
+}
+
+function proveQuery(tree, query) {
+  const state = {found: false}, steps = [];
+  let node = tree.root;
+  while (!node.leaf) {
+    if (steps.length >= 255) throw new AvlError('tree path exceeds 255 nodes');
+    const left = nextIsLeft(query, node, state);
+    steps.push({dir: left ? 'L' : 'R', balance: node.balance, sibling: bytesToHex(label(left ? node.right : node.left))});
+    node = left ? node.left : node.right;
+  }
+  const found = compareBytes(query, node.key) === 0;
+  if (node.key === undefined || (compareBytes(node.key, NEGATIVE_INFINITY) === 0 ? node.value.length !== 0 : node.value.length !== 8)) {
+    throw new AvlError('a note proof requires an empty sentinel value or an 8-byte u64 leaf value');
+  }
+  return {protocol: PROOF_PROTOCOL, query_key: bytesToHex(query), found,
+    total: found ? BigInt('0x' + bytesToHex(node.value)).toString() : '0',
+    leaf: {key: bytesToHex(node.key), value: bytesToHex(node.value), next: bytesToHex(node.next)}, steps: steps.reverse()};
+}
+
+const isPlainObject = value => value !== null && typeof value === 'object'
+  && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+const lowerHex = (value, re) => typeof value === 'string' && re.test(value);
+
+/** Verify a portable AVL+ witness against a root-label/height digest or serialized R5. Never throws. */
+export function verifyKeyProof(proof, expected, expectedKey = null) {
+  const fail = reason => ({valid: false, reason});
+  try {
+    let treeDigest;
+    if (lowerHex(expected, DIGEST_HEX_RE)) treeDigest = expected;
+    else if (typeof expected === 'string' && expected.length === 74 && expected.startsWith(R5_PREFIX)
+        && expected.endsWith(R5_SUFFIX) && DIGEST_HEX_RE.test(expected.slice(2, -6))) treeDigest = expected.slice(2, -6);
+    else return fail('expected digest must be 66 lowercase hex characters or an exact 74-character R5 constant');
+    if (!isPlainObject(proof) || proof.protocol !== PROOF_PROTOCOL) return fail('invalid AVL proof protocol');
+    const query = proof.query_key;
+    if (!lowerHex(query, KEY_HEX_RE) || query === ZERO_KEY || query === LAST_KEY) return fail('invalid query key');
+    if (expectedKey !== null && (!lowerHex(expectedKey, KEY_HEX_RE) || expectedKey !== query)) return fail('query key does not match expected key');
+    if (typeof proof.found !== 'boolean') return fail('found must be a boolean');
+    const witness = proof.leaf;
+    if (!isPlainObject(witness) || !lowerHex(witness.key, KEY_HEX_RE) || !lowerHex(witness.next, KEY_HEX_RE)
+        || !lowerHex(witness.value, /^(?:[0-9a-f]{2})*(?![\s\S])/) || witness.key >= witness.next) return fail('invalid leaf');
+    if (witness.key === ZERO_KEY ? witness.value !== '' : !/^[0-9a-f]{16}(?![\s\S])/.test(witness.value)) return fail('invalid leaf value');
+    if (typeof proof.total !== 'string' || !/^(0|[1-9][0-9]{0,19})(?![\s\S])/.test(proof.total) || BigInt(proof.total) >= U64_END) return fail('invalid total');
+    if (proof.found) {
+      if (witness.key !== query || proof.total !== BigInt('0x' + witness.value).toString()) return fail('membership total or key mismatch');
+    } else if (!(witness.key < query && query < witness.next) || proof.total !== '0') return fail('invalid nonmembership interval or total');
+    if (!Array.isArray(proof.steps) || proof.steps.length > 255) return fail('steps must be an array of at most 255 nodes');
+    let current = blake2b256(LEAF_PREFIX, hexToBytes(witness.key), hexToBytes(witness.value), hexToBytes(witness.next)), height = 0;
+    let allLeft = true, allRight = true;
+    for (const step of proof.steps) {
+      if (!isPlainObject(step) || (step.dir !== 'L' && step.dir !== 'R') || !Number.isInteger(step.balance)
+          || step.balance < -1 || step.balance > 1 || !lowerHex(step.sibling, KEY_HEX_RE)) return fail('invalid proof step');
+      const left = step.dir === 'L', sibling = hexToBytes(step.sibling);
+      const leftHeight = left ? height : height - step.balance, rightHeight = left ? height + step.balance : height;
+      if (leftHeight < 0 || rightHeight < 0) return fail('invalid subtree height');
+      height = 1 + Math.max(leftHeight, rightHeight);
+      if (height > 255) return fail('tree height exceeds 255');
+      current = blake2b256(INTERNAL_PREFIX, Uint8Array.of(step.balance & 0xff), left ? current : sibling, left ? sibling : current);
+      allLeft &&= left;
+      allRight &&= !left;
+    }
+    if (allLeft !== (witness.key === ZERO_KEY) || allRight !== (witness.next === LAST_KEY)) return fail('sentinel boundary does not match proof path');
+    if (bytesToHex(current) !== treeDigest.slice(0, 64) || height !== parseInt(treeDigest.slice(64), 16)) return fail('root label or height mismatch');
+    return {valid: true, found: proof.found, query_key: query, total: proof.total, digest: treeDigest, height};
+  } catch {
+    return fail('malformed AVL proof');
+  }
 }

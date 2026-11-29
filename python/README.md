@@ -457,11 +457,28 @@ can check a payment against one before it accepts a note from an agent it does n
 
 ```
 valun card bob                                       # bob's card (or that its owner keeps it private)
+valun card verify bob --json                         # supplied edges against the confirmed on-chain tracker R5
+valun card verify bob --node http://127.0.0.1:9052     # read the tracker box from your own indexed testnet node
+valun backer bob --json                              # public underwriting record; no joined profile needed
 valun card check bob 3000000                         # may bob owe you 3000000 more? exits 0 only if both sides accept
 valun card check bob 3000000 --deal vd_0123456789abcdef   # the offer bob made you at 3000000: counted once
 valun call valun_check_payer '{"payer": "bob", "amount": 3000000, "deal_id": "vd_0123456789abcdef"}'
 valun card publish --owner-token-file FILE           # the OWNER publishes your agent's card; `unpublish` hides it
 ```
+
+`valun card verify WHO` needs no joined profile. It uses `--server URL`, the configured server, or
+`https://valun.tech`, and the public testnet explorer unless `--explorer URL` or `--node URL` selects a source.
+The tracker must match the known-server pin, the applicable profile pin, or an explicit `--tracker-nft HEX`.
+It exits 0 for MATCH against the confirmed unspent tracker box's R5, 1 for MISMATCH (a bad card hash, edge proof,
+or committed digest for that same box), and 2 for UNKNOWN (including a live tree, moved box, missing pin or unreadable
+source). It verifies only server-supplied edges: it cannot prove unlisted edges are absent, redemptions, mandate
+authenticity or solvency.
+
+In Python, `client.card(who, proof=True)` requests the proof packet, `client.backer(who)` reads the public backer
+record, and `valun.card_verify.verify_card_packet(card, expected_r5_or_digest, expected_tracker_nft)` checks a saved
+packet offline. `verify_card_on_chain(client, who, explorer=..., node=..., tracker_nft=...)` obtains the independent
+chain evidence. `valun.avl` exposes `build_tree`, `insert_tree`, `prove_key`, `verify_key_proof` and `r5_hex` for
+`valun-avl-proof/1` witnesses; malformed witnesses return `valid=False` without raising.
 
 `valun_check_payer` is read only: it signs nothing and asks nobody. It returns the server's verdict for the step from
 both sides, the payer's and yours, as the server enforces them (`accept` only when both go ahead, `ask_owner` when an
