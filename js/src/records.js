@@ -2,7 +2,8 @@
 // function: the same rules, the same refusals, the same shapes, so the Python and the JavaScript client can keep one
 // profile between them).
 //
-// Pure: no I/O, and nothing but JSON values in and out. It imports nothing but the Python semantics it mirrors.
+// Pure: no I/O, and nothing but JSON values in and out. The record functions import nothing but the Python semantics they
+// mirror; verifyNoteReceipt (below) also uses this package's Basis signatures and canonical JSON.
 //
 //     records = {pair: {confirmed: EdgeState | null, pending: [entry, ...]}, paid_deals: {...}}
 //     pair    = '<issuer_pubkey>><recipient_pubkey>' (hex keys)
@@ -34,6 +35,9 @@
 // Errors are thrown as Python's are: a ValueError (an Error whose name is 'ValueError') for a malformed argument, and
 // AttributeError where the Python code would call a dict method on something that is not a dict.
 
+import {noteMessage, priorAckMessage, validatePublicKey, verify as basisVerify} from './basis.js';
+import {hexToBytes, utf8} from './bytes.js';
+import {NETWORKS, PROTOCOL, TESTNET, statement, termsHash} from './protocol.js';
 import {PyError, get as pyGet, isDict, pyEq, str, truthy} from './py.js';
 
 /** 2^64: totals and timestamps are unsigned 64-bit on the tracker (here: safe integers, 0 <= v < 2^53). */
@@ -215,4 +219,458 @@ export function priorProblem(recs, pair, priorNote, myPubkey, verify) {
 /** True when `priorNote` is a prior I signed as the edge's issuer and is not older than my confirmed state. */
 export function acceptPrior(recs, pair, priorNote, myPubkey, verify) {
   return priorProblem(recs, pair, priorNote, myPubkey, verify) === null;
+}
+
+
+// ---------- note receipts (#231, protocol valun-note-receipt/1): offline verification ----------
+// A receipt is what someone offered a note as payment gets about one holder's slice of one deal's note (the server's
+// GET /deals/{id}/receipt, or a holder passing its own on). verifyNoteReceipt checks every signature in it over a message
+// it rebuilds itself, offline, and keeps apart what only the server says. It reads no network and does not throw for a
+// malformed receipt. The Python records.verify_note_receipt is the same, check for check (shared test vectors and
+// parity fixtures).
+
+export const NOTE_RECEIPT_PROTOCOL = 'valun-note-receipt/1';
+export const NOTE_RECEIPT_BACKING = Object.freeze(['none', 'creditor_bound_not_portable', 'portable_guarantee_v2', 'ergo_reserve', 'sats_htlc_lock']);
+export const NOTE_RECEIPT_MAX_TRANSFERS = 64;
+export const NOTE_RECEIPT_STALE_MS = 300_000;
+const GUARANTEE_STATES = Object.freeze(['awaiting_owner', 'offered', 'active', 'expired', 'released', 'declined', 'withdrawn',
+  'rejected_by_owner', 'offer_expired', 'void_key_revoked']);
+// The seven slots of a transfer, in the tracker's fields: [signature field, the signer's key field, edge, slot]. A 'prior'
+// slot signs the prior acknowledgment of that edge's state; a 'new' slot signs the edge's new note.
+const TRANSFER_SIGNATURES = Object.freeze([
+  ['from_recipient_prior_signature', 'from_recipient_pubkey', 'from', 'prior'],
+  ['from_recipient_signature', 'from_recipient_pubkey', 'from', 'new'],
+  ['from_recipient_to_signature', 'from_recipient_pubkey', 'to', 'new'],
+  ['issuer_from_signature', 'issuer_pubkey', 'from', 'new'],
+  ['issuer_to_signature', 'issuer_pubkey', 'to', 'new'],
+  ['to_recipient_prior_signature', 'to_recipient_pubkey', 'to', 'prior'],
+  ['to_recipient_signature', 'to_recipient_pubkey', 'to', 'new'],
+]);
+/** What no receipt proves, whatever it holds; each verification puts what is particular to its receipt before these. */
+export const NOTE_RECEIPT_LIMITS = Object.freeze([
+  "A signature proves that a key signed a statement. That the key belongs to the participant named, and that the "
+    + "handles are who you think, is the server's word: compare the keys with ones you trust (the directory, or the "
+    + "payment_issuer key of terms you were offered).",
+  "The slice (its amount, that this holder holds it, what of it can move, its FIFO cover, releases and calls) is the "
+    + "server's unsigned statement. An offline receipt cannot show that the units were not spent since, and cannot "
+    + "prevent a double spend: read it again and check again when you are paid.",
+  "The note signature covers the pair's cumulative total when the deal's note was recorded, not this slice, this "
+    + "deal, or what is still owed now.",
+  "Whoever passed this receipt to you could have changed or left out its unsigned parts: read it from the server "
+    + "yourself.",
+]);
+
+const isNull = v => v === null || v === undefined;
+const field = (o, k) => (isDict(o) && Object.hasOwn(o, k) ? o[k] : null);
+const matches = (re, v) => typeof v === 'string' && re.test(v);
+const PUBKEY = /^0[23][0-9a-f]{64}$/, SIGNATURE = /^0[23][0-9a-f]{128}$/, HEX64 = /^[0-9a-f]{64}$/;
+const PERSON_ID = /^vp_[0-9a-f]{12}$/, DEAL_ID = /^vd_[0-9a-f]{16}$/, LOT_ID = /^(?:vd_[0-9a-f]{16}|(?:seq|tin)_[0-9]{1,16})$/;
+
+/** v as a number JavaScript and Python read the same (a safe integer; never a boolean or a string), else null. */
+const safeInt = v => (typeof v === 'number' && Number.isSafeInteger(v) ? v : null);
+const positive = v => { const n = safeInt(v); return n !== null && n > 0 ? n : null; };
+const natural = v => { const n = safeInt(v); return n !== null && n >= 0 ? n : null; };
+
+// v as signed terms hold it, or a throw: ASCII keys, text without lone surrogates, safe whole numbers. Then both clients
+// write the same canonical JSON as the server.
+function signedValue(v, depth = 0) {
+  if (depth > 16) throw new RangeError('too deeply nested');
+  if (v === null || typeof v === 'boolean') return v;
+  if (typeof v === 'string') {
+    if (/\p{Surrogate}/u.test(v)) throw new RangeError('a lone surrogate');
+    return v;
+  }
+  if (typeof v === 'number') {
+    if (!Number.isSafeInteger(v)) throw new RangeError('a number that is not a safe whole number');
+    return v;
+  }
+  if (Array.isArray(v)) return v.map(x => signedValue(x, depth + 1));
+  // eslint-disable-next-line no-control-regex
+  if (isDict(v) && Object.keys(v).every(k => /^[\x00-\x7f]*$/.test(k))) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, signedValue(x, depth + 1)]));
+  throw new RangeError('a value signed terms do not hold');
+}
+
+// The ms since the epoch of an ISO 8601 UTC time ('2026-11-28T12:00:00.000Z'), or null.
+function isoUtcMs(s) {
+  const m = typeof s === 'string' ? /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,3}))?Z$/.exec(s) : null;
+  if (!m || Number(m[1]) < 1970) return null;
+  const [y, mo, d, h, mi, sec] = m.slice(1, 7).map(Number);
+  const at = Date.UTC(y, mo - 1, d, h, mi, sec);
+  const back = new Date(at);
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d || h > 23 || mi > 59 || sec > 59) return null;
+  return at + Number((m[7] ?? '0').padEnd(3, '0'));
+}
+
+// One verification: its checks (ok true, false: invalid, or null: the evidence is not there) and what they read.
+class Receipt {
+  constructor() {
+    this.checks = [];
+    this.errors = [];
+    this.missing = [];
+  }
+
+  check(name, ok, detail) {
+    this.checks.push({check: name, ok, detail});
+    if (ok === false) this.errors.push(`${name}: ${detail}`);
+    else if (ok === null) this.missing.push(name);
+    return ok === true;
+  }
+
+  validKey(pk) {
+    if (!matches(PUBKEY, pk)) return false;
+    try {
+      validatePublicKey(hexToBytes(pk));
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
+  signature(name, sig, message, pubkey, detail) {
+    if (isNull(sig)) return this.check(name, null, 'missing');
+    const ok = matches(SIGNATURE, sig) && matches(PUBKEY, pubkey) && basisVerify(hexToBytes(sig), message, hexToBytes(pubkey));
+    return this.check(name, ok === true, detail);
+  }
+
+  statement(name, sig, kind, termsHashHex, pubkey, who) {
+    return this.signature(name, sig, utf8(statement(kind, termsHashHex)), pubkey, `valun-pilot/${kind}/1 over the terms hash, by ${who}`);
+  }
+
+  person(receipt, name) {
+    const x = field(receipt, name);
+    if (!(isDict(x) && matches(PERSON_ID, field(x, 'id')) && this.validKey(field(x, 'pubkey')))) {
+      this.check(`receipt.${name}`, false, 'it must be {id: vp_ + 12 hex, handle, pubkey: a secp256k1 key}');
+      return null;
+    }
+    const handle = field(x, 'handle');
+    return {id: x.id, handle: matches(/^[a-z][a-z0-9_-]{2,23}$/, handle) ? handle : null, pubkey: x.pubkey};
+  }
+
+  party(terms, role) {
+    const x = field(terms, role);
+    const ok = isDict(x) && Object.keys(x).sort().join() === 'id,pubkey' && matches(PERSON_ID, x.id) && this.validKey(x.pubkey);
+    return ok ? x : null;
+  }
+
+  // [terms, their recomputed hash] of {terms, terms_hash, ...}; the hash null unless it is the one named.
+  signedTerms(obj, name) {
+    let terms, h;
+    try {
+      terms = signedValue(field(obj, 'terms'));
+      if (!isDict(terms)) throw new RangeError('terms must be an object');
+      h = termsHash(terms);
+    } catch {
+      this.check(`${name}.terms_hash`, false, 'the terms are not a JSON object as Valun signs it');
+      return [null, null];
+    }
+    const ok = this.check(`${name}.terms_hash`, field(obj, 'terms_hash') === h, 'SHA-256 of the canonical terms');
+    return [terms, ok ? h : null];
+  }
+
+  // Whether terms name a tracker and the network's denomination (testnet: erg; the pilot network: a token).
+  networkTerms(terms, network) {
+    const d = field(terms, 'denomination');
+    const known = network === TESTNET ? d === 'erg' : matches(/^token:[0-9a-f]{64}$/, d);
+    return matches(HEX64, field(terms, 'tracker_nft_id')) && known;
+  }
+
+  // The origin deal's agreement: its hash, both statements under the parties' keys, and that it is this slice's deal.
+  // Returns {terms, payer, payee, amount} when its parties could be read.
+  agreement(agreement) {
+    if (isNull(agreement)) {
+      this.check('origin.agreement', null, 'not in this receipt (not disclosed)');
+      return null;
+    }
+    if (!isDict(agreement)) {
+      this.check('origin.agreement', false, 'it must be an object or null');
+      return null;
+    }
+    const [terms, h] = this.signedTerms(agreement, 'origin.agreement');
+    if (terms === null) return null;
+    const {issuer, holder, slice: sl} = this;
+    const payer = this.party(terms, 'payer'), payee = this.party(terms, 'payee');
+    const price = isDict(field(terms, 'price')) ? terms.price : {};
+    const amount = positive(field(price, 'amount'));
+    const problems = [];
+    if (field(terms, 'protocol') !== PROTOCOL) problems.push('the terms are not valun-deal/1');
+    if (field(terms, 'network') !== this.network) problems.push('the terms name another network');
+    if (field(terms, 'deal_id') !== sl.origin_deal_id) problems.push('the terms are of another deal');
+    if (!payer || !payee || payer.id === payee.id) {
+      problems.push('payer and payee must be two participants {id, pubkey}');
+    } else {
+      if (payer.id !== issuer.id) {
+        problems.push("the deal's payer is not the receipt's issuer");
+      } else if (payer.pubkey !== issuer.pubkey) {
+        problems.push("the issuer's key is not the one the agreement names (replaced before the note was issued, "
+          + 'or another note): nothing signed links them');
+      }
+      if (payee.id === holder.id && payee.pubkey !== holder.pubkey) problems.push("the holder is the deal's payee under another key than the agreement names");
+    }
+    if (amount === null || field(price, 'unit') !== sl.unit) problems.push("the price is not a positive amount of the slice's unit");
+    else if (sl.amount > amount) problems.push("the slice is larger than the deal's price");
+    if (!this.networkTerms(terms, this.network)) problems.push("the tracker or denomination is not this network's");
+    const parties = [payer, payee].filter(Boolean).map(x => x.id);
+    if (!parties.includes(field(terms, 'proposer'))) problems.push('the proposer is not a party');
+    this.check('origin.agreement.parties_and_units', problems.length === 0,
+      problems.join('; ') || "the issuer paid this deal, in the slice's unit, on this network");
+    if (!payer || !payee) return null;
+    if (h !== null && parties.includes(field(terms, 'proposer'))) {
+      const [proposer, acceptor] = terms.proposer === payer.id ? [payer, payee] : [payee, payer];
+      this.statement('origin.agreement.proposer_signature', field(agreement, 'proposer_signature'), 'propose', h, proposer.pubkey, proposer.id);
+      this.statement('origin.agreement.acceptor_signature', field(agreement, 'acceptor_signature'), 'accept', h, acceptor.pubkey, acceptor.id);
+    }
+    return {terms, payer, payee, amount};
+  }
+
+  // The issuer's Basis note for the deal, over the message rebuilt with the agreement's tracker and unit.
+  issuance(issuance, agreement) {
+    if (isNull(issuance)) {
+      this.check('origin.issuance', null, 'not in this receipt (not disclosed)');
+      return;
+    }
+    if (!isDict(issuance)) {
+      this.check('origin.issuance', false, 'it must be an object or null');
+      return;
+    }
+    const i = field(issuance, 'issuer_pubkey'), r = field(issuance, 'recipient_pubkey');
+    const total = positive(field(issuance, 'total')), ts = natural(field(issuance, 'timestamp'));
+    if (!(this.validKey(i) && this.validKey(r)) || total === null || ts === null) {
+      this.check('origin.issuance.fields', false, 'two keys, a positive total and a timestamp');
+      return;
+    }
+    const problems = [];
+    if (i !== this.issuer.pubkey) problems.push("the note is not under the issuer's key");
+    if (agreement) {
+      if (i !== agreement.payer.pubkey || r !== agreement.payee.pubkey) problems.push("the note's keys are not the agreement's payer and payee");
+      if (agreement.amount !== null && total < agreement.amount) problems.push("the pair's total is less than the deal's price");
+    }
+    this.check('origin.issuance.parties_and_units', problems.length === 0, problems.join('; ') || "the note of the agreement's payer to its payee");
+    if (!agreement) {
+      this.check('origin.issuance.signature', null, 'the agreement that names its tracker and unit is missing');
+      return;
+    }
+    const terms = agreement.terms;
+    if (!this.networkTerms(terms, this.network)) {
+      this.check('origin.issuance.signature', false, 'no tracker and unit to rebuild the note message with');
+      return;
+    }
+    const message = noteMessage(hexToBytes(i), hexToBytes(r), total, ts, hexToBytes(terms.tracker_nft_id), terms.denomination);
+    this.signature('origin.issuance.signature', field(issuance, 'signature'), message, i,
+      "the issuer's Basis note over (issuer, recipient, total, timestamp)");
+  }
+
+  // A portable valun-guarantee/2: that it backs this deal's note, its hash and both signatures. Returns its signed window
+  // {due_at, expires_at} in ms when the terms could be read.
+  guarantee(backing, agreement) {
+    const {slice: sl, issuer} = this;
+    const covered = positive(field(backing, 'covered_units'));
+    this.check('backing.covered_units', covered !== null && covered <= sl.amount, 'a positive amount within the slice');
+    if (['terms', 'terms_hash', 'offer_signature', 'accept_signature'].some(k => isNull(field(backing, k)))) {
+      this.check('backing.guarantee', null, "the guarantee's signed terms are not in this receipt (not disclosed)");
+      return null;
+    }
+    const [terms, h] = this.signedTerms(backing, 'backing');
+    if (terms === null) return null;
+    const [backer, guaranteed, creditor] = ['backer', 'issuer', 'creditor'].map(k => this.party(terms, k));
+    const cap = isDict(field(terms, 'cap')) ? terms.cap : {};
+    const capAmount = positive(field(cap, 'amount'));
+    const due = isoUtcMs(field(terms, 'due_at')), expires = isoUtcMs(field(terms, 'expires_at'));
+    const problems = [];
+    if (field(terms, 'protocol') !== 'valun-guarantee/2' || field(terms, 'scope') !== 'current_holder_of_deal') {
+      problems.push('not a portable valun-guarantee/2 (scope current_holder_of_deal)');
+    }
+    if (field(terms, 'covers') !== 'issuer_payment_for_deal' || field(terms, 'allocation') !== 'fifo') {
+      problems.push('it must cover issuer_payment_for_deal, allocated fifo');
+    }
+    if (field(terms, 'origin_deal_id') !== sl.origin_deal_id) problems.push('it guarantees another deal');
+    if (field(terms, 'network') !== this.network) problems.push('it names another network');
+    if (!(backer && guaranteed && creditor) || new Set([backer, guaranteed, creditor].map(x => x.id)).size !== 3) {
+      problems.push('backer, issuer and creditor must be three participants {id, pubkey}');
+    } else {
+      const keys = [issuer.pubkey, ...(agreement ? [agreement.payer.pubkey] : [])];
+      if (guaranteed.id !== issuer.id || !keys.includes(guaranteed.pubkey)) problems.push('it guarantees another issuer');
+      if (agreement && creditor.id !== agreement.payee.id) problems.push("its creditor is not the deal's payee");
+    }
+    if (capAmount === null || field(cap, 'unit') !== sl.unit) problems.push("the cap is not a positive amount of the slice's unit");
+    else if (covered !== null && covered > Math.min(sl.amount, capAmount)) problems.push('covered_units exceeds the slice or the cap');
+    if (due === null || expires === null || !(due < expires)) problems.push('due_at and expires_at must be ISO 8601 UTC times, due before expiry');
+    if (agreement) {
+      if (['tracker_nft_id', 'denomination'].some(k => field(terms, k) !== field(agreement.terms, k))) problems.push("another tracker or unit than the deal's");
+    } else if (!this.networkTerms(terms, this.network)) {
+      problems.push("the tracker or denomination is not this network's");
+    }
+    this.check('backing.parties_and_units', problems.length === 0, problems.join('; ') || 'its scope, deal, issuer, cap and unit');
+    if (h !== null && backer && creditor) {
+      this.statement('backing.offer_signature', backing.offer_signature, 'guarantee-offer', h, backer.pubkey, backer.id);
+      this.statement('backing.accept_signature', backing.accept_signature, 'guarantee-accept', h, creditor.pubkey, creditor.id);
+    }
+    return due === null || expires === null ? null : {due_at: due, expires_at: expires};
+  }
+
+  // One supplied transfer: each slot against its signer over its rebuilt message. Proves those signatures only.
+  transfer(n, t, agreement) {
+    const name = `transfer_chain[${n}]`;
+    if (!isDict(t)) {
+      this.check(name, false, 'it must be an object');
+      return;
+    }
+    const keys = ['issuer_pubkey', 'from_recipient_pubkey', 'to_recipient_pubkey'].map(k => field(t, k));
+    const amount = positive(field(t, 'amount')), ts = natural(field(t, 'timestamp'));
+    const [x, y, px, py] = ['from_prior_total', 'to_prior_total', 'from_prior_timestamp', 'to_prior_timestamp'].map(k => natural(field(t, k)));
+    if (!keys.every(k => this.validKey(k)) || new Set(keys).size !== 3 || [amount, ts, x, y, px, py].includes(null)) {
+      this.check(`${name}.fields`, false, 'three keys, a positive amount, the timestamp and both prior states');
+      return;
+    }
+    if (keys[0] !== this.issuer.pubkey || ts % 1000 !== 999 || x < amount || px >= ts || py >= ts || !Number.isSafeInteger(y + amount)) {
+      this.check(`${name}.fields`, false, "not a well-formed transfer of this issuer's note");
+      return;
+    }
+    if (!agreement || !this.networkTerms(agreement.terms, this.network)) {
+      this.check(`${name}.signatures`, null, 'the agreement that names the tracker and unit is missing');
+      return;
+    }
+    const terms = agreement.terms;
+    if (field(t, 'denomination') !== terms.denomination) {
+      this.check(`${name}.fields`, false, "another unit than the deal's");
+      return;
+    }
+    const nft = hexToBytes(terms.tracker_nft_id), denomination = terms.denomination;
+    const issuer = hexToBytes(keys[0]);
+    const recipient = {from: hexToBytes(keys[1]), to: hexToBytes(keys[2])};
+    const before = {from: x, to: y}, after = {from: x - amount, to: y + amount}, beforeTs = {from: px, to: py};
+    for (const [f, signer, edge, slot] of TRANSFER_SIGNATURES) {
+      const message = slot === 'prior' ? priorAckMessage(issuer, recipient[edge], before[edge], beforeTs[edge], ts, nft, denomination)
+        : noteMessage(issuer, recipient[edge], after[edge], ts, nft, denomination);
+      this.signature(`${name}.${f}`, field(t, f), message, t[signer], slot === 'prior' ? 'prior acknowledgment' : 'note');
+    }
+  }
+
+  // What only the server says, read strictly (no free text is passed on), and where it contradicts the receipt.
+  serverClaims(attestation, backing, window, agreement, nowMs) {
+    const {slice: sl, holder} = this;
+    const movable = natural(field(attestation, 'movable_units')), covered = natural(field(attestation, 'covered_units'));
+    const state = field(attestation, 'guarantee_state'), asOf = isoUtcMs(field(attestation, 'as_of'));
+    const journalSeq = natural(field(attestation, 'journal_seq')), trackerState = field(attestation, 'tracker_state');
+    const knownState = typeof state === 'string' && GUARANTEE_STATES.includes(state) ? state : null;
+    const problems = [];
+    if (asOf === null) problems.push('as_of is not an ISO 8601 UTC time');
+    if (journalSeq === null) problems.push('journal_seq is not a whole number');
+    if (movable === null || covered === null) problems.push('movable_units and covered_units must be whole numbers');
+    if (!isNull(state) && knownState === null) problems.push('guarantee_state is not a guarantee state');
+    this.check('server_attestation', problems.length === 0, problems.join('; ') || 'an unsigned server statement');
+    const portable = backing.type === 'portable_guarantee_v2';
+    const claimed = portable ? positive(field(backing, 'covered_units')) : 0;
+    const contradictions = [];
+    if (movable !== null && movable > sl.amount) contradictions.push('more movable units than the slice holds');
+    if (covered !== null && covered > sl.amount) contradictions.push('more covered units than the slice holds');
+    if (covered !== null && claimed !== null && covered !== claimed) contradictions.push("the attested covered units are not the backing's");
+    if (portable && state !== 'active') contradictions.push('portable cover under a guarantee the server does not call active');
+    if (!portable && !isNull(state)) contradictions.push('a guarantee state without a portable guarantee');
+    if (window && asOf !== null && asOf >= window.expires_at) contradictions.push('cover claimed as of a time after the signed expiry');
+    const original = field(attestation, 'holder_is_original_creditor');
+    if (agreement && typeof original === 'boolean' && original !== (holder.id === agreement.payee.id)) {
+      contradictions.push('holder_is_original_creditor contradicts the agreement');
+    }
+    this.check('server_claims.consistent', contradictions.length === 0, contradictions.join('; ') || 'no contradiction within the receipt');
+    let cover = null;
+    if (portable && window) cover = nowMs >= window.expires_at ? 'expired' : nowMs < window.due_at ? 'before_due' : 'within_window';
+    const age = asOf === null ? null : Math.floor((nowMs - asOf) / 1000);
+    return {
+      signed: false, issuer: this.issuer, holder, slice: sl, backing_type: backing.type,
+      as_of: asOf !== null ? attestation.as_of : null, age_seconds: age,
+      stale: age !== null && age > Math.floor(NOTE_RECEIPT_STALE_MS / 1000), journal_seq: journalSeq,
+      tracker_state: matches(/^(?:ergo-box|tracker-digest):[0-9a-f]{2,80}$/, trackerState) ? trackerState : null,
+      movable_units: movable, covered_units: covered, guarantee_state: knownState,
+      cover_by_signed_dates: cover, contradictions,
+    };
+  }
+
+  // Every check; returns [server_claims or null, the limitations particular to this receipt].
+  run(receipt, nowMs) {
+    if (!isDict(receipt)) {
+      this.check('receipt', false, 'a receipt is a JSON object');
+      return [null, []];
+    }
+    if (!this.check('receipt.protocol', field(receipt, 'protocol') === NOTE_RECEIPT_PROTOCOL, `protocol ${NOTE_RECEIPT_PROTOCOL}`)) return [null, []];
+    const network = field(receipt, 'network');
+    if (!this.check('receipt.network', typeof network === 'string' && Object.hasOwn(NETWORKS, network), 'a Valun network this client knows')) return [null, []];
+    this.network = network;
+    const issuer = this.person(receipt, 'issuer'), holder = this.person(receipt, 'holder');
+    const sl = isDict(field(receipt, 'slice')) ? receipt.slice : {};
+    const amount = positive(field(sl, 'amount')), unit = NETWORKS[network].unit;
+    const ok = this.check('receipt.slice', amount !== null && matches(DEAL_ID, field(sl, 'origin_deal_id'))
+      && matches(LOT_ID, field(sl, 'lot_id')) && field(sl, 'unit') === unit, `a deal id, a lot id and a positive whole amount of ${unit}`);
+    if (!(issuer && holder && ok)) return [null, []];
+    if (!this.check('receipt.issuer_is_not_holder', issuer.id !== holder.id && issuer.pubkey !== holder.pubkey, 'nobody holds its own note')) return [null, []];
+    this.issuer = issuer;
+    this.holder = holder;
+    this.slice = {lot_id: sl.lot_id, origin_deal_id: sl.origin_deal_id, amount, unit};
+    const origin = field(receipt, 'origin'), backing = field(receipt, 'backing'), attestation = field(receipt, 'server_attestation');
+    const chain = Object.hasOwn(receipt, 'transfer_chain') ? receipt.transfer_chain : [];
+    if (!this.check('receipt.shape', isDict(origin) && isDict(backing) && isDict(attestation) && Array.isArray(chain),
+      'origin, backing and server_attestation objects, transfer_chain a list')) return [null, []];
+    const kind = field(backing, 'type');
+    if (!this.check('backing.type', typeof kind === 'string' && NOTE_RECEIPT_BACKING.includes(kind), 'a known backing type')) return [null, []];
+    if (!this.check('transfer_chain.length', chain.length <= NOTE_RECEIPT_MAX_TRANSFERS, `at most ${NOTE_RECEIPT_MAX_TRANSFERS} transfers`)) return [null, []];
+    const agreement = this.agreement(field(origin, 'agreement'));
+    this.issuance(field(origin, 'issuance'), agreement);
+    const window = kind === 'portable_guarantee_v2' ? this.guarantee(backing, agreement) : null;
+    chain.forEach((t, n) => this.transfer(n, t, agreement));
+    const claims = this.serverClaims(attestation, backing, window, agreement, nowMs);
+    const limits = [];
+    if (claims.cover_by_signed_dates === 'expired') limits.push("By your clock the guarantee's signed expires_at has passed: it takes no new call.");
+    if (claims.cover_by_signed_dates === 'before_due') limits.push('The guarantee can be called only from its signed due_at.');
+    if (kind === 'portable_guarantee_v2') {
+      limits.push("covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and "
+        + "other holders' cover are not shown.");
+    }
+    if (kind === 'creditor_bound_not_portable') limits.push('Its backing stays with one creditor: it does not follow a transfer to you.');
+    if (kind === 'ergo_reserve' || kind === 'sats_htlc_lock') limits.push('Reserve evidence has no verifier yet: it is unverified. Do not treat the note as funded.');
+    if (agreement && holder.id !== agreement.payee.id && chain.length === 0) {
+      limits.push("No signature in this receipt shows how the units reached this holder (it is not the deal's payee).");
+    }
+    if (chain.length) {
+      limits.push('Transfer signatures prove those signatures, not that the tracker applied the transfers, nor that '
+        + "they carried this deal's units (FIFO provenance is the server's record).");
+    }
+    const signed = field(attestation, 'signed');
+    if (signed !== null && signed !== false) limits.push("This version verifies no server signature: the server's statement counts as unsigned.");
+    if (claims.stale) limits.push(`The server's statement is ${Math.floor(claims.age_seconds / 60)} minutes old.`);
+    if (claims.age_seconds !== null && claims.age_seconds < -Math.floor(NOTE_RECEIPT_STALE_MS / 1000)) {
+      limits.push("The server's statement is dated after your clock: one of the two clocks is wrong.");
+    }
+    return [claims, limits];
+  }
+}
+
+/**
+ * Check a valun-note-receipt/1 offline (the Python records.verify_note_receipt). Returns
+ * {valid, status, signature_checks, errors, server_claims, reserve_proof, limitations}. status: 'verified' (every piece
+ * of evidence it claims is there and checks), 'incomplete' (some is not there: an absent proof is unavailable, never
+ * valid) or 'invalid'; valid is status === 'verified'. signature_checks: [{check, ok (true, false, or null:
+ * unavailable), detail}]. server_claims: what only the server says (null when the receipt cannot be read).
+ * reserve_proof: 'unavailable' (none in the receipt) or 'unverified' (reserve or HTLC evidence: no verifier yet). nowMs:
+ * the time the signed dates are judged at (default: this computer's clock). It reads no network and does not throw for a
+ * malformed receipt.
+ */
+export function verifyNoteReceipt(receipt, {nowMs = null} = {}) {
+  const now = nowMs === null || nowMs === undefined ? Date.now() : nowMs;
+  const report = new Receipt();
+  let claims = null, limits = [];
+  try {
+    [claims, limits] = report.run(receipt, now);
+  } catch {
+    report.check('receipt', false, 'it cannot be read');
+  }
+  const status = report.errors.length ? 'invalid' : report.missing.length ? 'incomplete' : 'verified';
+  const backing = isDict(field(receipt, 'backing')) ? receipt.backing : {};
+  return {
+    valid: status === 'verified',
+    status,
+    signature_checks: report.checks,
+    errors: report.errors,
+    server_claims: claims,
+    reserve_proof: ['ergo_reserve', 'sats_htlc_lock'].includes(field(backing, 'type')) ? 'unverified' : 'unavailable',
+    limitations: [...limits, ...NOTE_RECEIPT_LIMITS],
+  };
 }

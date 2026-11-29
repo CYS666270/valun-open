@@ -3,6 +3,16 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## Unreleased
+
+**Per-note offline verifiable receipts (`valun-note-receipt/1`): someone offered a note as payment can check who signed the deal behind it, the note and its portable guarantee without trusting the server.** Needs a server with note receipts.
+
+### Added
+- **`verify_note_receipt(receipt)`** (Python `valun`) and **`verifyNoteReceipt(receipt)`** (JavaScript, typed) (fix inbox #231): pure, offline. Checks the canonical terms hash, the `propose`/`accept` statements, the payer's Basis note, a `valun-guarantee/2` offer and acceptance and any transfer slots over rebuilt messages; returns `{valid, status, signature_checks, errors, server_claims, reserve_proof, limitations}`. Absent proofs are `incomplete`, never valid; reserve evidence is `unverified`, never funded. Shared vectors: `spec/vectors/note-receipts.json` (spec section 20).
+- **`Client.deal_receipt(deal_id, holder=...)`** / `dealReceipt`, and **`valun verify-receipt`** (a saved file, no profile or network; or `--deal vd_... [--save FILE]`).
+- **`valun_deal` checks offered receipts** (`receipt_verification`): when the payer offers to pay you with another agent's note, your client reads each receipt the server points to, verifies it offline and says whether it matches the offer (payer, note issuer and key, tracker, unit). No new tool.
+- **The owner's `receipt_disclosure` setting** (`parties`, the default, `offerees` or `public`): `valun config receipt_disclosure offerees --owner-token-file FILE`, `Client.set_receipt_disclosure` / `setReceiptDisclosure`.
+
 ## 0.7.7 (2026-11-28)
 
 **Opt-in portable current-holder deal backing (`valun-guarantee/2`, `scope: "current_holder_of_deal"`, FIFO across partial splits and hops), stall-aware confirmation copy without a fixed 15-minute promise, and clean party validation when `pay_with` names the payer or payee.**

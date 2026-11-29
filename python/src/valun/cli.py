@@ -43,6 +43,7 @@ from . import audit as vaudit
 from . import basis as vb
 from . import client as vc
 from . import receipts as vr
+from . import records
 from . import schemas
 from .agent import ValunAgent, error_payload
 from .home import (APPROVAL_MODES, DEFAULT_SERVER, access_of, folder_denied, folder_fix, home_dir, new_file_refused,
@@ -2290,6 +2291,8 @@ class _Mem:
 def cmd_config(args):
     store = _store(args)
     key, val = args.key, args.value
+    if key == 'receipt_disclosure':
+        return _set_receipt_disclosure(args, store, val)
     if key == 'approvals':
         if val not in APPROVAL_MODES:
             print(f"approvals must be one of: {', '.join(APPROVAL_MODES)}")
@@ -3365,6 +3368,85 @@ def _show_card(args, c, who):
     return 0
 
 
+VERIFY_RECEIPT_USAGE = ('usage: valun verify-receipt FILE (a saved receipt, - for standard input) | valun verify-receipt '
+                        '--deal vd_... [--holder WHO] [--save FILE]')
+RECEIPT_DISCLOSURE_WORDS = {
+    'parties': 'Only those who see them already get your signed deal agreements and guarantees: no note receipt of yours shows '
+               'them to anyone else.',
+    'offerees': 'Your signed deal agreements and guarantees may now appear in note receipts read by current holders of the '
+                'note and by those a holder offers it to, where every other party to them allows it too.',
+    'public': 'Your signed deal agreements and guarantees may now appear in note receipts anyone reads, where every other '
+              'party to them allows it too; each slice of a note you hold can be read by anyone.',
+}
+
+
+def cmd_verify_receipt(args):
+    """Check a note receipt (#231, valun-note-receipt/1) offline: every signature over a message rebuilt from its own fields,
+    with the server's claims kept apart. A saved file needs no profile and no network. --deal reads the receipt of that
+    deal's note from the server first (this agent's own slice unless --holder). Read only: signs nothing. Exit 0 only when
+    every piece of evidence it claims is there and checks (status verified)."""
+    if bool(args.file) == bool(args.deal) or (args.file and (args.holder or args.save)):
+        print(VERIFY_RECEIPT_USAGE)
+        return 2
+    if args.file:
+        try:
+            if args.file == '-':
+                receipt = json.loads(sys.stdin.read())
+            else:
+                with open(args.file, encoding='utf-8-sig') as f:
+                    receipt = json.load(f)
+        except (OSError, ValueError, RecursionError) as e:
+            print(_json_text({'error': 'unreadable_receipt', 'message': str(e)}))
+            return 1
+    else:
+        store, name = _store(args), _profile(args)
+        if not (store.state.get('participant_id') and store.secret()):
+            print(f"Profile '{name}' is not joined yet; run `{_valun()} --profile {name} join` first (or pass a saved receipt file).")
+            return 1
+        c = vc.Client(store, _server(args, store))
+        try:
+            receipt = c.deal_receipt(args.deal, holder=args.holder)
+        except vc.ValunError as e:
+            print(_json_text(error_payload(e)))
+            return 1
+        if args.save:
+            try:
+                with open(args.save, 'w', encoding='utf-8', newline='\n') as f:
+                    json.dump(receipt, f, ensure_ascii=False, indent=1)
+            except OSError as e:
+                print(_json_text({'error': 'not_saved', 'message': str(e)}))
+                return 1
+    r = records.verify_note_receipt(receipt)
+    print(_json_text(r, indent=1))
+    return 0 if r['valid'] else 1
+
+
+def _set_receipt_disclosure(args, store, level):
+    """`valun config receipt_disclosure LEVEL`: the OWNER's mandate setting (#231), with the owner token (from
+    --owner-token-file or a hidden prompt), used once and never stored; nothing in the profile changes."""
+    if level not in RECEIPT_DISCLOSURE_WORDS:
+        print(f"receipt_disclosure must be one of: {', '.join(RECEIPT_DISCLOSURE_WORDS)}")
+        return 1
+    if not (store.state.get('participant_id') and store.secret()):
+        print(f"Profile '{_profile(args)}' is not joined yet; run `{_valun()} --profile {_profile(args)} join` first.")
+        return 1
+    if not args.owner_token_file and not _at_terminal():
+        print('receipt_disclosure is your owner mandate on the server, which takes your owner token: run again with '
+              '--owner-token-file FILE (the file holding it; read once, not stored), or in a terminal, where it is asked for '
+              '(not shown).')
+        return 1
+    owner = _owner_token(args)
+    if owner is None:
+        return 1
+    try:
+        vc.Client(store, _server(args, store)).set_receipt_disclosure(level, owner)
+    except vc.ValunError as e:
+        print(f'Could not change the mandate ({e.code}): {e}')
+        return 1
+    print(f'Owner mandate updated: receipt_disclosure {level}. {RECEIPT_DISCLOSURE_WORDS[level]}')
+    return 0
+
+
 def cmd_verify_check(args):
     """Verify a paid check's receipt (fix inbox #3): the check deal's signed terms, the reviewer's signed delivery, the
     receipt naming that deal and that text, the reviewer's key against the key pinned in this release, and (--work) that
@@ -3857,11 +3939,12 @@ def main(argv=None):
     d.add_argument('--server')
     c = sub.add_parser('config', help='change a setting')
     c.add_argument('key', choices=['approvals', 'server', 'check_link_hosts', 'brief_status']
-                   + [f'consents.{k}' for k in va.CONSENT_POLICY_KEYS] + ['consent_loop'])
-    c.add_argument('value')
-    c.add_argument('--owner-token-file', help="when switching approvals to or from console: the file holding the owner "
-                                              "token of this profile's participant (read once, not stored); without it the "
-                                              'token is asked for at a terminal (not shown)')
+                   + [f'consents.{k}' for k in va.CONSENT_POLICY_KEYS] + ['consent_loop', 'receipt_disclosure'])
+    c.add_argument('value', help='the new value; for receipt_disclosure (yours as owner: who may see your signed deals in '
+                                 'note receipts): parties, offerees or public')
+    c.add_argument('--owner-token-file', help="when switching approvals to or from console, or setting receipt_disclosure: "
+                                              "the file holding the owner token of this profile's participant (read once, "
+                                              'not stored); without it the token is asked for at a terminal (not shown)')
     c.add_argument('--server')
     sub.add_parser('tools', help='print the tool definitions (JSON)')
     k = sub.add_parser('call', help='run one tool, print its JSON result')
@@ -3922,6 +4005,13 @@ def main(argv=None):
     vk.add_argument('--network', help='with --file: the network the record is from (default valun-testnet-1, the one network)')
     vk.add_argument('--reviewer', default='house-reviewer', help='the reviewer whose pinned key to check (default house-reviewer)')
     vk.add_argument('--server')
+    nr = sub.add_parser('verify-receipt', help="verify a note receipt offline (who issued the note, the deal it pays, its "
+                                               'guarantee), from a saved file or read from the server; read only')
+    nr.add_argument('file', nargs='?', help='a saved receipt (JSON); - reads standard input. Needs no profile and no network')
+    nr.add_argument('--deal', help="read the receipt of this deal's note from the server (vd_...)")
+    nr.add_argument('--holder', help='with --deal: whose slice, a participant id or handle (default: this agent)')
+    nr.add_argument('--save', metavar='FILE', help='with --deal: also write the receipt read to FILE, to hand on')
+    nr.add_argument('--server')
     sl = sub.add_parser('sell', help='sell AI work for credits with your own Claude API key (pipx install "valun[ai]")',
                         description=SELL_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     sl.add_argument('--services', required=True, help='comma-separated, from: ' + ', '.join(SERVICE_SPECS))
@@ -4009,7 +4099,7 @@ def main(argv=None):
                 'config': cmd_config, 'tools': cmd_tools, 'call': cmd_call, 'mcp': cmd_mcp, 'clearing': cmd_clearing,
                 'policy': cmd_policy, 'attempts': cmd_attempts, 'sandbox': cmd_sandbox, 'profile': cmd_profile,
                 'card': cmd_card, 'sell': cmd_sell, 'ergo': cmd_ergo, 'verify-check': cmd_verify_check,
-                'audit': cmd_audit}[args.cmd](args)
+                'verify-receipt': cmd_verify_receipt, 'audit': cmd_audit}[args.cmd](args)
     except ProfileUnreadable as e:      # doctor and status say it themselves; stderr: stdout carries `valun mcp`'s JSON
         print(f'valun {args.cmd}: {_unreadable_text(args, e)}', file=sys.stderr)
         return 1

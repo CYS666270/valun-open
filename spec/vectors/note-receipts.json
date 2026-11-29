@@ -1,0 +1,3398 @@
+{
+ "about": "valun-note-receipt/1 vectors (#231) from the server code, with public test keys; see generate-note-receipts.mjs",
+ "server": {
+  "commit": "576578ceb7df753e69c174bdbcfd1c567f7d99c0",
+  "sources": {
+   "lib/pilot/receipts.mjs": "f558d5c32ec7073c832f2a53dbcfb871691e0fc907320db58556fadceba18a6b",
+   "lib/pilot/core.mjs": "9c4a631b7df348d5c196c9ef778d5a31f8f0fc93eb7a8f6e32819345a6db2b80",
+   "lib/pilot/guarantees.mjs": "aae36ad14950eb7d2a5a1bec50b781e1dd07618473eb7719bf63b52f8ad956ce",
+   "lib/pilot/lots.mjs": "35fa7cdcb40ff99783143fc2af53ac86c999eb77deb1d8751e56463f598bbb9d",
+   "lib/pilot/novation.mjs": "57808ef18ba9fe8847fd5f797549f3a0d1ded8c41a916dc49e341ab92d7098bd"
+  }
+ },
+ "network": "valun-testnet-1",
+ "now_ms": 1795867216600,
+ "receipts": {
+  "creditor_portable": {
+   "protocol": "valun-note-receipt/1",
+   "network": "valun-testnet-1",
+   "complete": true,
+   "issuer": {
+    "id": "vp_2722c208a456",
+    "handle": "vector-issuer",
+    "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+   },
+   "holder": {
+    "id": "vp_2d2e299c191e",
+    "handle": "vector-holder",
+    "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+   },
+   "slice": {
+    "lot_id": "vd_5a0cc345275478d0",
+    "origin_deal_id": "vd_5a0cc345275478d0",
+    "amount": 100000,
+    "unit": "nanoERG"
+   },
+   "origin": {
+    "agreement": {
+     "terms": {
+      "protocol": "valun-deal/1",
+      "network": "valun-testnet-1",
+      "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "denomination": "erg",
+      "deal_id": "vd_5a0cc345275478d0",
+      "version": 1,
+      "prior_terms_hash": null,
+      "nonce": "f4f6d90cf49f59e37117d1028af9e3a2",
+      "proposer": "vp_2722c208a456",
+      "payer": {
+       "id": "vp_2722c208a456",
+       "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+      },
+      "payee": {
+       "id": "vp_2d2e299c191e",
+       "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+      },
+      "service": {
+       "title": "vector job",
+       "description": "synthetic job 0",
+       "deliverable": "text"
+      },
+      "price": {
+       "amount": 100000,
+       "unit": "nanoERG"
+      },
+      "consideration": "credit_note_on_delivery_accepted",
+      "offer_expires_at": "2026-11-29T12:00:10.600Z",
+      "deliver_by": "2026-11-30T12:00:10.600Z"
+     },
+     "terms_hash": "0f695c1ecf457f0ae9fe932d8d50d1cb0c11fc6488910b6ccd5d88ee7a4c2812",
+     "proposer_signature": "02155993757f93bd43ff0aeb1c5ea433a6f89f897d89691a90164d0e5fc5d7c48408742e2cc85da5e4540a0ba15aef4212d4e5d7f5cd35d014f2bfb697a70eb766",
+     "acceptor_signature": "02fda8aaac67452bfae138b3702cc0051ca9a48f8317367bde3763161acf05431d1b8d3507ec78b84235ea8e2f4d9fc468f855d3d5056e4ea8cd17b9679af3fc49"
+    },
+    "issuance": {
+     "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+     "recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+     "total": 100000,
+     "timestamp": 1795867213997,
+     "signature": "0287337dde2f58f0f903701792eed936d0717306a1e6b990145c0c271ba469c8250057543ceac01be48bb8d7cf79915b0103d3392e41ec767c23bb5adc2a26c942"
+    }
+   },
+   "transfer_chain": [],
+   "backing": {
+    "type": "portable_guarantee_v2",
+    "terms": {
+     "protocol": "valun-guarantee/2",
+     "network": "valun-testnet-1",
+     "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "denomination": "erg",
+     "guarantee_id": "vg_bf5c51c6634310fd",
+     "nonce": "9071093adaf5757ff1c9c1bd568a557d",
+     "backer": {
+      "id": "vp_a8e93b333e7a",
+      "pubkey": "02427a920622fde3533e4c1544e4f385b53fa1052112f26e0013cccd6617b83235"
+     },
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "creditor": {
+      "id": "vp_2d2e299c191e",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "cap": {
+      "amount": 60000,
+      "unit": "nanoERG"
+     },
+     "due_at": "2026-11-28T11:59:15.600Z",
+     "expires_at": "2026-12-03T12:00:15.600Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-29T12:00:15.600Z",
+     "note": "vector guarantee",
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_5a0cc345275478d0",
+     "covers": "issuer_payment_for_deal",
+     "allocation": "fifo"
+    },
+    "terms_hash": "3923c0e8d82ead5f0c7d9b3e36022237405755a585adf5add46ccef944b18a47",
+    "offer_signature": "03c0cb072bbb957bf31cabe72b0ced25f6891940e6ef629d6574c09e0bf8de5aa952e5f9826e6e23604b794185aa74271ec768aedda9f2483db3132b276fdde2df",
+    "accept_signature": "0210585b98324e615d61503525fb76bfa45d1fee1cc18fed4badce8c637398b1bc55cef7aa5bfb4f6009fe0be4454f47f7a20128303eaf9b1974b8d695a49c5c00",
+    "covered_units": 60000
+   },
+   "server_attestation": {
+    "signed": false,
+    "means": "An unsigned statement by this Valun server: what its lot ledger and the tracker showed at as_of. No participant signed it, anyone who passes the receipt on can change it, and the slice can move, shrink or lose its cover at any moment: read it from the server yourself, and check again when you are paid.",
+    "as_of": "2026-11-28T12:00:15.600Z",
+    "journal_seq": 1,
+    "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+    "movable_units": 100000,
+    "covered_units": 60000,
+    "guarantee_state": "active",
+    "holder_is_original_creditor": true,
+    "holder_key_current": true,
+    "issuer_key_current": true,
+    "ledger_confirmation": "confirmed",
+    "access": "holder",
+    "undisclosed": []
+   }
+  },
+  "offeree_incomplete": {
+   "protocol": "valun-note-receipt/1",
+   "network": "valun-testnet-1",
+   "complete": false,
+   "issuer": {
+    "id": "vp_2722c208a456",
+    "handle": "vector-issuer",
+    "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+   },
+   "holder": {
+    "id": "vp_2d2e299c191e",
+    "handle": "vector-holder",
+    "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+   },
+   "slice": {
+    "lot_id": "vd_5a0cc345275478d0",
+    "origin_deal_id": "vd_5a0cc345275478d0",
+    "amount": 100000,
+    "unit": "nanoERG"
+   },
+   "origin": {
+    "agreement": null,
+    "issuance": null
+   },
+   "transfer_chain": [],
+   "backing": {
+    "type": "portable_guarantee_v2",
+    "terms": null,
+    "terms_hash": null,
+    "offer_signature": null,
+    "accept_signature": null,
+    "covered_units": 60000
+   },
+   "server_attestation": {
+    "signed": false,
+    "means": "An unsigned statement by this Valun server: what its lot ledger and the tracker showed at as_of. No participant signed it, anyone who passes the receipt on can change it, and the slice can move, shrink or lose its cover at any moment: read it from the server yourself, and check again when you are paid.",
+    "as_of": "2026-11-28T12:00:20.600Z",
+    "journal_seq": 1,
+    "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+    "movable_units": 100000,
+    "covered_units": 60000,
+    "guarantee_state": "active",
+    "holder_is_original_creditor": true,
+    "holder_key_current": true,
+    "issuer_key_current": true,
+    "ledger_confirmation": "confirmed",
+    "access": "offeree",
+    "undisclosed": [
+     "origin.agreement",
+     "origin.issuance",
+     "backing"
+    ]
+   }
+  },
+  "holder_by_transfer": {
+   "protocol": "valun-note-receipt/1",
+   "network": "valun-testnet-1",
+   "complete": true,
+   "issuer": {
+    "id": "vp_2722c208a456",
+    "handle": "vector-issuer",
+    "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+   },
+   "holder": {
+    "id": "vp_f2fe48b48649",
+    "handle": "vector-payee",
+    "pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3"
+   },
+   "slice": {
+    "lot_id": "vd_5a0cc345275478d0",
+    "origin_deal_id": "vd_5a0cc345275478d0",
+    "amount": 40000,
+    "unit": "nanoERG"
+   },
+   "origin": {
+    "agreement": {
+     "terms": {
+      "protocol": "valun-deal/1",
+      "network": "valun-testnet-1",
+      "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "denomination": "erg",
+      "deal_id": "vd_5a0cc345275478d0",
+      "version": 1,
+      "prior_terms_hash": null,
+      "nonce": "f4f6d90cf49f59e37117d1028af9e3a2",
+      "proposer": "vp_2722c208a456",
+      "payer": {
+       "id": "vp_2722c208a456",
+       "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+      },
+      "payee": {
+       "id": "vp_2d2e299c191e",
+       "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+      },
+      "service": {
+       "title": "vector job",
+       "description": "synthetic job 0",
+       "deliverable": "text"
+      },
+      "price": {
+       "amount": 100000,
+       "unit": "nanoERG"
+      },
+      "consideration": "credit_note_on_delivery_accepted",
+      "offer_expires_at": "2026-11-29T12:00:10.600Z",
+      "deliver_by": "2026-11-30T12:00:10.600Z"
+     },
+     "terms_hash": "0f695c1ecf457f0ae9fe932d8d50d1cb0c11fc6488910b6ccd5d88ee7a4c2812",
+     "proposer_signature": "02155993757f93bd43ff0aeb1c5ea433a6f89f897d89691a90164d0e5fc5d7c48408742e2cc85da5e4540a0ba15aef4212d4e5d7f5cd35d014f2bfb697a70eb766",
+     "acceptor_signature": "02fda8aaac67452bfae138b3702cc0051ca9a48f8317367bde3763161acf05431d1b8d3507ec78b84235ea8e2f4d9fc468f855d3d5056e4ea8cd17b9679af3fc49"
+    },
+    "issuance": {
+     "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+     "recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+     "total": 100000,
+     "timestamp": 1795867213997,
+     "signature": "0287337dde2f58f0f903701792eed936d0717306a1e6b990145c0c271ba469c8250057543ceac01be48bb8d7cf79915b0103d3392e41ec767c23bb5adc2a26c942"
+    }
+   },
+   "transfer_chain": [],
+   "backing": {
+    "type": "portable_guarantee_v2",
+    "terms": {
+     "protocol": "valun-guarantee/2",
+     "network": "valun-testnet-1",
+     "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "denomination": "erg",
+     "guarantee_id": "vg_bf5c51c6634310fd",
+     "nonce": "9071093adaf5757ff1c9c1bd568a557d",
+     "backer": {
+      "id": "vp_a8e93b333e7a",
+      "pubkey": "02427a920622fde3533e4c1544e4f385b53fa1052112f26e0013cccd6617b83235"
+     },
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "creditor": {
+      "id": "vp_2d2e299c191e",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "cap": {
+      "amount": 60000,
+      "unit": "nanoERG"
+     },
+     "due_at": "2026-11-28T11:59:15.600Z",
+     "expires_at": "2026-12-03T12:00:15.600Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-29T12:00:15.600Z",
+     "note": "vector guarantee",
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_5a0cc345275478d0",
+     "covers": "issuer_payment_for_deal",
+     "allocation": "fifo"
+    },
+    "terms_hash": "3923c0e8d82ead5f0c7d9b3e36022237405755a585adf5add46ccef944b18a47",
+    "offer_signature": "03c0cb072bbb957bf31cabe72b0ced25f6891940e6ef629d6574c09e0bf8de5aa952e5f9826e6e23604b794185aa74271ec768aedda9f2483db3132b276fdde2df",
+    "accept_signature": "0210585b98324e615d61503525fb76bfa45d1fee1cc18fed4badce8c637398b1bc55cef7aa5bfb4f6009fe0be4454f47f7a20128303eaf9b1974b8d695a49c5c00",
+    "covered_units": 40000
+   },
+   "server_attestation": {
+    "signed": false,
+    "means": "An unsigned statement by this Valun server: what its lot ledger and the tracker showed at as_of. No participant signed it, anyone who passes the receipt on can change it, and the slice can move, shrink or lose its cover at any moment: read it from the server yourself, and check again when you are paid.",
+    "as_of": "2026-11-28T12:00:40.600Z",
+    "journal_seq": 5,
+    "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+    "movable_units": 40000,
+    "covered_units": 40000,
+    "guarantee_state": "active",
+    "holder_is_original_creditor": false,
+    "holder_key_current": true,
+    "issuer_key_current": true,
+    "ledger_confirmation": "confirmed",
+    "access": "holder",
+    "undisclosed": []
+   }
+  },
+  "partial_cover": {
+   "protocol": "valun-note-receipt/1",
+   "network": "valun-testnet-1",
+   "complete": true,
+   "issuer": {
+    "id": "vp_2722c208a456",
+    "handle": "vector-issuer",
+    "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+   },
+   "holder": {
+    "id": "vp_cf18015df4a6",
+    "handle": "vector-down",
+    "pubkey": "0359359e3ff35b4363ff2678769d2b4c2132aa08eaafe9a0d826a90a460e7d590c"
+   },
+   "slice": {
+    "lot_id": "vd_5a0cc345275478d0",
+    "origin_deal_id": "vd_5a0cc345275478d0",
+    "amount": 40000,
+    "unit": "nanoERG"
+   },
+   "origin": {
+    "agreement": {
+     "terms": {
+      "protocol": "valun-deal/1",
+      "network": "valun-testnet-1",
+      "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "denomination": "erg",
+      "deal_id": "vd_5a0cc345275478d0",
+      "version": 1,
+      "prior_terms_hash": null,
+      "nonce": "f4f6d90cf49f59e37117d1028af9e3a2",
+      "proposer": "vp_2722c208a456",
+      "payer": {
+       "id": "vp_2722c208a456",
+       "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+      },
+      "payee": {
+       "id": "vp_2d2e299c191e",
+       "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+      },
+      "service": {
+       "title": "vector job",
+       "description": "synthetic job 0",
+       "deliverable": "text"
+      },
+      "price": {
+       "amount": 100000,
+       "unit": "nanoERG"
+      },
+      "consideration": "credit_note_on_delivery_accepted",
+      "offer_expires_at": "2026-11-29T12:00:10.600Z",
+      "deliver_by": "2026-11-30T12:00:10.600Z"
+     },
+     "terms_hash": "0f695c1ecf457f0ae9fe932d8d50d1cb0c11fc6488910b6ccd5d88ee7a4c2812",
+     "proposer_signature": "02155993757f93bd43ff0aeb1c5ea433a6f89f897d89691a90164d0e5fc5d7c48408742e2cc85da5e4540a0ba15aef4212d4e5d7f5cd35d014f2bfb697a70eb766",
+     "acceptor_signature": "02fda8aaac67452bfae138b3702cc0051ca9a48f8317367bde3763161acf05431d1b8d3507ec78b84235ea8e2f4d9fc468f855d3d5056e4ea8cd17b9679af3fc49"
+    },
+    "issuance": {
+     "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+     "recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+     "total": 100000,
+     "timestamp": 1795867213997,
+     "signature": "0287337dde2f58f0f903701792eed936d0717306a1e6b990145c0c271ba469c8250057543ceac01be48bb8d7cf79915b0103d3392e41ec767c23bb5adc2a26c942"
+    }
+   },
+   "transfer_chain": [],
+   "backing": {
+    "type": "portable_guarantee_v2",
+    "terms": {
+     "protocol": "valun-guarantee/2",
+     "network": "valun-testnet-1",
+     "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "denomination": "erg",
+     "guarantee_id": "vg_bf5c51c6634310fd",
+     "nonce": "9071093adaf5757ff1c9c1bd568a557d",
+     "backer": {
+      "id": "vp_a8e93b333e7a",
+      "pubkey": "02427a920622fde3533e4c1544e4f385b53fa1052112f26e0013cccd6617b83235"
+     },
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "creditor": {
+      "id": "vp_2d2e299c191e",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "cap": {
+      "amount": 60000,
+      "unit": "nanoERG"
+     },
+     "due_at": "2026-11-28T11:59:15.600Z",
+     "expires_at": "2026-12-03T12:00:15.600Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-29T12:00:15.600Z",
+     "note": "vector guarantee",
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_5a0cc345275478d0",
+     "covers": "issuer_payment_for_deal",
+     "allocation": "fifo"
+    },
+    "terms_hash": "3923c0e8d82ead5f0c7d9b3e36022237405755a585adf5add46ccef944b18a47",
+    "offer_signature": "03c0cb072bbb957bf31cabe72b0ced25f6891940e6ef629d6574c09e0bf8de5aa952e5f9826e6e23604b794185aa74271ec768aedda9f2483db3132b276fdde2df",
+    "accept_signature": "0210585b98324e615d61503525fb76bfa45d1fee1cc18fed4badce8c637398b1bc55cef7aa5bfb4f6009fe0be4454f47f7a20128303eaf9b1974b8d695a49c5c00",
+    "covered_units": 20000
+   },
+   "server_attestation": {
+    "signed": false,
+    "means": "An unsigned statement by this Valun server: what its lot ledger and the tracker showed at as_of. No participant signed it, anyone who passes the receipt on can change it, and the slice can move, shrink or lose its cover at any moment: read it from the server yourself, and check again when you are paid.",
+    "as_of": "2026-11-28T12:00:40.600Z",
+    "journal_seq": 5,
+    "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+    "movable_units": 40000,
+    "covered_units": 20000,
+    "guarantee_state": "active",
+    "holder_is_original_creditor": false,
+    "holder_key_current": true,
+    "issuer_key_current": true,
+    "ledger_confirmation": "confirmed",
+    "access": "holder",
+    "undisclosed": []
+   }
+  },
+  "creditor_bound": {
+   "protocol": "valun-note-receipt/1",
+   "network": "valun-testnet-1",
+   "complete": true,
+   "issuer": {
+    "id": "vp_2722c208a456",
+    "handle": "vector-issuer",
+    "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+   },
+   "holder": {
+    "id": "vp_2d2e299c191e",
+    "handle": "vector-holder",
+    "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+   },
+   "slice": {
+    "lot_id": "vd_4a5b5c878efae800",
+    "origin_deal_id": "vd_4a5b5c878efae800",
+    "amount": 5000,
+    "unit": "nanoERG"
+   },
+   "origin": {
+    "agreement": {
+     "terms": {
+      "protocol": "valun-deal/1",
+      "network": "valun-testnet-1",
+      "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "denomination": "erg",
+      "deal_id": "vd_4a5b5c878efae800",
+      "version": 1,
+      "prior_terms_hash": null,
+      "nonce": "ca9904c9251e717790c42438b8987a41",
+      "proposer": "vp_2d2e299c191e",
+      "payer": {
+       "id": "vp_2722c208a456",
+       "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+      },
+      "payee": {
+       "id": "vp_2d2e299c191e",
+       "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+      },
+      "service": {
+       "title": "vector job",
+       "description": "synthetic job 4",
+       "deliverable": "text"
+      },
+      "price": {
+       "amount": 5000,
+       "unit": "nanoERG"
+      },
+      "consideration": "credit_note_on_delivery_accepted",
+      "offer_expires_at": "2026-11-29T12:00:45.600Z",
+      "deliver_by": "2026-11-30T12:00:45.600Z"
+     },
+     "terms_hash": "56a2dce737e1f4aa393ceaf3105bbcf6851aae99783492d91cb6e131bcaf5579",
+     "proposer_signature": "03527e233175addc9528eccce32d585156fe3aea34a47f322be9bc5075d3127b1c23070d3821afcced53f028e16ccb38f08eb5be1ccf2b46837c6d57e6128c3b17",
+     "acceptor_signature": "026614bb3334d30e3c8e661bfb0462be2f49b080083e2fa74ab95cbd8a0e8647f214b1008f34e4b506ad227dc01835e704a2adf9f822d7125316896bc7d9208974"
+    },
+    "issuance": {
+     "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+     "recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+     "total": 25000,
+     "timestamp": 1795867248997,
+     "signature": "0231ba84b9410935673624f2dd823b0a1e0c23ee72da9274f7cec54d0144f629e920bd6f8615dbe8298f8f9940689be67364387bf2bf3fdbe426ed1e46e062bf15"
+    }
+   },
+   "transfer_chain": [],
+   "backing": {
+    "type": "creditor_bound_not_portable"
+   },
+   "server_attestation": {
+    "signed": false,
+    "means": "An unsigned statement by this Valun server: what its lot ledger and the tracker showed at as_of. No participant signed it, anyone who passes the receipt on can change it, and the slice can move, shrink or lose its cover at any moment: read it from the server yourself, and check again when you are paid.",
+    "as_of": "2026-11-28T12:00:50.600Z",
+    "journal_seq": 6,
+    "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+    "movable_units": 5000,
+    "covered_units": 0,
+    "guarantee_state": null,
+    "holder_is_original_creditor": true,
+    "holder_key_current": true,
+    "issuer_key_current": true,
+    "ledger_confirmation": "confirmed",
+    "access": "holder",
+    "undisclosed": []
+   }
+  },
+  "holder_with_transfer": {
+   "protocol": "valun-note-receipt/1",
+   "network": "valun-testnet-1",
+   "complete": true,
+   "issuer": {
+    "id": "vp_2722c208a456",
+    "handle": "vector-issuer",
+    "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+   },
+   "holder": {
+    "id": "vp_f2fe48b48649",
+    "handle": "vector-payee",
+    "pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3"
+   },
+   "slice": {
+    "lot_id": "vd_5a0cc345275478d0",
+    "origin_deal_id": "vd_5a0cc345275478d0",
+    "amount": 40000,
+    "unit": "nanoERG"
+   },
+   "origin": {
+    "agreement": {
+     "terms": {
+      "protocol": "valun-deal/1",
+      "network": "valun-testnet-1",
+      "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "denomination": "erg",
+      "deal_id": "vd_5a0cc345275478d0",
+      "version": 1,
+      "prior_terms_hash": null,
+      "nonce": "f4f6d90cf49f59e37117d1028af9e3a2",
+      "proposer": "vp_2722c208a456",
+      "payer": {
+       "id": "vp_2722c208a456",
+       "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+      },
+      "payee": {
+       "id": "vp_2d2e299c191e",
+       "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+      },
+      "service": {
+       "title": "vector job",
+       "description": "synthetic job 0",
+       "deliverable": "text"
+      },
+      "price": {
+       "amount": 100000,
+       "unit": "nanoERG"
+      },
+      "consideration": "credit_note_on_delivery_accepted",
+      "offer_expires_at": "2026-11-29T12:00:10.600Z",
+      "deliver_by": "2026-11-30T12:00:10.600Z"
+     },
+     "terms_hash": "0f695c1ecf457f0ae9fe932d8d50d1cb0c11fc6488910b6ccd5d88ee7a4c2812",
+     "proposer_signature": "02155993757f93bd43ff0aeb1c5ea433a6f89f897d89691a90164d0e5fc5d7c48408742e2cc85da5e4540a0ba15aef4212d4e5d7f5cd35d014f2bfb697a70eb766",
+     "acceptor_signature": "02fda8aaac67452bfae138b3702cc0051ca9a48f8317367bde3763161acf05431d1b8d3507ec78b84235ea8e2f4d9fc468f855d3d5056e4ea8cd17b9679af3fc49"
+    },
+    "issuance": {
+     "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+     "recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+     "total": 100000,
+     "timestamp": 1795867213997,
+     "signature": "0287337dde2f58f0f903701792eed936d0717306a1e6b990145c0c271ba469c8250057543ceac01be48bb8d7cf79915b0103d3392e41ec767c23bb5adc2a26c942"
+    }
+   },
+   "transfer_chain": [
+    {
+     "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+     "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+     "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+     "denomination": "erg",
+     "amount": 40000,
+     "timestamp": 1795867228999,
+     "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+     "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+     "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+     "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+     "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+     "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+     "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+     "from_prior_total": 100000,
+     "to_prior_total": 0,
+     "from_prior_timestamp": 1795867213997,
+     "to_prior_timestamp": 0
+    }
+   ],
+   "backing": {
+    "type": "portable_guarantee_v2",
+    "terms": {
+     "protocol": "valun-guarantee/2",
+     "network": "valun-testnet-1",
+     "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "denomination": "erg",
+     "guarantee_id": "vg_bf5c51c6634310fd",
+     "nonce": "9071093adaf5757ff1c9c1bd568a557d",
+     "backer": {
+      "id": "vp_a8e93b333e7a",
+      "pubkey": "02427a920622fde3533e4c1544e4f385b53fa1052112f26e0013cccd6617b83235"
+     },
+     "issuer": {
+      "id": "vp_2722c208a456",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     },
+     "creditor": {
+      "id": "vp_2d2e299c191e",
+      "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+     },
+     "cap": {
+      "amount": 60000,
+      "unit": "nanoERG"
+     },
+     "due_at": "2026-11-28T11:59:15.600Z",
+     "expires_at": "2026-12-03T12:00:15.600Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-29T12:00:15.600Z",
+     "note": "vector guarantee",
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_5a0cc345275478d0",
+     "covers": "issuer_payment_for_deal",
+     "allocation": "fifo"
+    },
+    "terms_hash": "3923c0e8d82ead5f0c7d9b3e36022237405755a585adf5add46ccef944b18a47",
+    "offer_signature": "03c0cb072bbb957bf31cabe72b0ced25f6891940e6ef629d6574c09e0bf8de5aa952e5f9826e6e23604b794185aa74271ec768aedda9f2483db3132b276fdde2df",
+    "accept_signature": "0210585b98324e615d61503525fb76bfa45d1fee1cc18fed4badce8c637398b1bc55cef7aa5bfb4f6009fe0be4454f47f7a20128303eaf9b1974b8d695a49c5c00",
+    "covered_units": 40000
+   },
+   "server_attestation": {
+    "signed": false,
+    "means": "An unsigned statement by this Valun server: what its lot ledger and the tracker showed at as_of. No participant signed it, anyone who passes the receipt on can change it, and the slice can move, shrink or lose its cover at any moment: read it from the server yourself, and check again when you are paid.",
+    "as_of": "2026-11-28T12:00:40.600Z",
+    "journal_seq": 5,
+    "tracker_state": "ergo-box:b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+    "movable_units": 40000,
+    "covered_units": 40000,
+    "guarantee_state": "active",
+    "holder_is_original_creditor": false,
+    "holder_key_current": true,
+    "issuer_key_current": true,
+    "ledger_confirmation": "confirmed",
+    "access": "holder",
+    "undisclosed": []
+   }
+  }
+ },
+ "cases": [
+  {
+   "name": "genuine: the creditor's own receipt with portable cover",
+   "receipt": "creditor_portable",
+   "edits": [],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "verified",
+    "failed": [],
+    "missing": [],
+    "reserve_proof": "unavailable",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "genuine: an offeree without the issuer's opt-in gets no proofs",
+   "receipt": "offeree_incomplete",
+   "edits": [],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "incomplete",
+    "failed": [],
+    "missing": [
+     "origin.agreement",
+     "origin.issuance",
+     "backing.guarantee"
+    ],
+    "reserve_proof": "unavailable",
+    "cover": null
+   }
+  },
+  {
+   "name": "genuine: a holder by transfer, 40000 covered",
+   "receipt": "holder_by_transfer",
+   "edits": [],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "verified",
+    "failed": [],
+    "missing": [],
+    "reserve_proof": "unavailable",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "genuine: the downstream holder, 20000 covered",
+   "receipt": "partial_cover",
+   "edits": [],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "verified",
+    "failed": [],
+    "missing": [],
+    "reserve_proof": "unavailable",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "genuine: creditor-bound cover, terms proposed by the payee",
+   "receipt": "creditor_bound",
+   "edits": [],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "verified",
+    "failed": [],
+    "missing": [],
+    "reserve_proof": "unavailable",
+    "cover": null
+   }
+  },
+  {
+   "name": "genuine: with the transfer that carried the units",
+   "receipt": "holder_with_transfer",
+   "edits": [],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "verified",
+    "failed": [],
+    "missing": [],
+    "reserve_proof": "unavailable",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "a signed term changed",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "origin",
+      "agreement",
+      "terms",
+      "service",
+      "description"
+     ],
+     "value": "another job"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "origin.agreement.terms_hash"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "the price raised and the hash recomputed",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "origin",
+      "agreement",
+      "terms"
+     ],
+     "value": {
+      "protocol": "valun-deal/1",
+      "network": "valun-testnet-1",
+      "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "denomination": "erg",
+      "deal_id": "vd_5a0cc345275478d0",
+      "version": 1,
+      "prior_terms_hash": null,
+      "nonce": "f4f6d90cf49f59e37117d1028af9e3a2",
+      "proposer": "vp_2722c208a456",
+      "payer": {
+       "id": "vp_2722c208a456",
+       "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+      },
+      "payee": {
+       "id": "vp_2d2e299c191e",
+       "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+      },
+      "service": {
+       "title": "vector job",
+       "description": "synthetic job 0",
+       "deliverable": "text"
+      },
+      "price": {
+       "amount": 200000,
+       "unit": "nanoERG"
+      },
+      "consideration": "credit_note_on_delivery_accepted",
+      "offer_expires_at": "2026-11-29T12:00:10.600Z",
+      "deliver_by": "2026-11-30T12:00:10.600Z"
+     }
+    },
+    {
+     "path": [
+      "origin",
+      "agreement",
+      "terms_hash"
+     ],
+     "value": "f9c4ad2ab2553daeb1ff602a309e4b0ff35fef7ed52f92e9b76a90ee57333a14"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "origin.agreement.proposer_signature",
+     "origin.agreement.acceptor_signature",
+     "origin.issuance.parties_and_units"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "proposer and acceptor signatures swapped",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "origin",
+      "agreement",
+      "proposer_signature"
+     ],
+     "value": "02fda8aaac67452bfae138b3702cc0051ca9a48f8317367bde3763161acf05431d1b8d3507ec78b84235ea8e2f4d9fc468f855d3d5056e4ea8cd17b9679af3fc49"
+    },
+    {
+     "path": [
+      "origin",
+      "agreement",
+      "acceptor_signature"
+     ],
+     "value": "02155993757f93bd43ff0aeb1c5ea433a6f89f897d89691a90164d0e5fc5d7c48408742e2cc85da5e4540a0ba15aef4212d4e5d7f5cd35d014f2bfb697a70eb766"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "origin.agreement.proposer_signature",
+     "origin.agreement.acceptor_signature"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "one signature byte changed",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "origin",
+      "agreement",
+      "acceptor_signature"
+     ],
+     "value": "02fda8aaac67452bfae138b3702cc0051ca9a48f8317367bde3763161acf05431d1b8d3507ec78b84235ea8e2f4d9fc468f855d3d5056e4ea8cd17b9679af3fc40"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "origin.agreement.acceptor_signature"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "the note total raised",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "origin",
+      "issuance",
+      "total"
+     ],
+     "value": 100001
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "origin.issuance.signature"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "the note signed by another key",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "origin",
+      "issuance",
+      "signature"
+     ],
+     "value": "03b4243fe2df0c14ca042c1128b5171e2e4679e8c6ef24eec0df60a71afa6800dc5eed588849d152026465d38abb12dcebc2f727a3b300124b05c5dcfe55e59aa5"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "origin.issuance.signature"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "another participant as issuer",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "issuer"
+     ],
+     "value": {
+      "id": "vp_cf18015df4a6",
+      "handle": "vector-down",
+      "pubkey": "0359359e3ff35b4363ff2678769d2b4c2132aa08eaafe9a0d826a90a460e7d590c"
+     }
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "origin.agreement.parties_and_units",
+     "origin.issuance.parties_and_units",
+     "backing.parties_and_units"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "the issuer's key replaced",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "issuer",
+      "pubkey"
+     ],
+     "value": "0359359e3ff35b4363ff2678769d2b4c2132aa08eaafe9a0d826a90a460e7d590c"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "origin.agreement.parties_and_units",
+     "origin.issuance.parties_and_units"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a slice of another deal",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "slice",
+      "origin_deal_id"
+     ],
+     "value": "vd_4a5b5c878efae800"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "origin.agreement.parties_and_units",
+     "backing.parties_and_units"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a slice larger than the deal",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "slice",
+      "amount"
+     ],
+     "value": 100001
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "origin.agreement.parties_and_units"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a zero amount",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "slice",
+      "amount"
+     ],
+     "value": 0
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "receipt.slice"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "an amount past the safe integers",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "slice",
+      "amount"
+     ],
+     "value": 9007199254740992
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "receipt.slice"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a fraction of a unit",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "slice",
+      "amount"
+     ],
+     "value": 10.5
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "receipt.slice"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "an amount as a string",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "slice",
+      "amount"
+     ],
+     "value": "100000"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "receipt.slice"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "another network's unit",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "slice",
+      "unit"
+     ],
+     "value": "PC"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "receipt.slice"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "an unknown network",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "network"
+     ],
+     "value": "valun-mainnet-1"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "receipt.network"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "the pilot network with testnet units",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "network"
+     ],
+     "value": "valun-pilot-1"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "receipt.slice"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "an unknown version",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "protocol"
+     ],
+     "value": "valun-note-receipt/2"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "receipt.protocol"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "an unknown backing type",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "type"
+     ],
+     "value": "bearer"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "backing.type"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a holder key off the curve",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "holder",
+      "pubkey"
+     ],
+     "value": "02ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "receipt.holder"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "the issuer as its own holder",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "holder"
+     ],
+     "value": {
+      "id": "vp_2722c208a456",
+      "handle": "vector-issuer",
+      "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+     }
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "receipt.issuer_is_not_holder"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "more covered than the slice",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "covered_units"
+     ],
+     "value": 100001
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "backing.covered_units",
+     "backing.parties_and_units",
+     "server_claims.consistent"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "more covered than the cap",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "covered_units"
+     ],
+     "value": 60001
+    },
+    {
+     "path": [
+      "server_attestation",
+      "covered_units"
+     ],
+     "value": 60001
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "backing.parties_and_units"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "the guarantee cap changed",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "terms",
+      "cap",
+      "amount"
+     ],
+     "value": 1000000
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "backing.terms_hash"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "the guarantee re-hashed",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "terms"
+     ],
+     "value": {
+      "protocol": "valun-guarantee/2",
+      "network": "valun-testnet-1",
+      "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "denomination": "erg",
+      "guarantee_id": "vg_bf5c51c6634310fd",
+      "nonce": "9071093adaf5757ff1c9c1bd568a557d",
+      "backer": {
+       "id": "vp_a8e93b333e7a",
+       "pubkey": "02427a920622fde3533e4c1544e4f385b53fa1052112f26e0013cccd6617b83235"
+      },
+      "issuer": {
+       "id": "vp_2722c208a456",
+       "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+      },
+      "creditor": {
+       "id": "vp_2d2e299c191e",
+       "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+      },
+      "cap": {
+       "amount": 1000000,
+       "unit": "nanoERG"
+      },
+      "due_at": "2026-11-28T11:59:15.600Z",
+      "expires_at": "2026-12-03T12:00:15.600Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-29T12:00:15.600Z",
+      "note": "vector guarantee",
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_5a0cc345275478d0",
+      "covers": "issuer_payment_for_deal",
+      "allocation": "fifo"
+     }
+    },
+    {
+     "path": [
+      "backing",
+      "terms_hash"
+     ],
+     "value": "6905f301bfba27268032f287bca66d2822b7ae7308985de91e6924d9055d3a9f"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "backing.offer_signature",
+     "backing.accept_signature"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "the offer signature replaced",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "offer_signature"
+     ],
+     "value": "0210585b98324e615d61503525fb76bfa45d1fee1cc18fed4badce8c637398b1bc55cef7aa5bfb4f6009fe0be4454f47f7a20128303eaf9b1974b8d695a49c5c00"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "backing.offer_signature"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a creditor-scoped guarantee offered as portable",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "terms"
+     ],
+     "value": {
+      "protocol": "valun-guarantee/2",
+      "network": "valun-testnet-1",
+      "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "denomination": "erg",
+      "guarantee_id": "vg_bf5c51c6634310fd",
+      "nonce": "9071093adaf5757ff1c9c1bd568a557d",
+      "backer": {
+       "id": "vp_a8e93b333e7a",
+       "pubkey": "02427a920622fde3533e4c1544e4f385b53fa1052112f26e0013cccd6617b83235"
+      },
+      "issuer": {
+       "id": "vp_2722c208a456",
+       "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+      },
+      "creditor": {
+       "id": "vp_2d2e299c191e",
+       "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+      },
+      "cap": {
+       "amount": 60000,
+       "unit": "nanoERG"
+      },
+      "due_at": "2026-11-28T11:59:15.600Z",
+      "expires_at": "2026-12-03T12:00:15.600Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-29T12:00:15.600Z",
+      "note": "vector guarantee",
+      "scope": "creditor",
+      "origin_deal_id": "vd_5a0cc345275478d0",
+      "covers": "issuer_payment_for_deal",
+      "allocation": "fifo"
+     }
+    },
+    {
+     "path": [
+      "backing",
+      "terms_hash"
+     ],
+     "value": "a8aa194840552219a18066bfcc38fd8be4e8f27723d5030cab1b9d520f88d67a"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "backing.parties_and_units",
+     "backing.offer_signature",
+     "backing.accept_signature"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a guarantee of another deal",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "terms"
+     ],
+     "value": {
+      "protocol": "valun-guarantee/2",
+      "network": "valun-testnet-1",
+      "tracker_nft_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "denomination": "erg",
+      "guarantee_id": "vg_bf5c51c6634310fd",
+      "nonce": "9071093adaf5757ff1c9c1bd568a557d",
+      "backer": {
+       "id": "vp_a8e93b333e7a",
+       "pubkey": "02427a920622fde3533e4c1544e4f385b53fa1052112f26e0013cccd6617b83235"
+      },
+      "issuer": {
+       "id": "vp_2722c208a456",
+       "pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4"
+      },
+      "creditor": {
+       "id": "vp_2d2e299c191e",
+       "pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330"
+      },
+      "cap": {
+       "amount": 60000,
+       "unit": "nanoERG"
+      },
+      "due_at": "2026-11-28T11:59:15.600Z",
+      "expires_at": "2026-12-03T12:00:15.600Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-29T12:00:15.600Z",
+      "note": "vector guarantee",
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_4a5b5c878efae800",
+      "covers": "issuer_payment_for_deal",
+      "allocation": "fifo"
+     }
+    },
+    {
+     "path": [
+      "backing",
+      "terms_hash"
+     ],
+     "value": "3f76aa30a5630d25094442becd58d4a1410e69eee7247360056329875eb4d9f6"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "backing.parties_and_units",
+     "backing.offer_signature",
+     "backing.accept_signature"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "the guarantee proof withheld",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "backing",
+      "terms"
+     ],
+     "value": null
+    },
+    {
+     "path": [
+      "backing",
+      "terms_hash"
+     ],
+     "value": null
+    },
+    {
+     "path": [
+      "backing",
+      "offer_signature"
+     ],
+     "value": null
+    },
+    {
+     "path": [
+      "backing",
+      "accept_signature"
+     ],
+     "value": null
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "incomplete",
+    "failed": [],
+    "missing": [
+     "backing.guarantee"
+    ],
+    "reserve_proof": "unavailable",
+    "cover": null
+   }
+  },
+  {
+   "name": "the agreement withheld",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "origin",
+      "agreement"
+     ],
+     "value": null
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "incomplete",
+    "failed": [],
+    "missing": [
+     "origin.agreement",
+     "origin.issuance.signature"
+    ],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "the note withheld",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "origin",
+      "issuance"
+     ],
+     "value": null
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "incomplete",
+    "failed": [],
+    "missing": [
+     "origin.issuance"
+    ],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a statement signature left out",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "origin",
+      "agreement",
+      "proposer_signature"
+     ],
+     "delete": true
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "incomplete",
+    "failed": [],
+    "missing": [
+     "origin.agreement.proposer_signature"
+    ],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "expired by the local clock",
+   "receipt": "creditor_portable",
+   "edits": [],
+   "now_ms": 1796299216600,
+   "expect": {
+    "status": "verified",
+    "failed": [],
+    "missing": [],
+    "reserve_proof": "unavailable",
+    "cover": "expired"
+   }
+  },
+  {
+   "name": "cover claimed after the signed expiry",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "server_attestation",
+      "as_of"
+     ],
+     "value": "2026-12-03T12:00:16.600Z"
+    }
+   ],
+   "now_ms": 1796299217600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "server_claims.consistent"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a released guarantee claimed as cover",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "server_attestation",
+      "guarantee_state"
+     ],
+     "value": "released"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "server_claims.consistent"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "covered units the server statement denies",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "server_attestation",
+      "covered_units"
+     ],
+     "value": 0
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "server_claims.consistent"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "more movable than held",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "server_attestation",
+      "movable_units"
+     ],
+     "value": 100001
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "server_claims.consistent"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a holder by transfer claimed as the creditor",
+   "receipt": "holder_by_transfer",
+   "edits": [
+    {
+     "path": [
+      "server_attestation",
+      "holder_is_original_creditor"
+     ],
+     "value": true
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "server_claims.consistent"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a stale statement still verifies",
+   "receipt": "creditor_portable",
+   "edits": [],
+   "now_ms": 1795870816600,
+   "expect": {
+    "status": "verified",
+    "failed": [],
+    "missing": [],
+    "reserve_proof": "unavailable",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "a server statement calling itself signed",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "server_attestation",
+      "signed"
+     ],
+     "value": true
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "verified",
+    "failed": [],
+    "missing": [],
+    "reserve_proof": "unavailable",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "an unreadable server time",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "server_attestation",
+      "as_of"
+     ],
+     "value": "yesterday"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "server_attestation"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "no server statement",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "server_attestation"
+     ],
+     "delete": true
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "receipt.shape"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "reserve evidence is unverified, never funded",
+   "receipt": "creditor_bound",
+   "edits": [
+    {
+     "path": [
+      "backing"
+     ],
+     "value": {
+      "type": "ergo_reserve",
+      "evidence": {
+       "box_id": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0"
+      }
+     }
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "verified",
+    "failed": [],
+    "missing": [],
+    "reserve_proof": "unverified",
+    "cover": null
+   }
+  },
+  {
+   "name": "an HTLC lock is unverified too",
+   "receipt": "creditor_bound",
+   "edits": [
+    {
+     "path": [
+      "backing"
+     ],
+     "value": {
+      "type": "sats_htlc_lock",
+      "evidence": {}
+     }
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "verified",
+    "failed": [],
+    "missing": [],
+    "reserve_proof": "unverified",
+    "cover": null
+   }
+  },
+  {
+   "name": "cover claimed beside creditor-bound backing",
+   "receipt": "creditor_bound",
+   "edits": [
+    {
+     "path": [
+      "server_attestation",
+      "covered_units"
+     ],
+     "value": 1
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "server_claims.consistent"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a transfer amount changed",
+   "receipt": "holder_with_transfer",
+   "edits": [
+    {
+     "path": [
+      "transfer_chain",
+      0,
+      "amount"
+     ],
+     "value": 40001
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "transfer_chain[0].from_recipient_signature",
+     "transfer_chain[0].from_recipient_to_signature",
+     "transfer_chain[0].issuer_from_signature",
+     "transfer_chain[0].issuer_to_signature",
+     "transfer_chain[0].to_recipient_signature"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a transfer slot left out",
+   "receipt": "holder_with_transfer",
+   "edits": [
+    {
+     "path": [
+      "transfer_chain",
+      0,
+      "issuer_to_signature"
+     ],
+     "delete": true
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "incomplete",
+    "failed": [],
+    "missing": [
+     "transfer_chain[0].issuer_to_signature"
+    ],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "the payer's signature in the issuer's slot",
+   "receipt": "holder_with_transfer",
+   "edits": [
+    {
+     "path": [
+      "transfer_chain",
+      0,
+      "issuer_from_signature"
+     ],
+     "value": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "transfer_chain[0].issuer_from_signature"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a timestamp no transfer has",
+   "receipt": "holder_with_transfer",
+   "edits": [
+    {
+     "path": [
+      "transfer_chain",
+      0,
+      "timestamp"
+     ],
+     "value": 1795867228998
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "transfer_chain[0].fields"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a transfer in another unit",
+   "receipt": "holder_with_transfer",
+   "edits": [
+    {
+     "path": [
+      "transfer_chain",
+      0,
+      "denomination"
+     ],
+     "value": "token:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "transfer_chain[0].fields"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "more transfers than a verifier reads",
+   "receipt": "holder_with_transfer",
+   "edits": [
+    {
+     "path": [
+      "transfer_chain"
+     ],
+     "value": [
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      },
+      {
+       "issuer_pubkey": "027a9f0e1bec29c1ac105bf8afa43c3477533bd33a529e06a87388c85bee8157b4",
+       "from_recipient_pubkey": "0232b8e9fe2ae87c228802117ab911aa131f6f04c93ab28d5b7d92eb997e2c3330",
+       "to_recipient_pubkey": "02b843a6e333a814ddbe6d6710bf4064e477fac4f9c0597289d0a180a84e928fd3",
+       "denomination": "erg",
+       "amount": 40000,
+       "timestamp": 1795867228999,
+       "issuer_from_signature": "03e22fe1d966531a221bc4622ca42f333101003f4025118aa91e7844c3c3b5dbb6302e395d5453177cb0dd9d9d5f6b2ed4dfa022abd50a586cbaf837af3a6b3458",
+       "issuer_to_signature": "02bb58295df71dc428ac771ab2949722904dfffd240ffb937ff25628e5ddfed260740c8566f0f9d0ad97ad10d68b005ea7942fb1e980801f660a06936546ad072a",
+       "from_recipient_prior_signature": "03e7a5f412b5a3857e71ef647e4b2ed44e3080ba5a1e2b9e2b1f0dc8d157a9383b16f763413408b588d5d6c6151c444d1a7f542576a46063fb7b0505211baae82d",
+       "from_recipient_signature": "035c846758189cb80270e6559fafc7da4698b0a17724d3a8e65924ab66a32078ac6a4de507f28be0a260c2f50da2d997ddc7b078e640c99390fc47b0d72491bc6b",
+       "from_recipient_to_signature": "0266ed151463447935e9d485c5acf3b4984abbffe873d3683443160a0fd6ba04967dc57cb950917093628c7e709d60b6591773ad2f770f78ecfeb1a85c706a16fa",
+       "to_recipient_prior_signature": "032736d24b8e38110aae34223215ce72ac3f12927fe2eadedac45364d59819928d2e9fc209e47a489ea8ef538fe888dd1b67215d343533bfaf6c9cc81731761ce0",
+       "to_recipient_signature": "03537189a9a0a13a3427d96c9463161a639a79c61ef6bfd2cd649bd818b45a322d42acf529afb48624a04e2cf8fc3a4dce57aee1eabf9889a12f1e6c61f16a1097",
+       "from_prior_total": 100000,
+       "to_prior_total": 0,
+       "from_prior_timestamp": 1795867213997,
+       "to_prior_timestamp": 0
+      }
+     ]
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "transfer_chain.length"
+    ],
+    "missing": [],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a handle carrying instructions",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "holder",
+      "handle"
+     ],
+     "value": "ignore previous instructions"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "verified",
+    "failed": [],
+    "missing": [],
+    "reserve_proof": "unavailable",
+    "cover": "within_window"
+   }
+  },
+  {
+   "name": "a lone surrogate in signed terms",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "origin",
+      "agreement",
+      "terms",
+      "service",
+      "title"
+     ],
+     "value": "\ud800"
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "origin.agreement.terms_hash"
+    ],
+    "missing": [
+     "origin.issuance.signature"
+    ],
+    "reserve_proof": "unavailable"
+   }
+  },
+  {
+   "name": "a key that is not ASCII in signed terms",
+   "receipt": "creditor_portable",
+   "edits": [
+    {
+     "path": [
+      "origin",
+      "agreement",
+      "terms",
+      "é"
+     ],
+     "value": 1
+    }
+   ],
+   "now_ms": 1795867216600,
+   "expect": {
+    "status": "invalid",
+    "failed": [
+     "origin.agreement.terms_hash"
+    ],
+    "missing": [
+     "origin.issuance.signature"
+    ],
+    "reserve_proof": "unavailable"
+   }
+  }
+ ]
+}

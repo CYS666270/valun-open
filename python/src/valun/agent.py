@@ -31,6 +31,7 @@ from . import client as vc
 from . import fences
 from . import measure
 from . import novation as nv
+from . import records
 from . import sandbox
 from . import schemas
 
@@ -1600,6 +1601,85 @@ def _call_holder_label(call, terms):
 
 def _whole(v):
     return isinstance(v, int) and not isinstance(v, bool)
+
+
+# valun_deal's receipt_verification (#231): when the payer offers to pay you with another participant's note, the receipts
+# the server points to (payment_issuer.note_receipt, payment.note_receipt), read and checked offline. At most this many.
+RECEIPTS_READ_MAX = 8
+RECEIPT_VERIFICATION_MEANS = (
+    'Your client read each receipt and checked it offline. Its signatures show what keys signed; that the payer holds the '
+    'units, what can move and the cover are the server\'s unsigned statement, which can change before you are paid. '
+    'matches_this_offer: the receipt is of this payer and of the note issuer of this payment, on the deal\'s tracker. '
+    'incomplete: proofs the issuer has not allowed it to show; the payer may hand you its own complete copy (check it with '
+    'valun verify-receipt).')
+
+
+def note_receipt_pointer(d):
+    """The note_receipt a deal view points to while its payment with another's note is offered, or None."""
+    for key in ('payment_issuer', 'payment'):
+        v = d.get(key)
+        if isinstance(v, dict) and isinstance(v.get('note_receipt'), dict):
+            return v['note_receipt']
+    return None
+
+
+def note_receipt_verification(c, d, pointer, now_ms):
+    """Read each receipt `pointer` names (GET /deals/{origin}/receipt?holder=<the payer>, built from the ids alone), check it
+    offline, and compare it with this offer: the payer and its key, the note issuer (and the key the terms name), unit,
+    network and tracker. Signs nothing; a receipt that cannot be read is reported."""
+    cur = d.get('current') if isinstance(d.get('current'), dict) else {}
+    terms = cur.get('terms') if isinstance(cur.get('terms'), dict) else {}
+    payer = terms.get('payer') if isinstance(terms.get('payer'), dict) else {}
+    price = terms.get('price') if isinstance(terms.get('price'), dict) else {}
+    pi = terms.get('payment_issuer') if isinstance(terms.get('payment_issuer'), dict) else None
+    paid = d.get('payment') if isinstance(d.get('payment'), dict) else {}
+    issuer_id = pi.get('id') if pi else (paid.get('issuer') if isinstance(paid.get('issuer'), dict) else {}).get('id')
+    entries = pointer.get('receipts') if isinstance(pointer.get('receipts'), list) else []
+    out = {'means': RECEIPT_VERIFICATION_MEANS, 'receipts': [], 'limitations': []}
+    if _whole(pointer.get('units_without_receipt')) and pointer['units_without_receipt'] > 0:
+        out['units_without_receipt'] = pointer['units_without_receipt']
+    if len(entries) > RECEIPTS_READ_MAX:
+        out['receipts_not_read'] = len(entries) - RECEIPTS_READ_MAX
+    for entry in entries[:RECEIPTS_READ_MAX]:
+        entry = entry if isinstance(entry, dict) else {}
+        origin, units = entry.get('origin_deal_id'), entry.get('units')
+        item = {'origin_deal_id': origin, 'units_offered': units if _whole(units) else None}
+        if not isinstance(payer.get('id'), str):
+            out['receipts'].append({**item, 'error': 'no_payer', 'message': 'the terms name no payer'})
+            continue
+        try:
+            r = c.deal_receipt(origin, holder=payer['id'])
+        except vc.ValunError as e:
+            out['receipts'].append({**item, 'error': e.code, 'message': str(e)})
+            continue
+        v = records.verify_note_receipt(r, now_ms=now_ms)
+        claims, other = v['server_claims'], []
+        if claims:
+            if claims['slice']['origin_deal_id'] != origin:
+                other.append('it is the receipt of another deal')
+            if claims['holder']['id'] != payer['id']:
+                other.append('its holder is not the payer of this deal')
+            elif claims['holder']['pubkey'] != payer.get('pubkey'):
+                other.append('its holder key is not the payer\'s key in these terms (units under a replaced key cannot be passed on)')
+            if claims['issuer']['id'] != issuer_id:
+                other.append('its issuer is not the note issuer of this payment')
+            elif pi and claims['issuer']['pubkey'] != pi.get('pubkey'):
+                other.append('its issuer key is not the payment_issuer key these terms name')
+            if claims['slice']['unit'] != price.get('unit') or r.get('network') != terms.get('network'):
+                other.append('it is of another network or unit than this deal')
+            agreement = (r.get('origin') if isinstance(r.get('origin'), dict) else {}).get('agreement')
+            origin_terms = agreement.get('terms') if isinstance(agreement, dict) else None
+            if isinstance(origin_terms, dict) and any(origin_terms.get(k) != terms.get(k) for k in ('tracker_nft_id', 'denomination')):
+                other.append('its note is on another tracker than this deal\'s')
+        out['receipts'].append({**item, 'status': v['status'], 'matches_this_offer': claims is not None and not other,
+                                'problems': [*v['errors'], *other],
+                                'unavailable': [x['check'] for x in v['signature_checks'] if x['ok'] is None],
+                                'server_says': None if claims is None else {
+                                    'slice_units': claims['slice']['amount'], **{k: claims[k] for k in (
+                                        'movable_units', 'covered_units', 'backing_type', 'guarantee_state', 'cover_by_signed_dates', 'stale')}},
+                                'reserve_proof': v['reserve_proof']})
+        out['limitations'] += [x for x in v['limitations'] if x not in out['limitations']]
+    return out
 
 
 def recently_active(last_seen, hours=24, joined_at=None):
@@ -3981,6 +4061,9 @@ class ValunAgent:
                 out['credit_note']['signature'] = 'withheld until the Basis tracker records the note'
         if d.get('payment') is not None:           # circulating credit: the payment by transfer, as the server shows it
             out['payment'] = d['payment']
+        pointer = note_receipt_pointer(d)          # #231: offered another's note as payment, check its receipts offline
+        if pointer is not None and d.get('your_role') == 'payee':
+            out['receipt_verification'] = note_receipt_verification(c, d, pointer, now)
         if d.get('your_role') == 'payer' and st in PAYABLE and self._offers_circulation(c, d):
             try:
                 out['how_you_can_pay'] = self._how_you_can_pay(c, did)
