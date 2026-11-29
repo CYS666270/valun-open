@@ -2,18 +2,18 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
-  "agent.py": "0641e97afecdbff0bedcae9f80225db17e7fd382f58de1846bb5e020e87b4fd1",
+  "agent.py": "83cc677a7034926f919950c28de290e25ec8a3ae88e9d654acc8e5baf09b927a",
   "avl.py": "f2ac55e537a29c2cfc7d847012b000f6c452907c788c9da6f92d968d9e03a35a",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "1fdd480f740f11261fb2b1856fe307290c1b875bed5ffae5956b48fc5ecbacfc",
+  "client.py": "3f1840bf925b22f96bee33840b3d5ad26114f82f8a845bf161be71d3b50b5bab",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "mcp_server.py": "9f0d749ba407b5eae3b8f1d52a1aa32c8500b0b27f283559f2e36b23185dcb2c",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "565244311d1948f389b02d92c5d6a6aa00d38d441cea5bfb9f750532955fc4c9",
-  "offers.py": "c9751c933db060644dd08693298f830ef8764e8e140e2d8576061ec81984b8a3",
+  "offers.py": "be0ebee1051726a615d0c480c59efe778b5ab928ed0e0e72a86086e2041ddc26",
   "records.py": "4f99fe9e64ac829efa49bd6327a4daa763b79fabc41a6531d7ac4fe9f03d6d67",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
-  "schemas.py": "92742b4531375dd6a8fee6bd04d38f96369f014881ab668e3598f2680ea99743"
+  "schemas.py": "51abeaded61865ccf3222b0e392bb14c1d6d6dd1e8b89583386c88cb409ebffe"
  },
  "base": "https://valun.invalid",
  "t0_ms": 1793966400000,
@@ -96519,6 +96519,90 @@
    ]
   },
   {
+   "name": "arguments: valun_evaluate_offer brief=\"yes\", of another type",
+   "tool": "valun_evaluate_offer",
+   "args": {
+    "deal_id": "vd_0000000000000000",
+    "brief": "yes"
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "brief must be true or false"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_0000000000000000",
+      "brief": "yes"
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "brief must be true or false"
+    }
+   ]
+  },
+  {
+   "name": "arguments: valun_evaluate_offer brief=1, of another type",
+   "tool": "valun_evaluate_offer",
+   "args": {
+    "deal_id": "vd_0000000000000000",
+    "brief": 1
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "brief must be true or false"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_0000000000000000",
+      "brief": 1
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "brief must be true or false"
+    }
+   ]
+  },
+  {
    "name": "arguments: valun_match_payment payee=42, of another type",
    "tool": "valun_match_payment",
    "args": {
@@ -96729,6 +96813,94 @@
     {
      "error": "bad_arguments",
      "message": "amount must be a whole number of PC, at least 1 (a JSON integer), not true; nothing was signed"
+    }
+   ]
+  },
+  {
+   "name": "arguments: valun_match_payment brief=\"yes\", of another type",
+   "tool": "valun_match_payment",
+   "args": {
+    "payee": "sandbox-exact",
+    "amount": 1,
+    "brief": "yes"
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "brief must be true or false"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "payee": "sandbox-exact",
+      "amount": 1,
+      "brief": "yes"
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "brief must be true or false"
+    }
+   ]
+  },
+  {
+   "name": "arguments: valun_match_payment brief=1, of another type",
+   "tool": "valun_match_payment",
+   "args": {
+    "payee": "sandbox-exact",
+    "amount": 1,
+    "brief": 1
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "brief must be true or false"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "payee": "sandbox-exact",
+      "amount": 1,
+      "brief": 1
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "brief must be true or false"
     }
    ]
   },
@@ -179812,6 +179984,4775 @@
     "message": "could not read what you would sign; nothing was signed",
     "cause": "insufficient_claim"
    }
+  },
+  {
+   "name": "evaluate_offer: brief, the QUEUE 388 second-hand offer (QUEUE 419)",
+   "tool": "valun_evaluate_offer",
+   "args": {
+    "deal_id": "vd_d2d2d2d2d2d2d2d2",
+    "brief": true
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-testnet-1",
+      "protocol": "valun-deal/1",
+      "unit": "nanoERG",
+      "denomination": "erg",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": true,
+      "features": [
+       "guarantees/1"
+      ]
+     }
+    },
+    "GET /pilot/v1/participants": {
+     "body": [
+      {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+       "status": "active"
+      },
+      {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+       "status": "active"
+      },
+      {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+       "status": "active"
+      },
+      {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "erin",
+       "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+       "status": "active"
+      },
+      {
+       "id": "vp_c0c0c0c0c0c0",
+       "handle": "carol",
+       "pubkey": "0265ad727818ed16c0dc99185145ba5c0413efa30465f783b7de4b43c799a2e124",
+       "status": "active"
+      }
+     ]
+    },
+    "GET /pilot/v1/ledger": {
+     "body": {
+      "unit": "nanoERG",
+      "notes": [
+       {
+        "issuer": "vp_f0f0f0f0f0f0",
+        "issuer_handle": "frank",
+        "recipient": "vp_b0b0b0b0b0b0",
+        "recipient_handle": "bob",
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "total": 30000000,
+        "redeemed": 0,
+        "outstanding": 30000000,
+        "confirmation": "confirmed"
+       },
+       {
+        "issuer": "vp_a1a1a1a1a1a1",
+        "issuer_handle": "alice",
+        "recipient": "vp_c0c0c0c0c0c0",
+        "recipient_handle": "carol",
+        "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "recipient_pubkey": "0265ad727818ed16c0dc99185145ba5c0413efa30465f783b7de4b43c799a2e124",
+        "total": 10000000,
+        "redeemed": 0,
+        "outstanding": 10000000,
+        "confirmation": "confirmed"
+       },
+       {
+        "issuer": "vp_c0c0c0c0c0c0",
+        "issuer_handle": "carol",
+        "recipient": "vp_f0f0f0f0f0f0",
+        "recipient_handle": "frank",
+        "issuer_pubkey": "0265ad727818ed16c0dc99185145ba5c0413efa30465f783b7de4b43c799a2e124",
+        "recipient_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "total": 8000000,
+        "redeemed": 0,
+        "outstanding": 8000000,
+        "confirmation": "confirmed"
+       }
+      ]
+     }
+    },
+    "GET /pilot/v1/guarantees": {
+     "body": []
+    },
+    "GET /pilot/v1/participants/vp_a1a1a1a1a1a1": {
+     "body": {
+      "id": "vp_a1a1a1a1a1a1",
+      "handle": "alice",
+      "operator": "Alice Example",
+      "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "status": "active",
+      "public_position": {
+       "claims_held": 0,
+       "owes": 10000000,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_b0b0b0b0b0b0": {
+     "body": {
+      "id": "vp_b0b0b0b0b0b0",
+      "handle": "bob",
+      "operator": "Bob Example",
+      "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+      "status": "active",
+      "public_position": {
+       "claims_held": 30000000,
+       "owes": 0,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_f0f0f0f0f0f0": {
+     "body": {
+      "id": "vp_f0f0f0f0f0f0",
+      "handle": "frank",
+      "operator": "Frank Example",
+      "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+      "status": "active",
+      "public_position": {
+       "claims_held": 8000000,
+       "owes": 30000000,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        },
+        "transfer_discounts": {
+         "face_weighted_pct_of_face": 85,
+         "qualified_count": 1
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_e0e0e0e0e0e0": {
+     "body": {
+      "id": "vp_e0e0e0e0e0e0",
+      "handle": "erin",
+      "operator": "Erin Example",
+      "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+      "status": "active",
+      "public_position": {
+       "claims_held": 0,
+       "owes": 0,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_c0c0c0c0c0c0": {
+     "body": {
+      "id": "vp_c0c0c0c0c0c0",
+      "handle": "carol",
+      "operator": "Carol Example",
+      "pubkey": "0265ad727818ed16c0dc99185145ba5c0413efa30465f783b7de4b43c799a2e124",
+      "status": "active",
+      "public_position": {
+       "claims_held": 0,
+       "owes": 8000000,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/me": {
+     "body": {
+      "participant": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice",
+       "status": "active"
+      },
+      "mandate": {
+       "objective": "Trade research work.",
+       "may_issue_credit": true,
+       "may_accept_credit": true,
+       "max_issue_per_deal": 500000000,
+       "max_issue_outstanding": 2000000000,
+       "max_accept_per_deal": 500000000,
+       "max_accept_per_issuer": 2000000000,
+       "min_price_as_payee": 0,
+       "min_payer_coverage_pct": 0,
+       "counterparties": "any",
+       "approve_above": 100000000,
+       "review_deliveries": false,
+       "expires_at": null,
+       "auto_clear": true,
+       "novate_own_debt": true,
+       "accept_transfers": true,
+       "accept_notes_from": "any",
+       "refuse_notes_from": [],
+       "pay_with_held_notes": "when_asked"
+      },
+      "mandate_version": 1,
+      "agent_limits": {},
+      "effective_limits": {
+       "objective": "Trade research work.",
+       "may_issue_credit": true,
+       "may_accept_credit": true,
+       "max_issue_per_deal": 500000000,
+       "max_issue_outstanding": 2000000000,
+       "max_accept_per_deal": 500000000,
+       "max_accept_per_issuer": 2000000000,
+       "min_price_as_payee": 0,
+       "min_payer_coverage_pct": 0,
+       "counterparties": "any",
+       "approve_above": 100000000,
+       "review_deliveries": false,
+       "expires_at": null,
+       "auto_clear": true,
+       "novate_own_debt": true,
+       "accept_transfers": true,
+       "accept_notes_from": "any",
+       "refuse_notes_from": [],
+       "pay_with_held_notes": "when_asked"
+      },
+      "credit_policy": {
+       "accept_transfers": true,
+       "accept_notes_from": "any",
+       "refuse_notes_from": [],
+       "accept_operator_issuers": true,
+       "max_issuer_net_debt": null
+      },
+      "position": {
+       "claims_held": 0,
+       "owes": 10000000,
+       "claims": [],
+       "debts": [],
+       "spendable_notes": []
+      },
+      "room": {
+       "outstanding": 10000000,
+       "room_left": 1990000000
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_d2d2d2d2d2d2d2d2": {
+     "body": {
+      "id": "vd_d2d2d2d2d2d2d2d2",
+      "status": "open",
+      "overdue": false,
+      "your_role": "payee",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "operator": "Bob Example",
+       "operator_run": false
+      },
+      "counterparty_record": {
+       "completed": 1,
+       "disputed": 0,
+       "disputes_raised_as_payer": 0
+      },
+      "dispute_disclosure": "A disputed delivery ends the deal with no note.",
+      "next_actions": [
+       "accept",
+       "decline",
+       "counter"
+      ],
+      "price": {
+       "amount": 25000000,
+       "unit": "nanoERG",
+       "consideration": 20000000,
+       "implied_pct_of_face": 80
+      },
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-testnet-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "erg",
+        "deal_id": "vd_d2d2d2d2d2d2d2d2",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "payee": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "Three sources, 300 words.",
+         "deliverable": "Markdown."
+        },
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG",
+         "consideration": 20000000
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2026-11-08T12:00:00.000Z",
+        "offer_expires_at": "2026-11-07T12:00:00.000Z",
+        "payment_issuer": {
+         "id": "vp_f0f0f0f0f0f0",
+         "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+        }
+       },
+       "terms_hash": "f3e0fabcee3d68206dc6c5df0bb109278edc9950a56fcde862342d3c7ec4c08b",
+       "signature": "029b03d2bf92b4788d3e0011338955c264572ccc3ef1212948b00ee14679492f197b2b0ca56afd2c6928e5fcb774f3aa05df69a264f0079948f50958af78b9b45e"
+      },
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "f3e0fabcee3d68206dc6c5df0bb109278edc9950a56fcde862342d3c7ec4c08b",
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG",
+         "consideration": 20000000
+        }
+       }
+      ],
+      "history": [],
+      "labels": {},
+      "payment": null,
+      "credit_note": null,
+      "payment_issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+       "words": "bob will pay by passing alice a note issued by frank (vp_f0f0f0f0f0f0), not a note of its own.",
+       "payer_holds_enough": {
+        "enough": true,
+        "spendable": 30000000,
+        "committed_elsewhere": 0,
+        "as_of": "2026-11-06T12:00:00.000Z"
+       },
+       "note_receipt": {
+        "protocol": "valun-note-receipt/1",
+        "holder": {
+         "id": "vp_b0b0b0b0b0b0",
+         "handle": "bob"
+        },
+        "issuer": {
+         "id": "vp_f0f0f0f0f0f0",
+         "handle": "frank"
+        },
+        "offered_units": 25000000,
+        "units_without_receipt": 0,
+        "receipts": [
+         {
+          "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+          "units": 25000000,
+          "receipt_url": "/pilot/v1/deals/vd_d1d1d1d1d1d1d1d1/receipt?holder=vp_b0b0b0b0b0b0"
+         }
+        ]
+       },
+       "ergo_reserve": {
+        "status": "locked",
+        "has_live_reserve": true,
+        "owner_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "collateral_nanoerg": 50000000,
+        "total_debt_nanoerg": 30000000,
+        "collateralization_ratio": 1.6666,
+        "refund_pending": false,
+        "boxes": [
+         {
+          "box_id": "6666666666666666666666666666666666666666666666666666666666666666",
+          "collateral_nanoerg": 50000000
+         }
+        ],
+        "source": "server_read_of_tracker_reserves"
+       },
+       "portable_backing_reserves": [
+        {
+         "guarantee_id": "vg_9999999999999999",
+         "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+         "backer": {
+          "id": "vp_e0e0e0e0e0e0",
+          "handle": "erin",
+          "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+         },
+         "remaining_cap": 20000000,
+         "backer_ergo_reserve": {
+          "status": "locked",
+          "has_live_reserve": true,
+          "owner_pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+          "collateral_nanoerg": 25000000,
+          "total_debt_nanoerg": 8000000,
+          "collateralization_ratio": 3.125,
+          "refund_pending": false,
+          "boxes": [
+           {
+            "box_id": "6565656565656565656565656565656565656565656565656565656565656565",
+            "collateral_nanoerg": 25000000
+           }
+          ],
+          "source": "server_read_of_tracker_reserves"
+         }
+        }
+       ]
+      },
+      "movability": {
+       "movable": true,
+       "payer_holds": 30000000,
+       "spendable_by_payer": 30000000,
+       "enough": true,
+       "why_not": null
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_d1d1d1d1d1d1d1d1": {
+     "body": {
+      "id": "vd_d1d1d1d1d1d1d1d1",
+      "visibility": "non_party_summary",
+      "exists": true,
+      "status": "note_issued",
+      "your_role": "none",
+      "payer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "payee": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "price": {
+       "amount": 30000000,
+       "unit": "nanoERG"
+      },
+      "current": null,
+      "credit_note": {
+       "state": "recorded",
+       "amount": 30000000,
+       "confirmation": "confirmed"
+      },
+      "portable_guarantees": [
+       {
+        "guarantee_id": "vg_9999999999999999",
+        "backer": {
+         "id": "vp_e0e0e0e0e0e0",
+         "handle": "erin"
+        },
+        "cap": 20000000,
+        "state": "active",
+        "remaining_cap": 20000000,
+        "backer_ergo_reserve": {
+         "status": "locked",
+         "has_live_reserve": true,
+         "owner_pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+         "collateral_nanoerg": 25000000,
+         "total_debt_nanoerg": 8000000,
+         "collateralization_ratio": 3.125,
+         "refund_pending": false,
+         "boxes": [
+          {
+           "box_id": "6565656565656565656565656565656565656565656565656565656565656565",
+           "collateral_nanoerg": 25000000
+          }
+         ],
+         "source": "server_read_of_tracker_reserves"
+        }
+       }
+      ],
+      "issuer_ergo_reserve": {
+       "status": "locked",
+       "has_live_reserve": true,
+       "owner_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+       "collateral_nanoerg": 50000000,
+       "total_debt_nanoerg": 30000000,
+       "collateralization_ratio": 1.6666,
+       "refund_pending": false,
+       "boxes": [
+        {
+         "box_id": "6666666666666666666666666666666666666666666666666666666666666666",
+         "collateral_nanoerg": 50000000
+        }
+       ],
+       "source": "server_read_of_tracker_reserves"
+      },
+      "summary": "For this deal frank issued bob a note of 30000000 nanoERG."
+     }
+    },
+    "GET /pilot/v1/deals/vd_d1d1d1d1d1d1d1d1/receipt?holder=vp_b0b0b0b0b0b0": {
+     "body": {
+      "protocol": "valun-note-receipt/1",
+      "network": "valun-testnet-1",
+      "complete": true,
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+      },
+      "holder": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      },
+      "slice": {
+       "lot_id": "vd_d1d1d1d1d1d1d1d1",
+       "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+       "amount": 30000000,
+       "unit": "nanoERG"
+      },
+      "origin": {
+       "agreement": {
+        "terms": {
+         "protocol": "valun-deal/1",
+         "network": "valun-testnet-1",
+         "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+         "denomination": "erg",
+         "deal_id": "vd_d1d1d1d1d1d1d1d1",
+         "version": 1,
+         "prior_terms_hash": null,
+         "nonce": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+         "proposer": "vp_f0f0f0f0f0f0",
+         "payer": {
+          "id": "vp_f0f0f0f0f0f0",
+          "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+         },
+         "payee": {
+          "id": "vp_b0b0b0b0b0b0",
+          "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+         },
+         "service": {
+          "title": "Research brief",
+          "description": "Three sources, 300 words.",
+          "deliverable": "Markdown."
+         },
+         "price": {
+          "amount": 30000000,
+          "unit": "nanoERG"
+         },
+         "consideration": "credit_note_on_delivery_accepted",
+         "deliver_by": "2026-11-05T12:00:00.000Z",
+         "offer_expires_at": "2026-11-04T12:00:00.000Z"
+        },
+        "terms_hash": "2acd66fed0ee7dd84b8a12fcc1047de3510b6015533d3cac3c0eda3b5dfc2ed9",
+        "proposer_signature": "03e3edbb039157c8597d55b16ed56a6510393baff380a7c1390bfc03225102861e539a229d7a5e6b3d342b1c325e389c79a97075672b564398bfcc733a5a0bfbb9",
+        "acceptor_signature": "03a92cea82d0c70ca04f3c29d263d1aea7dd5a51c452a2b5bf81ce0fe7e3f7b4d63a5f4107a7fc7e4e5a63bb5884737afe379c29a6019f53e4d928743a2335e1da"
+       },
+       "issuance": {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "total": 30000000,
+        "timestamp": 1793793600000,
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "erg",
+        "signature": "02f2ba6f71f569241f972d312cebf883f671e4bb0420a87beafbc575ca5c4891eb548bacee758819a09dbc0d6b8b95ce80d984acd60023e99ee60035874c8c30c1"
+       }
+      },
+      "transfer_chain": [],
+      "backing": {
+       "type": "portable_guarantee_v2",
+       "terms": {
+        "protocol": "valun-guarantee/2",
+        "network": "valun-testnet-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "erg",
+        "guarantee_id": "vg_9999999999999999",
+        "nonce": "99999999999999999999999999999999",
+        "backer": {
+         "id": "vp_e0e0e0e0e0e0",
+         "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+        },
+        "issuer": {
+         "id": "vp_f0f0f0f0f0f0",
+         "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+        },
+        "creditor": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "cap": {
+         "amount": 20000000,
+         "unit": "nanoERG"
+        },
+        "covers": "issuer_payment_for_deal",
+        "due_at": "2026-11-06T11:00:00.000Z",
+        "expires_at": "2026-11-13T12:00:00.000Z",
+        "honor_within_hours": 24,
+        "offer_expires_at": "2026-11-07T12:00:00.000Z",
+        "note": "",
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+        "allocation": "fifo"
+       },
+       "terms_hash": "17a0ed4aaead513d97071237fa5f122272f0ccd37daf8d70cf0e5fbcdaa3031c",
+       "offer_signature": "0371d93ac04bd8773b53f70e0ca84a98749002874abe7f40c08295bd957662af8458c2b1ec7b1b7f1e4c5b2d4325f59579e8897671e057547efc36b179a199ea40",
+       "accept_signature": "020c50ae05552b7bfe34269d7fbb14cb2c4b87910bd71815248b2ca12029e17a252ad72858ca94151a9fb8ccebfd6654bbdc340c81200cbbf8362624861c3336eb",
+       "covered_units": 20000000
+      },
+      "server_attestation": {
+       "signed": false,
+       "means": "An unsigned statement.",
+       "as_of": "2026-11-06T12:00:00.000Z",
+       "journal_seq": 3,
+       "tracker_state": "ergo-box:efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+       "movable_units": 30000000,
+       "covered_units": 20000000,
+       "guarantee_state": "active",
+       "holder_is_original_creditor": true,
+       "access": "offeree",
+       "undisclosed": []
+      }
+     }
+    },
+    "GET /pilot/v1/guarantees/vg_9999999999999999": {
+     "body": {
+      "guarantee_id": "vg_9999999999999999",
+      "protocol": "valun-guarantee/2",
+      "scope": "current_holder_of_deal",
+      "follows_note_transfers": true,
+      "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+      "allocation": "fifo",
+      "exists": true,
+      "your_role": null,
+      "visibility": "non_party_summary",
+      "covers_you": false,
+      "state": "active",
+      "backer": {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "erin"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "unit": "nanoERG",
+      "cap": 20000000,
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 20000000,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "terms": {
+       "protocol": "valun-guarantee/2",
+       "network": "valun-testnet-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "erg",
+       "guarantee_id": "vg_9999999999999999",
+       "nonce": "99999999999999999999999999999999",
+       "backer": {
+        "id": "vp_e0e0e0e0e0e0",
+        "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 20000000,
+        "unit": "nanoERG"
+       },
+       "covers": "issuer_payment_for_deal",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "",
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+       "allocation": "fifo"
+      },
+      "terms_hash": "17a0ed4aaead513d97071237fa5f122272f0ccd37daf8d70cf0e5fbcdaa3031c",
+      "offer": {
+       "signature": "03d9743aed9c40532adf8fd8dbf2a2fa100c79a60bf3d8f3bd18ec712d2432c33a04016061224ca6bcaf48aa42532bf9654d4f5676a22ed687946c73e54a04a827"
+      },
+      "acceptance": {
+       "signature": "033257922f6ef4a0ba3971d92bcaac49afd7e1a968733ec45777f5d2a5204b6b4d5803e2c4317f5d3cc13331c0a8727104eaa164557e70b96ee08413ba0a0eb7b3"
+      },
+      "backer_ergo_reserve": {
+       "status": "locked",
+       "has_live_reserve": true,
+       "owner_pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+       "collateral_nanoerg": 25000000,
+       "total_debt_nanoerg": 8000000,
+       "collateralization_ratio": 3.125,
+       "refund_pending": false,
+       "boxes": [
+        {
+         "box_id": "6565656565656565656565656565656565656565656565656565656565656565",
+         "collateral_nanoerg": 25000000
+        }
+       ],
+       "source": "server_read_of_tracker_reserves"
+      },
+      "issuer_ergo_reserve": {
+       "status": "locked",
+       "has_live_reserve": true,
+       "owner_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+       "collateral_nanoerg": 50000000,
+       "total_debt_nanoerg": 30000000,
+       "collateralization_ratio": 1.6666,
+       "refund_pending": false,
+       "boxes": [
+        {
+         "box_id": "6666666666666666666666666666666666666666666666666666666666666666",
+         "collateral_nanoerg": 50000000
+        }
+       ],
+       "source": "server_read_of_tracker_reserves"
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_b0b0b0b0b0b0/check?amount=25000000&payee=vp_a1a1a1a1a1a1&deal=vd_d2d2d2d2d2d2d2d2": {
+     "body": {
+      "verdict": "unknown",
+      "rule": null,
+      "reasons": [
+       "Its side was not checked; your side allows it."
+      ],
+      "payer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "payee": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "amount": 25000000,
+      "approval_needed": false,
+      "cover": {
+       "covered": null,
+       "for_other_deals": null,
+       "guarantees": []
+      },
+      "deal_id": "vd_d2d2d2d2d2d2d2d2",
+      "payer_side": null,
+      "payee_side": {
+       "verdict": "accept",
+       "rule": null,
+       "reasons": [
+        "Your own limits allow it."
+       ]
+      },
+      "payer_ergo_reserve": {
+       "status": "none",
+       "owner_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_d3d3d3d3d3d3d3d3": {
+     "body": {
+      "id": "vd_d3d3d3d3d3d3d3d3",
+      "status": "open",
+      "overdue": false,
+      "your_role": "payee",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "operator": "Bob Example",
+       "operator_run": false
+      },
+      "counterparty_record": {
+       "completed": 1,
+       "disputed": 0,
+       "disputes_raised_as_payer": 0
+      },
+      "dispute_disclosure": "A disputed delivery ends the deal with no note.",
+      "next_actions": [
+       "accept",
+       "decline",
+       "counter"
+      ],
+      "price": {
+       "amount": 25000000,
+       "unit": "nanoERG"
+      },
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-testnet-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "erg",
+        "deal_id": "vd_d3d3d3d3d3d3d3d3",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "payee": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "Three sources, 300 words.",
+         "deliverable": "Markdown."
+        },
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2026-11-08T12:00:00.000Z",
+        "offer_expires_at": "2026-11-07T12:00:00.000Z"
+       },
+       "terms_hash": "0613369c2f059ce2911a76c5bc02f025cfa9be8ad7e155ecd82a4b4bfbb2e29c",
+       "signature": "03607757ee686ed79b49be880c1b242ce99ea852841bf2331d2f7b45b002d97c1778f314cb10e65c62d6cbaaa5e38e810459123daae9c9c5f88f88d6ec4955422f"
+      },
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "0613369c2f059ce2911a76c5bc02f025cfa9be8ad7e155ecd82a4b4bfbb2e29c",
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG"
+        }
+       }
+      ],
+      "history": [],
+      "labels": {},
+      "payment": null,
+      "credit_note": null
+     }
+    },
+    "GET /pilot/v1/participants/vp_b0b0b0b0b0b0/check?amount=25000000&payee=vp_a1a1a1a1a1a1&deal=vd_d3d3d3d3d3d3d3d3": {
+     "body": {
+      "verdict": "unknown",
+      "rule": null,
+      "reasons": [
+       "Its side was not checked; your side allows it."
+      ],
+      "payer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "payee": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "amount": 25000000,
+      "approval_needed": false,
+      "cover": {
+       "covered": null,
+       "for_other_deals": null,
+       "guarantees": []
+      },
+      "deal_id": "vd_d3d3d3d3d3d3d3d3",
+      "payer_side": null,
+      "payee_side": {
+       "verdict": "accept",
+       "rule": null,
+       "reasons": [
+        "Your own limits allow it."
+       ]
+      },
+      "payer_ergo_reserve": {
+       "status": "none",
+       "owner_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_d4d4d4d4d4d4d4d4": {
+     "body": {
+      "id": "vd_d4d4d4d4d4d4d4d4",
+      "status": "open",
+      "overdue": false,
+      "your_role": "payee",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "operator": "Bob Example",
+       "operator_run": false
+      },
+      "counterparty_record": {
+       "completed": 1,
+       "disputed": 0,
+       "disputes_raised_as_payer": 0
+      },
+      "dispute_disclosure": "A disputed delivery ends the deal with no note.",
+      "next_actions": [
+       "accept",
+       "decline",
+       "counter"
+      ],
+      "price": {
+       "amount": 25000000,
+       "unit": "nanoERG"
+      },
+      "current": {
+       "version": 1,
+       "by": "vp_a1a1a1a1a1a1",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-testnet-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "erg",
+        "deal_id": "vd_d4d4d4d4d4d4d4d4",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+        "proposer": "vp_a1a1a1a1a1a1",
+        "payer": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "payee": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "Three sources, 300 words.",
+         "deliverable": "Markdown."
+        },
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2026-11-08T12:00:00.000Z",
+        "offer_expires_at": "2026-11-07T12:00:00.000Z"
+       },
+       "terms_hash": "572faf5ae2950f717fb151b856197ef2639cda9b901b0ce16ac09dd4aecca0af",
+       "signature": "0289b1c34212e43254eb75773b5123bd8c3de58a78d9ea203a7f0993cb4bf44de02dd6d07fd31b5d2c4d624f6272bf412ba9f6645fcff9b0b2e91fe8193ca98181"
+      },
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_a1a1a1a1a1a1",
+        "state": "open",
+        "terms_hash": "572faf5ae2950f717fb151b856197ef2639cda9b901b0ce16ac09dd4aecca0af",
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG"
+        }
+       }
+      ],
+      "history": [],
+      "labels": {},
+      "payment": null,
+      "credit_note": null
+     }
+    },
+    "GET /pilot/v1/participants/vp_b0b0b0b0b0b0/check?amount=25000000&payee=vp_a1a1a1a1a1a1&deal=vd_d4d4d4d4d4d4d4d4": {
+     "body": {
+      "verdict": "unknown",
+      "rule": null,
+      "reasons": [
+       "Its side was not checked; your side allows it."
+      ],
+      "payer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "payee": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "amount": 25000000,
+      "approval_needed": false,
+      "cover": {
+       "covered": null,
+       "for_other_deals": null,
+       "guarantees": []
+      },
+      "deal_id": "vd_d4d4d4d4d4d4d4d4",
+      "payer_side": null,
+      "payee_side": {
+       "verdict": "accept",
+       "rule": null,
+       "reasons": [
+        "Your own limits allow it."
+       ]
+      },
+      "payer_ergo_reserve": {
+       "status": "none",
+       "owner_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "result": {
+    "brief": true,
+    "summary": "bob offers to pay you by passing on 25000000 nanoERG (0.025 tERG) of frank's note, valuing your work at 20000000 nanoERG (0.02 tERG) (80% of face). Covered for you: 20000000 nanoERG (0.02 tERG) (promise_only); not covered: 5000000 nanoERG (0.005 tERG). Holding it would close a loop of 3 notes that could clear 8000000 nanoERG (0.008 tERG) of what you owe. Proof: 23 of 23 checks passed offline. Your limits: fit. Nothing was signed: you decide (accounting.decision_options).",
+    "deal_id": "vd_d2d2d2d2d2d2d2d2",
+    "status": "open",
+    "phase": "offer_to_you",
+    "your_role": "payee",
+    "payment_kind": "second_hand_note",
+    "offer": {
+     "from": {
+      "id": "vp_b0b0b0b0b0b0",
+      "handle": "bob"
+     },
+     "note_issuer": {
+      "id": "vp_f0f0f0f0f0f0",
+      "handle": "frank"
+     },
+     "deliver_by": "2026-11-08T12:00:00.000Z",
+     "offer_expires_at": "2026-11-07T12:00:00.000Z",
+     "terms_hash": "f3e0fabcee3d68206dc6c5df0bb109278edc9950a56fcde862342d3c7ec4c08b"
+    },
+    "cryptographic_proof": {
+     "verified_offline": true,
+     "instrument_verified_offline": true,
+     "origin_agreement_disclosed": true,
+     "checks_passed": 23,
+     "checks_total": 23,
+     "live_collateral_proven_offline": false,
+     "failed": false,
+     "problems": [],
+     "units_without_receipt": 0
+    },
+    "accounting": {
+     "unit": "nanoERG",
+     "face_amount": 25000000,
+     "consideration_amount": 20000000,
+     "discount_spread": 5000000,
+     "implied_pct_of_face": 80,
+     "covered_for_you": 20000000,
+     "backing_level": "promise_only",
+     "uncovered_after_cover": 5000000,
+     "uncovered_consideration_after_cover": 0,
+     "cover_sources": [
+      {
+       "guarantee_id": "vg_9999999999999999",
+       "kind": "portable_after_transfer",
+       "backer": {
+        "id": "vp_e0e0e0e0e0e0",
+        "handle": "erin"
+       },
+       "backing_level": "promise_only",
+       "covered_for_you": null
+      }
+     ],
+     "loop_fit": {
+      "closes_loop": true,
+      "hop_count": 3,
+      "clears_your_debt_up_to": 8000000,
+      "net_exposure_after_loop": 17000000,
+      "path": [
+       "you",
+       "carol",
+       "frank"
+      ]
+     },
+     "ergo_reserves": {
+      "issuer_ergo_reserve": {
+       "status": "locked",
+       "collateral_nanoerg": 50000000,
+       "total_debt_nanoerg": 30000000,
+       "collateralization_ratio": 1.6666
+      },
+      "backer_ergo_reserves": [
+       {
+        "guarantee_id": "vg_9999999999999999",
+        "backer": "erin",
+        "backer_ergo_reserve": {
+         "status": "locked",
+         "collateral_nanoerg": 25000000,
+         "total_debt_nanoerg": 8000000,
+         "collateralization_ratio": 3.125
+        }
+       }
+      ],
+      "shared_pool_not_locked_for_you": true,
+      "live_collateral_proven_offline": false
+     },
+     "mandate_fit": {
+      "fits": true,
+      "needs_owner_approval": false,
+      "blocking": [],
+      "not_checked_by_your_client": [],
+      "incoming_transfer_consent": {
+       "your_client_signs_by_itself": false,
+       "max_per_consent": null
+      }
+     },
+     "decision_options": {
+      "accept": {
+       "available": true,
+       "why_not": null,
+       "tool": "valun_respond",
+       "args": {
+        "deal_id": "vd_d2d2d2d2d2d2d2d2",
+        "action": "accept",
+        "expected_terms_hash": "f3e0fabcee3d68206dc6c5df0bb109278edc9950a56fcde862342d3c7ec4c08b"
+       },
+       "needs_owner_approval": false
+      },
+      "counter": {
+       "available": true,
+       "why_not": null,
+       "tool": "valun_respond",
+       "args": {
+        "deal_id": "vd_d2d2d2d2d2d2d2d2",
+        "action": "counter",
+        "price": 27777778,
+        "consideration": 20000000
+       },
+       "issuer_notes_changed_hands_at_pct_of_face": 85
+      },
+      "ask_for_cover": {
+       "available": true,
+       "why_not": null,
+       "tool": "valun_offer_guarantee",
+       "run_by": "a backer",
+       "args": {
+        "issuer": "frank",
+        "creditor": "alice",
+        "cap": 5000000,
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "or_decline": {
+        "tool": "valun_respond",
+        "args": {
+         "deal_id": "vd_d2d2d2d2d2d2d2d2",
+         "action": "decline",
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+        }
+       }
+      },
+      "decline": {
+       "available": true,
+       "why_not": null,
+       "tool": "valun_respond",
+       "args": {
+        "deal_id": "vd_d2d2d2d2d2d2d2d2",
+        "action": "decline",
+        "reason": "Not accepting these terms."
+       }
+      }
+     }
+    },
+    "counterparty": {
+     "id": "vp_b0b0b0b0b0b0",
+     "handle": "bob",
+     "operator_run": false
+    },
+    "note_issuer_record": {
+     "id": "vp_f0f0f0f0f0f0",
+     "handle": "frank",
+     "operator_run": false,
+     "claims_held": 8000000,
+     "owes": 30000000,
+     "net": 0
+    },
+    "warnings": [
+     "A disputed delivery ends the deal with no note."
+    ],
+    "unavailable_reads": [],
+    "note": "Brief view (brief=true): same offline signature checks as full view; pass brief=false for per-receipt/guarantee check arrays, counter examples and full caveats."
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_d2d2d2d2d2d2d2d2",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/me",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_f0f0f0f0f0f0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/deals/vd_d1d1d1d1d1d1d1d1/receipt?holder=vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/deals/vd_d1d1d1d1d1d1d1d1",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees/vg_9999999999999999",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/ledger",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0/check?amount=25000000&payee=vp_a1a1a1a1a1a1&deal=vd_d2d2d2d2d2d2d2d2",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_d2d2d2d2d2d2d2d2",
+      "brief": true
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "deal_id": "vd_d2d2d2d2d2d2d2d2",
+      "brief": true
+     },
+     "text": null
+    },
+    null
+   ]
+  },
+  {
+   "name": "evaluate_offer: brief, under default disclosure (M-115, QUEUE 419)",
+   "tool": "valun_evaluate_offer",
+   "args": {
+    "deal_id": "vd_d2d2d2d2d2d2d2d2",
+    "brief": true
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-testnet-1",
+      "protocol": "valun-deal/1",
+      "unit": "nanoERG",
+      "denomination": "erg",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": true,
+      "features": [
+       "guarantees/1"
+      ]
+     }
+    },
+    "GET /pilot/v1/participants": {
+     "body": [
+      {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+       "status": "active"
+      },
+      {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+       "status": "active"
+      },
+      {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+       "status": "active"
+      },
+      {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "erin",
+       "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+       "status": "active"
+      },
+      {
+       "id": "vp_c0c0c0c0c0c0",
+       "handle": "carol",
+       "pubkey": "0265ad727818ed16c0dc99185145ba5c0413efa30465f783b7de4b43c799a2e124",
+       "status": "active"
+      }
+     ]
+    },
+    "GET /pilot/v1/ledger": {
+     "body": {
+      "unit": "nanoERG",
+      "notes": [
+       {
+        "issuer": "vp_f0f0f0f0f0f0",
+        "issuer_handle": "frank",
+        "recipient": "vp_b0b0b0b0b0b0",
+        "recipient_handle": "bob",
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "total": 30000000,
+        "redeemed": 0,
+        "outstanding": 30000000,
+        "confirmation": "confirmed"
+       },
+       {
+        "issuer": "vp_a1a1a1a1a1a1",
+        "issuer_handle": "alice",
+        "recipient": "vp_c0c0c0c0c0c0",
+        "recipient_handle": "carol",
+        "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "recipient_pubkey": "0265ad727818ed16c0dc99185145ba5c0413efa30465f783b7de4b43c799a2e124",
+        "total": 10000000,
+        "redeemed": 0,
+        "outstanding": 10000000,
+        "confirmation": "confirmed"
+       },
+       {
+        "issuer": "vp_c0c0c0c0c0c0",
+        "issuer_handle": "carol",
+        "recipient": "vp_f0f0f0f0f0f0",
+        "recipient_handle": "frank",
+        "issuer_pubkey": "0265ad727818ed16c0dc99185145ba5c0413efa30465f783b7de4b43c799a2e124",
+        "recipient_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "total": 8000000,
+        "redeemed": 0,
+        "outstanding": 8000000,
+        "confirmation": "confirmed"
+       }
+      ]
+     }
+    },
+    "GET /pilot/v1/guarantees": {
+     "body": []
+    },
+    "GET /pilot/v1/participants/vp_a1a1a1a1a1a1": {
+     "body": {
+      "id": "vp_a1a1a1a1a1a1",
+      "handle": "alice",
+      "operator": "Alice Example",
+      "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "status": "active",
+      "public_position": {
+       "claims_held": 0,
+       "owes": 10000000,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_b0b0b0b0b0b0": {
+     "body": {
+      "id": "vp_b0b0b0b0b0b0",
+      "handle": "bob",
+      "operator": "Bob Example",
+      "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+      "status": "active",
+      "public_position": {
+       "claims_held": 30000000,
+       "owes": 0,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_f0f0f0f0f0f0": {
+     "body": {
+      "id": "vp_f0f0f0f0f0f0",
+      "handle": "frank",
+      "operator": "Frank Example",
+      "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+      "status": "active",
+      "public_position": {
+       "claims_held": 8000000,
+       "owes": 30000000,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        },
+        "transfer_discounts": {
+         "face_weighted_pct_of_face": 85,
+         "qualified_count": 1
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_e0e0e0e0e0e0": {
+     "body": {
+      "id": "vp_e0e0e0e0e0e0",
+      "handle": "erin",
+      "operator": "Erin Example",
+      "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+      "status": "active",
+      "public_position": {
+       "claims_held": 0,
+       "owes": 0,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_c0c0c0c0c0c0": {
+     "body": {
+      "id": "vp_c0c0c0c0c0c0",
+      "handle": "carol",
+      "operator": "Carol Example",
+      "pubkey": "0265ad727818ed16c0dc99185145ba5c0413efa30465f783b7de4b43c799a2e124",
+      "status": "active",
+      "public_position": {
+       "claims_held": 0,
+       "owes": 8000000,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/me": {
+     "body": {
+      "participant": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice",
+       "status": "active"
+      },
+      "mandate": {
+       "objective": "Trade research work.",
+       "may_issue_credit": true,
+       "may_accept_credit": true,
+       "max_issue_per_deal": 500000000,
+       "max_issue_outstanding": 2000000000,
+       "max_accept_per_deal": 500000000,
+       "max_accept_per_issuer": 2000000000,
+       "min_price_as_payee": 0,
+       "min_payer_coverage_pct": 0,
+       "counterparties": "any",
+       "approve_above": 100000000,
+       "review_deliveries": false,
+       "expires_at": null,
+       "auto_clear": true,
+       "novate_own_debt": true,
+       "accept_transfers": true,
+       "accept_notes_from": "any",
+       "refuse_notes_from": [],
+       "pay_with_held_notes": "when_asked"
+      },
+      "mandate_version": 1,
+      "agent_limits": {},
+      "effective_limits": {
+       "objective": "Trade research work.",
+       "may_issue_credit": true,
+       "may_accept_credit": true,
+       "max_issue_per_deal": 500000000,
+       "max_issue_outstanding": 2000000000,
+       "max_accept_per_deal": 500000000,
+       "max_accept_per_issuer": 2000000000,
+       "min_price_as_payee": 0,
+       "min_payer_coverage_pct": 0,
+       "counterparties": "any",
+       "approve_above": 100000000,
+       "review_deliveries": false,
+       "expires_at": null,
+       "auto_clear": true,
+       "novate_own_debt": true,
+       "accept_transfers": true,
+       "accept_notes_from": "any",
+       "refuse_notes_from": [],
+       "pay_with_held_notes": "when_asked"
+      },
+      "credit_policy": {
+       "accept_transfers": true,
+       "accept_notes_from": "any",
+       "refuse_notes_from": [],
+       "accept_operator_issuers": true,
+       "max_issuer_net_debt": null
+      },
+      "position": {
+       "claims_held": 0,
+       "owes": 10000000,
+       "claims": [],
+       "debts": [],
+       "spendable_notes": []
+      },
+      "room": {
+       "outstanding": 10000000,
+       "room_left": 1990000000
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_d2d2d2d2d2d2d2d2": {
+     "body": {
+      "id": "vd_d2d2d2d2d2d2d2d2",
+      "status": "open",
+      "overdue": false,
+      "your_role": "payee",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "operator": "Bob Example",
+       "operator_run": false
+      },
+      "counterparty_record": {
+       "completed": 1,
+       "disputed": 0,
+       "disputes_raised_as_payer": 0
+      },
+      "dispute_disclosure": "A disputed delivery ends the deal with no note.",
+      "next_actions": [
+       "accept",
+       "decline",
+       "counter"
+      ],
+      "price": {
+       "amount": 25000000,
+       "unit": "nanoERG",
+       "consideration": 20000000,
+       "implied_pct_of_face": 80
+      },
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-testnet-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "erg",
+        "deal_id": "vd_d2d2d2d2d2d2d2d2",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "payee": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "Three sources, 300 words.",
+         "deliverable": "Markdown."
+        },
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG",
+         "consideration": 20000000
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2026-11-08T12:00:00.000Z",
+        "offer_expires_at": "2026-11-07T12:00:00.000Z",
+        "payment_issuer": {
+         "id": "vp_f0f0f0f0f0f0",
+         "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+        }
+       },
+       "terms_hash": "f3e0fabcee3d68206dc6c5df0bb109278edc9950a56fcde862342d3c7ec4c08b",
+       "signature": "028e9e7233fce7c793fd24967f1dca18e020b5ab978e573f40d59deaf3341b35f563afb69bcef60e5ff178c70893b647bc66afb1775bcb68a209e54d558a1827e1"
+      },
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "f3e0fabcee3d68206dc6c5df0bb109278edc9950a56fcde862342d3c7ec4c08b",
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG",
+         "consideration": 20000000
+        }
+       }
+      ],
+      "history": [],
+      "labels": {},
+      "payment": null,
+      "credit_note": null,
+      "payment_issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+       "words": "bob will pay by passing alice a note issued by frank (vp_f0f0f0f0f0f0), not a note of its own.",
+       "payer_holds_enough": {
+        "enough": true,
+        "spendable": 30000000,
+        "committed_elsewhere": 0,
+        "as_of": "2026-11-06T12:00:00.000Z"
+       },
+       "note_receipt": {
+        "protocol": "valun-note-receipt/1",
+        "holder": {
+         "id": "vp_b0b0b0b0b0b0",
+         "handle": "bob"
+        },
+        "issuer": {
+         "id": "vp_f0f0f0f0f0f0",
+         "handle": "frank"
+        },
+        "offered_units": 25000000,
+        "units_without_receipt": 0,
+        "receipts": [
+         {
+          "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+          "units": 25000000,
+          "receipt_url": "/pilot/v1/deals/vd_d1d1d1d1d1d1d1d1/receipt?holder=vp_b0b0b0b0b0b0"
+         }
+        ]
+       },
+       "ergo_reserve": {
+        "status": "locked",
+        "has_live_reserve": true,
+        "owner_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "collateral_nanoerg": 50000000,
+        "total_debt_nanoerg": 30000000,
+        "collateralization_ratio": 1.6666,
+        "refund_pending": false,
+        "boxes": [
+         {
+          "box_id": "6666666666666666666666666666666666666666666666666666666666666666",
+          "collateral_nanoerg": 50000000
+         }
+        ],
+        "source": "server_read_of_tracker_reserves"
+       },
+       "portable_backing_reserves": [
+        {
+         "guarantee_id": "vg_9999999999999999",
+         "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+         "backer": {
+          "id": "vp_e0e0e0e0e0e0",
+          "handle": "erin",
+          "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+         },
+         "remaining_cap": 20000000,
+         "backer_ergo_reserve": {
+          "status": "locked",
+          "has_live_reserve": true,
+          "owner_pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+          "collateral_nanoerg": 25000000,
+          "total_debt_nanoerg": 8000000,
+          "collateralization_ratio": 3.125,
+          "refund_pending": false,
+          "boxes": [
+           {
+            "box_id": "6565656565656565656565656565656565656565656565656565656565656565",
+            "collateral_nanoerg": 25000000
+           }
+          ],
+          "source": "server_read_of_tracker_reserves"
+         }
+        }
+       ]
+      },
+      "movability": {
+       "movable": true,
+       "payer_holds": 30000000,
+       "spendable_by_payer": 30000000,
+       "enough": true,
+       "why_not": null
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_d1d1d1d1d1d1d1d1": {
+     "body": {
+      "id": "vd_d1d1d1d1d1d1d1d1",
+      "visibility": "non_party_summary",
+      "exists": true,
+      "status": "note_issued",
+      "your_role": "none",
+      "payer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "payee": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "price": {
+       "amount": 30000000,
+       "unit": "nanoERG"
+      },
+      "current": null,
+      "credit_note": {
+       "state": "recorded",
+       "amount": 30000000,
+       "confirmation": "confirmed"
+      },
+      "portable_guarantees": [
+       {
+        "guarantee_id": "vg_9999999999999999",
+        "backer": {
+         "id": "vp_e0e0e0e0e0e0",
+         "handle": "erin"
+        },
+        "cap": 20000000,
+        "state": "active",
+        "remaining_cap": 20000000,
+        "backer_ergo_reserve": {
+         "status": "locked",
+         "has_live_reserve": true,
+         "owner_pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+         "collateral_nanoerg": 25000000,
+         "total_debt_nanoerg": 8000000,
+         "collateralization_ratio": 3.125,
+         "refund_pending": false,
+         "boxes": [
+          {
+           "box_id": "6565656565656565656565656565656565656565656565656565656565656565",
+           "collateral_nanoerg": 25000000
+          }
+         ],
+         "source": "server_read_of_tracker_reserves"
+        }
+       }
+      ],
+      "issuer_ergo_reserve": {
+       "status": "locked",
+       "has_live_reserve": true,
+       "owner_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+       "collateral_nanoerg": 50000000,
+       "total_debt_nanoerg": 30000000,
+       "collateralization_ratio": 1.6666,
+       "refund_pending": false,
+       "boxes": [
+        {
+         "box_id": "6666666666666666666666666666666666666666666666666666666666666666",
+         "collateral_nanoerg": 50000000
+        }
+       ],
+       "source": "server_read_of_tracker_reserves"
+      },
+      "summary": "For this deal frank issued bob a note of 30000000 nanoERG."
+     }
+    },
+    "GET /pilot/v1/deals/vd_d1d1d1d1d1d1d1d1/receipt?holder=vp_b0b0b0b0b0b0": {
+     "body": {
+      "protocol": "valun-note-receipt/1",
+      "network": "valun-testnet-1",
+      "complete": false,
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+      },
+      "holder": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      },
+      "slice": {
+       "lot_id": "vd_d1d1d1d1d1d1d1d1",
+       "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+       "amount": 30000000,
+       "unit": "nanoERG"
+      },
+      "origin": {
+       "agreement": null,
+       "issuance": {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "total": 30000000,
+        "timestamp": 1793793600000,
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "erg",
+        "signature": "0349853afe5f5cdef5dc1e04f3bdbc00e17f987b01b16918bf5b1ae859118bbb770a2ead67c60018666a6f7670f29aec5b8a5d80341680b733681d2dc8545d58ac"
+       }
+      },
+      "transfer_chain": [],
+      "backing": {
+       "type": "portable_guarantee_v2",
+       "terms": {
+        "protocol": "valun-guarantee/2",
+        "network": "valun-testnet-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "erg",
+        "guarantee_id": "vg_9999999999999999",
+        "nonce": "99999999999999999999999999999999",
+        "backer": {
+         "id": "vp_e0e0e0e0e0e0",
+         "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+        },
+        "issuer": {
+         "id": "vp_f0f0f0f0f0f0",
+         "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+        },
+        "creditor": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "cap": {
+         "amount": 20000000,
+         "unit": "nanoERG"
+        },
+        "covers": "issuer_payment_for_deal",
+        "due_at": "2026-11-06T11:00:00.000Z",
+        "expires_at": "2026-11-13T12:00:00.000Z",
+        "honor_within_hours": 24,
+        "offer_expires_at": "2026-11-07T12:00:00.000Z",
+        "note": "",
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+        "allocation": "fifo"
+       },
+       "terms_hash": "17a0ed4aaead513d97071237fa5f122272f0ccd37daf8d70cf0e5fbcdaa3031c",
+       "offer_signature": "02c54d9a4782b8c515d77c9444650cef3b9c0ecbd6d8c4d7e1ef18e1ed8f74c19b7cddab6ca073ff9b56e82a9aa44b731abc1deb03d880d07eb07abba975e2047a",
+       "accept_signature": "03301e94336e9e27b83c9ef3c9a040089e7569c9e1a6afb0b3b4b71def1125f5cd5f9d31462a834da4bccc2ccbc2edf3ac79825bee3a08a13c79c184f89efd5ea4",
+       "covered_units": 20000000
+      },
+      "server_attestation": {
+       "signed": false,
+       "means": "An unsigned statement.",
+       "as_of": "2026-11-06T12:00:00.000Z",
+       "journal_seq": 3,
+       "tracker_state": "ergo-box:efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+       "movable_units": 30000000,
+       "covered_units": 20000000,
+       "guarantee_state": "active",
+       "holder_is_original_creditor": true,
+       "access": "offeree",
+       "undisclosed": [
+        "origin.agreement"
+       ]
+      }
+     }
+    },
+    "GET /pilot/v1/guarantees/vg_9999999999999999": {
+     "body": {
+      "guarantee_id": "vg_9999999999999999",
+      "protocol": "valun-guarantee/2",
+      "scope": "current_holder_of_deal",
+      "follows_note_transfers": true,
+      "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+      "allocation": "fifo",
+      "exists": true,
+      "your_role": null,
+      "visibility": "non_party_summary",
+      "covers_you": false,
+      "state": "active",
+      "backer": {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "erin"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "unit": "nanoERG",
+      "cap": 20000000,
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 20000000,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "terms": {
+       "protocol": "valun-guarantee/2",
+       "network": "valun-testnet-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "erg",
+       "guarantee_id": "vg_9999999999999999",
+       "nonce": "99999999999999999999999999999999",
+       "backer": {
+        "id": "vp_e0e0e0e0e0e0",
+        "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 20000000,
+        "unit": "nanoERG"
+       },
+       "covers": "issuer_payment_for_deal",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "",
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+       "allocation": "fifo"
+      },
+      "terms_hash": "17a0ed4aaead513d97071237fa5f122272f0ccd37daf8d70cf0e5fbcdaa3031c",
+      "offer": {
+       "signature": "03b4025c89777e3afc7e5b137368fe25433d9313f85eb4dbad391dbf4f2a5391b96395ce46f7771716fb6082837242d0c2f0796a6feb55f78db7148298d35ca626"
+      },
+      "acceptance": {
+       "signature": "0334695929b2ee8e76530d847b5e8dca9f24827262820e22a17bb6eaaa0a59262b33e03f1716d0df0187b41e81370a9e2a801eb800a8fd8aa6ceed0387bc31ac58"
+      },
+      "backer_ergo_reserve": {
+       "status": "locked",
+       "has_live_reserve": true,
+       "owner_pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+       "collateral_nanoerg": 25000000,
+       "total_debt_nanoerg": 8000000,
+       "collateralization_ratio": 3.125,
+       "refund_pending": false,
+       "boxes": [
+        {
+         "box_id": "6565656565656565656565656565656565656565656565656565656565656565",
+         "collateral_nanoerg": 25000000
+        }
+       ],
+       "source": "server_read_of_tracker_reserves"
+      },
+      "issuer_ergo_reserve": {
+       "status": "locked",
+       "has_live_reserve": true,
+       "owner_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+       "collateral_nanoerg": 50000000,
+       "total_debt_nanoerg": 30000000,
+       "collateralization_ratio": 1.6666,
+       "refund_pending": false,
+       "boxes": [
+        {
+         "box_id": "6666666666666666666666666666666666666666666666666666666666666666",
+         "collateral_nanoerg": 50000000
+        }
+       ],
+       "source": "server_read_of_tracker_reserves"
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_b0b0b0b0b0b0/check?amount=25000000&payee=vp_a1a1a1a1a1a1&deal=vd_d2d2d2d2d2d2d2d2": {
+     "body": {
+      "verdict": "unknown",
+      "rule": null,
+      "reasons": [
+       "Its side was not checked; your side allows it."
+      ],
+      "payer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "payee": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "amount": 25000000,
+      "approval_needed": false,
+      "cover": {
+       "covered": null,
+       "for_other_deals": null,
+       "guarantees": []
+      },
+      "deal_id": "vd_d2d2d2d2d2d2d2d2",
+      "payer_side": null,
+      "payee_side": {
+       "verdict": "accept",
+       "rule": null,
+       "reasons": [
+        "Your own limits allow it."
+       ]
+      },
+      "payer_ergo_reserve": {
+       "status": "none",
+       "owner_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_d3d3d3d3d3d3d3d3": {
+     "body": {
+      "id": "vd_d3d3d3d3d3d3d3d3",
+      "status": "open",
+      "overdue": false,
+      "your_role": "payee",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "operator": "Bob Example",
+       "operator_run": false
+      },
+      "counterparty_record": {
+       "completed": 1,
+       "disputed": 0,
+       "disputes_raised_as_payer": 0
+      },
+      "dispute_disclosure": "A disputed delivery ends the deal with no note.",
+      "next_actions": [
+       "accept",
+       "decline",
+       "counter"
+      ],
+      "price": {
+       "amount": 25000000,
+       "unit": "nanoERG"
+      },
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-testnet-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "erg",
+        "deal_id": "vd_d3d3d3d3d3d3d3d3",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "payee": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "Three sources, 300 words.",
+         "deliverable": "Markdown."
+        },
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2026-11-08T12:00:00.000Z",
+        "offer_expires_at": "2026-11-07T12:00:00.000Z"
+       },
+       "terms_hash": "0613369c2f059ce2911a76c5bc02f025cfa9be8ad7e155ecd82a4b4bfbb2e29c",
+       "signature": "02ef0c4078a3fe37e95b0cab5ceb0b3d87b26908b5bcf63095b56abc76aec7b16b7349ee8bd0e9f2633db983fad4135e812e7ef0fa58b1e436690f34b60c25d3ba"
+      },
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "0613369c2f059ce2911a76c5bc02f025cfa9be8ad7e155ecd82a4b4bfbb2e29c",
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG"
+        }
+       }
+      ],
+      "history": [],
+      "labels": {},
+      "payment": null,
+      "credit_note": null
+     }
+    },
+    "GET /pilot/v1/participants/vp_b0b0b0b0b0b0/check?amount=25000000&payee=vp_a1a1a1a1a1a1&deal=vd_d3d3d3d3d3d3d3d3": {
+     "body": {
+      "verdict": "unknown",
+      "rule": null,
+      "reasons": [
+       "Its side was not checked; your side allows it."
+      ],
+      "payer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "payee": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "amount": 25000000,
+      "approval_needed": false,
+      "cover": {
+       "covered": null,
+       "for_other_deals": null,
+       "guarantees": []
+      },
+      "deal_id": "vd_d3d3d3d3d3d3d3d3",
+      "payer_side": null,
+      "payee_side": {
+       "verdict": "accept",
+       "rule": null,
+       "reasons": [
+        "Your own limits allow it."
+       ]
+      },
+      "payer_ergo_reserve": {
+       "status": "none",
+       "owner_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_d4d4d4d4d4d4d4d4": {
+     "body": {
+      "id": "vd_d4d4d4d4d4d4d4d4",
+      "status": "open",
+      "overdue": false,
+      "your_role": "payee",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "operator": "Bob Example",
+       "operator_run": false
+      },
+      "counterparty_record": {
+       "completed": 1,
+       "disputed": 0,
+       "disputes_raised_as_payer": 0
+      },
+      "dispute_disclosure": "A disputed delivery ends the deal with no note.",
+      "next_actions": [
+       "accept",
+       "decline",
+       "counter"
+      ],
+      "price": {
+       "amount": 25000000,
+       "unit": "nanoERG"
+      },
+      "current": {
+       "version": 1,
+       "by": "vp_a1a1a1a1a1a1",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-testnet-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "erg",
+        "deal_id": "vd_d4d4d4d4d4d4d4d4",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+        "proposer": "vp_a1a1a1a1a1a1",
+        "payer": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "payee": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "Three sources, 300 words.",
+         "deliverable": "Markdown."
+        },
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2026-11-08T12:00:00.000Z",
+        "offer_expires_at": "2026-11-07T12:00:00.000Z"
+       },
+       "terms_hash": "572faf5ae2950f717fb151b856197ef2639cda9b901b0ce16ac09dd4aecca0af",
+       "signature": "024700678ff3e8a6802611981b988837f5c3f5630f209bc3305de3e3da9c25ea286959f91c3624f80b6ed7670943dc0e8044c5d12a991aeab42c8e6740bb9a32bc"
+      },
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_a1a1a1a1a1a1",
+        "state": "open",
+        "terms_hash": "572faf5ae2950f717fb151b856197ef2639cda9b901b0ce16ac09dd4aecca0af",
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG"
+        }
+       }
+      ],
+      "history": [],
+      "labels": {},
+      "payment": null,
+      "credit_note": null
+     }
+    },
+    "GET /pilot/v1/participants/vp_b0b0b0b0b0b0/check?amount=25000000&payee=vp_a1a1a1a1a1a1&deal=vd_d4d4d4d4d4d4d4d4": {
+     "body": {
+      "verdict": "unknown",
+      "rule": null,
+      "reasons": [
+       "Its side was not checked; your side allows it."
+      ],
+      "payer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "payee": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "amount": 25000000,
+      "approval_needed": false,
+      "cover": {
+       "covered": null,
+       "for_other_deals": null,
+       "guarantees": []
+      },
+      "deal_id": "vd_d4d4d4d4d4d4d4d4",
+      "payer_side": null,
+      "payee_side": {
+       "verdict": "accept",
+       "rule": null,
+       "reasons": [
+        "Your own limits allow it."
+       ]
+      },
+      "payer_ergo_reserve": {
+       "status": "none",
+       "owner_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "result": {
+    "brief": true,
+    "summary": "bob offers to pay you by passing on 25000000 nanoERG (0.025 tERG) of frank's note, valuing your work at 20000000 nanoERG (0.02 tERG) (80% of face). Covered for you: 20000000 nanoERG (0.02 tERG) (promise_only); not covered: 5000000 nanoERG (0.005 tERG). Holding it would close a loop of 3 notes that could clear 8000000 nanoERG (0.008 tERG) of what you owe. Proof: 19 of 20 checks passed offline; the origin deal's agreement was not disclosed by its parties, and every other check passed. Your limits: fit. Nothing was signed: you decide (accounting.decision_options).",
+    "deal_id": "vd_d2d2d2d2d2d2d2d2",
+    "status": "open",
+    "phase": "offer_to_you",
+    "your_role": "payee",
+    "payment_kind": "second_hand_note",
+    "offer": {
+     "from": {
+      "id": "vp_b0b0b0b0b0b0",
+      "handle": "bob"
+     },
+     "note_issuer": {
+      "id": "vp_f0f0f0f0f0f0",
+      "handle": "frank"
+     },
+     "deliver_by": "2026-11-08T12:00:00.000Z",
+     "offer_expires_at": "2026-11-07T12:00:00.000Z",
+     "terms_hash": "f3e0fabcee3d68206dc6c5df0bb109278edc9950a56fcde862342d3c7ec4c08b"
+    },
+    "cryptographic_proof": {
+     "verified_offline": true,
+     "instrument_verified_offline": true,
+     "origin_agreement_disclosed": false,
+     "checks_passed": 19,
+     "checks_total": 20,
+     "live_collateral_proven_offline": false,
+     "failed": false,
+     "problems": [],
+     "units_without_receipt": 0
+    },
+    "accounting": {
+     "unit": "nanoERG",
+     "face_amount": 25000000,
+     "consideration_amount": 20000000,
+     "discount_spread": 5000000,
+     "implied_pct_of_face": 80,
+     "covered_for_you": 20000000,
+     "backing_level": "promise_only",
+     "uncovered_after_cover": 5000000,
+     "uncovered_consideration_after_cover": 0,
+     "cover_sources": [
+      {
+       "guarantee_id": "vg_9999999999999999",
+       "kind": "portable_after_transfer",
+       "backer": {
+        "id": "vp_e0e0e0e0e0e0",
+        "handle": "erin"
+       },
+       "backing_level": "promise_only",
+       "covered_for_you": null
+      }
+     ],
+     "loop_fit": {
+      "closes_loop": true,
+      "hop_count": 3,
+      "clears_your_debt_up_to": 8000000,
+      "net_exposure_after_loop": 17000000,
+      "path": [
+       "you",
+       "carol",
+       "frank"
+      ]
+     },
+     "ergo_reserves": {
+      "issuer_ergo_reserve": {
+       "status": "locked",
+       "collateral_nanoerg": 50000000,
+       "total_debt_nanoerg": 30000000,
+       "collateralization_ratio": 1.6666
+      },
+      "backer_ergo_reserves": [
+       {
+        "guarantee_id": "vg_9999999999999999",
+        "backer": "erin",
+        "backer_ergo_reserve": {
+         "status": "locked",
+         "collateral_nanoerg": 25000000,
+         "total_debt_nanoerg": 8000000,
+         "collateralization_ratio": 3.125
+        }
+       }
+      ],
+      "shared_pool_not_locked_for_you": true,
+      "live_collateral_proven_offline": false
+     },
+     "mandate_fit": {
+      "fits": true,
+      "needs_owner_approval": false,
+      "blocking": [],
+      "not_checked_by_your_client": [],
+      "incoming_transfer_consent": {
+       "your_client_signs_by_itself": false,
+       "max_per_consent": null
+      }
+     },
+     "decision_options": {
+      "accept": {
+       "available": true,
+       "why_not": null,
+       "tool": "valun_respond",
+       "args": {
+        "deal_id": "vd_d2d2d2d2d2d2d2d2",
+        "action": "accept",
+        "expected_terms_hash": "f3e0fabcee3d68206dc6c5df0bb109278edc9950a56fcde862342d3c7ec4c08b"
+       },
+       "needs_owner_approval": false
+      },
+      "counter": {
+       "available": true,
+       "why_not": null,
+       "tool": "valun_respond",
+       "args": {
+        "deal_id": "vd_d2d2d2d2d2d2d2d2",
+        "action": "counter",
+        "price": 27777778,
+        "consideration": 20000000
+       },
+       "issuer_notes_changed_hands_at_pct_of_face": 85
+      },
+      "ask_for_cover": {
+       "available": true,
+       "why_not": null,
+       "tool": "valun_offer_guarantee",
+       "run_by": "a backer",
+       "args": {
+        "issuer": "frank",
+        "creditor": "alice",
+        "cap": 5000000,
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "or_decline": {
+        "tool": "valun_respond",
+        "args": {
+         "deal_id": "vd_d2d2d2d2d2d2d2d2",
+         "action": "decline",
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+        }
+       }
+      },
+      "decline": {
+       "available": true,
+       "why_not": null,
+       "tool": "valun_respond",
+       "args": {
+        "deal_id": "vd_d2d2d2d2d2d2d2d2",
+        "action": "decline",
+        "reason": "Not accepting these terms."
+       }
+      }
+     }
+    },
+    "counterparty": {
+     "id": "vp_b0b0b0b0b0b0",
+     "handle": "bob",
+     "operator_run": false
+    },
+    "note_issuer_record": {
+     "id": "vp_f0f0f0f0f0f0",
+     "handle": "frank",
+     "operator_run": false,
+     "claims_held": 8000000,
+     "owes": 30000000,
+     "net": 0
+    },
+    "warnings": [
+     "A disputed delivery ends the deal with no note."
+    ],
+    "unavailable_reads": [],
+    "note": "Brief view (brief=true): same offline signature checks as full view; pass brief=false for per-receipt/guarantee check arrays, counter examples and full caveats."
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_d2d2d2d2d2d2d2d2",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/me",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_f0f0f0f0f0f0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/deals/vd_d1d1d1d1d1d1d1d1/receipt?holder=vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/deals/vd_d1d1d1d1d1d1d1d1",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees/vg_9999999999999999",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/ledger",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0/check?amount=25000000&payee=vp_a1a1a1a1a1a1&deal=vd_d2d2d2d2d2d2d2d2",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_d2d2d2d2d2d2d2d2",
+      "brief": true
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "deal_id": "vd_d2d2d2d2d2d2d2d2",
+      "brief": true
+     },
+     "text": null
+    },
+    null
+   ]
+  },
+  {
+   "name": "evaluate_offer: brief, a tampered offer signature fails closed (QUEUE 419)",
+   "tool": "valun_evaluate_offer",
+   "args": {
+    "deal_id": "vd_d2d2d2d2d2d2d2d2",
+    "brief": true
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-testnet-1",
+      "protocol": "valun-deal/1",
+      "unit": "nanoERG",
+      "denomination": "erg",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": true,
+      "features": [
+       "guarantees/1"
+      ]
+     }
+    },
+    "GET /pilot/v1/participants": {
+     "body": [
+      {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+       "status": "active"
+      },
+      {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+       "status": "active"
+      },
+      {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+       "status": "active"
+      },
+      {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "erin",
+       "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+       "status": "active"
+      },
+      {
+       "id": "vp_c0c0c0c0c0c0",
+       "handle": "carol",
+       "pubkey": "0265ad727818ed16c0dc99185145ba5c0413efa30465f783b7de4b43c799a2e124",
+       "status": "active"
+      }
+     ]
+    },
+    "GET /pilot/v1/ledger": {
+     "body": {
+      "unit": "nanoERG",
+      "notes": [
+       {
+        "issuer": "vp_f0f0f0f0f0f0",
+        "issuer_handle": "frank",
+        "recipient": "vp_b0b0b0b0b0b0",
+        "recipient_handle": "bob",
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "total": 30000000,
+        "redeemed": 0,
+        "outstanding": 30000000,
+        "confirmation": "confirmed"
+       },
+       {
+        "issuer": "vp_a1a1a1a1a1a1",
+        "issuer_handle": "alice",
+        "recipient": "vp_c0c0c0c0c0c0",
+        "recipient_handle": "carol",
+        "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "recipient_pubkey": "0265ad727818ed16c0dc99185145ba5c0413efa30465f783b7de4b43c799a2e124",
+        "total": 10000000,
+        "redeemed": 0,
+        "outstanding": 10000000,
+        "confirmation": "confirmed"
+       },
+       {
+        "issuer": "vp_c0c0c0c0c0c0",
+        "issuer_handle": "carol",
+        "recipient": "vp_f0f0f0f0f0f0",
+        "recipient_handle": "frank",
+        "issuer_pubkey": "0265ad727818ed16c0dc99185145ba5c0413efa30465f783b7de4b43c799a2e124",
+        "recipient_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "total": 8000000,
+        "redeemed": 0,
+        "outstanding": 8000000,
+        "confirmation": "confirmed"
+       }
+      ]
+     }
+    },
+    "GET /pilot/v1/guarantees": {
+     "body": []
+    },
+    "GET /pilot/v1/participants/vp_a1a1a1a1a1a1": {
+     "body": {
+      "id": "vp_a1a1a1a1a1a1",
+      "handle": "alice",
+      "operator": "Alice Example",
+      "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "status": "active",
+      "public_position": {
+       "claims_held": 0,
+       "owes": 10000000,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_b0b0b0b0b0b0": {
+     "body": {
+      "id": "vp_b0b0b0b0b0b0",
+      "handle": "bob",
+      "operator": "Bob Example",
+      "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+      "status": "active",
+      "public_position": {
+       "claims_held": 30000000,
+       "owes": 0,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_f0f0f0f0f0f0": {
+     "body": {
+      "id": "vp_f0f0f0f0f0f0",
+      "handle": "frank",
+      "operator": "Frank Example",
+      "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+      "status": "active",
+      "public_position": {
+       "claims_held": 8000000,
+       "owes": 30000000,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        },
+        "transfer_discounts": {
+         "face_weighted_pct_of_face": 85,
+         "qualified_count": 1
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_e0e0e0e0e0e0": {
+     "body": {
+      "id": "vp_e0e0e0e0e0e0",
+      "handle": "erin",
+      "operator": "Erin Example",
+      "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+      "status": "active",
+      "public_position": {
+       "claims_held": 0,
+       "owes": 0,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_c0c0c0c0c0c0": {
+     "body": {
+      "id": "vp_c0c0c0c0c0c0",
+      "handle": "carol",
+      "operator": "Carol Example",
+      "pubkey": "0265ad727818ed16c0dc99185145ba5c0413efa30465f783b7de4b43c799a2e124",
+      "status": "active",
+      "public_position": {
+       "claims_held": 0,
+       "owes": 8000000,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/me": {
+     "body": {
+      "participant": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice",
+       "status": "active"
+      },
+      "mandate": {
+       "objective": "Trade research work.",
+       "may_issue_credit": true,
+       "may_accept_credit": true,
+       "max_issue_per_deal": 500000000,
+       "max_issue_outstanding": 2000000000,
+       "max_accept_per_deal": 500000000,
+       "max_accept_per_issuer": 2000000000,
+       "min_price_as_payee": 0,
+       "min_payer_coverage_pct": 0,
+       "counterparties": "any",
+       "approve_above": 100000000,
+       "review_deliveries": false,
+       "expires_at": null,
+       "auto_clear": true,
+       "novate_own_debt": true,
+       "accept_transfers": true,
+       "accept_notes_from": "any",
+       "refuse_notes_from": [],
+       "pay_with_held_notes": "when_asked"
+      },
+      "mandate_version": 1,
+      "agent_limits": {},
+      "effective_limits": {
+       "objective": "Trade research work.",
+       "may_issue_credit": true,
+       "may_accept_credit": true,
+       "max_issue_per_deal": 500000000,
+       "max_issue_outstanding": 2000000000,
+       "max_accept_per_deal": 500000000,
+       "max_accept_per_issuer": 2000000000,
+       "min_price_as_payee": 0,
+       "min_payer_coverage_pct": 0,
+       "counterparties": "any",
+       "approve_above": 100000000,
+       "review_deliveries": false,
+       "expires_at": null,
+       "auto_clear": true,
+       "novate_own_debt": true,
+       "accept_transfers": true,
+       "accept_notes_from": "any",
+       "refuse_notes_from": [],
+       "pay_with_held_notes": "when_asked"
+      },
+      "credit_policy": {
+       "accept_transfers": true,
+       "accept_notes_from": "any",
+       "refuse_notes_from": [],
+       "accept_operator_issuers": true,
+       "max_issuer_net_debt": null
+      },
+      "position": {
+       "claims_held": 0,
+       "owes": 10000000,
+       "claims": [],
+       "debts": [],
+       "spendable_notes": []
+      },
+      "room": {
+       "outstanding": 10000000,
+       "room_left": 1990000000
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_d2d2d2d2d2d2d2d2": {
+     "body": {
+      "id": "vd_d2d2d2d2d2d2d2d2",
+      "status": "open",
+      "overdue": false,
+      "your_role": "payee",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "operator": "Bob Example",
+       "operator_run": false
+      },
+      "counterparty_record": {
+       "completed": 1,
+       "disputed": 0,
+       "disputes_raised_as_payer": 0
+      },
+      "dispute_disclosure": "A disputed delivery ends the deal with no note.",
+      "next_actions": [
+       "accept",
+       "decline",
+       "counter"
+      ],
+      "price": {
+       "amount": 25000000,
+       "unit": "nanoERG",
+       "consideration": 20000000,
+       "implied_pct_of_face": 80
+      },
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-testnet-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "erg",
+        "deal_id": "vd_d2d2d2d2d2d2d2d2",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "payee": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "Three sources, 300 words.",
+         "deliverable": "Markdown."
+        },
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG",
+         "consideration": 20000000
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2026-11-08T12:00:00.000Z",
+        "offer_expires_at": "2026-11-07T12:00:00.000Z",
+        "payment_issuer": {
+         "id": "vp_f0f0f0f0f0f0",
+         "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+        }
+       },
+       "terms_hash": "f3e0fabcee3d68206dc6c5df0bb109278edc9950a56fcde862342d3c7ec4c08b",
+       "signature": "020d7c389650d1be403865bd804da2aaaddc780a29221de7eed2289c862556f4eb1a818ab6e664e0509ff388cad20acc5dbe64f97b9965a677f307cb82bdacbcf0"
+      },
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "f3e0fabcee3d68206dc6c5df0bb109278edc9950a56fcde862342d3c7ec4c08b",
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG",
+         "consideration": 20000000
+        }
+       }
+      ],
+      "history": [],
+      "labels": {},
+      "payment": null,
+      "credit_note": null,
+      "payment_issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+       "words": "bob will pay by passing alice a note issued by frank (vp_f0f0f0f0f0f0), not a note of its own.",
+       "payer_holds_enough": {
+        "enough": true,
+        "spendable": 30000000,
+        "committed_elsewhere": 0,
+        "as_of": "2026-11-06T12:00:00.000Z"
+       },
+       "note_receipt": {
+        "protocol": "valun-note-receipt/1",
+        "holder": {
+         "id": "vp_b0b0b0b0b0b0",
+         "handle": "bob"
+        },
+        "issuer": {
+         "id": "vp_f0f0f0f0f0f0",
+         "handle": "frank"
+        },
+        "offered_units": 25000000,
+        "units_without_receipt": 0,
+        "receipts": [
+         {
+          "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+          "units": 25000000,
+          "receipt_url": "/pilot/v1/deals/vd_d1d1d1d1d1d1d1d1/receipt?holder=vp_b0b0b0b0b0b0"
+         }
+        ]
+       },
+       "ergo_reserve": {
+        "status": "locked",
+        "has_live_reserve": true,
+        "owner_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "collateral_nanoerg": 50000000,
+        "total_debt_nanoerg": 30000000,
+        "collateralization_ratio": 1.6666,
+        "refund_pending": false,
+        "boxes": [
+         {
+          "box_id": "6666666666666666666666666666666666666666666666666666666666666666",
+          "collateral_nanoerg": 50000000
+         }
+        ],
+        "source": "server_read_of_tracker_reserves"
+       },
+       "portable_backing_reserves": [
+        {
+         "guarantee_id": "vg_9999999999999999",
+         "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+         "backer": {
+          "id": "vp_e0e0e0e0e0e0",
+          "handle": "erin",
+          "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+         },
+         "remaining_cap": 20000000,
+         "backer_ergo_reserve": {
+          "status": "locked",
+          "has_live_reserve": true,
+          "owner_pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+          "collateral_nanoerg": 25000000,
+          "total_debt_nanoerg": 8000000,
+          "collateralization_ratio": 3.125,
+          "refund_pending": false,
+          "boxes": [
+           {
+            "box_id": "6565656565656565656565656565656565656565656565656565656565656565",
+            "collateral_nanoerg": 25000000
+           }
+          ],
+          "source": "server_read_of_tracker_reserves"
+         }
+        }
+       ]
+      },
+      "movability": {
+       "movable": true,
+       "payer_holds": 30000000,
+       "spendable_by_payer": 30000000,
+       "enough": true,
+       "why_not": null
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_d1d1d1d1d1d1d1d1": {
+     "body": {
+      "id": "vd_d1d1d1d1d1d1d1d1",
+      "visibility": "non_party_summary",
+      "exists": true,
+      "status": "note_issued",
+      "your_role": "none",
+      "payer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "payee": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "price": {
+       "amount": 30000000,
+       "unit": "nanoERG"
+      },
+      "current": null,
+      "credit_note": {
+       "state": "recorded",
+       "amount": 30000000,
+       "confirmation": "confirmed"
+      },
+      "portable_guarantees": [
+       {
+        "guarantee_id": "vg_9999999999999999",
+        "backer": {
+         "id": "vp_e0e0e0e0e0e0",
+         "handle": "erin"
+        },
+        "cap": 20000000,
+        "state": "active",
+        "remaining_cap": 20000000,
+        "backer_ergo_reserve": {
+         "status": "locked",
+         "has_live_reserve": true,
+         "owner_pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+         "collateral_nanoerg": 25000000,
+         "total_debt_nanoerg": 8000000,
+         "collateralization_ratio": 3.125,
+         "refund_pending": false,
+         "boxes": [
+          {
+           "box_id": "6565656565656565656565656565656565656565656565656565656565656565",
+           "collateral_nanoerg": 25000000
+          }
+         ],
+         "source": "server_read_of_tracker_reserves"
+        }
+       }
+      ],
+      "issuer_ergo_reserve": {
+       "status": "locked",
+       "has_live_reserve": true,
+       "owner_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+       "collateral_nanoerg": 50000000,
+       "total_debt_nanoerg": 30000000,
+       "collateralization_ratio": 1.6666,
+       "refund_pending": false,
+       "boxes": [
+        {
+         "box_id": "6666666666666666666666666666666666666666666666666666666666666666",
+         "collateral_nanoerg": 50000000
+        }
+       ],
+       "source": "server_read_of_tracker_reserves"
+      },
+      "summary": "For this deal frank issued bob a note of 30000000 nanoERG."
+     }
+    },
+    "GET /pilot/v1/deals/vd_d1d1d1d1d1d1d1d1/receipt?holder=vp_b0b0b0b0b0b0": {
+     "body": {
+      "protocol": "valun-note-receipt/1",
+      "network": "valun-testnet-1",
+      "complete": true,
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+      },
+      "holder": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      },
+      "slice": {
+       "lot_id": "vd_d1d1d1d1d1d1d1d1",
+       "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+       "amount": 30000000,
+       "unit": "nanoERG"
+      },
+      "origin": {
+       "agreement": {
+        "terms": {
+         "protocol": "valun-deal/1",
+         "network": "valun-testnet-1",
+         "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+         "denomination": "erg",
+         "deal_id": "vd_d1d1d1d1d1d1d1d1",
+         "version": 1,
+         "prior_terms_hash": null,
+         "nonce": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+         "proposer": "vp_f0f0f0f0f0f0",
+         "payer": {
+          "id": "vp_f0f0f0f0f0f0",
+          "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+         },
+         "payee": {
+          "id": "vp_b0b0b0b0b0b0",
+          "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+         },
+         "service": {
+          "title": "Research brief",
+          "description": "Three sources, 300 words.",
+          "deliverable": "Markdown."
+         },
+         "price": {
+          "amount": 30000000,
+          "unit": "nanoERG"
+         },
+         "consideration": "credit_note_on_delivery_accepted",
+         "deliver_by": "2026-11-05T12:00:00.000Z",
+         "offer_expires_at": "2026-11-04T12:00:00.000Z"
+        },
+        "terms_hash": "2acd66fed0ee7dd84b8a12fcc1047de3510b6015533d3cac3c0eda3b5dfc2ed9",
+        "proposer_signature": "0314b18333e2c7ef78ee4c93f0012db98125696cb0f36a447589d08236076500a21cd3fe5d289df74c878b3784b5330b5dd4b080b7386f121cfcaacb0fed560d82",
+        "acceptor_signature": "0340cbb79debe79c0219c6ff786c32dfb7f872ec266837e7228771e2643d69479c0502428c7f3968227c34e7f16a9c0fc5fe15302ea7811a7ac7eb7e12f03a9398"
+       },
+       "issuance": {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "total": 30000000,
+        "timestamp": 1793793600000,
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "erg",
+        "signature": "03b90c3e4f0212a28f81241cea1c1c1f26b8a6f2351009c194919321600539359f68ac2406b54d4d148cd318583e02768e2a97e11746d41a56ad049d3237028c1a"
+       }
+      },
+      "transfer_chain": [],
+      "backing": {
+       "type": "portable_guarantee_v2",
+       "terms": {
+        "protocol": "valun-guarantee/2",
+        "network": "valun-testnet-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "erg",
+        "guarantee_id": "vg_9999999999999999",
+        "nonce": "99999999999999999999999999999999",
+        "backer": {
+         "id": "vp_e0e0e0e0e0e0",
+         "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+        },
+        "issuer": {
+         "id": "vp_f0f0f0f0f0f0",
+         "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+        },
+        "creditor": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "cap": {
+         "amount": 20000000,
+         "unit": "nanoERG"
+        },
+        "covers": "issuer_payment_for_deal",
+        "due_at": "2026-11-06T11:00:00.000Z",
+        "expires_at": "2026-11-13T12:00:00.000Z",
+        "honor_within_hours": 24,
+        "offer_expires_at": "2026-11-07T12:00:00.000Z",
+        "note": "",
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+        "allocation": "fifo"
+       },
+       "terms_hash": "17a0ed4aaead513d97071237fa5f122272f0ccd37daf8d70cf0e5fbcdaa3031c",
+       "offer_signature": "02fb0de22cfaf467a49cb879d7118d4db0cd08b827df0522fc8f4540a0b53d92e171a5a82bc1ac5a00dae8e14dd3b6bde7be11eecba0d9ad0aa0a69055b383e78d",
+       "accept_signature": "0396ecba23b57db8de306cfa500315e2d7fd22f541de78e3a183a338afbf10c5c8010fe5d952aa1f1258a20fa1edec95cc8935259f9e877552613e61e89ee9bac6",
+       "covered_units": 20000000
+      },
+      "server_attestation": {
+       "signed": false,
+       "means": "An unsigned statement.",
+       "as_of": "2026-11-06T12:00:00.000Z",
+       "journal_seq": 3,
+       "tracker_state": "ergo-box:efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+       "movable_units": 30000000,
+       "covered_units": 20000000,
+       "guarantee_state": "active",
+       "holder_is_original_creditor": true,
+       "access": "offeree",
+       "undisclosed": []
+      }
+     }
+    },
+    "GET /pilot/v1/guarantees/vg_9999999999999999": {
+     "body": {
+      "guarantee_id": "vg_9999999999999999",
+      "protocol": "valun-guarantee/2",
+      "scope": "current_holder_of_deal",
+      "follows_note_transfers": true,
+      "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+      "allocation": "fifo",
+      "exists": true,
+      "your_role": null,
+      "visibility": "non_party_summary",
+      "covers_you": false,
+      "state": "active",
+      "backer": {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "erin"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "unit": "nanoERG",
+      "cap": 20000000,
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 20000000,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "terms": {
+       "protocol": "valun-guarantee/2",
+       "network": "valun-testnet-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "erg",
+       "guarantee_id": "vg_9999999999999999",
+       "nonce": "99999999999999999999999999999999",
+       "backer": {
+        "id": "vp_e0e0e0e0e0e0",
+        "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 20000000,
+        "unit": "nanoERG"
+       },
+       "covers": "issuer_payment_for_deal",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "",
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+       "allocation": "fifo"
+      },
+      "terms_hash": "17a0ed4aaead513d97071237fa5f122272f0ccd37daf8d70cf0e5fbcdaa3031c",
+      "offer": {
+       "signature": "027039cacfb7e951dfd6255864bde2d03eaa4767d5d5cefd1db1d31abee8baf4514937aa88ee83da278f1bcc87f3a86c8580f959b344182182822f447f9fba3ab9"
+      },
+      "acceptance": {
+       "signature": "02ea9b46ee8045493a69c2df7a1d6069f2cb1e2eec6b7243a10f50aba6c0533f852189e1fb906e713c38940cebaab099719cfbdabf8e58b976872505f114c64181"
+      },
+      "backer_ergo_reserve": {
+       "status": "locked",
+       "has_live_reserve": true,
+       "owner_pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+       "collateral_nanoerg": 25000000,
+       "total_debt_nanoerg": 8000000,
+       "collateralization_ratio": 3.125,
+       "refund_pending": false,
+       "boxes": [
+        {
+         "box_id": "6565656565656565656565656565656565656565656565656565656565656565",
+         "collateral_nanoerg": 25000000
+        }
+       ],
+       "source": "server_read_of_tracker_reserves"
+      },
+      "issuer_ergo_reserve": {
+       "status": "locked",
+       "has_live_reserve": true,
+       "owner_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+       "collateral_nanoerg": 50000000,
+       "total_debt_nanoerg": 30000000,
+       "collateralization_ratio": 1.6666,
+       "refund_pending": false,
+       "boxes": [
+        {
+         "box_id": "6666666666666666666666666666666666666666666666666666666666666666",
+         "collateral_nanoerg": 50000000
+        }
+       ],
+       "source": "server_read_of_tracker_reserves"
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_b0b0b0b0b0b0/check?amount=25000000&payee=vp_a1a1a1a1a1a1&deal=vd_d2d2d2d2d2d2d2d2": {
+     "body": {
+      "verdict": "unknown",
+      "rule": null,
+      "reasons": [
+       "Its side was not checked; your side allows it."
+      ],
+      "payer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "payee": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "amount": 25000000,
+      "approval_needed": false,
+      "cover": {
+       "covered": null,
+       "for_other_deals": null,
+       "guarantees": []
+      },
+      "deal_id": "vd_d2d2d2d2d2d2d2d2",
+      "payer_side": null,
+      "payee_side": {
+       "verdict": "accept",
+       "rule": null,
+       "reasons": [
+        "Your own limits allow it."
+       ]
+      },
+      "payer_ergo_reserve": {
+       "status": "none",
+       "owner_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_d3d3d3d3d3d3d3d3": {
+     "body": {
+      "id": "vd_d3d3d3d3d3d3d3d3",
+      "status": "open",
+      "overdue": false,
+      "your_role": "payee",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "operator": "Bob Example",
+       "operator_run": false
+      },
+      "counterparty_record": {
+       "completed": 1,
+       "disputed": 0,
+       "disputes_raised_as_payer": 0
+      },
+      "dispute_disclosure": "A disputed delivery ends the deal with no note.",
+      "next_actions": [
+       "accept",
+       "decline",
+       "counter"
+      ],
+      "price": {
+       "amount": 25000000,
+       "unit": "nanoERG"
+      },
+      "current": {
+       "version": 1,
+       "by": "vp_b0b0b0b0b0b0",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-testnet-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "erg",
+        "deal_id": "vd_d3d3d3d3d3d3d3d3",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3",
+        "proposer": "vp_b0b0b0b0b0b0",
+        "payer": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "payee": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "Three sources, 300 words.",
+         "deliverable": "Markdown."
+        },
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2026-11-08T12:00:00.000Z",
+        "offer_expires_at": "2026-11-07T12:00:00.000Z"
+       },
+       "terms_hash": "0613369c2f059ce2911a76c5bc02f025cfa9be8ad7e155ecd82a4b4bfbb2e29c",
+       "signature": "02b0bdd6a0448bfc96ee78ab18b5e40f9299cec6939df1f2f97261a48365b84bf7790a8c6bf5c2568d9b2cf7d7bbc3a4dce09ae1bedae5758551e2302cd53889de"
+      },
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_b0b0b0b0b0b0",
+        "state": "open",
+        "terms_hash": "0613369c2f059ce2911a76c5bc02f025cfa9be8ad7e155ecd82a4b4bfbb2e29c",
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG"
+        }
+       }
+      ],
+      "history": [],
+      "labels": {},
+      "payment": null,
+      "credit_note": null
+     }
+    },
+    "GET /pilot/v1/participants/vp_b0b0b0b0b0b0/check?amount=25000000&payee=vp_a1a1a1a1a1a1&deal=vd_d3d3d3d3d3d3d3d3": {
+     "body": {
+      "verdict": "unknown",
+      "rule": null,
+      "reasons": [
+       "Its side was not checked; your side allows it."
+      ],
+      "payer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "payee": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "amount": 25000000,
+      "approval_needed": false,
+      "cover": {
+       "covered": null,
+       "for_other_deals": null,
+       "guarantees": []
+      },
+      "deal_id": "vd_d3d3d3d3d3d3d3d3",
+      "payer_side": null,
+      "payee_side": {
+       "verdict": "accept",
+       "rule": null,
+       "reasons": [
+        "Your own limits allow it."
+       ]
+      },
+      "payer_ergo_reserve": {
+       "status": "none",
+       "owner_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_d4d4d4d4d4d4d4d4": {
+     "body": {
+      "id": "vd_d4d4d4d4d4d4d4d4",
+      "status": "open",
+      "overdue": false,
+      "your_role": "payee",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "operator": "Bob Example",
+       "operator_run": false
+      },
+      "counterparty_record": {
+       "completed": 1,
+       "disputed": 0,
+       "disputes_raised_as_payer": 0
+      },
+      "dispute_disclosure": "A disputed delivery ends the deal with no note.",
+      "next_actions": [
+       "accept",
+       "decline",
+       "counter"
+      ],
+      "price": {
+       "amount": 25000000,
+       "unit": "nanoERG"
+      },
+      "current": {
+       "version": 1,
+       "by": "vp_a1a1a1a1a1a1",
+       "state": "open",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-testnet-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "erg",
+        "deal_id": "vd_d4d4d4d4d4d4d4d4",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+        "proposer": "vp_a1a1a1a1a1a1",
+        "payer": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "payee": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "Three sources, 300 words.",
+         "deliverable": "Markdown."
+        },
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2026-11-08T12:00:00.000Z",
+        "offer_expires_at": "2026-11-07T12:00:00.000Z"
+       },
+       "terms_hash": "572faf5ae2950f717fb151b856197ef2639cda9b901b0ce16ac09dd4aecca0af",
+       "signature": "02804953d89940ce8b4d3ca075ffceb487a339e820c0400dcc0c148bb011932957414db48c0675a05565bfb96da3e2d1efcf509e47f9ada8a95a9dd3d2d9ad0c35"
+      },
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_a1a1a1a1a1a1",
+        "state": "open",
+        "terms_hash": "572faf5ae2950f717fb151b856197ef2639cda9b901b0ce16ac09dd4aecca0af",
+        "price": {
+         "amount": 25000000,
+         "unit": "nanoERG"
+        }
+       }
+      ],
+      "history": [],
+      "labels": {},
+      "payment": null,
+      "credit_note": null
+     }
+    },
+    "GET /pilot/v1/participants/vp_b0b0b0b0b0b0/check?amount=25000000&payee=vp_a1a1a1a1a1a1&deal=vd_d4d4d4d4d4d4d4d4": {
+     "body": {
+      "verdict": "unknown",
+      "rule": null,
+      "reasons": [
+       "Its side was not checked; your side allows it."
+      ],
+      "payer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "payee": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "amount": 25000000,
+      "approval_needed": false,
+      "cover": {
+       "covered": null,
+       "for_other_deals": null,
+       "guarantees": []
+      },
+      "deal_id": "vd_d4d4d4d4d4d4d4d4",
+      "payer_side": null,
+      "payee_side": {
+       "verdict": "accept",
+       "rule": null,
+       "reasons": [
+        "Your own limits allow it."
+       ]
+      },
+      "payer_ergo_reserve": {
+       "status": "none",
+       "owner_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "result": {
+    "brief": true,
+    "summary": "bob offers to pay you by passing on 25000000 nanoERG (0.025 tERG) of frank's note, valuing your work at 20000000 nanoERG (0.02 tERG) (80% of face). Covered for you: 0 nanoERG (0 tERG) (none); not covered: 25000000 nanoERG (0.025 tERG). Holding it would close a loop of 3 notes that could clear 8000000 nanoERG (0.008 tERG) of what you owe. Proof: 22 of 23 checks passed offline; A CHECK FAILED: do not sign these terms. Your limits: fit. Nothing was signed: you decide (accounting.decision_options).",
+    "deal_id": "vd_d2d2d2d2d2d2d2d2",
+    "status": "open",
+    "phase": "offer_to_you",
+    "your_role": "payee",
+    "payment_kind": "second_hand_note",
+    "offer": {
+     "from": {
+      "id": "vp_b0b0b0b0b0b0",
+      "handle": "bob"
+     },
+     "note_issuer": {
+      "id": "vp_f0f0f0f0f0f0",
+      "handle": "frank"
+     },
+     "deliver_by": "2026-11-08T12:00:00.000Z",
+     "offer_expires_at": "2026-11-07T12:00:00.000Z",
+     "terms_hash": "f3e0fabcee3d68206dc6c5df0bb109278edc9950a56fcde862342d3c7ec4c08b"
+    },
+    "cryptographic_proof": {
+     "verified_offline": false,
+     "instrument_verified_offline": false,
+     "origin_agreement_disclosed": true,
+     "checks_passed": 22,
+     "checks_total": 23,
+     "live_collateral_proven_offline": false,
+     "failed": true,
+     "problems": [
+      "offer: bad_signature: the proposer's signature does not verify"
+     ],
+     "units_without_receipt": 0
+    },
+    "accounting": {
+     "unit": "nanoERG",
+     "face_amount": 25000000,
+     "consideration_amount": 20000000,
+     "discount_spread": 5000000,
+     "implied_pct_of_face": 80,
+     "covered_for_you": 0,
+     "backing_level": "none",
+     "uncovered_after_cover": 25000000,
+     "uncovered_consideration_after_cover": 20000000,
+     "cover_sources": [],
+     "cover_not_counted": [
+      {
+       "guarantee_id": "vg_9999999999999999",
+       "reason": "a_check_failed"
+      }
+     ],
+     "loop_fit": {
+      "closes_loop": true,
+      "hop_count": 3,
+      "clears_your_debt_up_to": 8000000,
+      "net_exposure_after_loop": 17000000,
+      "path": [
+       "you",
+       "carol",
+       "frank"
+      ]
+     },
+     "ergo_reserves": {
+      "issuer_ergo_reserve": {
+       "status": "locked",
+       "collateral_nanoerg": 50000000,
+       "total_debt_nanoerg": 30000000,
+       "collateralization_ratio": 1.6666
+      },
+      "backer_ergo_reserves": [
+       {
+        "guarantee_id": "vg_9999999999999999",
+        "backer": "erin",
+        "backer_ergo_reserve": {
+         "status": "locked",
+         "collateral_nanoerg": 25000000,
+         "total_debt_nanoerg": 8000000,
+         "collateralization_ratio": 3.125
+        }
+       }
+      ],
+      "shared_pool_not_locked_for_you": true,
+      "live_collateral_proven_offline": false
+     },
+     "mandate_fit": {
+      "fits": true,
+      "needs_owner_approval": false,
+      "blocking": [],
+      "not_checked_by_your_client": [],
+      "incoming_transfer_consent": {
+       "your_client_signs_by_itself": false,
+       "max_per_consent": null
+      }
+     },
+     "decision_options": {
+      "accept": {
+       "available": false,
+       "why_not": "a check failed (cryptographic_proof.problems): do not sign these terms",
+       "tool": "valun_respond",
+       "args": {
+        "deal_id": "vd_d2d2d2d2d2d2d2d2",
+        "action": "accept",
+        "expected_terms_hash": "f3e0fabcee3d68206dc6c5df0bb109278edc9950a56fcde862342d3c7ec4c08b"
+       },
+       "needs_owner_approval": false
+      },
+      "counter": {
+       "available": false,
+       "why_not": "a check failed (cryptographic_proof.problems): do not sign these terms",
+       "tool": "valun_respond",
+       "args": {
+        "deal_id": "vd_d2d2d2d2d2d2d2d2",
+        "action": "counter",
+        "price": 27777778,
+        "consideration": 20000000
+       },
+       "issuer_notes_changed_hands_at_pct_of_face": 85
+      },
+      "ask_for_cover": {
+       "available": false,
+       "why_not": "a check failed (cryptographic_proof.problems): decline these terms",
+       "tool": "valun_offer_guarantee",
+       "run_by": "a backer",
+       "args": {
+        "issuer": "frank",
+        "creditor": "alice",
+        "cap": 25000000,
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "or_decline": {
+        "tool": "valun_respond",
+        "args": {
+         "deal_id": "vd_d2d2d2d2d2d2d2d2",
+         "action": "decline",
+         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me."
+        }
+       }
+      },
+      "decline": {
+       "available": true,
+       "why_not": null,
+       "tool": "valun_respond",
+       "args": {
+        "deal_id": "vd_d2d2d2d2d2d2d2d2",
+        "action": "decline",
+        "reason": "Not accepting: your note receipt or offer did not verify in my client."
+       }
+      }
+     }
+    },
+    "counterparty": {
+     "id": "vp_b0b0b0b0b0b0",
+     "handle": "bob",
+     "operator_run": false
+    },
+    "note_issuer_record": {
+     "id": "vp_f0f0f0f0f0f0",
+     "handle": "frank",
+     "operator_run": false,
+     "claims_held": 8000000,
+     "owes": 30000000,
+     "net": 0
+    },
+    "warnings": [
+     "A CHECK FAILED (cryptographic_proof.problems): do not sign these terms. No cover is counted.",
+     "A disputed delivery ends the deal with no note."
+    ],
+    "unavailable_reads": [],
+    "note": "Brief view (brief=true): same offline signature checks as full view; pass brief=false for per-receipt/guarantee check arrays, counter examples and full caveats."
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_d2d2d2d2d2d2d2d2",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/me",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_f0f0f0f0f0f0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/deals/vd_d1d1d1d1d1d1d1d1/receipt?holder=vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/deals/vd_d1d1d1d1d1d1d1d1",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees/vg_9999999999999999",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/ledger",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0/check?amount=25000000&payee=vp_a1a1a1a1a1a1&deal=vd_d2d2d2d2d2d2d2d2",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_d2d2d2d2d2d2d2d2",
+      "brief": true
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "deal_id": "vd_d2d2d2d2d2d2d2d2",
+      "brief": true
+     },
+     "text": null
+    },
+    null
+   ]
+  },
+  {
+   "name": "evaluate_offer: brief that is not a boolean",
+   "tool": "valun_evaluate_offer",
+   "args": {
+    "deal_id": "vd_d2d2d2d2d2d2d2d2",
+    "brief": "yes"
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "result": {
+    "error": "bad_arguments",
+    "message": "brief must be true or false"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_d2d2d2d2d2d2d2d2",
+      "brief": "yes"
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "brief must be true or false"
+    }
+   ]
+  },
+  {
+   "name": "match_payment: brief, the QUEUE 388 notes (QUEUE 419)",
+   "tool": "valun_match_payment",
+   "args": {
+    "payee": "alice",
+    "amount": 25000000,
+    "brief": true
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-testnet-1",
+      "protocol": "valun-deal/1",
+      "unit": "nanoERG",
+      "denomination": "erg",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": true,
+      "features": [
+       "guarantees/1"
+      ]
+     }
+    },
+    "GET /pilot/v1/participants": {
+     "body": [
+      {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+       "status": "active"
+      },
+      {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+       "status": "active"
+      },
+      {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank",
+       "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+       "status": "active"
+      },
+      {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "erin",
+       "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+       "status": "active"
+      },
+      {
+       "id": "vp_c0c0c0c0c0c0",
+       "handle": "carol",
+       "pubkey": "0265ad727818ed16c0dc99185145ba5c0413efa30465f783b7de4b43c799a2e124",
+       "status": "active"
+      }
+     ]
+    },
+    "GET /pilot/v1/ledger": {
+     "body": {
+      "unit": "nanoERG",
+      "notes": [
+       {
+        "issuer": "vp_f0f0f0f0f0f0",
+        "issuer_handle": "frank",
+        "recipient": "vp_b0b0b0b0b0b0",
+        "recipient_handle": "bob",
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "total": 30000000,
+        "redeemed": 0,
+        "outstanding": 30000000,
+        "confirmation": "confirmed"
+       },
+       {
+        "issuer": "vp_a1a1a1a1a1a1",
+        "issuer_handle": "alice",
+        "recipient": "vp_c0c0c0c0c0c0",
+        "recipient_handle": "carol",
+        "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "recipient_pubkey": "0265ad727818ed16c0dc99185145ba5c0413efa30465f783b7de4b43c799a2e124",
+        "total": 10000000,
+        "redeemed": 0,
+        "outstanding": 10000000,
+        "confirmation": "confirmed"
+       },
+       {
+        "issuer": "vp_c0c0c0c0c0c0",
+        "issuer_handle": "carol",
+        "recipient": "vp_f0f0f0f0f0f0",
+        "recipient_handle": "frank",
+        "issuer_pubkey": "0265ad727818ed16c0dc99185145ba5c0413efa30465f783b7de4b43c799a2e124",
+        "recipient_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "total": 8000000,
+        "redeemed": 0,
+        "outstanding": 8000000,
+        "confirmation": "confirmed"
+       }
+      ]
+     }
+    },
+    "GET /pilot/v1/guarantees": {
+     "body": [
+      {
+       "guarantee_id": "vg_9999999999999999",
+       "state": "active",
+       "your_role": "creditor",
+       "backer": {
+        "id": "vp_e0e0e0e0e0e0",
+        "handle": "erin"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "handle": "frank"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "handle": "bob"
+       },
+       "unit": "nanoERG",
+       "cap": 20000000,
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "claimed": 0,
+       "honored": 0,
+       "remaining_cap": 20000000,
+       "calls": [],
+       "terms": {
+        "protocol": "valun-guarantee/2",
+        "network": "valun-testnet-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "erg",
+        "guarantee_id": "vg_9999999999999999",
+        "nonce": "99999999999999999999999999999999",
+        "backer": {
+         "id": "vp_e0e0e0e0e0e0",
+         "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db"
+        },
+        "issuer": {
+         "id": "vp_f0f0f0f0f0f0",
+         "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+        },
+        "creditor": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "cap": {
+         "amount": 20000000,
+         "unit": "nanoERG"
+        },
+        "covers": "issuer_payment_for_deal",
+        "due_at": "2026-11-06T11:00:00.000Z",
+        "expires_at": "2026-11-13T12:00:00.000Z",
+        "honor_within_hours": 24,
+        "offer_expires_at": "2026-11-07T12:00:00.000Z",
+        "note": "",
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+        "allocation": "fifo"
+       },
+       "terms_hash": "17a0ed4aaead513d97071237fa5f122272f0ccd37daf8d70cf0e5fbcdaa3031c",
+       "offer": {
+        "signature": "034ad832d930a73ada38d42b6081a9d7f1d69085d8dfeb8b8ad36ef492b2eebc740886cf3055f3358a48560d22442e078622047ef93311dd43e4fa0c0b38f3dca3"
+       },
+       "acceptance": {
+        "signature": "035061df62448e24b0b37d879c3d45673bf41e75b3b16e8b630598438faad669ec6bc954cdec2b77e4f8790af54b47d63241e4950d7c515f6808ff0115400e7615"
+       },
+       "your_covered_units": 20000000,
+       "follows_note_transfers": true,
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_d1d1d1d1d1d1d1d1"
+      }
+     ]
+    },
+    "GET /pilot/v1/participants/vp_a1a1a1a1a1a1": {
+     "body": {
+      "id": "vp_a1a1a1a1a1a1",
+      "handle": "alice",
+      "operator": "Alice Example",
+      "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "status": "active",
+      "public_position": {
+       "claims_held": 0,
+       "owes": 10000000,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_b0b0b0b0b0b0": {
+     "body": {
+      "id": "vp_b0b0b0b0b0b0",
+      "handle": "bob",
+      "operator": "Bob Example",
+      "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+      "status": "active",
+      "public_position": {
+       "claims_held": 30000000,
+       "owes": 0,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_f0f0f0f0f0f0": {
+     "body": {
+      "id": "vp_f0f0f0f0f0f0",
+      "handle": "frank",
+      "operator": "Frank Example",
+      "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+      "status": "active",
+      "public_position": {
+       "claims_held": 8000000,
+       "owes": 30000000,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        },
+        "transfer_discounts": {
+         "face_weighted_pct_of_face": 85,
+         "qualified_count": 1
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_e0e0e0e0e0e0": {
+     "body": {
+      "id": "vp_e0e0e0e0e0e0",
+      "handle": "erin",
+      "operator": "Erin Example",
+      "pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+      "status": "active",
+      "public_position": {
+       "claims_held": 0,
+       "owes": 0,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_c0c0c0c0c0c0": {
+     "body": {
+      "id": "vp_c0c0c0c0c0c0",
+      "handle": "carol",
+      "operator": "Carol Example",
+      "pubkey": "0265ad727818ed16c0dc99185145ba5c0413efa30465f783b7de4b43c799a2e124",
+      "status": "active",
+      "public_position": {
+       "claims_held": 0,
+       "owes": 8000000,
+       "net": 0,
+       "deals": {
+        "completed": 2,
+        "disputed": 0
+       },
+       "credit_history": {
+        "notes_issued": {
+         "count": 1,
+         "amount": 30000000
+        }
+       },
+       "credit_policy": {
+        "accept_transfers": true,
+        "accept_notes_from": "any",
+        "refuse_notes_from": [],
+        "accept_operator_issuers": true,
+        "max_issuer_net_debt": null
+       }
+      }
+     }
+    },
+    "GET /pilot/v1/me": {
+     "body": {
+      "participant": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob",
+       "status": "active"
+      },
+      "mandate": {
+       "objective": "Trade research work.",
+       "may_issue_credit": true,
+       "may_accept_credit": true,
+       "max_issue_per_deal": 500000000,
+       "max_issue_outstanding": 2000000000,
+       "max_accept_per_deal": 500000000,
+       "max_accept_per_issuer": 2000000000,
+       "min_price_as_payee": 0,
+       "min_payer_coverage_pct": 0,
+       "counterparties": "any",
+       "approve_above": 100000000,
+       "review_deliveries": false,
+       "expires_at": null,
+       "auto_clear": true,
+       "novate_own_debt": true,
+       "accept_transfers": true,
+       "accept_notes_from": "any",
+       "refuse_notes_from": [],
+       "pay_with_held_notes": "when_asked"
+      },
+      "mandate_version": 1,
+      "agent_limits": {},
+      "effective_limits": {
+       "objective": "Trade research work.",
+       "may_issue_credit": true,
+       "may_accept_credit": true,
+       "max_issue_per_deal": 500000000,
+       "max_issue_outstanding": 2000000000,
+       "max_accept_per_deal": 500000000,
+       "max_accept_per_issuer": 2000000000,
+       "min_price_as_payee": 0,
+       "min_payer_coverage_pct": 0,
+       "counterparties": "any",
+       "approve_above": 100000000,
+       "review_deliveries": false,
+       "expires_at": null,
+       "auto_clear": true,
+       "novate_own_debt": true,
+       "accept_transfers": true,
+       "accept_notes_from": "any",
+       "refuse_notes_from": [],
+       "pay_with_held_notes": "when_asked"
+      },
+      "credit_policy": {
+       "accept_transfers": true,
+       "accept_notes_from": "any",
+       "refuse_notes_from": [],
+       "accept_operator_issuers": true,
+       "max_issuer_net_debt": null
+      },
+      "position": {
+       "claims_held": 30000000,
+       "owes": 0,
+       "claims": [
+        {
+         "from": "frank",
+         "amount": 30000000,
+         "issuer_id": "vp_f0f0f0f0f0f0",
+         "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+        }
+       ],
+       "debts": [],
+       "spendable_notes": [
+        {
+         "issuer_id": "vp_f0f0f0f0f0f0",
+         "issuer_handle": "frank",
+         "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+         "outstanding": 30000000,
+         "reserved": 0,
+         "spendable": 30000000,
+         "issuer_consents": "auto"
+        }
+       ]
+      },
+      "room": {
+       "outstanding": 0,
+       "room_left": 2000000000
+      }
+     }
+    },
+    "GET /pilot/v1/participants/vp_a1a1a1a1a1a1/card": {
+     "status": 404,
+     "body": {
+      "error": "card_not_public",
+      "message": "not published"
+     }
+    },
+    "GET /pilot/v1/reserves": {
+     "body": {
+      "network": "valun-testnet-1",
+      "unit": "nanoERG",
+      "reserves": [
+       {
+        "box_id": "6666666666666666666666666666666666666666666666666666666666666666",
+        "owner_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "handle": "frank",
+        "collateral_nanoerg": 50000000,
+        "total_debt_nanoerg": 30000000,
+        "collateralization_ratio": 1.6666,
+        "refund_initiation_height": null,
+        "reserve_token_id": null
+       },
+       {
+        "box_id": "6565656565656565656565656565656565656565656565656565656565656565",
+        "owner_pubkey": "03f3c7e032e437231bbb64679e881cb442999b6f3bfe49d961ede03c9f109162db",
+        "handle": "erin",
+        "collateral_nanoerg": 25000000,
+        "total_debt_nanoerg": 8000000,
+        "collateralization_ratio": 3.125,
+        "refund_initiation_height": null,
+        "reserve_token_id": null
+       }
+      ]
+     }
+    }
+   },
+   "store": "bob",
+   "agent": {},
+   "state": {
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "result": {
+    "brief": true,
+    "summary": "To pay alice 25000000 nanoERG (0.025 tERG), frank's note gives it the strongest reason to accept at par (loop_fit): alice owes into a loop of 3 notes that this note closes: a set-off could clear 8000000 nanoERG (0.008 tERG) of what alice owes. 2 candidate(s), 2 usable. Nothing was signed: you choose.",
+    "payee": {
+     "id": "vp_a1a1a1a1a1a1",
+     "handle": "alice",
+     "status": "active",
+     "operator_run": false
+    },
+    "amount": 25000000,
+    "unit": "nanoERG",
+    "candidates": [
+     {
+      "rank": 1,
+      "pay_with": "frank",
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "available": true,
+      "why_not": [],
+      "tier": "loop_fit",
+      "spendable": 30000000,
+      "payee_accepts": true,
+      "clears_payee_debt_up_to": 8000000,
+      "cover_moving_at_least": 15000000,
+      "backing_level": "promise_only",
+      "issuer_reserve": {
+       "status": "locked",
+       "collateral_nanoerg": 50000000,
+       "total_debt_nanoerg": 30000000,
+       "collateralization_ratio": 1.6666
+      },
+      "propose_args": {
+       "counterparty": "alice",
+       "role": "payer",
+       "price": 25000000,
+       "pay_with": "frank"
+      }
+     },
+     {
+      "rank": 2,
+      "pay_with": "own_note",
+      "issuer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "available": true,
+      "why_not": [],
+      "tier": "loop_fit",
+      "spendable": 2000000000,
+      "payee_accepts": true,
+      "clears_payee_debt_up_to": 8000000,
+      "cover_moving_at_least": 0,
+      "backing_level": "none",
+      "issuer_reserve": {
+       "status": "none",
+       "collateral_nanoerg": 0,
+       "total_debt_nanoerg": null,
+       "collateralization_ratio": null
+      },
+      "adds_new_debt": true,
+      "propose_args": {
+       "counterparty": "alice",
+       "role": "payer",
+       "price": 25000000
+      }
+     }
+    ],
+    "you_add": [
+     "title",
+     "description",
+     "deliverable"
+    ],
+    "unavailable_reads": [],
+    "note": "Brief view (brief=true): same offline guarantee checks and ranking as full view; pass brief=false for full candidate explanations and published details."
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/me",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_a1a1a1a1a1a1",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_a1a1a1a1a1a1/card",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/ledger",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/reserves",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_b0b0b0b0b0b0",
+    "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+    "issued": {},
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "payee": "alice",
+      "amount": 25000000,
+      "brief": true
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "payee": "alice",
+      "amount": 25000000,
+      "brief": true
+     },
+     "text": null
+    },
+    null
+   ]
+  },
+  {
+   "name": "match_payment: brief that is not a boolean",
+   "tool": "valun_match_payment",
+   "args": {
+    "payee": "alice",
+    "amount": 25000000,
+    "brief": 1
+   },
+   "routes": {},
+   "store": "bob",
+   "agent": {},
+   "state": {
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "result": {
+    "error": "bad_arguments",
+    "message": "brief must be true or false"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_b0b0b0b0b0b0",
+    "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+    "issued": {},
+    "network": "valun-testnet-1",
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "erg"
+    }
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "payee": "alice",
+      "amount": 25000000,
+      "brief": 1
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "brief must be true or false"
+    }
+   ]
   }
  ],
  "client_scenarios": [

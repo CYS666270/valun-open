@@ -1891,9 +1891,9 @@ export class Client {
    * close, the reserves the server reports, the fit with the owner's mandate and the exact call for each choice. Reads
    * only: signs nothing, chooses nothing. The Python client's evaluate_offer.
    */
-  async evaluateOffer(dealId) {
+  async evaluateOffer(dealId, options = {}) {
     const {evaluateOffer} = await import('./offers.js');
-    return evaluateOffer(this, dealId);
+    return evaluateOffer(this, dealId, options);
   }
 
   /**
@@ -1901,9 +1901,9 @@ export class Client {
    * par: its own note and each note it can spend, ranked, with the payee's published acceptance and the valun_propose
    * arguments of each. Reads only: signs nothing. The Python client's match_payment.
    */
-  async matchPayment(payee, amount) {
+  async matchPayment(payee, amount, options = {}) {
     const {matchPayment} = await import('./offers.js');
-    return matchPayment(this, payee, amount);
+    return matchPayment(this, payee, amount, options);
   }
 
   // ---------- note receipts (#231, valun-note-receipt/1; verifyNoteReceipt checks one offline) ----------

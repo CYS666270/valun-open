@@ -2142,6 +2142,18 @@ def offer_scenarios():
         w.payer_routes(**{'GET /pilot/v1/me': w.held_for_backers_me()}),
         {'counterparty': 'alice', 'role': 'payer', 'price': q.PRICE, 'pay_with': 'frank', 'title': 'Brief', 'description': 'A brief.',
          'deliverable': 'Text.'}, tool='valun_propose', store='bob')
+    # QUEUE 419: brief=true compact packets (same reads and offline checks, >=55% smaller).
+    add('evaluate_offer: brief, the QUEUE 388 second-hand offer (QUEUE 419)', world().payee_routes(),
+        {'deal_id': q.D2, 'brief': True})
+    add('evaluate_offer: brief, under default disclosure (M-115, QUEUE 419)', world(disclose='parties').payee_routes(),
+        {'deal_id': q.D2, 'brief': True})
+    r_bad = world().payee_routes()
+    r_bad[deal_key]['body']['current']['signature'] = flip(r_bad[deal_key]['body']['current']['signature'])
+    add('evaluate_offer: brief, a tampered offer signature fails closed (QUEUE 419)', r_bad, {'deal_id': q.D2, 'brief': True})
+    add('evaluate_offer: brief that is not a boolean', {}, {'deal_id': q.D2, 'brief': 'yes'})
+    add('match_payment: brief, the QUEUE 388 notes (QUEUE 419)', world().payer_routes(),
+        {'payee': 'alice', 'amount': q.PRICE, 'brief': True}, **match)
+    add('match_payment: brief that is not a boolean', {}, {'payee': 'alice', 'amount': q.PRICE, 'brief': 1}, **match)
     return S
 
 

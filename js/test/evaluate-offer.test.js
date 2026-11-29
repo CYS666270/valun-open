@@ -98,6 +98,17 @@ test('one call makes every read of the manual QUEUE 388 path and gives what they
   // the client's own method and the exported function give the same packet
   assert.deepEqual(json(await edited(QUEUE388).client.evaluateOffer(D2)), json(out));
   assert.deepEqual(json(await evaluateOffer(edited(QUEUE388).client, D2)), json(out));
+
+  // QUEUE 419: brief=true runs the exact same reads and offline checks, and shrinks the JSON packet by >=55%
+  const wb = edited(QUEUE388);
+  const brief = await wb.agent.call('valun_evaluate_offer', {deal_id: D2, brief: true});
+  assert.deepEqual(wb.fetch.calls.map(c => c.key), keys, 'same reads in brief mode');
+  assert.equal(brief.brief, true);
+  assert.equal(brief.cryptographic_proof.verified_offline, true);
+  assert.deepEqual(brief.accounting.decision_options.accept.args, out.accounting.decision_options.accept.args);
+  assert.ok(JSON.stringify(brief).length <= Math.floor(JSON.stringify(out).length * 0.45),
+    `${JSON.stringify(brief).length} vs ${JSON.stringify(out).length}`);
+  assert.deepEqual(json(await edited(QUEUE388).client.evaluateOffer(D2, {brief: true})), json(brief));
 });
 
 test('every signed piece of the evidence, altered, fails closed', async () => {

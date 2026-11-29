@@ -3432,7 +3432,7 @@ def cmd_evaluate_offer(args):
     agent = _joined_agent(args, _store(args))
     if agent is None:
         return 1
-    out = agent.call_safe('valun_evaluate_offer', {'deal_id': args.deal_id})
+    out = agent.call_safe('valun_evaluate_offer', {'deal_id': args.deal_id, **({'brief': True} if getattr(args, 'brief', False) else {})})
     print(_json_text(out, indent=1))
     proof = out.get('cryptographic_proof') if isinstance(out.get('cryptographic_proof'), dict) else {}
     return 1 if 'error' in out or proof.get('failed') else 0
@@ -3448,7 +3448,8 @@ def cmd_match_payment(args):
     agent = _joined_agent(args, store)
     if agent is None:
         return 1
-    out = agent.call_safe('valun_match_payment', {'payee': args.payee, 'amount': int(args.amount)})
+    out = agent.call_safe('valun_match_payment', {'payee': args.payee, 'amount': int(args.amount),
+                                                  **({'brief': True} if getattr(args, 'brief', False) else {})})
     print(_json_text(out, indent=1))
     candidates = out.get('candidates') if isinstance(out.get('candidates'), list) else []
     return 0 if any(x.get('available') for x in candidates) else 1
@@ -4107,11 +4108,13 @@ def main(argv=None):
     ev = sub.add_parser('evaluate-offer', help='one call for an offer that would pay you: checked offline, with its '
                                                'accounting and your choices; read only')
     ev.add_argument('deal_id', metavar='DEAL_ID', help='the offer: a deal that would pay you (vd_...)')
+    ev.add_argument('--brief', action='store_true', help='print the compact (~3 KB) packet with the same offline checks')
     ev.add_argument('--server')
     mp = sub.add_parser('match-payment', help='which of your notes gives PAYEE the strongest reason to accept AMOUNT at par; '
                                               'read only')
     mp.add_argument('payee', metavar='PAYEE', help='a handle or participant id')
     mp.add_argument('amount', metavar='AMOUNT', help="what you would pay, in your network's unit")
+    mp.add_argument('--brief', action='store_true', help='print the compact candidate list with the same checks')
     mp.add_argument('--server')
     nr = sub.add_parser('verify-receipt', help="verify a note receipt offline (who issued the note, the deal it pays, its "
                                                'guarantee), from a saved file or read from the server; read only')

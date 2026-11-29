@@ -40,7 +40,7 @@ export {sha256} from './sha256.js';
 export {bytesToHex, hexToBytes, utf8} from './bytes.js';
 
 // One call for an offer that would pay you, and which note to offer (port of the Python offers.py; QUEUE 388).
-export {evaluateOffer, matchPayment} from './offers.js';
+export {evaluateOffer, matchPayment, briefEvaluation, briefMatch} from './offers.js';
 
 // The nine agent tools (port of the Python agent.py, schemas.py, measure.py and sandbox.py) and a framework adapter.
 export {
