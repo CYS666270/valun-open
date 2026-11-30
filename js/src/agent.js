@@ -28,7 +28,7 @@ import {
   COUNTER_OFFER_HOURS, GUARANTEE_HONORS_KEY, GUARANTEE_MAX_DEALS, GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOL_V2, VALUE_SAFE_HEADER_ROLES,
   suretyFields,
   checkAcceptanceIntent, checkGuaranteeScope, checkOfferHours, checkOfferSettlement, consentRoles, counterSettlement,
-  dischargeTakesOwnNote, holdEnded, isBilateralDischarge, isRollover, noNoteError, noteBusyError, rolloverTakesNoNote,
+  dischargeTakesOwnNote, holdEnded, isBilateralDischarge, isRollover, noNoteError, noteBusyError, rolloverTakesNoNote, settlementTargetLabel,
   settlementOf,
 } from './client.js';
 import {ValunError} from './errors.js';
@@ -383,7 +383,7 @@ export function guaranteeBrief(g) {
   copyGuaranteeMeta(g, out);
   out.calls = iterate(or(get(g, 'calls'), [])).filter(isDict).map(c => Object.fromEntries(
     ['call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error', 'keys_as_agreed', 'warning', 'holder', 'caller',
-      'subrogated_amount', 'subrogation', 'subrogation_note']
+      'subrogated_amount', 'subrogation', 'subrogation_note', 'settlement_state', 'discharged_amount', 'discharged_setoff_id']
       .filter(k => get(c, k) !== null).map(k => [k, c[k]])));
   return out;
 }
@@ -839,8 +839,19 @@ function required(a, keys, signs = true, words = null) {
  */
 export function toolArguments(name, args, unit = UNIT) {
   const signs = !READ_ONLY_TOOLS.includes(name);
-  const a = args === null || args === undefined ? {} : args;
+  let a = args === null || args === undefined ? {} : args;
   if (!isDict(a)) throw new ValunError('bad_arguments', 'the arguments are not a JSON object' + (signs ? '; nothing was signed' : ''));
+  if (['valun_propose', 'valun_respond'].includes(name) && Object.hasOwn(a, 'supersedes')) {
+    a = {...a};
+    const alias = a.supersedes;
+    delete a.supersedes;
+    if (alias !== null && alias !== undefined) {
+      if (get(a, 'supersedes_deal_id') !== null && a.supersedes_deal_id !== alias) {
+        throw new ValunError('bad_arguments', 'supersedes and supersedes_deal_id must name the same target; nothing was signed');
+      }
+      a.supersedes_deal_id = alias;
+    }
+  }
   required(a, Object.hasOwn(REQUIRED_ARGUMENTS, name) ? REQUIRED_ARGUMENTS[name] : [], signs,
     Object.hasOwn(ARGUMENT_WORDS_OF, name) ? ARGUMENT_WORDS_OF[name] : null);
   if (SIGNING_TOOLS.includes(name)) {
@@ -853,6 +864,9 @@ export function toolArguments(name, args, unit = UNIT) {
     }
   }
   for (const k of Object.keys(Object.hasOwn(PROPERTIES, name) ? PROPERTIES[name] : {})) {
+    if (k === 'supersedes_deal_id' && ['rollover', 'bilateral_discharge'].includes(get(a, 'settlement_mode'))) {
+      checkOfferSettlement({settlementMode: a.settlement_mode, supersedesDealId: get(a, k), requireTarget: false});
+    }
     const e = argumentRefusal(name, k, get(a, k), unit);
     if (e !== null) throw e;
   }
@@ -889,9 +903,9 @@ export const PINNED_ARGUMENTS = Object.freeze({
  * {16}) and .../calls/(vgc_[0-9a-f]{16}); lib/pilot/core.mjs and guarantees.mjs check them the same way): an id of another
  * shape names nothing there, and a value that is not one never reaches a request. The Python core's ID_SHAPES.
  */
-export const ID_SHAPES = Object.freeze({deal_id: /^vd_[0-9a-f]{16}$/, guarantee_id: /^vg_[0-9a-f]{16}$/, call_id: /^vgc_[0-9a-f]{16}$/});
+export const ID_SHAPES = Object.freeze({deal_id: /^vd_[0-9a-f]{16}$/, guarantee_id: /^vg_[0-9a-f]{16}$/, call_id: /^vgc_[0-9a-f]{16}$/, supersedes_deal_id: /^(?:vd|vgc)_[0-9a-f]{16}$/});
 /** Other arguments that are one of those ids, under another name (#265). */
-const SAME_ID_SHAPE = Object.freeze({supersedes_deal_id: 'deal_id'});
+const SAME_ID_SHAPE = Object.freeze({});
 /**
  * A value that is not one of an argument's values (its schema's enum) gets the refusal its tool gave it before the core
  * check did, code and words (a misspelt decision is still bad_decision): {tool: {argument: [code, message]}}. The Python
@@ -1427,7 +1441,7 @@ export function acceptanceWait(c, r, dealId, command = null) {
       + `${seen} Tell your owner: nothing else tells them. If your owner rejects it, the offer is open again.`, fields];
   }
   if (theirs) {
-    const nothing = target ? `deal ${shown(target)} stays as it was` : 'nothing is owed';
+    const nothing = target ? `${settlementTargetLabel(shown(target))} stays as it was` : 'nothing is owed';
     return [`You signed your acceptance. It binds once ${cp}'s owner confirms its offer (their limits require it). `
       + `Nothing waits for your owner. If ${cp}'s owner does not confirm, the offer is withdrawn and your `
       + `acceptance is void; ${nothing}. valun_deal shows when it is decided.`, {}];
@@ -1669,7 +1683,7 @@ export function ownerDecisions(d, attempts = null) {
     if (rolls && (kind === 'accept' || kind === 'confirm_offer')) {
       text += ` Deal ${shown(rolls)}, which these terms would roll over, is unchanged.`;
     } else if (discharges && (kind === 'accept' || kind === 'confirm_offer')) {
-      text += ` Deal ${shown(discharges)}, which these terms would discharge, is unchanged.`;
+      text += ` ${settlementTargetLabel(shown(discharges)).replace(/^./, c => c.toUpperCase())}, which these terms would discharge, is unchanged.`;
     }
     out.push({approval_id: a.id, kind, state, decided_at: get(a, 'decided_at'), what_this_means: text});
   }
@@ -1802,17 +1816,17 @@ const rolloverLine = target => `  ROLLOVER: these terms replace deal ${shown(tar
 
 /** owes() for terms that discharge deal `target` (QUEUE 350): paid with the payer's own note, then cancelled by set-off. */
 function dischargeOwes(role, who, price, target, unit = UNIT) {
-  const p = amountText(price, unit), x = shown(target);
+  const p = amountText(price, unit), x = settlementTargetLabel(shown(target));
   if (role === 'payer') {
     return `after you accept their delivery you issue ${who} your note of ${p}, and Valun opens a two-party set-off `
-      + `that cancels it against ${p} of what ${who} owes you under deal ${x} once both sign (nothing paid in money).`;
+      + `that cancels it against ${p} of what ${who} owes you under ${x} once both sign (nothing paid in money).`;
   }
   return `you must deliver; ${who} then issues you its note of ${p}, and Valun opens a two-party set-off that cancels `
-    + `it against ${p} of what you owe ${who} under deal ${x} once both sign (your work pays off that debt).`;
+    + `it against ${p} of what you owe ${who} under ${x} once both sign (your work pays off that debt).`;
 }
 
 /** The line of an approval text for terms that discharge deal `target` (QUEUE 350). */
-const dischargeLine = target => `  BILATERAL DISCHARGE: work that pays off deal ${shown(target)} via a two-party set-off both parties sign`;
+const dischargeLine = target => `  BILATERAL DISCHARGE: work that pays off ${settlementTargetLabel(shown(target))} via a two-party set-off both parties sign`;
 
 /** valun_deal's how_you_can_pay for a delivered rollover: nothing is paid with; accepting issues no note. */
 function rolloverPay(target, price, who, unit = UNIT) {
@@ -2878,7 +2892,7 @@ export class ValunAgent {
   }
 
   async #prepare(name, args) {
-    const a = isDict(args) ? dictCopy(args) : {};
+    let a = isDict(args) ? dictCopy(args) : {};
     if (Array.isArray(name) || isDict(name)) throw new PyError('TypeError', `unhashable type: '${typeName(name)}'`);
     if (typeof name !== 'string' || !Object.hasOwn(this.handlers, name)) {
       return {args: a, text: GENERIC_TEXT.replace('{name}', () => shown(name))};
@@ -2886,7 +2900,7 @@ export class ValunAgent {
     if (!ValunAgent.#mayCommit(name, a)) return {args: a, text: null};
     let bound, text;
     try {
-      this.toolArguments(name, args);                 // fix inbox #58: not a JSON object, a required argument missing, or one of the wrong type
+      a = dictCopy(this.toolArguments(name, args));    // normalize aliases before binding or describing what is signed
       let render = this.#textFor(name, a);            // before any read: a misspelt action or decision has no text
       const snap = await this.#snapshot(name, a);
       if (name === 'valun_review_delivery' && (snap.transfer ?? null) !== null) {
@@ -2951,10 +2965,13 @@ export class ValunAgent {
    * checked it rejects with ValunError('approval_unbound'). Holds the agent's lock while it reads.
    */
   async bind(name, args = null) {
-    const a = isDict(args) ? dictCopy(args) : {};
+    let a = isDict(args) ? dictCopy(args) : {};
     if (!ValunAgent.#needsPins(name, a)) return a;
     return this.exclusive(async () => {
       try {
+        if (['valun_propose', 'valun_respond'].includes(name) && Object.hasOwn(a, 'supersedes')) {
+          a = dictCopy(this.toolArguments(name, a));
+        }
         return ValunAgent.#bindFrom(name, a, await this.#snapshot(name, a), false);
       } catch (e) {
         throw ValunAgent.#unbound(e);
@@ -3819,8 +3836,8 @@ export class ValunAgent {
           + `(${paymentIssuerShown(theirs, issuerHandle(snap, theirs))}): ${what} names none`] : [])];
     } else {
       const removedWhat = chk.settlement_mode === 'rollover' ? 'rollover' : 'bilateral discharge';
-      settlement = [...(theirTarget ? [`  your agent removes the ${removedWhat} of their offer (deal ${shown(theirTarget)}): accepting the delivery `
-        + `then issues a NEW note, debt on top of deal ${shown(theirTarget)}'s`] : []),
+      settlement = [...(theirTarget ? [`  your agent removes the ${removedWhat} of their offer (${settlementTargetLabel(shown(theirTarget))}): accepting the delivery `
+        + `then issues a NEW note, debt on top of ${settlementTargetLabel(shown(theirTarget))}'s`] : []),
         ...ValunAgent.#counterIssuerLines(a, snap, chk, who, price, effCons, u)];
     }
     const stays = ttl !== null ? `the counter-offer stays open ${ttl} h`
@@ -3875,7 +3892,7 @@ export class ValunAgent {
     const rolls = chk.settlement_mode === 'rollover' ? chk.supersedes_deal_id : null;
     const discharges = chk.settlement_mode === 'bilateral_discharge' ? chk.supersedes_deal_id : null;
     const head = rolls ? `and ROLL OVER deal ${shown(rolls)} (NO new note):`
-      : discharges ? `and ISSUE YOUR NOTE of ${amountText(price, u)} to ${who} (for BILATERAL DISCHARGE of deal ${shown(discharges)}):`
+      : discharges ? `and ISSUE YOUR NOTE of ${amountText(price, u)} to ${who} (for BILATERAL DISCHARGE of ${settlementTargetLabel(shown(discharges))}):`
         : `and ISSUE A NOTE of ${amountText(price, u)} to ${who}:`;
     const effect = rolls
       ? 'Your agent signs only its acceptance of the delivery: no note is signed or sent to the tracker. These '
@@ -3883,7 +3900,7 @@ export class ValunAgent {
         + `under deal ${shown(rolls)}'s note, once. Nothing is paid or settled.`
       : discharges
         ? `Your agent signs a note of ${amountText(price, u)} to ${who}; once recorded, Valun opens a two-party `
-          + `set-off that cancels it against ${amountText(price, u)} of what ${who} owes you under deal ${shown(discharges)} `
+          + `set-off that cancels it against ${amountText(price, u)} of what ${who} owes you under ${settlementTargetLabel(shown(discharges))} `
           + 'once both sign (until both sign, both debts stand).'
         : `Your agent signs a note in the tracker's format; ${trackerWords(get(snap, 'network'))} then records that you owe `
           + `${who} ${amountText(price, u)} more.`;
@@ -5015,11 +5032,11 @@ export class ValunAgent {
         + `owing you ${shownPrice} under its note, once (you are paid nothing new).`;
     const dischargeNote = !discharges ? null : role === 'payer'
       ? `After you accept their delivery you issue ${handle} your note of ${shownPrice}, and a two-party `
-        + `set-off that both sign cancels it against ${shownPrice} of what ${handle} owes you under deal `
-        + `${discharges} (nothing paid in money).`
+        + `set-off that both sign cancels it against ${shownPrice} of what ${handle} owes you under `
+        + `${settlementTargetLabel(discharges)} (nothing paid in money).`
       : `After they accept your delivery they issue you their note of ${shownPrice}, and a two-party set-off `
-        + `that both sign cancels it against ${shownPrice} of what you owe ${handle} under deal `
-        + `${discharges} (your work pays off that debt).`;
+        + `that both sign cancels it against ${shownPrice} of what you owe ${handle} under `
+        + `${settlementTargetLabel(discharges)} (your work pays off that debt).`;
     return {deal_id: item(r, 'id'), status: item(r, 'status'),
       terms_hash: truthy(get(r, 'current')) ? item(item(r, 'current'), 'terms_hash') : null,
       ...(sup ? {settlement_mode: mode, supersedes_deal_id: sup} : {}),
@@ -5126,17 +5143,17 @@ export class ValunAgent {
     }
     const suffix = sMode === 'rollover' && target ? ` It rolls over deal ${shown(target)}: no new note is issued for it.`
       : sMode === 'bilateral_discharge' && target
-        ? ` It discharges deal ${shown(target)} by a two-party set-off once delivered and accepted.` : '';
+        ? ` It discharges ${settlementTargetLabel(shown(target))} by a two-party set-off once delivered and accepted.` : '';
     const explain = {agreed: 'Agreement formed: both sides have signed the same terms.' + suffix,
       accepted_awaiting_owner: accepted + suffix,
       open: held ? `Your signed counter-offer${at} waits for your owner. ${cp} cannot see it yet, and its own offer `
         + `stays open${open}. While it waits, you can neither accept that `
         + `offer nor counter again. Your owner approves or rejects it${where}. Tell your owner.` + suffix
         : act === 'counter' ? `Your counter-offer${at} is open for the other side.` + suffix : 'The offer is open.',
-      declined: target ? `You declined; nothing changes: deal ${shown(target)} stays as it was.` : 'You declined; nothing is owed.',
+      declined: target ? `You declined; nothing changes: ${settlementTargetLabel(shown(target))} stays as it was.` : 'You declined; nothing is owed.',
       withdrawn: get(r, 'reason') === 'not_delivered' || truthy(get(r, 'agreement'))
         ? 'The overdue undelivered deal is withdrawn (not_delivered); nothing is owed.'
-        : 'Your offer is withdrawn.' + (target ? ` Deal ${shown(target)} stays as it was.` : '')};
+        : 'Your offer is withdrawn.' + (target ? ` ${settlementTargetLabel(shown(target)).replace(/^./, c => c.toUpperCase())} stays as it was.` : '')};
     const out = {deal_id: did, status, what_happened: typeof status === 'string' && Object.hasOwn(explain, status) ? explain[status] : status,
       next_actions: get(r, 'next_actions'), ...wait};
     if (get(r, 'discharge') !== null) {
@@ -5181,7 +5198,7 @@ export class ValunAgent {
         ? `Delivered and signed. These terms roll over deal ${shown(target)}: the payer accepts it (no new note; that deal's `
           + 'note stays) or disputes it.'
         : discharges
-          ? `Delivered and signed. These terms discharge deal ${shown(discharges)}: the payer accepts it `
+          ? `Delivered and signed. These terms discharge ${settlementTargetLabel(shown(discharges))}: the payer accepts it `
             + '(issuing its note and opening the two-party set-off) or disputes it.'
           : 'Delivered and signed. The payer will accept it (issuing you a note) or dispute it.'};
   }
@@ -5205,7 +5222,7 @@ export class ValunAgent {
     const target = rolloverTarget(terms);               // #265: accepting it issues no note
     const discharges = dischargeTarget(terms);          // QUEUE 350: accepting it opens the two-party set-off
     const how = target ? `accepts it (no new note: these terms roll over deal ${shown(target)}) or disputes it.`
-      : discharges ? `accepts it (issuing its note to discharge deal ${shown(discharges)} via set-off) or disputes it.`
+      : discharges ? `accepts it (issuing its note to discharge ${settlementTargetLabel(shown(discharges))} via set-off) or disputes it.`
         : 'accepts it (paying you) or disputes it.';
     return {deal_id: item(r, 'id'), status: item(r, 'status'), sha256: item(item(r, 'delivery'), 'sha256'),
       exact_result: {service, result},

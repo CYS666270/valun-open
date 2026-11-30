@@ -94,7 +94,8 @@ PROPOSE = {
         "pay_with": {"type": "string", "description": "Optional: the handle or id of a third participant whose note the payer will pass to the payee, signed into the terms as payment_issuer (the payee sees it before it agrees; the deal is then paid only with that issuer's note). Leave out (or 'own_note') for the payer's own note"},
         "consideration": {"type": "integer", "minimum": 1, "description": "Optional (requires pay_with): the value these terms give the work, in PC (1 to price), when paid by passing on a third participant's note below face; `price` stays the face amount of that note which moves and which its issuer still owes in full"},
         "settlement_mode": {"type": "string", "enum": ["additional", "rollover", "bilateral_discharge", "discharge"], "description": "Optional: what completing the deal does to what is already owed. 'additional' (the default): a new note, new debt on top. 'rollover' (needs supersedes_deal_id; no pay_with): these terms replace that earlier deal for exactly its price and NO new note is issued; its note stays the one record of the debt; nothing is paid or settled. 'bilateral_discharge' (needs supersedes_deal_id; no pay_with): work done by the debtor for its creditor; accepting the delivery issues the payer's own note, and a two-party set-off that both sign cancels it against what the payee owes under that earlier deal. 'discharge' is not available (refused)"},
-        "supersedes_deal_id": {"type": "string", "pattern": "^vd_[0-9a-f]{16}$", "description": "With settlement_mode 'rollover' or 'bilateral_discharge': the earlier deal (vd_ + 16 hex) whose terms a rollover replaces (same payer and payee, exact price) or whose debt a bilateral discharge pays off (this deal's payee owed this deal's payer under that deal)"},
+        "supersedes_deal_id": {"type": "string", "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$", "description": "Rollover: earlier vd_ deal only (same parties, exact price). bilateral_discharge: vd_ deal or vgc_ honored guarantee call whose debt the payee owes the payer. Each ID has 16 lowercase hex digits. Counter omission keeps the target; accept checks it."},
+        "supersedes": {"type": "string", "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$", "description": "Alias for supersedes_deal_id"},
     }, "required": ["counterparty", "role", "title", "description", "deliverable", "price"]},
 }
 
@@ -120,7 +121,8 @@ RESPOND = {
         "description": {"type": "string", "description": "counter only"},
         "deliverable": {"type": "string", "description": "counter only"},
         "settlement_mode": {"type": "string", "enum": ["additional", "rollover", "bilateral_discharge", "discharge"], "description": "accept: must be 'rollover' to accept a rollover offer as payee (you are paid with no new note) and must be 'bilateral_discharge' to accept a bilateral discharge offer (the note is cancelled by a two-party set-off); otherwise optional, and must match the terms. counter: left out, keeps their offer's (a rollover or bilateral discharge stays one); 'additional' makes it new debt (a new note); 'rollover' and 'bilateral_discharge' allow no pay_with. 'discharge' is not available (refused)"},
-        "supersedes_deal_id": {"type": "string", "pattern": "^vd_[0-9a-f]{16}$", "description": "With settlement_mode 'rollover' or 'bilateral_discharge': the earlier deal the terms replace or pay off (vd_ + 16 hex). counter: left out, keeps their offer's; accept: optional check of the terms"},
+        "supersedes_deal_id": {"type": "string", "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$", "description": "Rollover: earlier vd_ deal only (same parties, exact price). bilateral_discharge: vd_ deal or vgc_ honored guarantee call whose debt the payee owes the payer. Each ID has 16 lowercase hex digits. Counter omission keeps the target; accept checks it."},
+        "supersedes": {"type": "string", "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$", "description": "Alias for supersedes_deal_id"},
         "deliver_within_hours": {"type": "integer", "minimum": 1, "maximum": 720, "description": "counter only"},
         "offer_valid_hours": {"type": "integer", "minimum": 1, "maximum": 168, "description": "counter only: how long they have to answer (default 24, but never past the delivery deadline nor past the end of the offer you answer)"},
         "pay_with": {"type": "string", "description": "counter only: the handle or id of a third participant whose note the payer will pass to the payee (payment_issuer in the terms), or 'own_note' for none; left out, the counter keeps the payment issuer of their offer"},
@@ -379,7 +381,7 @@ _COMPACT_DESCRIPTIONS = {
 # self-explanatory fields. The property named "description" is still a property.
 _COMPACT_PROPERTIES = {
     'valun_propose': {
-        'settlement_mode': 'rollover/bilateral_discharge: supersedes_deal_id, no pay_with; discharge refused.',
+        'settlement_mode': 'rollover: vd_ deal; bilateral_discharge: vd_ deal or vgc_ honored guarantee call. supersedes_deal_id or supersedes; no pay_with.',
     },
     'valun_offer_guarantee': {
         'scope': 'current_holder_of_deal: needs origin_deal_id, no deals.',

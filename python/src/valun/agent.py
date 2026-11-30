@@ -416,7 +416,8 @@ def guarantee_brief(g):
     _copy_surety(g, out)
     _copy_guarantee_meta(g, out)
     out['calls'] = [{k: c.get(k) for k in ('call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error',
-                                           'keys_as_agreed', 'warning', 'holder', 'caller', 'subrogated_amount', 'subrogation', 'subrogation_note')
+                                           'keys_as_agreed', 'warning', 'holder', 'caller', 'subrogated_amount', 'subrogation', 'subrogation_note',
+                                           'settlement_state', 'discharged_amount', 'discharged_setoff_id')
                      if c.get(k) is not None} for c in (g.get('calls') or []) if isinstance(c, dict)]
     return out
 
@@ -880,7 +881,7 @@ def acceptance_wait(c, r, deal_id, command=None):
         return (f"You signed your acceptance of {cp}'s offer. It binds only once your owner approves it{where}{before}."
                 f'{seen} Tell your owner: nothing else tells them. If your owner rejects it, the offer is open again.'), fields
     if theirs:
-        nothing = f'deal {shown(target)} stays as it was' if target else 'nothing is owed'
+        nothing = f'{vc.settlement_target_label(shown(target))} stays as it was' if target else 'nothing is owed'
         return (f"You signed your acceptance. It binds once {cp}'s owner confirms its offer (their limits require it). "
                 f"Nothing waits for your owner. If {cp}'s owner does not confirm, the offer is withdrawn and your "
                 f'acceptance is void; {nothing}. valun_deal shows when it is decided.'), {}
@@ -1117,7 +1118,7 @@ def owner_decisions(d, attempts=None):
         if rolls and kind in ('accept', 'confirm_offer'):
             text += f' Deal {shown(rolls)}, which these terms would roll over, is unchanged.'
         elif discharges and kind in ('accept', 'confirm_offer'):
-            text += f' Deal {shown(discharges)}, which these terms would discharge, is unchanged.'
+            text += f' {vc.settlement_target_label(shown(discharges)).capitalize()}, which these terms would discharge, is unchanged.'
         out.append({'approval_id': a['id'], 'kind': kind, 'state': state, 'decided_at': a.get('decided_at'),
                     'what_this_means': text})
     return out
@@ -1239,17 +1240,17 @@ def rollover_line(target):
 
 def discharge_owes(role, who, price, target, unit=vc.UNIT):
     """owes() for terms that discharge deal `target` (QUEUE 350): paid with the payer's own note, then cancelled by set-off."""
-    p, x = vc.amount_text(price, unit), shown(target)
+    p, x = vc.amount_text(price, unit), vc.settlement_target_label(shown(target))
     if role == 'payer':
         return (f"after you accept their delivery you issue {who} your note of {p}, and Valun opens a two-party set-off "
-                f"that cancels it against {p} of what {who} owes you under deal {x} once both sign (nothing paid in money).")
+                f"that cancels it against {p} of what {who} owes you under {x} once both sign (nothing paid in money).")
     return (f"you must deliver; {who} then issues you its note of {p}, and Valun opens a two-party set-off that cancels "
-            f"it against {p} of what you owe {who} under deal {x} once both sign (your work pays off that debt).")
+            f"it against {p} of what you owe {who} under {x} once both sign (your work pays off that debt).")
 
 
 def discharge_line(target):
     """The line of an approval text for terms that discharge deal `target` (QUEUE 350)."""
-    return f'  BILATERAL DISCHARGE: work that pays off deal {shown(target)} via a two-party set-off both parties sign'
+    return f'  BILATERAL DISCHARGE: work that pays off {vc.settlement_target_label(shown(target))} via a two-party set-off both parties sign'
 
 
 def rollover_pay(target, price, who, unit=vc.UNIT):
@@ -1475,9 +1476,9 @@ PINNED_ARGUMENTS = {
 # {16}) and .../calls/(vgc_[0-9a-f]{16}); lib/pilot/core.mjs and guarantees.mjs check them the same way): an id of another
 # shape names nothing there, and a value that is not one never reaches a request.
 ID_SHAPES = {'deal_id': re.compile(r'vd_[0-9a-f]{16}'), 'guarantee_id': re.compile(r'vg_[0-9a-f]{16}'),
-             'call_id': re.compile(r'vgc_[0-9a-f]{16}')}
+             'call_id': re.compile(r'vgc_[0-9a-f]{16}'), 'supersedes_deal_id': re.compile(r'(?:vd|vgc)_[0-9a-f]{16}')}
 # Other arguments that are one of those ids, under another name (#265).
-SAME_ID_SHAPE = {'supersedes_deal_id': 'deal_id'}
+SAME_ID_SHAPE = {}
 # A value that is not one of an argument's values (its schema's enum) gets the refusal its tool gave it before the core
 # check did, code and words (a misspelt decision is still bad_decision): {tool: {argument: (code, message)}}.
 _BAD_SETTLEMENT_MODE = ('bad_arguments', "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or "
@@ -1602,6 +1603,13 @@ def tool_arguments(name, args, unit=vc.UNIT):
     a = {} if args is None else args
     if not isinstance(a, dict):
         raise vc.ValunError('bad_arguments', 'the arguments are not a JSON object' + ('; nothing was signed' if signs else ''))
+    if name in ('valun_propose', 'valun_respond') and 'supersedes' in a:
+        a = dict(a)
+        alias = a.pop('supersedes')
+        if alias is not None:
+            if a.get('supersedes_deal_id') is not None and a['supersedes_deal_id'] != alias:
+                raise vc.ValunError('bad_arguments', 'supersedes and supersedes_deal_id must name the same target; nothing was signed')
+            a['supersedes_deal_id'] = alias
     _required(a, REQUIRED_ARGUMENTS.get(name, ()), signs=signs, words=ARGUMENT_WORDS_OF.get(name))
     if name in SIGNING_TOOLS:
         allowed = set(PROPERTIES.get(name, ())) | set(PINNED_ARGUMENTS.get(name, ()))
@@ -1609,6 +1617,8 @@ def tool_arguments(name, args, unit=vc.UNIT):
             if k not in allowed:
                 raise vc.ValunError('bad_arguments', f"unknown argument '{k}'; nothing was signed")
     for k in PROPERTIES.get(name, {}):
+        if k == 'supersedes_deal_id' and a.get('settlement_mode') in ('rollover', 'bilateral_discharge'):
+            vc.check_offer_settlement(a['settlement_mode'], a.get(k), require_target=False)
         e = argument_refusal(name, k, a.get(k), unit)
         if e is not None:
             raise e
@@ -2717,7 +2727,7 @@ class ValunAgent:
         if not self._may_commit(name, a):
             return {'args': a, 'text': None}
         try:
-            self.tool_arguments(name, args)          # fix inbox #58: not a JSON object, a required argument missing, or one
+            a = dict(self.tool_arguments(name, args))  # normalize aliases before binding or describing what is signed
             render = self._text_for(name, a)          # of the wrong type; before any read: a misspelt action has no text
             snap = self._snapshot(name, a)
             if name == 'valun_review_delivery' and snap.get('transfer') is not None:
@@ -2774,6 +2784,8 @@ class ValunAgent:
         if not self._needs_pins(name, a):
             return a
         try:
+            if name in ('valun_propose', 'valun_respond') and 'supersedes' in a:
+                a = dict(self.tool_arguments(name, a))
             return self._bind_from(name, a, self._snapshot(name, a), strict=False)
         except Exception as e:  # noqa: BLE001
             raise self._unbound(e) from None
@@ -3617,8 +3629,8 @@ class ValunAgent:
                                   f'({payment_issuer_shown(theirs, _issuer_handle(snap, theirs))}): {what} names none')
         else:
             removed_what = 'rollover' if chk['settlement_mode'] == 'rollover' else 'bilateral discharge'
-            settlement = [f'  your agent removes the {removed_what} of their offer (deal {shown(their_target)}): accepting the delivery '
-                          f"then issues a NEW note, debt on top of deal {shown(their_target)}'s"] if their_target else []
+            settlement = [f'  your agent removes the {removed_what} of their offer ({vc.settlement_target_label(shown(their_target))}): accepting the delivery '
+                          f"then issues a NEW note, debt on top of {vc.settlement_target_label(shown(their_target))}'s"] if their_target else []
             settlement += self._counter_issuer_lines(a, snap, chk, who, price, eff_cons, u)
         stays = (f'the counter-offer stays open {ttl} h' if ttl is not None else
                  f'the counter-offer stays open {vc.COUNTER_OFFER_HOURS} h, or less: never past its delivery deadline, nor past '
@@ -3668,14 +3680,14 @@ class ValunAgent:
         rolls = chk['supersedes_deal_id'] if chk['settlement_mode'] == 'rollover' else None
         discharges = chk['supersedes_deal_id'] if chk['settlement_mode'] == 'bilateral_discharge' else None
         head = (f"and ROLL OVER deal {shown(rolls)} (NO new note):" if rolls else
-                f"and ISSUE YOUR NOTE of {vc.amount_text(price, u)} to {who} (for BILATERAL DISCHARGE of deal {shown(discharges)}):"
+                f"and ISSUE YOUR NOTE of {vc.amount_text(price, u)} to {who} (for BILATERAL DISCHARGE of {vc.settlement_target_label(shown(discharges))}):"
                 if discharges else
                 f'and ISSUE A NOTE of {vc.amount_text(price, u)} to {who}:')
         effect = (f"Your agent signs only its acceptance of the delivery: no note is signed or sent to the tracker. These "
                   f"terms replace deal {shown(rolls)} without issuing a new note: you keep owing {who} {vc.amount_text(price, u)} "
                   f"under deal {shown(rolls)}'s note, once. Nothing is paid or settled." if rolls else
                   f"Your agent signs a note of {vc.amount_text(price, u)} to {who}; once recorded, Valun opens a two-party "
-                  f"set-off that cancels it against {vc.amount_text(price, u)} of what {who} owes you under deal {shown(discharges)} "
+                  f"set-off that cancels it against {vc.amount_text(price, u)} of what {who} owes you under {vc.settlement_target_label(shown(discharges))} "
                   'once both sign (until both sign, both debts stand).' if discharges else
                   f'Your agent signs a note in the tracker\'s format; {tracker_words(snap.get("network"))} then records that you owe '
                   f'{who} {vc.amount_text(price, u)} more.')
@@ -4748,11 +4760,11 @@ class ValunAgent:
                    f"No new note: after they accept your delivery these terms replace deal {rolls}, and {other['handle']} keeps "
                    f"owing you {signed} under its note, once (you are paid nothing new).") if rolls else None
         discharge_note = (f"After you accept their delivery you issue {other['handle']} your note of {signed}, and a two-party "
-                          f"set-off that both sign cancels it against {signed} of what {other['handle']} owes you under deal "
-                          f"{discharges} (nothing paid in money)." if role == 'payer' else
+                          f"set-off that both sign cancels it against {signed} of what {other['handle']} owes you under "
+                          f"{vc.settlement_target_label(discharges)} (nothing paid in money)." if role == 'payer' else
                           f"After they accept your delivery they issue you their note of {signed}, and a two-party set-off "
-                          f"that both sign cancels it against {signed} of what you owe {other['handle']} under deal "
-                          f"{discharges} (your work pays off that debt).") if discharges else None
+                          f"that both sign cancels it against {signed} of what you owe {other['handle']} under "
+                          f"{vc.settlement_target_label(discharges)} (your work pays off that debt).") if discharges else None
         return {'deal_id': r['id'], 'status': r['status'], 'terms_hash': r['current']['terms_hash'] if r.get('current') else None,
                 **({'settlement_mode': mode, 'supersedes_deal_id': sup} if sup else {}),
                 **({'discharge': r['discharge']} if r.get('discharge') is not None else {}),
@@ -4852,7 +4864,7 @@ class ValunAgent:
             s_mode = 'rollover' if r_roll else 'bilateral_discharge' if r_dis else 'additional'
             target = r_roll or r_dis
         suffix = (f' It rolls over deal {shown(target)}: no new note is issued for it.' if s_mode == 'rollover' and target else
-                  f' It discharges deal {shown(target)} by a two-party set-off once delivered and accepted.'
+                  f' It discharges {vc.settlement_target_label(shown(target))} by a two-party set-off once delivered and accepted.'
                   if s_mode == 'bilateral_discharge' and target else '')
         explain = {'agreed': 'Agreement formed: both sides have signed the same terms.' + suffix,
                    'accepted_awaiting_owner': accepted + suffix,
@@ -4861,11 +4873,11 @@ class ValunAgent:
                             f'offer nor counter again. Your owner approves or rejects it{where}. Tell your owner.' + suffix if held
                             else f'Your counter-offer{at} is open for the other side.' + suffix if act == 'counter'
                             else 'The offer is open.'),
-                   'declined': f'You declined; nothing changes: deal {shown(target)} stays as it was.' if target else
+                   'declined': f'You declined; nothing changes: {vc.settlement_target_label(shown(target))} stays as it was.' if target else
                                'You declined; nothing is owed.',
                    'withdrawn': ('The overdue undelivered deal is withdrawn (not_delivered); nothing is owed.'
                                  if r.get('reason') == 'not_delivered' or r.get('agreement') else
-                                 'Your offer is withdrawn.' + (f' Deal {shown(target)} stays as it was.' if target else ''))}
+                                 'Your offer is withdrawn.' + (f' {vc.settlement_target_label(shown(target)).capitalize()} stays as it was.' if target else ''))}
         out = {'deal_id': did, 'status': r['status'], 'what_happened': explain.get(r['status'], r['status']), 'next_actions': r.get('next_actions'),
                **wait}
         if r.get('discharge') is not None:
@@ -4903,7 +4915,7 @@ class ValunAgent:
         return {'deal_id': r['id'], 'status': r['status'], 'sha256': r['delivery']['sha256'],
                 'what_happened': (f'Delivered and signed. These terms roll over deal {shown(target)}: the payer accepts it (no '
                                   "new note; that deal's note stays) or disputes it." if target else
-                                  f'Delivered and signed. These terms discharge deal {shown(discharges)}: the payer accepts it '
+                                  f'Delivered and signed. These terms discharge {vc.settlement_target_label(shown(discharges))}: the payer accepts it '
                                   '(issuing its note and opening the two-party set-off) or disputes it.' if discharges else
                                   'Delivered and signed. The payer will accept it (issuing you a note) or dispute it.')}
 
@@ -4924,7 +4936,7 @@ class ValunAgent:
         target = rollover_target(terms)                     # #265: accepting it issues no note
         discharges = discharge_target(terms)                # QUEUE 350: accepting it opens the two-party set-off
         how = (f'accepts it (no new note: these terms roll over deal {shown(target)}) or disputes it.' if target else
-               f'accepts it (issuing its note to discharge deal {shown(discharges)} via set-off) or disputes it.' if discharges else
+               f'accepts it (issuing its note to discharge {vc.settlement_target_label(shown(discharges))} via set-off) or disputes it.' if discharges else
                'accepts it (paying you) or disputes it.')
         return {'deal_id': r['id'], 'status': r['status'], 'sha256': r['delivery']['sha256'],
                 'exact_result': {'service': service, 'result': result},
