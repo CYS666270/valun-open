@@ -10,7 +10,9 @@ import io
 import json
 import os
 import re
+import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -123,17 +125,55 @@ def note_approval():
                         'bound': True, 'prior_signature': prior_ack(prior, DEBT_TS)}})
 
 
-def guarantee_approval():
+def guarantee_approval(**extra):
     t = {'protocol': 'valun-guarantee/1', 'network': NET, 'tracker_nft_id': NFT, 'denomination': DENOM,
          'guarantee_id': 'vg_' + '3' * 16, 'nonce': 'cd' * 16, 'backer': ME.ref(), 'issuer': BOB.ref(), 'creditor': CAROL.ref(),
          'cap': {'amount': 5_000_000, 'unit': UNIT}, 'covers': 'issuer_debt_to_creditor', 'due_at': LATER, 'expires_at': LAST,
-         'honor_within_hours': 24, 'offer_expires_at': LATER, 'note': f'backing bob {LEAK}'}
+         'honor_within_hours': 24, 'offer_expires_at': LATER, 'note': f'backing bob {LEAK}', **extra}
     h = vc.terms_hash(t)
     view = {'guarantee_id': t['guarantee_id'], 'state': 'awaiting_owner', 'your_role': 'backer', 'backer': ME.who(),
             'issuer': BOB.who(), 'creditor': CAROL.who(), 'terms': t, 'terms_hash': h, 'issuer_owes_creditor': 1000,
             'offer': {'by': ME.id, 'signature': ME.sign(vc.statement('guarantee-offer', h))}}
     return approval(GUARANTEE_ID, 'guarantee_offer', None, h, {'terms': t, 'terms_hash': h, 'issuer': BOB.id, 'creditor': CAROL.id},
                     guarantee_id=t['guarantee_id'], guarantee=view)
+
+
+def offered_note_approval():
+    """Carol offers to pay me with the issuer's note she received by transfer."""
+    t = deal_terms('vd_' + '1' * 16, CAROL, ME, CAROL, 20_000, 'review', payment_issuer=ISSUER.ref())
+    h = vc.terms_hash(t)
+    return approval(ACCEPT_ID, 'accept', t['deal_id'], h, {
+        'terms': t, 'terms_hash': h, 'offer_signature': CAROL.sign(vc.statement('propose', h)),
+        'signature': ME.sign(vc.statement('accept', h))},
+        deal={'id': t['deal_id'], 'counterparty': CAROL.who(), 'payment_issuer': {
+            'note_receipt': {'holder': CAROL.ref(), 'receipts': [{'origin_deal_id': HELD_DEAL}]}}})
+
+
+def rendered_cards(state):
+    """Run the served page against the repository's DOM harness; no network or browser dependencies."""
+    script = r'''
+import fs from 'node:fs';
+import {Node} from './server/test/console-dom.mjs';
+import {readBody, runNetworkPage} from './server/test/network-dom.mjs';
+const {html, js, state} = JSON.parse(fs.readFileSync(0, 'utf8'));
+const doc = runNetworkPage(js, readBody(html), async () => ({ok: true, json: async () => state}), {
+  globals: {Node, location: {hash: '#k=' + 'x'.repeat(43)}, history: {replaceState() {}},
+    localStorage: {setItem() {}}}
+});
+for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+if (doc.getElementById('flash').classList.contains('err')) throw new Error(doc.getElementById('flash').textContent);
+console.log(JSON.stringify(doc.querySelectorAll('[data-approval]').map(card => ({
+  id: card.getAttribute('data-approval'), text: card.textContent,
+  approve_disabled: card.querySelector('[data-action=approve]')?.disabled,
+  receipts: card.querySelectorAll('.receipt').map(node => node.textContent),
+  caveats: card.querySelectorAll('.note-scope-caveat').map(node => ({text: node.textContent,
+    previous: node.parentNode.children[node.parentNode.children.indexOf(node) - 1]?.textContent}))
+}))));
+'''
+    result = subprocess.run([shutil.which('node'), '--input-type=module', '-e', script],
+                            input=json.dumps({'html': cockpit_page.HTML, 'js': cockpit_page.JS, 'state': state}),
+                            text=True, encoding='utf-8', capture_output=True, cwd=ROOT, timeout=20, check=True)
+    return {c['id']: c for c in json.loads(result.stdout)}
 
 
 def transfer_approval():
@@ -629,6 +669,101 @@ class StateAndDecisions(Base):
                                              'guarantee_caps': 0})
         self.assertEqual(state['mandate']['accept_notes_from'], [ISSUER.handle])
 
+    def test_guarantee_memos_carry_the_scope_caveat_in_card_json(self):
+        ck = self.open()
+        expected = ("Free-text backer memo (signed as written); enforced scope is creditor-bound: covers "
+                    f"{BOB.handle}'s direct tracker debt to {CAROL.handle} (not a specific note) "
+                    "and does not follow transferred notes.")
+        for scope, supplied, note, want in ((None, None, 'a memo', expected),
+                                             ('creditor', 'server caveat', 'a memo', 'server caveat'),
+                                             ('current_holder_of_deal', None, 'a memo', None),
+                                             ('current_holder_of_deal', 'portable caveat', 'a memo', 'portable caveat'),
+                                             ('creditor', None, '', None)):
+            with self.subTest(scope=scope, supplied=supplied, note=note):
+                a = guarantee_approval(note=note, **({'scope': scope} if scope else {}))
+                if supplied:
+                    a['guarantee']['note_scope_caveat'] = supplied
+                self.world.approvals = [a]
+                state = ck.state()
+                card, = state['approvals']
+                self.assertEqual(card['offer']['note'], note)
+                if want:
+                    self.assertEqual(card['offer']['note_scope_caveat'], want)
+                else:
+                    self.assertNotIn('note_scope_caveat', card['offer'])
+
+    @unittest.skipUnless(shutil.which('node'), 'Node is needed to run the rendered page')
+    def test_guarantee_caveats_render_immediately_beside_the_memo(self):
+        ck = self.open()
+        for scope, supplied in (('creditor', None), ('creditor', 'Provided creditor caveat'),
+                                ('current_holder_of_deal', None), ('current_holder_of_deal', 'Provided portable caveat')):
+            with self.subTest(scope=scope, supplied=supplied):
+                a = guarantee_approval(note='Memo <b>is plain text</b>', scope=scope)
+                if supplied:
+                    a['guarantee']['note_scope_caveat'] = supplied
+                self.world.approvals = [a]
+                state = ck.state()
+                offer = state['approvals'][0]['offer']
+                rendered = rendered_cards(state)[GUARANTEE_ID]
+                self.assertIn(offer['note'], rendered['text'])
+                self.assertEqual(rendered['caveats'], [{'text': offer['note_scope_caveat'], 'previous': offer['note']}]
+                                 if offer.get('note_scope_caveat') else [])
+
+    def test_offered_receipt_keeps_private_origin_status_and_can_be_approved(self):
+        self.world.approvals = [offered_note_approval()]
+        self.world.receipt = copy.deepcopy(VECTORS['receipts']['holder_with_transfer'])
+        self.world.receipt['origin']['agreement'] = None
+        httpd = self.serve()
+        session = self.sign_in(httpd)
+        card, = self.state(httpd, session)['approvals']
+        receipt, = card['offered_receipts']
+        self.assertEqual((receipt['status'], receipt['missing'], receipt['failed'], receipt['errors']),
+                         ('incomplete', ['origin.agreement'], [], []))
+        self.assertIs(receipt['origin_agreement_private'], True)
+        self.assertGreater(receipt['checks_passed'], 0)
+        self.assertEqual(card['verification']['status'], 'verified')
+        status, data = self.post(httpd, session, f'/api/approvals/{ACCEPT_ID}/decide', {'decision': 'approve'})
+        self.assertEqual((status, json.loads(data)['state']), (200, 'approved'))
+
+    def test_a_private_origin_never_hides_a_forged_transfer_or_allows_approval(self):
+        self.world.approvals = [offered_note_approval()]
+        self.world.receipt = copy.deepcopy(VECTORS['receipts']['holder_with_transfer'])
+        self.world.receipt['origin']['agreement'] = None
+        self.world.receipt['transfer_chain'][0]['amount'] += 1
+        httpd = self.serve()
+        session = self.sign_in(httpd)
+        card, = self.state(httpd, session)['approvals']
+        receipt, = card['offered_receipts']
+        self.assertEqual((receipt['status'], card['verification']['status']), ('invalid', 'invalid'))
+        self.assertNotIn('origin_agreement_private', receipt)
+        self.assertTrue(receipt['failed'])
+        status, data = self.post(httpd, session, f'/api/approvals/{ACCEPT_ID}/decide', {'decision': 'approve'})
+        self.assertEqual((status, json.loads(data)['error']), (409, 'verification_failed'))
+        self.assertEqual(self.writes(), [])
+
+    @unittest.skipUnless(shutil.which('node'), 'Node is needed to run the rendered page')
+    def test_private_receipt_explanation_and_invalid_approve_button_render(self):
+        self.world.approvals = [offered_note_approval()]
+        self.world.receipt = copy.deepcopy(VECTORS['receipts']['holder_with_transfer'])
+        self.world.receipt['origin']['agreement'] = None
+        private_line = ('All note & transfer signatures verified on this machine '
+                        '(origin deal’s agreement terms kept private by its parties).')
+        rendered = rendered_cards(self.open().state())[ACCEPT_ID]
+        self.assertIn(private_line, rendered['receipts'][0])
+        self.assertNotIn('Proof incomplete', rendered['receipts'][0])
+        self.assertFalse(rendered['approve_disabled'])
+        self.world.receipt['origin']['issuance'] = None
+        rendered = rendered_cards(self.open().state())[ACCEPT_ID]
+        self.assertIn('Proof incomplete', rendered['receipts'][0])
+        self.assertNotIn(private_line, rendered['receipts'][0])
+        self.world.receipt = copy.deepcopy(VECTORS['receipts']['holder_with_transfer'])
+        self.world.receipt['origin']['agreement'] = None
+        self.world.receipt['transfer_chain'][0]['amount'] += 1
+        rendered = rendered_cards(self.open().state())[ACCEPT_ID]
+        self.assertIn('Does not verify', rendered['receipts'][0])
+        self.assertNotIn(private_line, rendered['receipts'][0])
+        self.assertTrue(rendered['approve_disabled'])
+
     def test_held_notes_carry_receipts_verified_on_this_machine(self):
         httpd = self.serve()
         session = self.sign_in(httpd)
@@ -639,6 +774,15 @@ class StateAndDecisions(Base):
         self.assertGreaterEqual(receipt['checks_passed'], 8)
         debt, = self.state(httpd, session)['notes']['debts']
         self.assertEqual((debt['amount'], debt['status']), (30_000, 'verified'))
+
+    def test_held_private_origin_keeps_its_incomplete_status(self):
+        self.world.receipt['origin']['agreement'] = None
+        held, = self.open().state()['notes']['held']
+        receipt, = held['receipts']
+        self.assertEqual((held['status'], receipt['status'], held['verification']['status']),
+                         ('incomplete', 'incomplete', 'verified'))
+        self.assertEqual(receipt['missing'], ['origin.agreement'])
+        self.assertIs(receipt['origin_agreement_private'], True)
 
     def test_a_forged_receipt_or_note_state_is_called_out(self):
         self.world.receipt['origin']['issuance']['total'] += 1                      # the issuer did not sign that
@@ -738,6 +882,23 @@ class CommandLine(Base):
         self.world.fail_owner = True
         code, out, _err = self.run_cli('cockpit', '--profile', 'default', '--once-json')
         self.assertEqual((code, json.loads(out)['ok'], json.loads(out)['error']), (1, False, 'boom'))
+        self.assertEqual(self.writes(), [])
+
+    def test_once_json_keeps_receipt_privacy_and_guarantee_scope_context(self):
+        self.world.approvals = [offered_note_approval(), guarantee_approval(note='A signed memo')]
+        self.world.receipt = copy.deepcopy(VECTORS['receipts']['holder_with_transfer'])
+        self.world.receipt['origin']['agreement'] = None
+        # This receipt is Carol's offered note; this scenario has no notes already held by me.
+        with mock.patch.object(self.world, 'position', return_value={'owes': 0, 'claims': [], 'debts': []}):
+            code, out, _err = self.run_cli('cockpit', '--once-json')
+        self.assertEqual(code, 0)
+        cards = {card['id']: card for card in json.loads(out)['approvals']}
+        receipt, = cards[ACCEPT_ID]['offered_receipts']
+        self.assertEqual((receipt['status'], receipt['missing'], receipt['failed']),
+                         ('incomplete', ['origin.agreement'], []))
+        self.assertIs(receipt['origin_agreement_private'], True)
+        self.assertEqual(cards[GUARANTEE_ID]['offer']['note'], 'A signed memo')
+        self.assertIn("enforced scope is creditor-bound", cards[GUARANTEE_ID]['offer']['note_scope_caveat'])
         self.assertEqual(self.writes(), [])
 
     def test_the_token_file_join_would_write_is_found_by_handle(self):
@@ -893,6 +1054,30 @@ class Checks(unittest.TestCase):
             other = {**FACTS, 'tracker': {**FACTS['tracker'], 'tracker_nft_id': 'b2' * 32}}
             self.assertEqual(cockpit.check_receipt(receipt, HELD_DEAL, ME.id, other)['status'], 'invalid')
             self.assertEqual(cockpit.check_receipt({}, HELD_DEAL, ME.id, FACTS)['status'], 'invalid')
+
+    def test_private_origin_flag_requires_every_other_receipt_check_to_pass(self):
+        private = copy.deepcopy(VECTORS['receipts']['holder_with_transfer'])
+        private['origin']['agreement'] = None
+        for name, change, status in (
+                ('only the agreement is private', lambda r: None, 'incomplete'),
+                ('issuance missing', lambda r: r['origin'].update(issuance=None), 'incomplete'),
+                ('old issuance without tracker or unit', lambda r: (
+                    r['origin']['issuance'].pop('tracker_nft_id'), r['origin']['issuance'].pop('denomination')), 'incomplete'),
+                ('old issuance without tracker', lambda r: r['origin']['issuance'].pop('tracker_nft_id'), 'invalid'),
+                ('forged issuance', lambda r: r['origin']['issuance'].update(total=1), 'invalid'),
+                ('missing transfer signature', lambda r: r['transfer_chain'][0].pop('issuer_to_signature'), 'incomplete')):
+            with self.subTest(name=name):
+                receipt = copy.deepcopy(private)
+                change(receipt)
+                checked = cockpit.check_receipt(receipt, HELD_DEAL, CAROL.id, FACTS)
+                self.assertEqual(checked['status'], status, checked)
+                self.assertEqual(checked.get('origin_agreement_private', False), name == 'only the agreement is private')
+        good = cockpit.check_receipt(VECTORS['receipts']['holder_with_transfer'], HELD_DEAL, CAROL.id, FACTS)
+        self.assertEqual(good['status'], 'verified')
+        self.assertNotIn('origin_agreement_private', good)
+        wrong_holder = cockpit.check_receipt(private, HELD_DEAL, BOB.id, FACTS)
+        self.assertEqual(wrong_holder['status'], 'invalid')
+        self.assertNotIn('origin_agreement_private', wrong_holder)
 
     def test_coverage_counts_only_room_left_on_active_guarantees(self):
         def g(**k):

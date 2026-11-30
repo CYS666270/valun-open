@@ -36,6 +36,7 @@ from . import client as vc
 from . import cockpit_page
 from . import novation as nv
 from . import records
+from .agent import guarantee_note_scope_caveat
 from .home import _PROFILE_RE, home_dir
 
 LOOPBACK = '127.0.0.1'
@@ -525,10 +526,15 @@ def check_receipt(receipt, deal_id, holder, facts):
         status = worst([status, 'caution'])
     claims = _dict(v.get('server_claims'))
     checked = v.get('signature_checks') or []
+    failed = [c['check'] for c in checked if c['ok'] is False]
+    missing = [c['check'] for c in checked if c['ok'] is None]
+    origin_agreement_private = (status == 'incomplete' and missing == ['origin.agreement'] and not failed
+                                and v.get('instrument_verified') is True
+                                and any(c['check'] == 'origin.issuance.signature' and c['ok'] is True for c in checked))
     return {'origin_deal_id': deal_id, 'status': status, 'amount': _nat(sl.get('amount')),
             'checks_passed': sum(c['ok'] is True for c in checked),
-            'failed': [c['check'] for c in checked if c['ok'] is False],
-            'missing': [c['check'] for c in checked if c['ok'] is None],
+            'failed': failed, 'missing': missing,
+            **({'origin_agreement_private': True} if origin_agreement_private else {}),
             'errors': [_line(x) for x in [*v.get('errors', []), *problems, *cautions]][:10],
             'covered_units': claims.get('covered_units'), 'backing_type': claims.get('backing_type'),
             'reserve_proof': v.get('reserve_proof'), 'limitations': [_line(x, 600) for x in v.get('limitations', [])][:8]}
@@ -873,6 +879,9 @@ class Cockpit:
             decide_by = terms.get('offer_expires_at')
         if kind == 'guarantee_offer':
             offer = {k: terms.get(k) for k in ('note', 'due_at', 'expires_at', 'honor_within_hours', 'offer_expires_at')}
+            caveat = guarantee_note_scope_caveat({**_dict(g), 'terms': terms})
+            if caveat:
+                offer['note_scope_caveat'] = caveat
         else:
             offer = {k: _dict(terms.get('service')).get(k) for k in ('description', 'deliverable')}
             offer.update({k: terms.get(k) for k in ('deliver_by', 'offer_expires_at')})

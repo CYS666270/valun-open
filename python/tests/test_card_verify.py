@@ -27,6 +27,8 @@ A, OLD, B, C = '02' + '11' * 32, '03' + '22' * 32, '02' + '33' * 32, '03' + '44'
 HEIGHT = 645189
 DOES_NOT_PROVE = ['that unlisted edges are absent', 'redemptions or outstanding balances',
                   'mandate authenticity', 'solvency']
+EXPLORER_LAG_HINT = ('if the public explorer lags /pilot/v1/chain, re-run with --node <ergo-node-url> '
+                     'to read from an indexed Ergo node')
 
 
 def hashed_card(card):
@@ -555,6 +557,9 @@ class ChainVerification(unittest.TestCase):
     def assert_verdict(self, world, verdict, code, **kwargs):
         result = world.check(**kwargs)
         self.assertEqual((result['verdict'], audit.exit_code(result)), (verdict, code), result)
+        self.assertEqual(result['exit_code'], code)
+        if result.get('reason') != 'box_moved' or result.get('chain_source', {}).get('kind') != 'explorer':
+            self.assertNotIn('hint', result)
         return result
 
     def test_an_independently_read_pinned_nft_box_matches_without_a_joined_profile(self):
@@ -648,11 +653,36 @@ class ChainVerification(unittest.TestCase):
         self.assert_verdict(world, 'MISMATCH', 1)
 
     def test_a_moved_box_is_retried_and_never_reported_as_a_mismatch(self):
-        world = World()
-        world.boxes[0]['boxId'] = NEW_BOX
-        self.assert_verdict(world, 'UNKNOWN', 2)
-        self.assertEqual(world.card_reads, audit.ATTEMPTS)
-        self.assertEqual(len(world.sleeps), audit.ATTEMPTS - 1)
+        for kind, kwargs in (('explorer', {'explorer': EXPLORER}), ('node', {'node': NODE})):
+            world = World()
+            world.boxes[0]['boxId'] = NEW_BOX
+            with self.subTest(source=kind):
+                result = self.assert_verdict(world, 'UNKNOWN', 2, **kwargs)
+                self.assertEqual(result['reason'], 'box_moved')
+                self.assertEqual(result['message'], 'the card and chain source name different confirmed tracker boxes')
+                self.assertEqual(result['chain_source']['kind'], kind)
+                self.assertEqual(result['attempts'], audit.ATTEMPTS)
+                self.assertEqual(result['box']['box_id'], NEW_BOX)
+                self.assertTrue(result['packet']['valid'])
+                self.assertEqual(result['edge_coverage'], 'server_supplied_only')
+                self.assertEqual(result['does_not_prove'], DOES_NOT_PROVE)
+                if kind == 'explorer':
+                    self.assertEqual(result['hint'], EXPLORER_LAG_HINT)
+                self.assertEqual(world.card_reads, audit.ATTEMPTS)
+                self.assertEqual(len(world.sleeps), audit.ATTEMPTS - 1)
+
+    def test_moved_box_hint_uses_the_actual_source_kind(self):
+        # Source objects are accepted through either option; the option name alone does not establish their kind.
+        for option, source_class, url, expected_hint in (
+                ('explorer', audit.Node, NODE, None), ('node', audit.Explorer, EXPLORER, EXPLORER_LAG_HINT)):
+            world = World()
+            world.boxes[0]['boxId'] = NEW_BOX
+            source = source_class(url, get=world.get)
+            with self.subTest(option=option, source=source.kind):
+                result = self.assert_verdict(world, 'UNKNOWN', 2, **{option: source})
+                self.assertEqual(result['reason'], 'box_moved')
+                self.assertEqual(result['chain_source']['kind'], source.kind)
+                self.assertEqual(result.get('hint'), expected_hint)
 
     def test_a_retry_can_observe_the_new_card_and_confirmed_box(self):
         world = World()
@@ -765,6 +795,39 @@ class PublicClientAndCLI(unittest.TestCase):
             with self.subTest(bad_hash=bad_hash):
                 self.assertEqual(status, expected, (out, err))
                 self.assertEqual(audit.exit_code(json.loads(out)), expected)
+
+    def test_card_verify_moved_box_json_preserves_diagnostics_and_adds_only_an_explorer_hint(self):
+        for option, source in (('--explorer', EXPLORER), ('--node', NODE)):
+            world = World()
+            world.boxes[0]['boxId'] = NEW_BOX
+            status, out, err = self.run_cli(world, 'card', 'verify', ME, '--server', SERVER,
+                                            option, source, '--tracker-nft', NFT, '--json')
+            with self.subTest(option=option):
+                self.assertEqual(status, 2, (out, err))
+                result = json.loads(out)
+                self.assertEqual((result['verdict'], result['reason'], result['exit_code']), ('UNKNOWN', 'box_moved', 2))
+                self.assertEqual(result['message'], 'the card and chain source name different confirmed tracker boxes')
+                self.assertEqual(result['chain_source'], {'kind': option[2:], 'url': source})
+                self.assertEqual(result['attempts'], audit.ATTEMPTS)
+                if option == '--explorer':
+                    self.assertEqual(result['hint'], EXPLORER_LAG_HINT)
+                else:
+                    self.assertNotIn('hint', result)
+
+    def test_card_verify_moved_box_text_adds_only_an_explorer_hint(self):
+        for option, source in (('--explorer', EXPLORER), ('--node', NODE)):
+            world = World()
+            world.boxes[0]['boxId'] = NEW_BOX
+            status, out, err = self.run_cli(world, 'card', 'verify', ME, '--server', SERVER,
+                                            option, source, '--tracker-nft', NFT)
+            with self.subTest(option=option):
+                self.assertEqual(status, 2, (out, err))
+                self.assertIn('UNKNOWN (box_moved): the card and chain source name different confirmed tracker boxes', out)
+                self.assertIn('Edge coverage: server supplied only.', out)
+                if option == '--explorer':
+                    self.assertIn(EXPLORER_LAG_HINT, out)
+                else:
+                    self.assertNotIn(EXPLORER_LAG_HINT, out)
 
     def test_card_verify_defaults_to_the_public_server_without_a_joined_profile(self):
         world = World()
