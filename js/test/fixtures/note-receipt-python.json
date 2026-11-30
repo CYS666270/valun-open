@@ -1,11 +1,7 @@
 {
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python_sources_sha256": {
-<<<<<<< HEAD
-  "agent.py": "c9c0e87a98aa99a1eee13bfb589132b9b8309e0c3e0a29178b981c325224ef8a",
-=======
-  "agent.py": "8bca685502e702f4bde23407c93c91dc77c8de385e14bcf3e3bc746d7646d7c1",
->>>>>>> feat/private-ecdh-deals
+  "agent.py": "192506ed5c2dcfe0a9808b16d993bd5b5f485cb0e9472c1acf5936504b0ec2a0",
   "avl.py": "246528ec79d4fb6db7f64dbfbf569c520f937e2b468d31ec1bc352fc6c23e9a0",
   "basis.py": "45a35b71c69e20a221d4bdf9fb4df6fc44aa8148fd02dc8092f87ccdf6ef0141",
   "client.py": "9b73052a91e760694e591849314d75643766175b67984c34059ccac26b7913bd",
@@ -14,16 +10,10 @@
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "565244311d1948f389b02d92c5d6a6aa00d38d441cea5bfb9f750532955fc4c9",
   "offers.py": "477da19ebeb4906128961934f431679f0506aca3ce16cf5bac7d52ffab373bc1",
-<<<<<<< HEAD
+  "private_envelope.py": "00187f561fc37ec378053711692767e4e18d517496025f5af8a02aee04326993",
   "records.py": "a93b67c685cb2d21711c5d32190353546daf92aba1c1dd349102872098955fd2",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
-  "schemas.py": "5b141476ac4e08035bac8f0c20f8155e38962a9a9386fa91c951725e58253c92"
-=======
-  "private_envelope.py": "00187f561fc37ec378053711692767e4e18d517496025f5af8a02aee04326993",
-  "records.py": "2c92313f6a1bdf03a315bdbf2646080660d4da99289f94d8df6768fecd6969ff",
-  "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
-  "schemas.py": "c06af38bef3917a4c2efdf2196dbe560bc0cc5e77472890bef03508bd1649564"
->>>>>>> feat/private-ecdh-deals
+  "schemas.py": "95ca518a25e1a006772a84df2b5dc34a03e9b0b3460fe40fc5f066176e644f2b"
  },
  "vectors_sha256": "a085c9955824cfac18c58e871bf88073d098015df6786bc775bf44d61582abf4",
  "limits": [

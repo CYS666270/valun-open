@@ -877,7 +877,7 @@ class Schemas(unittest.TestCase):
         self.assertEqual(list(schemas.REVIEW['parameters']['properties']),
                          ['deal_id', 'decision', 'reason', 'expected_deliverable_sha256', 'pay_with'])
         self.assertEqual(list(schemas.DELIVER['parameters']['properties']),
-                         ['deal_id', 'content', 'send_anyway', 'title', 'exact_result'])
+                         ['deal_id', 'content', 'send_anyway', 'title', 'exact_result', 'private'])
         self.assertEqual(schemas.DELIVER['parameters']['required'], ['deal_id'])
         self.assertEqual(schemas.REVIEW['parameters']['required'], ['deal_id', 'decision'])
         self.assertEqual(schemas.DELIVER['parameters']['properties']['exact_result']['type'], 'boolean')

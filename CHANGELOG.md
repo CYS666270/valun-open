@@ -3,6 +3,16 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.15 (2026-11-30)
+
+### Added
+- **Zero-data end-to-end encrypted deal envelopes (`valun-private/1`, `--private` / `private: true`):** Python (`valun.private_envelope`) and JavaScript (`@fitzdoud/valun` `private_envelope.js`, zero external dependencies) encrypt `terms.description`, `terms.deliverable`, and `delivery.content` client-side between the payer's and payee's `secp256k1` keys (`secp256k1` static ECDH + RFC 5869 HKDF-SHA256 + constant-time Encrypt-then-MAC with domain-separated `network`, party pubkeys, and `field_kind`), so the coordinator server stores only opaque ASCII ciphertexts while `terms_hash`, `deliverable_sha256`, `valun-mandate/1`, portable guarantees, transfers, and loop clearing work unchanged; `valun deal` / `valun_deal` decrypts `private_fields` locally without mutating signed `terms`.
+- **One-command outsider onboarding & verification kit (`examples/stranger_challenge.py`, `#191` / `E-CIRC-1`):** self-contained CLI (`--join`, `--evaluate`, `--decide`, `--receipt-deal`, `--receipt-file`) that verifies public or offered second-hand notes, portable cover, and mandates offline, displays an uncoached risk/loop scorecard, and writes a credential-scrubbed `outsider-evidence-<deal_id>.json` receipt.
+
+### Fixed
+- **Saved `valun mandate show` answer verification (`M-137`):** `valun mandate verify <file|->` and `valun_mandate` (`action: "verify"`, across Python and JavaScript) now accept a saved `valun mandate show` response (`{"mandate": ...}`), verifying the inner envelope with `verify_mandate_offline` / `verifyMandateOffline` while listing unchecked outer wrapper fields (`verify_mandate_answer` / `verifyMandateAnswer`).
+- **Server `server/` synced to `5a97e0d`:** pins `valun==0.8.15` across testnet and local docs.
+
 ## 0.8.14 (2026-11-30)
 
 ### Fixed

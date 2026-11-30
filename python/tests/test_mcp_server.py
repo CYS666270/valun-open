@@ -107,7 +107,7 @@ class Protocol(unittest.TestCase):
             self.assertTrue(t['title'].startswith('Valun: '), t['name'])
             self.assertEqual(t['annotations']['title'], t['title'])
         self.assertEqual(list(tools['valun_review_delivery']['inputSchema']['properties'])[-1], 'pay_with')
-        self.assertEqual(list(tools['valun_deliver']['inputSchema']['properties'])[-1], 'exact_result')
+        self.assertEqual(list(tools['valun_deliver']['inputSchema']['properties'])[-1], 'private')
         self.assertTrue(tools['valun_status']['annotations']['readOnlyHint'])
         self.assertFalse(tools['valun_propose']['annotations']['readOnlyHint'])
         self.assertTrue(tools['valun_propose']['annotations']['destructiveHint'])
