@@ -3,7 +3,7 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
-## Unreleased
+## 0.8.9 (2026-11-30)
 
 ### Fixed
 - **Honor-note bilateral discharge and offline-verifiable honor receipts (fix inbox `#272`, M-123 & M-124):** an honored guarantee call's note (`vgc_...`) can now be settled at par via `bilateral_discharge` (`supersedes_deal_id: "vgc_..."`, alias `supersedes`, across `Client.propose`, `Client.counter`, `Client.accept`, `valun_propose`, `valun_respond`, and CLI `--supersedes`; `rollover` remains `vd_...` deal-only) and read/verified offline via `Client.deal_receipt` / `dealReceipt`, `valun verify-receipt --deal vgc_...`, `verify_note_receipt` / `verifyNoteReceipt` (`origin.honor`: signed guarantee offer/acceptance, caller call, and backer honor statements alongside `origin.issuance`), `valun_deal` (`receipt_verification`), `valun_guarantees` (`honor_receipt_url`), and `valun_evaluate_offer` on pass-on offers (`QUEUE 457`, both disclosed and private `origin.honor`).
