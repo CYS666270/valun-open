@@ -195,6 +195,24 @@ function noteFreeze(d, piView) {
     spendable_by_payer: spendable, calls, source};
 }
 
+/**
+ * M-132 (Muse QUEUE 472): when nothing froze the note, yet the offeror no longer holds enough of the offered note
+ * (payer_holds < face, or spendable < face from committed_elsewhere / insufficient_claim).
+ */
+function noteShortfall(d, piView, face) {
+  const move = d_(g_(d, 'movability')), hold = d_(g_(piView, 'payer_holds_enough'));
+  const holds = n_(g_(move, 'payer_holds'));
+  let spendable = n_(g_(hold, 'spendable'));
+  if (spendable === null) spendable = n_(g_(move, 'spendable_by_payer'));
+  const committed = n_(g_(hold, 'committed_elsewhere'));
+  const why = g_(move, 'why_not');
+  const holdsShort = holds !== null && holds < face;
+  const spendShort = (g_(hold, 'enough') === false || g_(move, 'enough') === false)
+    && ((committed ?? 0) > 0 || why === 'insufficient_claim');
+  if (!(holdsShort || spendShort)) return null;
+  return {reason: 'insufficient_claim', payer_holds: holds, spendable_by_payer: spendable, committed_elsewhere: committed};
+}
+
 /** A call of a note_freeze, in words: a portable one by its call, guarantee and backer; a creditor-bound one by kind. */
 function freezeCallWords(x) {
   const sub = Object.hasOwn(x, 'subrogation_state') ? `subrogation ${x.subrogation_state}` : '';
@@ -541,9 +559,13 @@ class Offer {
     // #271 (M-122): guarantee calls froze the payer's units of the offered note.
     const f = this.kind === 'second_hand_note' && this.phase !== 'ended' ? noteFreeze(this.d, this.piView) : null;
     this.freeze = f === null ? null : {...f, means: this.freezeMeans(f)};
+    // M-132 (QUEUE 472): the offeror no longer holds enough of the offered note (unfrozen missing/partial holding).
+    const s = this.kind === 'second_hand_note' && this.phase !== 'ended' && this.freeze === null
+      ? noteShortfall(this.d, this.piView, this.face) : null;
+    this.shortfall = s === null ? null : {...s, means: this.shortfallMeans(s)};
     // M-125 (QUEUE 457): the note cannot move to you for want of your client's consent role creditor.
     const move = d_(g_(this.d, 'movability'));
-    this.beforePayment = this.kind === 'second_hand_note' && g_(move, 'movable') === false
+    this.beforePayment = this.kind === 'second_hand_note' && this.shortfall === null && g_(move, 'movable') === false
       && g_(move, 'why_not') === CREDITOR_CONSENT ? creditorConsentWords(nameOf(this.payerHandle, this.payerId)) : null;
     this.issuerGate = this.issuerSignatureGate();
   }
@@ -607,6 +629,46 @@ class Offer {
       + `${this.freezeNamed(f.calls)}` + (noReceipt ? ', so the server names no note receipt for the offered units' : '');
   }
 
+  shortfallZero(s) {
+    return s.payer_holds === 0 || (s.payer_holds === null && s.spendable_by_payer === 0 && !s.committed_elsewhere);
+  }
+
+  shortfallMeans(s) {
+    const payer = nameOf(this.payerHandle, this.payerId), issuer = nameOf(this.issuerHandle, this.issuerId);
+    const face = amountText(this.face, this.unit);
+    if (this.shortfallZero(s)) {
+      return `${payer} no longer holds any of ${issuer}'s note (0 spendable against the ${face} price, insufficient_claim): `
+        + `this offer is stale and cannot be paid unless ${payer} acquires ${issuer}'s note again.`;
+    }
+    const spend = amountText(s.spendable_by_payer || 0, this.unit);
+    const extra = s.committed_elsewhere ? `, with ${amountText(s.committed_elsewhere, this.unit)} committed to other deals` : '';
+    return `${payer} can spend only ${spend} of ${issuer}'s note now, less than the ${face} price (insufficient_claim${extra}): `
+      + `this offer cannot be paid unless ${payer} holds enough of ${issuer}'s note.`;
+  }
+
+  shortfallProblem(noReceipt = false) {
+    const s = this.shortfall;
+    const payer = nameOf(this.payerHandle, this.payerId), issuer = nameOf(this.issuerHandle, this.issuerId);
+    const face = amountText(this.face, this.unit);
+    const tail = noReceipt ? ', so the server names no note receipt for the offered units' : '';
+    if (this.shortfallZero(s)) {
+      return `the offeror (${payer}) no longer holds any of ${issuer}'s note (0 spendable against the ${face} price, insufficient_claim)${tail}`;
+    }
+    const spend = amountText(s.spendable_by_payer || 0, this.unit);
+    return `the offeror (${payer}) can spend only ${spend} of ${issuer}'s note against the ${face} price (insufficient_claim)${tail}`;
+  }
+
+  shortfallWhyNot() {
+    const s = this.shortfall;
+    const payer = nameOf(this.payerHandle, this.payerId), issuer = nameOf(this.issuerHandle, this.issuerId);
+    const face = amountText(this.face, this.unit);
+    if (this.shortfallZero(s)) {
+      return `${payer} no longer holds any of ${issuer}'s note (0 spendable against the ${face} price, insufficient_claim), so ${payer} cannot pass it on to you now`;
+    }
+    const spend = amountText(s.spendable_by_payer || 0, this.unit);
+    return `${payer} can spend only ${spend} of ${issuer}'s note against the ${face} price (insufficient_claim), so ${payer} cannot pass it on to you now`;
+  }
+
   async readGuarantees() {
     this.mineG = guaranteeRows(await this.reads.attempt('guarantees', () => this.c.guarantees()));
     this.views = new Map(this.mineG.map(g => [g.guarantee_id, g]));
@@ -629,8 +691,9 @@ class Offer {
         this.problems.push(endedNoReceipts(shown(this.status)));
         return;
       }
-      // #271 (M-122): units guarantee calls froze cannot move, so they have no receipt: said, not left as a bare gap.
-      this.problems.push(this.freeze ? this.freezeProblem(true) : 'the server names no note receipt for the offered units');
+      // #271 (M-122) & M-132: units guarantee calls froze or the offeror no longer holds have no receipt: said plainly.
+      this.problems.push(this.freeze ? this.freezeProblem(true) : this.shortfall ? this.shortfallProblem(true)
+        : 'the server names no note receipt for the offered units');
       this.without = this.face;
       return;
     }
@@ -664,6 +727,7 @@ class Offer {
     if (listedUnits + this.without < this.face) this.problems.push('the note receipts name fewer units than the price');
     this.receiptsWhole = whole && !this.without && listedUnits >= this.face;
     if (this.freeze) this.problems.push(this.freezeProblem());
+    else if (this.shortfall) this.problems.push(this.shortfallProblem());
   }
 
   async readReceipt(origin, units) {
@@ -1061,6 +1125,9 @@ class Offer {
         + `frozen by ${this.freezeNamed(this.freeze.calls)}, so ${nameOf(this.payerHandle, this.payerId)} `
         + 'cannot pass it on to you now';
     }
+    if (!counter && this.shortfall) {   // M-132: the offeror no longer holds enough of the offered note
+      return this.shortfallWhyNot();
+    }
     const acts = g_(this.d, 'next_actions');
     if (Array.isArray(acts) && !acts.includes(counter ? 'counter' : 'accept')) {
       const why = s_(g_(d_(g_(this.d, 'movability')), 'why_not'));
@@ -1200,6 +1267,7 @@ class Offer {
       ? this.issuerGate.means : null;
     out.push(...l_(g_(this.d, 'warnings')).filter(x => typeof x === 'string' && x !== said && x !== gateWords));
     if (this.floorWarned) out.push(REDEMPTION_FLOOR_WARNING);
+    if (this.shortfall) out.push(this.shortfall.means);
     if (g_(move, 'movable') === false) {
       out.push(`The server says the offered note cannot move to you now (why_not: ${shown(g_(move, 'why_not'))}).`
         + (this.beforePayment ? `${this.phase === 'offer_to_you' ? ' Accepting is not refused for it.' : ''} ${this.beforePayment}` : ''));
@@ -1230,6 +1298,7 @@ class Offer {
         + `${amountText(this.face - this.covered, this.unit)}.`);
     }
     if (this.freeze) out.push(this.freeze.means);
+    else if (this.shortfall) out.push(this.shortfall.means);
     if (this.beforePayment) {
       out.push(`${payer}'s payment cannot move to you until the server counts the consent role creditor for your `
         + 'client (see warnings).');
@@ -1306,6 +1375,7 @@ class Offer {
       your_role: 'payee', payment_kind: this.kind,
       ...(this.settlement ? {settlement_mode: this.settlement} : {}),
       offer, ...(this.freeze ? {note_freeze: this.freeze} : {}),
+      ...(this.shortfall ? {note_shortfall: this.shortfall} : {}),
       cryptographic_proof: proof, accounting, counterparty};
     if (this.issuerId !== this.payerId) {
       const position = d_(g_(this.issuerRecord, 'public_position'));
@@ -1395,9 +1465,11 @@ export function briefEvaluation(out) {
     ...(Object.hasOwn(out, 'settlement_mode') ? {settlement_mode: out.settlement_mode} : {}),
     offer: {from: g_(of, 'from'), note_issuer: {id: g_(ni, 'id'), handle: g_(ni, 'handle')},
       deliver_by: g_(of, 'deliver_by'), offer_expires_at: g_(of, 'offer_expires_at'), terms_hash: g_(of, 'terms_hash')},
-    // #271 (M-122): the freeze, its figures, the calls behind it and its plain words.
+    // #271 (M-122) & M-132: the freeze or missing holding, its figures and its plain words.
     ...(Object.hasOwn(out, 'note_freeze') ? {note_freeze: Object.fromEntries(['reason', 'frozen_units', 'held_for_backers',
       'held_for_open_call', 'spendable_by_payer', 'calls', 'means'].map(k => [k, g_(d_(out.note_freeze), k)]))} : {}),
+    ...(Object.hasOwn(out, 'note_shortfall') ? {note_shortfall: Object.fromEntries(['reason', 'payer_holds',
+      'spendable_by_payer', 'committed_elsewhere', 'means'].map(k => [k, g_(d_(out.note_shortfall), k)]))} : {}),
     cryptographic_proof: proof, accounting,
     counterparty: {id: g_(cp, 'id'), handle: g_(cp, 'handle'), operator_run: g_(cp, 'operator_run')},
     ...(Object.hasOwn(out, 'note_issuer_record') ? {note_issuer_record: Object.fromEntries(
