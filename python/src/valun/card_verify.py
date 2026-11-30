@@ -13,6 +13,8 @@ from .client import ValunError, canonical, sha256_hex
 CARD_PROOF_PROTOCOL = 'valun-card-proof/1'
 CARD_COMMITMENT_PROTOCOL = 'valun-card-commitment/1'
 DEFAULT_EXPLORER = 'https://api-testnet.ergoplatform.com'
+EXPLORER_LAG_HINT = ('if the public explorer lags /pilot/v1/chain, re-run with --node <ergo-node-url> '
+                     'to read from an indexed Ergo node')
 DOES_NOT_PROVE = (
     'that unlisted edges are absent',
     'redemptions or outstanding balances',
@@ -159,6 +161,8 @@ def verify_card_on_chain(client, who, *, explorer=DEFAULT_EXPLORER, node=None, t
 
     def finish(verdict, reason, message):
         out.update(verdict=verdict, reason=reason, message=message)
+        if verdict == 'UNKNOWN' and reason == 'box_moved' and out.get('chain_source', {}).get('kind') == 'explorer':
+            out['hint'] = EXPLORER_LAG_HINT
         out['exit_code'] = audit.exit_code(out)
         return out
 

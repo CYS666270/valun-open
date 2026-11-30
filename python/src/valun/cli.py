@@ -3443,6 +3443,8 @@ def _card_verify_command(args, who):
     else:
         label = result['verdict'] + (f" ({result['reason']})" if result.get('reason') else '')
         _print_encodable(f"{label}: {result['message']}")
+        if result.get('hint'):
+            _print_encodable(f"Hint: {result['hint']}")
         _print_encodable('Edge coverage: server supplied only. This does not prove ' + '; '.join(result['does_not_prove']) + '.')
     return vaudit.exit_code(result)
 

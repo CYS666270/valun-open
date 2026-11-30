@@ -2,7 +2,7 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
-  "agent.py": "b8a143cec1d5ef79f389b109cc91018337640335f8542207c7e9b27556a716c6",
+  "agent.py": "85334f7288a42da365b76114cef1a849187423adbdf014bad3d7ba7821f721e7",
   "avl.py": "246528ec79d4fb6db7f64dbfbf569c520f937e2b468d31ec1bc352fc6c23e9a0",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
   "client.py": "258bc2bc72017d119337988b2306c3e8e5157721d892db95ff2854eb6a176ac3",
@@ -65791,6 +65791,7 @@
       "honor_within_hours": 24,
       "offer_expires_at": "2026-11-07T12:00:00.000Z",
       "note": "backs frank for the briefs",
+      "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to alice (not a specific note) and does not follow transferred notes.",
       "next_actions": [],
       "terms_hash": "6c73b31e3661a65bc909cc876137f3dcd32042c696c4191bd5036cdf97b57b73",
       "backing_level": "promise_only",
@@ -65816,6 +65817,7 @@
       "honor_within_hours": 24,
       "offer_expires_at": "2026-11-07T12:00:00.000Z",
       "note": "backs frank for the briefs",
+      "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to bob (not a specific note) and does not follow transferred notes.",
       "next_actions": [],
       "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
       "backing_level": "promise_only",
@@ -66001,6 +66003,7 @@
     "honor_within_hours": 24,
     "offer_expires_at": "2026-11-07T12:00:00.000Z",
     "note": "backs frank for the briefs",
+    "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to alice (not a specific note) and does not follow transferred notes.",
     "next_actions": [],
     "terms_hash": "6c73b31e3661a65bc909cc876137f3dcd32042c696c4191bd5036cdf97b57b73",
     "backing_level": "promise_only",
@@ -66237,6 +66240,7 @@
     "honor_within_hours": 24,
     "offer_expires_at": "2026-11-07T12:00:00.000Z",
     "note": "backs frank for the briefs",
+    "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to alice (not a specific note) and does not follow transferred notes.",
     "next_actions": [],
     "terms_hash": "6c73b31e3661a65bc909cc876137f3dcd32042c696c4191bd5036cdf97b57b73",
     "backing_level": "promise_only",
@@ -66519,6 +66523,7 @@
      "honor_within_hours": 24,
      "offer_expires_at": "2026-11-07T12:00:00.000Z",
      "note": "backs frank for the briefs",
+     "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to bob (not a specific note) and does not follow transferred notes.",
      "next_actions": [],
      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
      "backing_level": "promise_only",
@@ -66626,7 +66631,7 @@
       "due_in_hours": 24,
       "note": "for the briefs"
      },
-     "text": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 5 PC in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"for the briefs\"}"
+     "text": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 5 PC in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"for the briefs\"}\nScope of the guarantee (quoted exactly): {\"note_scope_caveat\":\"Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to bob (not a specific note) and does not follow transferred notes.\"}"
     }
    },
    "prepare_requests": [
@@ -66655,12 +66660,12 @@
       "due_in_hours": 24,
       "note": "for the briefs"
      },
-     "text": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 5 PC in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"for the briefs\"}"
+     "text": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 5 PC in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"for the briefs\"}\nScope of the guarantee (quoted exactly): {\"note_scope_caveat\":\"Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to bob (not a specific note) and does not follow transferred notes.\"}"
     },
     null
    ],
    "describe": {
-    "value": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 5 PC in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"for the briefs\"}"
+    "value": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 5 PC in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"for the briefs\"}\nScope of the guarantee (quoted exactly): {\"note_scope_caveat\":\"Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to bob (not a specific note) and does not follow transferred notes.\"}"
    },
    "bound": {
     "value": {
@@ -66689,7 +66694,7 @@
     }
    ],
    "describe_bound": {
-    "value": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 5 PC in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"for the briefs\"}"
+    "value": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0):\n  you pay bob up to 5 PC in all, for what frank still owes it after 24 h from now (anything it owes it, also what it comes to owe later: the cap is your exposure),\n  if bob calls in the 168 h after that; you pay a call within 24 h, with your own note\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\nIf bob accepts and calls, you will owe bob what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"for the briefs\"}\nScope of the guarantee (quoted exactly): {\"note_scope_caveat\":\"Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to bob (not a specific note) and does not follow transferred notes.\"}"
    }
   },
   {
@@ -66845,6 +66850,7 @@
      "honor_within_hours": 24,
      "offer_expires_at": "2026-11-07T12:00:00.000Z",
      "note": "backs frank for the briefs",
+     "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to bob (not a specific note) and does not follow transferred notes.",
      "next_actions": [],
      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
      "backing_level": "promise_only",
@@ -67296,6 +67302,7 @@
      "honor_within_hours": 24,
      "offer_expires_at": "2026-11-07T12:00:00.000Z",
      "note": "backs frank for the briefs",
+     "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to bob (not a specific note) and does not follow transferred notes.",
      "next_actions": [],
      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
      "backing_level": "promise_only",
@@ -68526,6 +68533,7 @@
      "honor_within_hours": 24,
      "offer_expires_at": "2026-11-07T12:00:00.000Z",
      "note": "backs frank for the briefs",
+     "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to alice (not a specific note) and does not follow transferred notes.",
      "next_actions": [],
      "terms_hash": "6c73b31e3661a65bc909cc876137f3dcd32042c696c4191bd5036cdf97b57b73",
      "backing_level": "promise_only",
@@ -69008,6 +69016,7 @@
      "honor_within_hours": 24,
      "offer_expires_at": "2026-11-07T12:00:00.000Z",
      "note": "backs frank for the briefs",
+     "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to alice (not a specific note) and does not follow transferred notes.",
      "next_actions": [],
      "terms_hash": "6c73b31e3661a65bc909cc876137f3dcd32042c696c4191bd5036cdf97b57b73",
      "backing_level": "promise_only",
@@ -69311,6 +69320,7 @@
      "honor_within_hours": 24,
      "offer_expires_at": "2026-11-07T12:00:00.000Z",
      "note": "backs frank for the briefs",
+     "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to alice (not a specific note) and does not follow transferred notes.",
      "next_actions": [],
      "terms_hash": "6c73b31e3661a65bc909cc876137f3dcd32042c696c4191bd5036cdf97b57b73",
      "backing_level": "promise_only",
@@ -69690,6 +69700,7 @@
      "honor_within_hours": 24,
      "offer_expires_at": "2026-11-07T12:00:00.000Z",
      "note": "backs frank for the briefs",
+     "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to bob (not a specific note) and does not follow transferred notes.",
      "next_actions": [],
      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
      "backing_level": "promise_only",
@@ -70902,6 +70913,7 @@
      "honor_within_hours": 24,
      "offer_expires_at": "2026-11-07T12:00:00.000Z",
      "note": "backs frank for the briefs",
+     "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to alice (not a specific note) and does not follow transferred notes.",
      "next_actions": [],
      "terms_hash": "6c73b31e3661a65bc909cc876137f3dcd32042c696c4191bd5036cdf97b57b73",
      "backing_level": "promise_only",
@@ -105432,6 +105444,7 @@
      "honor_within_hours": 24,
      "offer_expires_at": "2026-11-07T12:00:00.000Z",
      "note": "backs frank for the briefs",
+     "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to bob (not a specific note) and does not follow transferred notes.",
      "next_actions": [],
      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
      "backing_level": "promise_only",
@@ -105916,6 +105929,7 @@
      "honor_within_hours": 24,
      "offer_expires_at": "2026-11-07T12:00:00.000Z",
      "note": "backs frank for the briefs",
+     "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to bob (not a specific note) and does not follow transferred notes.",
      "next_actions": [],
      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
      "backing_level": "promise_only",
@@ -125909,6 +125923,7 @@
       "honor_within_hours": 24,
       "offer_expires_at": "2026-11-07T12:00:00.000Z",
       "note": "backs frank for the briefs",
+      "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to alice (not a specific note) and does not follow transferred notes.",
       "next_actions": [],
       "terms_hash": "9eccb30c1cf2ee4819bdc1a7c92b969b2ee1f059bcffc35a88f694c50b628d80",
       "backer_ergo_reserve": {
@@ -125944,6 +125959,7 @@
       "honor_within_hours": 24,
       "offer_expires_at": "2026-11-07T12:00:00.000Z",
       "note": "backs frank for the briefs",
+      "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to alice (not a specific note) and does not follow transferred notes.",
       "next_actions": [],
       "terms_hash": "9eccb30c1cf2ee4819bdc1a7c92b969b2ee1f059bcffc35a88f694c50b628d80",
       "backer_ergo_reserve": {
@@ -126145,6 +126161,7 @@
     "honor_within_hours": 24,
     "offer_expires_at": "2026-11-07T12:00:00.000Z",
     "note": "backs frank for the briefs",
+    "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to alice (not a specific note) and does not follow transferred notes.",
     "next_actions": [],
     "terms_hash": "9eccb30c1cf2ee4819bdc1a7c92b969b2ee1f059bcffc35a88f694c50b628d80",
     "backer_ergo_reserve": {
@@ -133532,6 +133549,7 @@
      "honor_within_hours": 24,
      "offer_expires_at": "2026-11-07T12:00:00.000Z",
      "note": "backs frank for the briefs",
+     "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to bob (not a specific note) and does not follow transferred notes.",
      "next_actions": [],
      "terms_hash": "ddd936db16cdd442ee2654e48b4f2e81c6451a5b7e5a821874964c3240053693",
      "backing_level": "shared_reserve",
@@ -133978,6 +133996,7 @@
      "honor_within_hours": 24,
      "offer_expires_at": "2026-11-07T12:00:00.000Z",
      "note": "backs frank for the briefs",
+     "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to bob (not a specific note) and does not follow transferred notes.",
      "next_actions": [],
      "terms_hash": "08247e742cf2104d426b5f51bbcced33dda47391070aba96ba7b1060db0e4276",
      "backing_level": "promise_only",
@@ -135572,6 +135591,7 @@
      "honor_within_hours": 24,
      "offer_expires_at": "2026-11-07T12:00:00.000Z",
      "note": "backs frank for the briefs",
+     "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to alice (not a specific note) and does not follow transferred notes.",
      "next_actions": [],
      "terms_hash": "cb8b7739dc1b7552440f9bff392aec8fee10ca75c4c64c8835c70db1d065d512",
      "backing_level": "shared_reserve",
@@ -135867,6 +135887,7 @@
     "honor_within_hours": 24,
     "offer_expires_at": "2026-11-07T12:00:00.000Z",
     "note": "backs frank for the briefs",
+    "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to alice (not a specific note) and does not follow transferred notes.",
     "next_actions": [],
     "terms_hash": "cb8b7739dc1b7552440f9bff392aec8fee10ca75c4c64c8835c70db1d065d512",
     "backing_level": "shared_reserve",
@@ -136177,6 +136198,7 @@
     "honor_within_hours": 24,
     "offer_expires_at": "2026-11-07T12:00:00.000Z",
     "note": "backs frank for the briefs",
+    "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to alice (not a specific note) and does not follow transferred notes.",
     "next_actions": [],
     "terms_hash": "af5911fa8648747f1f15b7bb5fdc244366b6eefe96a5b8028d143144484d99e9",
     "backing_level": "promise_only",

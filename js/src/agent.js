@@ -331,9 +331,34 @@ function copySurety(g, out) {
   for (const k of ['backing_level', 'fee_amount', 'fee_payment_status', 'collateral_observation']) if (Object.hasOwn(g, k)) out[k] = g[k];
 }
 
+// Keep a guarantee's free-text memo beside its enforced scope, without changing signed terms.
+function guaranteeNoteScopeCaveat(g) {
+  if (!isDict(g)) return null;
+  const terms = isDict(get(g, 'terms')) ? g.terms : {};
+  if (!truthy(or(get(g, 'note'), get(terms, 'note')))) return null;
+  const caveat = or(get(g, 'note_scope_caveat'), get(terms, 'note_scope_caveat'));
+  if (truthy(caveat)) return caveat;
+  if (get(terms, 'scope', get(g, 'scope')) === 'current_holder_of_deal') return null;
+  const party = role => {
+    const person = or(get(g, role), get(terms, role));
+    if (isDict(person)) return or(get(person, 'handle'), or(get(person, 'id'), `the ${role}`));
+    return typeof person === 'string' && person ? person : `the ${role}`;
+  };
+  return `Free-text backer memo (signed as written); enforced scope is creditor-bound: covers ${party('issuer')}'s `
+    + `direct tracker debt to ${party('creditor')} (not a specific note) and does not follow transferred notes.`
+    + (truthy(or(get(terms, 'deals'), get(g, 'deals'))) ? ' Only the deals named in the signed terms are covered.' : '');
+}
+
 /** What the guarantee tools show of one guarantee view: its state and parties, the amounts, the calls. */
 export function guaranteeBrief(g) {
   if (!isDict(g)) return g;
+  const terms = isDict(get(g, 'terms')) ? g.terms : {};
+  const note = or(get(g, 'note'), get(terms, 'note'));
+  if (truthy(note)) {
+    g = {...g, note};
+    const caveat = guaranteeNoteScopeCaveat(g);
+    if (truthy(caveat)) g = {...g, note_scope_caveat: caveat};
+  }
   const out = Object.fromEntries(['guarantee_id', 'state', 'your_role'].filter(k => Object.hasOwn(g, k)).map(k => [k, g[k]]));
   for (const r of ['backer', 'issuer', 'creditor']) if (isDict(get(g, r))) out[r] = or(get(g[r], 'handle'), get(g[r], 'id'));
   // #265 (M-109): a party sees the part of the debt shown above this one guarantee's signed cap (null when the debt is
@@ -344,7 +369,7 @@ export function guaranteeBrief(g) {
   // stands (subrogated_amount, subrogation), as the server shows them.
   for (const k of ['unit', 'cap', 'claimed', 'honored', 'remaining_cap', 'issuer_owes_creditor', 'uncovered_owed_above_cap', 'issuer_owes_you',
     'uncovered_owed_to_you_above_cap', 'callable_now', 'callable_reason', 'recovered_for_backer', 'subrogated_to_backer', 'release_reason',
-    'due_at', 'expires_at', 'honor_within_hours', 'offer_expires_at', 'note', 'next_actions', 'terms_hash', 'backer_ergo_reserve',
+    'due_at', 'expires_at', 'honor_within_hours', 'offer_expires_at', 'note', 'note_scope_caveat', 'next_actions', 'terms_hash', 'backer_ergo_reserve',
     'backer_current_key_ergo_reserve', 'issuer_ergo_reserve']) {
     if (Object.hasOwn(g, k)) out[k] = g[k];
   }
@@ -3546,6 +3571,7 @@ export class ValunAgent {
       ['offer_valid_hours', 24]].map(([k, d]) => guaranteeInt(a, k, d));
     const portable = get(a, 'scope') === 'current_holder_of_deal';
     const origin = portable ? shown(get(a, 'origin_deal_id')) : null;
+    const caveat = guaranteeNoteScopeCaveat({...a, issuer: snap.issuer, creditor: snap.creditor});
     return [
       `Valun - sign a GUARANTEE of what ${issuer} (${shown(item(snap.issuer, 'id'))}) owes ${creditor} (${shown(item(snap.creditor, 'id'))})`
         + (portable ? ` (portable current-holder cover on origin deal ${origin} (FIFO across transfers, single conserved cap)):` : ':'),
@@ -3566,7 +3592,8 @@ export class ValunAgent {
         ? `If ${creditor} accepts and a covered holder calls, you will owe that holder what it called (your note); ${issuer} still owes it too.`
         : `If ${creditor} accepts and calls, you will owe ${creditor} what it called (your note); ${issuer} still owes it too.`),
       get(snap, 'not_settled', NOT_SETTLED),
-      quoteLine('Note written by your agent', {note: or(get(a, 'note'), '')})].join('\n');
+      quoteLine('Note written by your agent', {note: or(get(a, 'note'), '')}),
+      ...(truthy(caveat) ? [quoteLine('Scope of the guarantee', {note_scope_caveat: caveat})] : [])].join('\n');
   }
 
   // The approval's lines for valun-guarantee/3 fields (none for /1 and /2): what is signed of collateral and fee.

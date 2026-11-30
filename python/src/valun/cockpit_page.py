@@ -351,11 +351,14 @@ JS = r''''use strict';
   }
 
   function receiptLine(r) {
+    const privateAgreement = r.status === 'incomplete' && r.origin_agreement_private === true;
     const extra = r.status === 'unavailable' ? r.detail
       : [`${r.checks_passed} signature checks passed`,
         isInt(r.covered_units) && r.covered_units ? `, ${amount(r.covered_units)} covered (server allocation)` : '',
         r.errors && r.errors.length ? `: ${r.errors.join('; ')}` : ''].join('');
-    return el('span', {class: 'receipt'}, badge(r.status, `${WORDS[r.status] || r.status} by verify_note_receipt`), ' ',
+    return el('span', {class: 'receipt'}, privateAgreement
+      ? el('span', {}, 'All note & transfer signatures verified on this machine (origin deal’s agreement terms kept private by its parties).')
+      : badge(r.status, `${WORDS[r.status] || r.status} by verify_note_receipt`), ' ',
       el('code', {}, r.origin_deal_id || ''), ' ', el('span', {class: 'muted'}, extra || ''));
   }
 
@@ -426,6 +429,7 @@ JS = r''''use strict';
         offer.description ? el('p', {}, offer.description) : null,
         offer.deliverable ? el('p', {class: 'muted'}, `Deliverable: ${offer.deliverable}`) : null,
         offer.note ? el('p', {}, offer.note) : null,
+        offer.note && offer.note_scope_caveat ? el('p', {class: 'muted note-scope-caveat'}, offer.note_scope_caveat) : null,
         offer.deliver_by ? el('p', {class: 'muted'}, `Deliver by ${when(offer.deliver_by)}`) : null) : null,
       c.delivery ? details(`d-${c.id}`, `The delivery your agent accepted${c.delivery.late ? ' (late)' : ''}`,
         el('p', {class: 'muted mono'}, `sha256 ${c.delivery.sha256 || '—'}`),
