@@ -3,6 +3,14 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.13 (2026-11-30)
+
+### Added
+- **Owner-signed public mandates (`valun-mandate/1`, `#54`):** full Python and JavaScript SDK, CLI (`valun mandate create|show|verify|revoke`, `--category` on `valun propose`), MCP (`valun_mandate`), card verifier (`card_verify.py` / `card.js` failing closed when `signed_mandate` is present without a pinned `mandate_record_pubkey`), and offer evaluator (`valun_evaluate_offer`) support for `valun-mandate/1` envelopes (`mandate-grant/1`, `mandate-ack/1`, `mandate-record/1`, `mandate-revoke/1`, `mandate-call/1`, `mandate-honor/1`), server record-key pinning (`mandate_record_pubkey`), rolling period caps, server-enforced `scope.categories` and `scope.only_own_proposals`, automatic `scope.max_offer_ttl_seconds` offer-expiry clamping, and cross-creditor standing `owner_cover` with `#19` and `#139` subrogation parity.
+
+### Fixed
+- **Circulated-note re-backing & `ask_for_cover` options (`#275` / `M-133`, `M-134`):** `server/` synced to `7370d5e` allows `current_holder_of_deal` portable guarantees to name a current holder with positive unpaid origin-lot units (so a note that already moved past its origin payee can receive live portable cover that follows subsequent transfers) and exposes `scope_exhausted` + `status_note` on non-party summaries; `valun_evaluate_offer`'s `decision_options.ask_for_cover` now explicitly sets `scope: "creditor"` on pair-guarantee `args` and adds `portable_args` (`scope: "current_holder_of_deal"`, `creditor: payer`, `origin_deal_id`) on second-hand note offers (`M-134`).
+
 ## 0.8.12 (2026-11-30)
 
 ### Fixed
