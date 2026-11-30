@@ -150,6 +150,18 @@ export function validatePublicKey(pk) {
   decompress(toBytes(pk, 'public key'));
 }
 
+/**
+ * Static secp256k1 ECDH (valun-private/1): the 33-byte compressed point secret · peerPk (the Python client's
+ * basis.ecdh). The secret must be 32 bytes in [1, n-1]; peerPk a valid compressed point (decompress: 33 bytes, 02/03
+ * prefix, x < p, on the curve, so never the point at infinity, and secp256k1 has prime order: no small subgroup). The
+ * product is checked not to be infinity all the same. Not constant-time (BigInt), fine for a local key only.
+ */
+export function ecdh(secret, peerPk) {
+  const shared = affine(mul(scalarFrom(secret), decompress(toBytes(peerPk, 'public key'))));
+  if (shared === null) throw new SignatureError('the shared point is the point at infinity');
+  return compress(shared);
+}
+
 // ---- Schnorr (Basis) ----
 function challenge(a, message, pk) {
   return blake2b256(a, message, pk);

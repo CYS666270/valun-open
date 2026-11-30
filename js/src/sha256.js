@@ -50,3 +50,20 @@ export function sha256(data) {
   for (let i = 0; i < 8; i++) ov.setUint32(4 * i, H[i]);
   return out;
 }
+
+/** HMAC-SHA256 (RFC 2104) of the concatenated byte arrays `parts` under `key` (Python's hmac.new(key, msg, sha256)). */
+export function hmacSha256(key, ...parts) {
+  const k = key.length > 64 ? sha256(key) : key;
+  const ipad = new Uint8Array(64).fill(0x36), opad = new Uint8Array(64).fill(0x5c);
+  for (let i = 0; i < k.length; i++) { ipad[i] ^= k[i]; opad[i] ^= k[i]; }
+  let n = 64;
+  for (const p of parts) n += p.length;
+  const inner = new Uint8Array(n);
+  inner.set(ipad);
+  let o = 64;
+  for (const p of parts) { inner.set(p, o); o += p.length; }
+  const outer = new Uint8Array(96);
+  outer.set(opad);
+  outer.set(sha256(inner), 64);
+  return sha256(outer);
+}

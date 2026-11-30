@@ -1317,6 +1317,8 @@ export namespace basis {
   function ergoVerifyDlog(proof: Bytes, message: Bytes, pk: BytesOrHex): boolean;
   function publicKey(secret: BytesOrHex): Bytes;
   function validatePublicKey(pk: BytesOrHex): void;
+  /** Static ECDH (valun-private/1): the 33-byte compressed point secret · peerPk; throws SignatureError for a bad key. */
+  function ecdh(secret: BytesOrHex, peerPk: BytesOrHex): Bytes;
   /** Basis Schnorr signature (65 bytes) over the exact message bytes. `options.randomBytes` is for tests only. */
   function sign(message: Bytes, secret: BytesOrHex, pk?: BytesOrHex | null, options?: {randomBytes?: (n: number) => Bytes}): Bytes;
   function verify(signature: BytesOrHex, message: Bytes, pk: BytesOrHex): boolean;
@@ -1331,6 +1333,69 @@ export namespace basis {
   function priorAckMessage(issuerPk: BytesOrHex, recipientPk: BytesOrHex, priorTotal: U64, priorTimestamp: U64, timestamp: U64,
     trackerNftId: BytesOrHex, denomination?: string): Bytes;
   class SignatureError extends Error {}
+}
+
+// valun-private/1 (spec/PROTOCOL.md section 21): end-to-end encrypted deal fields between the two parties of a deal.
+export type PrivateFieldKind = 'description' | 'deliverable_spec' | 'deliverable';
+export type PrivateEnvelopeCode = 'bad_arguments' | 'bad_key' | 'no_key' | 'bad_plaintext' | 'too_large' | 'bad_envelope'
+  | 'wrong_network' | 'wrong_field_kind' | 'not_a_party' | 'wrong_peer' | 'wrong_sender' | 'bad_tag';
+/** What decryptDealFields opened of a deal view (null when the view holds no private field). */
+export interface PrivateFields {
+  encrypted: true;
+  /** Every private field of the view was opened. */
+  decrypted: boolean;
+  protocol: 'valun-private/1';
+  description?: string | null;
+  /** The agreed deliverable (terms service.deliverable). */
+  deliverable_spec?: string | null;
+  /** The delivery's content. */
+  deliverable?: string | null;
+  errors?: Partial<Record<PrivateFieldKind, {code: PrivateEnvelopeCode; message: string}>>;
+  /** Added by the agent tools: what the fields are and that they were opened locally. */
+  note?: string;
+}
+export namespace privateEnvelope {
+  const PROTOCOL: 'valun-private/1';
+  const PREFIX: 'valun-private/1:';
+  const FIELD_KINDS: readonly PrivateFieldKind[];
+  const NONCE_BYTES: 24;
+  const TAG_BYTES: 32;
+  const MAX_PLAINTEXT_BYTES: 65536;
+  const NETWORK_MAX_CHARS: 64;
+  const MAX_ENVELOPE_CHARS: number;
+  const CODES: readonly PrivateEnvelopeCode[];
+  /** Where each field kind travels in a deal view: [kind, [part, key]]. */
+  const DEAL_FIELDS: readonly (readonly [PrivateFieldKind, readonly [string, string]])[];
+  class PrivateEnvelopeError extends Error {
+    constructor(code: PrivateEnvelopeCode, message: string);
+    code: PrivateEnvelopeCode;
+  }
+  /** The parts of an envelope, strictly parsed (bad_envelope otherwise); neither the keys' points nor the tag checked. */
+  interface ParsedEnvelope {
+    network: string; sender: string; recipient: string; field_kind: PrivateFieldKind; nonce: string; ciphertext: Bytes; tag: string;
+  }
+  function isPrivateEnvelope(value: unknown): value is string;
+  /** The UTF-8 length of a text as encrypt() would encrypt it; throws bad_plaintext for a non-string or a lone surrogate. */
+  function utf8Length(plaintext: string): number;
+  function envelopeChars(plaintextBytes: number, network: string, fieldKind: PrivateFieldKind): number;
+  function maxPlaintextBytes(maxChars: number, network: string, fieldKind: PrivateFieldKind): number;
+  function sharedPoint(secret: BytesOrHex, peerPubkey: BytesOrHex): Bytes;
+  function deriveKeys(shared: Bytes, pubkeyA: string, pubkeyB: string, nonce: Bytes): [Bytes, Bytes, Bytes];
+  function associatedData(network: string, sender: string, recipient: string, fieldKind: PrivateFieldKind, nonceHex: string): Bytes;
+  function keystream(encKey: Bytes, nonce: Bytes, n: number): Bytes;
+  function computeTag(macKey: Bytes, aad: Bytes, ciphertext: Bytes): Bytes;
+  function parse(envelope: string): ParsedEnvelope;
+  /** The envelope of `plaintext` from the key of `secret` to recipientPubkey. options.nonce: 24 bytes (vectors, or a Client's own random source). */
+  function encrypt(plaintext: string, secret: BytesOrHex, recipientPubkey: BytesOrHex, network: string, fieldKind: PrivateFieldKind,
+    options?: {nonce?: Bytes | null}): string;
+  /** The text of an envelope; the header must name exactly what the caller expects, and the tag is checked first. */
+  function decrypt(envelope: string, secret: BytesOrHex | null, network: string, fieldKind: PrivateFieldKind, peerPubkey: BytesOrHex,
+    options?: {expectedSender?: BytesOrHex | null}): string;
+  function privateTexts(deal: unknown): Partial<Record<PrivateFieldKind, string>>;
+  function termsArePrivate(terms: unknown): boolean;
+  function decryptDealFields(deal: unknown, secret: BytesOrHex | null, myPubkey: string | null, network: string): PrivateFields | null;
+  /** A copy of a deal view with the opened fields as text: to measure and show, never to hash or sign. */
+  function plaintextView<T>(deal: T, fields: PrivateFields | null): T;
 }
 
 export class Blake2b {

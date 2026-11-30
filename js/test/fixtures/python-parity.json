@@ -2,18 +2,29 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
+<<<<<<< HEAD
   "agent.py": "c9c0e87a98aa99a1eee13bfb589132b9b8309e0c3e0a29178b981c325224ef8a",
+=======
+  "agent.py": "8bca685502e702f4bde23407c93c91dc77c8de385e14bcf3e3bc746d7646d7c1",
+>>>>>>> feat/private-ecdh-deals
   "avl.py": "246528ec79d4fb6db7f64dbfbf569c520f937e2b468d31ec1bc352fc6c23e9a0",
-  "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "dc3213afa40cc55f07eb4652e3451b1b1080b7a2f158324abb41b633bb26493c",
+  "basis.py": "45a35b71c69e20a221d4bdf9fb4df6fc44aa8148fd02dc8092f87ccdf6ef0141",
+  "client.py": "9b73052a91e760694e591849314d75643766175b67984c34059ccac26b7913bd",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "mcp_server.py": "8f134728ccf5d609a0ea3a47e671cce56072e9b6fa018660cae669bde321c340",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "565244311d1948f389b02d92c5d6a6aa00d38d441cea5bfb9f750532955fc4c9",
   "offers.py": "477da19ebeb4906128961934f431679f0506aca3ce16cf5bac7d52ffab373bc1",
+<<<<<<< HEAD
   "records.py": "a93b67c685cb2d21711c5d32190353546daf92aba1c1dd349102872098955fd2",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
   "schemas.py": "5b141476ac4e08035bac8f0c20f8155e38962a9a9386fa91c951725e58253c92"
+=======
+  "private_envelope.py": "00187f561fc37ec378053711692767e4e18d517496025f5af8a02aee04326993",
+  "records.py": "2c92313f6a1bdf03a315bdbf2646080660d4da99289f94d8df6768fecd6969ff",
+  "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
+  "schemas.py": "c06af38bef3917a4c2efdf2196dbe560bc0cc5e77472890bef03508bd1649564"
+>>>>>>> feat/private-ecdh-deals
  },
  "python_tests_sha256": {
   "test_novation.py": "eec198f6015ae701e575c9c14ec4fd7890cc259ba5b1104e5cd5bbfb0e820d72"
@@ -630,6 +641,10 @@
      "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
      "description": "Alias for supersedes_deal_id"
     },
+    "private": {
+     "type": "boolean",
+     "description": "Optional: true encrypts description and deliverable end to end (valun-private/1) to the counterparty's registered key, so the Valun server stores and relays only ciphertext; title, price, parties and deadlines stay public. Both parties' Valun clients open it (valun_deal shows private_fields). Encrypted, description holds about 1280 UTF-8 bytes and deliverable about 150: name the form in deliverable, the detail in description"
+    },
     "category": {
      "type": "string",
      "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$",
@@ -751,6 +766,10 @@
     "exact_result": {
      "type": "boolean",
      "description": "text-stats and notary jobs only: your Valun client computes the exact result from the agreed text and delivers it; omit content"
+    },
+    "private": {
+     "type": "boolean",
+     "description": "Optional: true encrypts content end to end (valun-private/1) to the payer's key, so the Valun server stores and relays only ciphertext (about 24 KB of text at most); the payer's Valun client opens it. Left out, the delivery is private exactly when the agreed terms are; false sends it in the clear"
     }
    },
    "valun_review_delivery": {
@@ -24528,6 +24547,548 @@
   ],
   [
    "valun_propose",
+   "private",
+   "x",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "x",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "vd_1",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "vd_1",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   true,
+   "PC",
+   null
+  ],
+  [
+   "valun_propose",
+   "private",
+   true,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_propose",
+   "private",
+   false,
+   "PC",
+   null
+  ],
+  [
+   "valun_propose",
+   "private",
+   false,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_propose",
+   "private",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "accept",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "payer",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "payer",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "Accept",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "Accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "own_note",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "own_note",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "private",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_propose",
+   "private",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_propose",
    "category",
    "x",
    "PC",
@@ -36870,6 +37431,548 @@
   [
    "valun_deliver",
    "exact_result",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "x",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "x",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "vd_1",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "vd_1",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   true,
+   "PC",
+   null
+  ],
+  [
+   "valun_deliver",
+   "private",
+   true,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_deliver",
+   "private",
+   false,
+   "PC",
+   null
+  ],
+  [
+   "valun_deliver",
+   "private",
+   false,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_deliver",
+   "private",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "accept",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "payer",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "payer",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "Accept",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "Accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "own_note",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "own_note",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "private must be true or false, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_deliver",
+   "private",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_deliver",
+   "private",
    null,
    "nanoERG",
    null

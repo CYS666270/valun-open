@@ -1,0 +1,1444 @@
+{
+ "protocol": "valun-private/1",
+ "about": "valun-private/1 vectors (spec/PROTOCOL.md section 21), written by spec/vectors/generate_private_envelope.py from python/src/valun/private_envelope.py. Public test keys: never use them for anything else.",
+ "constants": {
+  "prefix": "valun-private/1:",
+  "field_kinds": [
+   "description",
+   "deliverable_spec",
+   "deliverable"
+  ],
+  "nonce_bytes": 24,
+  "tag_bytes": 32,
+  "max_plaintext_bytes": 65536,
+  "max_envelope_chars": 87728,
+  "enc_info_hex": "76616c756e2d707269766174652f312f656e6301",
+  "mac_info_hex": "76616c756e2d707269766174652f312f6d616301",
+  "codes": [
+   "bad_arguments",
+   "bad_key",
+   "no_key",
+   "bad_plaintext",
+   "too_large",
+   "bad_envelope",
+   "wrong_network",
+   "wrong_field_kind",
+   "not_a_party",
+   "wrong_peer",
+   "wrong_sender",
+   "bad_tag"
+  ]
+ },
+ "keys": {
+  "alice": {
+   "label": "valun-open/spec/private-envelope/alice",
+   "secret": "de23079072f190ceed4104fa32c4376b409ee9d36a6a3b866d9fe3181a5663ac",
+   "pubkey": "033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5"
+  },
+  "bob": {
+   "label": "valun-open/spec/private-envelope/bob",
+   "secret": "c56cb93749a7c61b57fcf2984a301eeed3048d829690c34516d309b167506e13",
+   "pubkey": "033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866"
+  },
+  "carol": {
+   "label": "valun-open/spec/private-envelope/carol",
+   "secret": "c4f89b730895f86db5074d17fa44c540fcf55a64889c5a0839863f2733c9adde",
+   "pubkey": "02f2f9d7d11da1dc5a858d96e9477f3b6724acb2a56507dba83d8fca50e65278c5"
+  }
+ },
+ "encrypt": [
+  {
+   "name": "ascii description, alice to bob",
+   "sender": "alice",
+   "recipient": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "plaintext": "Write a 400-word brief on Ergo testnet reserves, with 3 sources.",
+   "nonce": "f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b",
+   "plaintext_utf8_bytes": 64,
+   "shared": "023b1a292ecd7bac3f849a176e033abd9d5287a18959d9dbe5b6e2afbeb19c3bc4",
+   "prk": "975e70f4cff00e0de12192eaef0cd8bb2466b9bda55a16bf65befef721e0f9ba",
+   "enc_key": "b349f0434680e331db95109fc184cd03d69b0a5182bb763bb96435fa2893d0b1",
+   "mac_key": "c95a7af53a1a36740cb8e3dd57ec8b02201b1db7ee761382e2607b6fa78dc6a2",
+   "aad": "valun-private/1\nvalun-testnet-1\n033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5\n033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866\ndescription\nf14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b",
+   "keystream_block_0": "4ad382388d2047d2cc4ca5151932a8c735432bf734fa3f2252566cdcaf78e2ab",
+   "tag": "12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "envelope_chars": 378,
+   "envelope_sha256": "3801891d74e66ae608a812debedd833e10ad4d110d9c1cc4e39d3893ca5a8ecd",
+   "ciphertext": "HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af"
+  },
+  {
+   "name": "unicode deliverable spec, bob to alice",
+   "sender": "bob",
+   "recipient": "alice",
+   "network": "valun-testnet-1",
+   "field_kind": "deliverable_spec",
+   "plaintext": "Résumé — 契約書 📄: «markdown», ≤ 500 mots ✓",
+   "nonce": "66e1f29af8d2c31dc60856aec860a29babb8919075750573",
+   "plaintext_utf8_bytes": 59,
+   "shared": "023b1a292ecd7bac3f849a176e033abd9d5287a18959d9dbe5b6e2afbeb19c3bc4",
+   "prk": "04066f172374644bcbc27ac09e1dd32719af61d3fce8b6761f20da36c7d12bf6",
+   "enc_key": "9de886e808e4ec1a11b8ccb14480871d92d0e7f8de4eeb093e8fc4075f3c1401",
+   "mac_key": "db4cbfcf4799b0287837484da18a50be03efa87e5d5a3bbc3f90382f820fb3fb",
+   "aad": "valun-private/1\nvalun-testnet-1\n033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866\n033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5\ndeliverable_spec\n66e1f29af8d2c31dc60856aec860a29babb8919075750573",
+   "keystream_block_0": "aa37cfd7594099ebebd4ed4136534336e7c4d02920f957b6fed89c81bd52fc1e",
+   "tag": "79b4f7a5f97223e5756f2ee689df4098899e5b20b991d44078ac1e42e5064e16",
+   "envelope_chars": 376,
+   "envelope_sha256": "2e591ece3128020a97d72b490f51ecc721d7ecad3e0a4861d059123cde346035",
+   "ciphertext": "-PRmpCwtWkLLNm3VFrbmpwBwVM-7QXdGYUsYu52QV3NVwH3mUfgUZUNKVddORq6cUvidVR-ZvEY1YD4",
+   "envelope": "valun-private/1:valun-testnet-1:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:deliverable_spec:66e1f29af8d2c31dc60856aec860a29babb8919075750573:-PRmpCwtWkLLNm3VFrbmpwBwVM-7QXdGYUsYu52QV3NVwH3mUfgUZUNKVddORq6cUvidVR-ZvEY1YD4:79b4f7a5f97223e5756f2ee689df4098899e5b20b991d44078ac1e42e5064e16"
+  },
+  {
+   "name": "empty text",
+   "sender": "alice",
+   "recipient": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "plaintext": "",
+   "nonce": "fd992a5a53f88e6893357e98ec52f3e6f38738871332d9a4",
+   "plaintext_utf8_bytes": 0,
+   "shared": "023b1a292ecd7bac3f849a176e033abd9d5287a18959d9dbe5b6e2afbeb19c3bc4",
+   "prk": "0ac159b9101d81a871a09b811937c663b0b6c0cbe4aea682c906e61abfbab10c",
+   "enc_key": "93118218d7be943c8963a67133d8dc46f4f4dd3693d78ace2a2c5d21ede3dc46",
+   "mac_key": "9a5b8703137dec4c048fff3627601efa67dc6bf90bc657792b563fcc27fe07b0",
+   "aad": "valun-private/1\nvalun-testnet-1\n033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5\n033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866\ndescription\nfd992a5a53f88e6893357e98ec52f3e6f38738871332d9a4",
+   "keystream_block_0": "a55fc8c728666441bd65611094b36cbfb2c93fc4af98e03e8bf788f2240a5121",
+   "tag": "ed2648d1056fa4dfe44fc16f7ff640cf232c209f6a549ba27bc22f1dd442580c",
+   "envelope_chars": 292,
+   "envelope_sha256": "a2553b7f266590e58612f002d2e4dad03f4ca489be7b62a16592ca49d95623d2",
+   "ciphertext": "",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:fd992a5a53f88e6893357e98ec52f3e6f38738871332d9a4::ed2648d1056fa4dfe44fc16f7ff640cf232c209f6a549ba27bc22f1dd442580c"
+  },
+  {
+   "name": "one byte",
+   "sender": "alice",
+   "recipient": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "plaintext": "x",
+   "nonce": "d44268444986e35fcd50159b94935a1b2371f5279aeb3c21",
+   "plaintext_utf8_bytes": 1,
+   "shared": "023b1a292ecd7bac3f849a176e033abd9d5287a18959d9dbe5b6e2afbeb19c3bc4",
+   "prk": "59b3e04d2940bdf99c4e1abcf1cbbeda8833f716593b500a931525f807e043fb",
+   "enc_key": "c0d955a1a91f4095db1939c352d25fd19b81011d2922bef117b7ca4872664c6a",
+   "mac_key": "f71f84087e06cb8e26dcc7d48aa3b536c3a89a7a9cf3ab99c29d1ad634a7bdf0",
+   "aad": "valun-private/1\nvalun-testnet-1\n033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5\n033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866\ndescription\nd44268444986e35fcd50159b94935a1b2371f5279aeb3c21",
+   "keystream_block_0": "3e35075ef50ce7a26bb56ec9433ee668ce6ed4857b18a9dfd2f0fc1a643f3b4f",
+   "tag": "4c0a04e376b77aa14b77722030917b3bcfd16bcd4b78832845c4646b9271f6db",
+   "envelope_chars": 294,
+   "envelope_sha256": "38dcd2e5bfdf623640635d20e722ad88f156bf95b9f825f7c17ec2f47e684619",
+   "ciphertext": "Rg",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:d44268444986e35fcd50159b94935a1b2371f5279aeb3c21:Rg:4c0a04e376b77aa14b77722030917b3bcfd16bcd4b78832845c4646b9271f6db"
+  },
+  {
+   "name": "31 bytes",
+   "sender": "bob",
+   "recipient": "alice",
+   "network": "valun-testnet-1",
+   "field_kind": "deliverable",
+   "plaintext": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "nonce": "736395661ee69390fd875ed9f1437ae2b1b0918f19474b10",
+   "plaintext_utf8_bytes": 31,
+   "shared": "023b1a292ecd7bac3f849a176e033abd9d5287a18959d9dbe5b6e2afbeb19c3bc4",
+   "prk": "30c21dc6f99ba818fe8100fa3e2cb8e461ec2cd1a06b0bfb596dcd43867174ee",
+   "enc_key": "79d035ae43dc3a6048ff2c6bc66b40cf91d0cf57022ce2d70d8f1b61345f33ce",
+   "mac_key": "2b4530410f0d19d98012cc0e7f95e9d99290426c77f907605717380ebc186fcc",
+   "aad": "valun-private/1\nvalun-testnet-1\n033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866\n033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5\ndeliverable\n736395661ee69390fd875ed9f1437ae2b1b0918f19474b10",
+   "keystream_block_0": "8d10bdb2504b5bb9e4070559e0cc71bed0d087f4ecd01027920e38525c72998a",
+   "tag": "50452af9a97dbd1091afa221c60028d478f710486f024b4d2a0b4f9517573100",
+   "envelope_chars": 334,
+   "envelope_sha256": "752446b4ae5c2a8a885f110a35455afbd5001edefa4447b67c2c57826536a378",
+   "ciphertext": "7HHc0zEqOtiFZmQ4ga0Q37Gx5pWNsXFG829ZMz0T-A",
+   "envelope": "valun-private/1:valun-testnet-1:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:deliverable:736395661ee69390fd875ed9f1437ae2b1b0918f19474b10:7HHc0zEqOtiFZmQ4ga0Q37Gx5pWNsXFG829ZMz0T-A:50452af9a97dbd1091afa221c60028d478f710486f024b4d2a0b4f9517573100"
+  },
+  {
+   "name": "one keystream block exactly (32 bytes)",
+   "sender": "bob",
+   "recipient": "alice",
+   "network": "valun-testnet-1",
+   "field_kind": "deliverable",
+   "plaintext": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "nonce": "61f0e6f309c850a8c824bece05562341e500012a88ddbd46",
+   "plaintext_utf8_bytes": 32,
+   "shared": "023b1a292ecd7bac3f849a176e033abd9d5287a18959d9dbe5b6e2afbeb19c3bc4",
+   "prk": "54ee90c5152fcd796e77bf5a29faa499fb7f0837792dbb3f1db78e1e643e8bda",
+   "enc_key": "d5011fcbe83428150f1687b736c5af26ef599f6258d61167c31e4145008e008c",
+   "mac_key": "93014154284524e1d2e6b41d98b5daaa8ab061ee881b626783c81ccd9cd86772",
+   "aad": "valun-private/1\nvalun-testnet-1\n033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866\n033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5\ndeliverable\n61f0e6f309c850a8c824bece05562341e500012a88ddbd46",
+   "keystream_block_0": "4aa58eb6964aa244a48f9e7197c606f03d814e850ea59be2ac2fccab8e92c814",
+   "tag": "cb2dfc820ab4fb7b619e727a23ad9274216ad0bdcd730ec8369fa39e0b8ac87e",
+   "envelope_chars": 335,
+   "envelope_sha256": "9c65bc9362beea42594b57aa8d68d971fd4a656be36e6d5b2016d023d68c84f2",
+   "ciphertext": "KMfs1PQowCbG7fwT9aRkkl_jLOdsx_mAzk2uyezwqnY",
+   "envelope": "valun-private/1:valun-testnet-1:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:deliverable:61f0e6f309c850a8c824bece05562341e500012a88ddbd46:KMfs1PQowCbG7fwT9aRkkl_jLOdsx_mAzk2uyezwqnY:cb2dfc820ab4fb7b619e727a23ad9274216ad0bdcd730ec8369fa39e0b8ac87e"
+  },
+  {
+   "name": "33 bytes",
+   "sender": "bob",
+   "recipient": "alice",
+   "network": "valun-testnet-1",
+   "field_kind": "deliverable",
+   "plaintext": "ccccccccccccccccccccccccccccccccc",
+   "nonce": "3dc0f242349eaa8499e8184a214f24571d6d96ffab46cf05",
+   "plaintext_utf8_bytes": 33,
+   "shared": "023b1a292ecd7bac3f849a176e033abd9d5287a18959d9dbe5b6e2afbeb19c3bc4",
+   "prk": "ce4e750204058f3ab6955faadeed757feac4a0fd6bb0f008b5691cddd5a26f74",
+   "enc_key": "77a7730f0256fc11fef8f91dd98647bd219e64f622a601056a5efe4c9f7c3ebf",
+   "mac_key": "993c3f18b5eb6c0583a0f9f2b68f91367ef52e45c9d2bde6acb4f1e20fc1f39e",
+   "aad": "valun-private/1\nvalun-testnet-1\n033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866\n033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5\ndeliverable\n3dc0f242349eaa8499e8184a214f24571d6d96ffab46cf05",
+   "keystream_block_0": "e1bad6395ab74cca164d139887125ee101861c9779960a400445f8569bda236b",
+   "tag": "ee9bb71385ef9faab8339f2708893ea5ec7f150ba9e4c9185c858009ceae13e2",
+   "envelope_chars": 336,
+   "envelope_sha256": "8b2d659d58f35c08013c9af03bac8df0af0fbd53dfdff375f61a5a77a30a4bb0",
+   "ciphertext": "gtm1WjnUL6l1LnD75HE9gmLlf_Qa9WkjZyabNfi5QAh5",
+   "envelope": "valun-private/1:valun-testnet-1:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:deliverable:3dc0f242349eaa8499e8184a214f24571d6d96ffab46cf05:gtm1WjnUL6l1LnD75HE9gmLlf_Qa9WkjZyabNfi5QAh5:ee9bb71385ef9faab8339f2708893ea5ec7f150ba9e4c9185c858009ceae13e2"
+  },
+  {
+   "name": "a leading byte order mark is kept",
+   "sender": "alice",
+   "recipient": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "plaintext": "﻿BOM first, then text",
+   "nonce": "fef7730cc8bf2cd4908564e80833dc596f35c7a0a7abe992",
+   "plaintext_utf8_bytes": 23,
+   "shared": "023b1a292ecd7bac3f849a176e033abd9d5287a18959d9dbe5b6e2afbeb19c3bc4",
+   "prk": "97a9ab085f54afcd590e6df03bf77c04a665e2dfea327feeb380b6768efd3eb7",
+   "enc_key": "b0a307a5302b3738f1238d474747be81589576346e1626b316de04fb1a5ac4cd",
+   "mac_key": "c243d01774270cba31aed2187d79db339dcd7d4e1bbb6ab8dcd55de90cd3d2e7",
+   "aad": "valun-private/1\nvalun-testnet-1\n033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5\n033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866\ndescription\nfef7730cc8bf2cd4908564e80833dc596f35c7a0a7abe992",
+   "keystream_block_0": "b708e9161929515945e7f58ae65fe3186516da971fc5e4d8ee1743f1dab818b6",
+   "tag": "72a08f42f9e0009fe7f91149a1cd2195abe32cd0412558924c9e4ff5dff89389",
+   "envelope_chars": 323,
+   "envelope_sha256": "6af1efebeecdf8ea17a3536e0222c2edb32af76ade8fe9ed337df2218e528b07",
+   "ciphertext": "WLNWVFZkcT8slYb-yn-XcAB4-uN6vZA",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:fef7730cc8bf2cd4908564e80833dc596f35c7a0a7abe992:WLNWVFZkcT8slYb-yn-XcAB4-uN6vZA:72a08f42f9e0009fe7f91149a1cd2195abe32cd0412558924c9e4ff5dff89389"
+  },
+  {
+   "name": "control characters, quotes, colons and newlines",
+   "sender": "alice",
+   "recipient": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "plaintext": "line 1\nline 2\r\n\ttab \"quote\" \\ back: colon:\u0000nul‮bidi",
+   "nonce": "d1d35192986072fc76855f764c3107f24d854b71e47ed1a8",
+   "plaintext_utf8_bytes": 53,
+   "shared": "023b1a292ecd7bac3f849a176e033abd9d5287a18959d9dbe5b6e2afbeb19c3bc4",
+   "prk": "dbeecc8010b6290e10dc5ec610ec883a35dd0e8650767548a0901a08634171d5",
+   "enc_key": "a94e38b7fddb60e778d04420c383c1a530a1145bcc4491307a2fba7f3c8bee2b",
+   "mac_key": "b54f423c274db3bcad2a2f4c17335957185f7ea1d21be7cb5f8ad705f74d4618",
+   "aad": "valun-private/1\nvalun-testnet-1\n033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5\n033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866\ndescription\nd1d35192986072fc76855f764c3107f24d854b71e47ed1a8",
+   "keystream_block_0": "36ee56ed6ada4b3272cd09313c8083499d29d4a398d0c5e02042274dac400de9",
+   "tag": "b25ea31db9dc64b42b2abbce17b59109431b808fce4a59ffd92ccb55b49988f2",
+   "envelope_chars": 363,
+   "envelope_sha256": "1f51e1c4c405ebbf6f37bf11bcf343feff9fa187ba178be8d34c993bf99eb0d1",
+   "ciphertext": "Woc4iErrQV4bo2wRDo2JQOlItoO6obCPVCcFbfBgb4jbxRYPbHmzMKdBI-eRmoghDc5DfnM",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:d1d35192986072fc76855f764c3107f24d854b71e47ed1a8:Woc4iErrQV4bo2wRDo2JQOlItoO6obCPVCcFbfBgb4jbxRYPbHmzMKdBI-eRmoghDc5DfnM:b25ea31db9dc64b42b2abbce17b59109431b808fce4a59ffd92ccb55b49988f2"
+  },
+  {
+   "name": "pilot network",
+   "sender": "alice",
+   "recipient": "bob",
+   "network": "valun-pilot-1",
+   "field_kind": "deliverable_spec",
+   "plaintext": "One markdown file.",
+   "nonce": "e46e9627a97a16f4f6c0ae325f5b12d9fdd3e021eb2c6311",
+   "plaintext_utf8_bytes": 18,
+   "shared": "023b1a292ecd7bac3f849a176e033abd9d5287a18959d9dbe5b6e2afbeb19c3bc4",
+   "prk": "e5c164973176a6b124c28d38a365d46c9eca47e20c4e9378444fa9cd56f9c827",
+   "enc_key": "85484e0e1072b009125a9e8974717b6a5ecceaf128880dbd759e353a5438a1d9",
+   "mac_key": "dfed1f2cdc45063abb0ad5a9e2a5c23e1eee7fa6c95c709569f5ec94e4b8d0e3",
+   "aad": "valun-private/1\nvalun-pilot-1\n033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5\n033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866\ndeliverable_spec\ne46e9627a97a16f4f6c0ae325f5b12d9fdd3e021eb2c6311",
+   "keystream_block_0": "ca51ab26fbfce3eaa6d67b687057182e6892d1b4a24ae1982ffaeed2a624a0b0",
+   "tag": "f16d127d7f312e8312b0e1355764baed48858b95a138550b8d17110b730ef1cf",
+   "envelope_chars": 319,
+   "envelope_sha256": "cd6fa9b736f639865d59b60614efb91918a50564471dfb311e1cbb15239d80ee",
+   "ciphertext": "hT_OBpadkYHCuQwGUDFxQg28",
+   "envelope": "valun-private/1:valun-pilot-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:deliverable_spec:e46e9627a97a16f4f6c0ae325f5b12d9fdd3e021eb2c6311:hT_OBpadkYHCuQwGUDFxQg28:f16d127d7f312e8312b0e1355764baed48858b95a138550b8d17110b730ef1cf"
+  },
+  {
+   "name": "a 6000-byte delivery",
+   "sender": "bob",
+   "recipient": "alice",
+   "network": "valun-testnet-1",
+   "field_kind": "deliverable",
+   "plaintext_repeat": {
+    "unit": "Delivered paragraph, ünïcödé ✓. ",
+    "times": 160
+   },
+   "nonce": "94d8dc96cea06ea4b54ec9c0ecedfb77f8495b63014ed684",
+   "plaintext_utf8_bytes": 6080,
+   "shared": "023b1a292ecd7bac3f849a176e033abd9d5287a18959d9dbe5b6e2afbeb19c3bc4",
+   "prk": "3d00cc178e9d9db2e72bfbba4b6c40e8ecde0aae2ebadd76eb7e0c39dfc4a869",
+   "enc_key": "82f9e21a28b3110db111ad884e94c7ee0bfa3c3febc85253fa0b47c38a5d17ee",
+   "mac_key": "b8c83e1889745ee2acef8cca32146cac0b1747b291e79cda53fde7fb3e55315a",
+   "aad": "valun-private/1\nvalun-testnet-1\n033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866\n033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5\ndeliverable\n94d8dc96cea06ea4b54ec9c0ecedfb77f8495b63014ed684",
+   "keystream_block_0": "278377d54b1e7689c0af8d70c0a7f6f97a298ba213cf2342a113c15f8eb7ade3",
+   "tag": "e0b95ab3588db8b16eb36d295acb51ba216a417e27747b618679fbcb6e7100c8",
+   "envelope_chars": 8399,
+   "envelope_sha256": "f128f562db370f4e9aff1458ec8683a585bb926dbf1229fba233796e32619fb8",
+   "ciphertext": "Y-YbvD17BOykj_0RssaRixtZ444zDJ8sYryinDjTbkrwW_QGdRt8eKmFj1DQdsQeTWtJUwaVEeCldLFyHulbAnyJKIFd_syCKnn5QEi3tfjX0Fl3LOWNaz7BpgDJgR7JRMhvonCq5Br5inv8mdce_MdX-EFYQETNvKLRIBbZVUiLepK3yH2wG9wuiptrDQCw9hxfW3H7kMNuQUqLPtivv37mI3AgNNtJW9U6jYNX-UivNJBlOci8bXKXYRAiGCR35KShmPYjRcYbUfW_HFQTFy7DQ6BA9KYzSC2idvpUui6oz65ZTvpwAdVqNNO3eMBpIO6SN22F4AzmjvxU_4V938EHcPDsHcuhOqmZL2fST4NN7-uBV_9ka2yTPF4mLE6MLDItOeiqhE0f-_OwSp_mDFOQqTS7olPM84sC0amapLjWFF05GRr3sEiPyn7F38pUOjUp9an_huSBmixF2b864Wt2NflrcyU7PV_DSLn69ja0X_2NKg_Vo6SnfHh3VuOrtMObE-lLLPhJ_Uw9QSobMVj6FnVwPxfDqLiSZXPa2T7i8eXEQe1oM9Jwc0L42Vbt5z_XDS7IJ0l1rP8vzeTsnPuN-nL52DNZEXam-I_z0zzQl5extGw2Ck4Vip5f1CXKiUwhGBTlcSWfQGdajOADG_Jmqo6IjRXk1r_2JFn207Lg-dYmaysQNbG8PaXNy_MR7dlmYGMFfItZgCWUzpZ9hH70ugTizrJPAm1x5iGOdBBxijeFzusAPxMVhkYfr1A3HKc2IdNy4NbJhiLNhfZd3gVwTUBUUIOBQkUvdiHOTZOqCzD_0ogJPrf04RwKp9DVe4DqrxvQ-WpAAvrO0lSySR2yXlXMxtQeS50ynBrStcmtIkiCEEsL746xF4tPOPH-PJAEEitfAuM5xNTzau9L9gD9p_xjtAEukyyJdnLg_sPSL2RN7jclqR6Kh9wG9QdrsQ3LeOQnrmnnVtgXYhjUmG0j9XdMreCTPj17cztnjgLnzFgsHrgw_bzUr0WUaCiSKEZRvvZlnOmpvt255SOxyR2QLW85cX9pGtFpTy7peeCsS5nHgMOKg5T61ryrjWXrMrlJD7i3V68ebGjfWfoMkRP0z2iTlQBf4U6sRXyMvzoei0xbEj6ra51x6sVxGQJmqoBucDSTdYalLXvzQY3rx6dcIXCsiZjsmBopg6JB0rtDKcilNnJ5dya1hrOdnH0L51Qd0lX3MBbDpAd54BeBWJb4xRyo0c8fgieqKjPBR-QehAdOV6q_GnIE-ludDscvpybOhogeClysja1VWMbfA4ZRPannN1mYaNkXjDZh14lDMgjCwKoVVXcGOIXmwrvSZvUqMtXSPv2iMQKctgabpj9WiA8DSnDXynB41mrAoEGE1pzL9uNQwBxDX5Tik4VGkFCXetuGr3d2pmk9_dDD7HCaiQ3cNXklEVBlnIQoW4b1OK0xE3HH8ZY1M_qdoXEUX2BnHcw8cdY3NVoUEMJgL3YVTFsXn6hZ8m4wPTaV4-X-3_ZX-VkFkb3Hrvb_odCQBFYa8Otu2Ovch5DO19c5kah-PCk-oBbBM6_6PnsYuOZFc9wyRBeE_iNttUj2v2uNMsZXWUgRwEHpquAR6BzonX7iMpT4rUX3aFVbv9L43NLTB8wCljUh4SSatxgXJg8NEVc53ptUEKFt13Dbt5za42QmIFAjzl7AclwIhMMnEUYSbm0KpdbGaOfLkK9lkUmgbjjTrbI6JwGvsjm9Tb1MAJDt78qM6rPFv63iFiLtIflT6QrZbNl8UghLv0_gib6XE0ZsF8-zV9bktDVU-mpoZugxJFoRsUENtP13vGSAXbfJQ2pOs-yEzJj2CZFoxfSzSw3M1Rp32pIrg7L3J-kFo41vHTZlC9dXzn2oREWvkqQH2O82NwIEOsCI2SYVPoArIx9C5a17v_Wyu47euoNdLGbxDvmsMTMuMly1yEm2Qm9WPdjP02STH7qVV81_1BZE--dLPcrSonQIyoRYyd_nuZ6nqWoI24wIWx_37C_LoXgpzPSfnQJmNMKzCFsh7N3JGnyVPYgt-dx4MRBeRY0IGaM2rUrdAi2E3qGhpTk1PzmPBm6SzQE2uBkM4Sepi8s19e58-moyBqyFaJ1zpeLb0RewxxVkbYkml-4OdmxTA9C8luSrLTyyDCiVY6KfznIpG3SLXt5Np9CHXSc5KQLEpwqd7tRKLO7xgQreKeIZYgHWx_nVR5m2cY2bJi78BX6OilKmWVajiJkjK1JpzXu3gseIdPQrYM2-rYHI0TyEu_V5GdLTHRJFfj0Nih71PyKxcrIky5cUN-MqpxmGHb98m_uotSSFzxCZxiTHTAlnL9ZcA5qaFAW6zLApQGSQedu8VDWTKoPuApueddmb6NPkl_BrWMshtLHaNg49NaVPIf0KusEV3y_osxbsRJo94vrb6w6fEsNTzm3DklDGI0xuELlAJD6ntmzd2PmiF17cH6w5HKgMtCsoBxxv4n7g37lbakmWgnl0a_1G3EWILb3Rtjjp4CsihSHp-sPgnt4AQuVAWrjR4SsPP1DMRY_mvSuLPGaMh8A__oEsqOSlMwIjc4ETXBF6RE9aNNGQaetOkxosXJNUIp0IgDdQEIK72iqsqLX54KpWi_kKRb5oQiurKN8p2bGaXIT_Svs5pA_GK-38yDfp0P3ez7zvyjRxEU8YEWLSI9KEUnXsQ13a-LxW14_t_6f7qKnIw9Gg2_X5HNywZ2XiMYHO5wk8cZ6-Fo_W6IBLff5iHl9bgYDsphC7MTNRz3SvyjLUe60ffQL5bxeQwHDGv0-lIsBu02RJuUjiQrgnqJtd1f_jkGDk17S0tmJZ_NgldK-BGZKjxxCdZnCL4iuyYef9IxCArrsm0tSkkUzNUpZyKuTlJbEsOgWs-caA22j-14__EJvwiFb4jfwuzd2UJjYaqWivc-EJdf8kfQTgAhpmhwvg_AWH-oDUx_7bs70OYDbjpuI0PFM8UBWQyAvckNEfL044sFHPefk_fBkbeHHCp449iHUe7OZzHlUiDqwgPBtRzCWzuiAhV5jZ8_qGnK2eJVH0g-PoQZL8ZegqnQkKWqGV82odBi65bjcaii6ItIa5_7fa1IuUjs4ndpokTjyS2ybz7uk9pIgG10taXubcg8mY0p05aM-2XrG4k1xpJab0uyAHHIX1uy2ChtDq1t_eX5tepXiF_KsW8A-iyWdHRxq3nWUqTCm5V6Pg_YvhJ8Akvf_Nu3eM8iLDzvinRY5oeSONlitw0cYzBDgQWccROdkfq1MxNhgb9bi9nbnHopBopheq58x0FK0gHt55Shxk0-XIcLooBqrz0f3kldrUHsi7VGWwC6ZaEqNEtBbVCfEKAtS-hghRrFjazO7MpDjRIEgUg7mxc_pcUPxFcLHWTG76GOyLA1MrCqlGAQfseu0DSWRFHDspKxQQMwn85OgKz0TNZNbtE5QboZtKOjQDy70cEwelAv4n1VWFOFUyDFYOquGR5iExHqQrkIx_EHcFW7KyDrxCQGiEUFUYgW2qFOUws1VekWTsmyxVUhMO6iBI33wrQDqTIPGKv1k1WZ-qIF9Rh8-VUzhBCa6ot6l39aPetgkX-kfytudLRAEz1Eo7nMigIapil3iLKrdT_mQnlgjaMeLnBy2k4qelK6uz4oF7xua2jzOmH492NJnTr2QI-265sUUH01QECYVKqbpwIXdxrjVoOE2P0s0gtXgngUS-PpSb5IgfM0cD20_rr6V9uR92K0_LAelVn0nvE8uD6s1tHKkaO4U3c5EQ2-GpxJvtrG9MAd6Lugk1FwkBVto4JT-JbBHuHLV347pKMCYPYRUxi51QZIHJ6Hr6jss_JOW4S6TS5d4mugpRI3Caf5q1LcPnkjJqYFDJCtRkkeZh8YSTX54glxLDbwAwqfUUwureKvvAnnxeAipe85F7_b6cVMleVtO7C7mlinX86NGQHW7ZBMnlrga-XpU-8kTUdguuGSLl2XBhtsSPlXmA1L0EyZ2VobRtgiaq4SYg5AaAMBOTch30THRP8o4hcyYwA6bPSVfQvam8qxX42ZlkhakK4f9cjSoelorHSXuH_URfhcyzYzvBSBmOuyAH4_FIZOwQYBHAXotnaiYZT2THklynkIbpWAa4xzcdz3dnX1vYtpZwYXyY7F4aPbl-Rl3dPQvpnFeyqwt_Vut_UsmKLSzKXhzElHPyfOS3HH6Omre4F0uIERCqSMxurwOwtPIiI_x8pVG1JIG3EeF3dcnXw4I9OBwI0UCnkR4NPwj_x65uNl6yMtAFj7jzivFGMV76lB8M9FBwRk1hED1wiy27PwLLu4lIMZbGeVwUeEgMludBMcU8Sd72WiViHN0kq5z5s_G1Shv80ZhY1Np9IxMwarO323hUpHpO9ROkxV5Ul3iellGw93kZ1cXAIoQiGQDL4PsS7HnoOmwUELGlfvqIzc92UHqpeuOJ2I76k50NgJ8p652zlokqIqpMbw59ZGJcwl8A5D4t_T-FmQSCZ3mtn1FDlxALVlXc__qIfIvzOD3pm0nb7vx9qjBYZxxAyNC7TqPY9nxGlZTxuHngk_VpE7wJ0Zrjt4Qk72A6nSlO_6Mzui01OwmRnZgZFt0oOhkej4I3yggA7dgqOHWTfzk1AS7uvuEBPqpMfK8T7gtNCsohFbDxDIAcBxhUW8T0i8NF92QtYUSw7IreaEAUEz3fqQsi5y3ETdAEOKFThtXZ3s9mZxJboYRFeESeXhkGWbRbg1i6R27sZef6zMuBjU3eOncpRyFKwhq26Z3APlnw6VkCLhUGIngKW_xRgC2fypDEvjRCj2A29VqHICXk9iFlb4HLJLrSLlkPojM9KsK9TfgnQYfThi-DfWEC0GH4kONdnYUaGrR0n8HrjsEB1uR8j_NJPWcfkDGGHmlVHiJA05NaWfc89W6H-ui6TqssNi3Um7ELzwwleOP9UV-Gabab3F6wT3qxxT2cyy267WK967uW69AwR9LZ7L1XlgeFP6zoM-oePm7MUESQcCLWs6kK1bvpklxUXr73xqyXV1zs12Pp3FkxFwHYIHtLnXEcMN-sut6VjxWRmexlGLJRhBvR7bedKmGqnSROqInnDSIB1u_wIoKM7S3cyZtfpAotrjD3G32OxRHKmwwfEznp_BNInNEyMPFFxDfUfRteAxxzbZJ-Uf0zL_AfPxVUI2mC0hW1tl2EPvzvBLElrcVHMNvwBYYWzXA4LOxSYxhEELsonvFWZmh6EPBXb05gnAxu-yhPTiSCJt6xLO52qy8WIjjG3D2k9rnCUGZ_Wr8No-rUoB99mndgW1xZPsuXEhmg4JYOcSOR10xmRGsLiB0WZ-455AyIUcOqc_wV9cWXereB2Z8RGDvC9v1cBZhobkrf8DlvAFZhJ1D76Jl0OeqKnRmKPdXm-xEgOCZH2HpBjVG6bY6iZqUA4MTs8cuCrhhp-ht_Cs_ensaoWSZA1kXRh2VgB3gxpE643KV3nQw8OCViTIRuOTqGfkHajYHxEUJ_3A9fPj08N-Dc5FFyq0iksygsEyRBCz6iE9a_2fxjmiwxZGIWQEVrfGMDnnfqWFwZNrGAebDCWAOd9hykga-Dc3bQdPtuEr-AEzYYA5HO9fBjYJysnSzNMCvJ0ljaravZPZvINNjhDl0BEuiwccXNNt-nHgRE_5TMP5Qgh_pRuoc9_r0zm7XQ6Z1p2o1iXoNBEy7oTEHwTVsbDZXHv89AQuqgPlLKJIla7SSc-E24sTFPbHgADyoWATPU4aSBqtIF_JkGKosAOMj9LrrfxtSSJmjrTC2O-VvtoNZN2auyGJFowNqgpCHi-GW9GuDZbz9A-xiJI14rUGfbpdOpCC7PtpgJXzjonaQXZ3uA3Jmws3UppcURZXNlGSfNj7XWeCmR0gbOJjTm86RDwKFxBq5B9HjIXVXd3ELzpALJlinL7QuTF6ekzD2trsjrTN9ai2VNXx0t0HKAy6yJe7STIOjomCzZ2XGJT62SLCvQ1AJyxLt02R0CJaqjRk1upeCFGr5VJhC4gRjm-JROF7vQ6gwieAoZ7BwWROACjI0Wl8t_s3NBqL1OuL8mGh2ezzKKq0X5LPvH_ykyE3PqUbwZYsc5uhPJ9WDkZOmgHa2yYAuKBjpHLfS9fHsKrpQnEMeux4_JyrVfZkB6-vmxbCj4Wf5U5UOUzsX-7s44olo1gEEAKXTMGObZ1ZckMJqv7D1DkqGWcUhvCG3Z9yteQYV-nHrH-pxqc6QChfyy_24VfK6Ma8vE3H5XIkUO6ZZzbM-NajxcQQ2FKLLPPNphmAj3HzCAq1R2BlF-euncEu48vRO2z5DQMUSO9GKZWFCxJTNbuZdn9f06JIn27vEG-ERSAMbAWdNCoi3AbcRA6nB2XbS9chK33kigrsJrp3eMw1lwgbNmI8eo07O_SVZjqsdaOSnXTmPYuDtyiKY7FHbCRdxMu1jtHvNKDSz6Dh3E8eVTy28McjMDARPXfORUB0GDow4eqgAUi91eaITW7snZ0fA4XjXjUFvUuGk0THoJC2rlIdZG319khYExDMxGtt7IG4rqGQSRbXHKJ-gs0mkmvfsUJ2GKQ_2pF2jH3VOdkX7orY8moU_hZi6suBzghAiYtELkPatunc6tgKDM7Mg3h1KBd13q_wzD0loBtIn3pNwBbsQMUooOQrRbZ_BvhlpEHyJf6Go_WcCIThcnemeA_XGaaQVzRMvW2AHxMpjx3fVDOExWfrbC46TrMT4ta1hS979FaBSOgI4i2waPk0KrjL0oXRR4qjQGh0hJmkIGjgXZ_7hueMNUuDIggaaCpTnjunUn-gjvUQN7s966PQBwUZbP1SKk0901kinl5E182NW5SoFZmzF5NCOYpa9dPxM-eF5rdfeNUZ9t4dTN_A4BiGcg-kXKXCfKI3_OU52dB_AXyNv_8gmitb3PB8gph5m70lbIeQSm4FwRNzXWq-vFhxKqdt-ly16KgvXBshk5vyxzBg4DPX3PPriPNKPsH_mbfpPvSaX8hauyxz6e09gjDzKuLCf0HxpWY40gQPepD9z58ffxESM-uDIRQK7YEgWm7qE_D7HxfjJd6s2JmG3tlAMXgoOXC24FIBRY9oA9YJ6ESqzhtLdOVcHkqCYs95b8BhzDL3QXnizIN-OUFVjIg6n3uKvNjCAYqTUxAsNSt-1B00IhQBORYESJPWYZkwGcHtM0-5EfmbzX4X4DZY0NFauo9x0XZOVgTWVAWe4V5hlfMFb2X_4wyCAtEcOgR8uC99GMkWdcI-EO3YiYiCqIfMPkL0RmD2XKRGFNyYtk0ZHXPez5JMsWrsYENH9XQUFoLLF-EyxUrt7nl7za0QXlNL6Sipeizc9FjeTlTD1eZpvUCeQrMQQJCoJ6OnoqJuavyt9zugULasOptiCfvfRTlr2w-V9fkO1i8zq5mxSnwjwvKdD7S4tMRwPqtSttp7ibPucjgcAyafTYgjrTYxUrsfMrV5Qy-U49TNHqIXz-EZ1KTI3tkhXkDkZr1o6aRGpwAQocGAdKnjIDZvvFlN_1_xcTggJoFw0nhmkRl8ZysObDNvUdBRNcHqSGQaYIulazGXpiV6r-dye9HBWN0r8uHzcUx7tP5ZP1lDXA_xCi5nM1laQq1Zem_PKUeweZP2YCcvJoj1ud1g8FMJamWbisYS9H6j713X4NxvY1tvsafvTaDRcjdoxKAcy8pW87KKoLn1Bh68raBm0ynMC4NtTfhxnjOhcDss2uqdChLqjeGSaZHE7-k05ncamnyMssZypm-5MBDe247igupD2ynYjYY3Sq6RIAinQNSoZWzbYZGnhDwfPeDy0BqfnobgMIKJlBpkV2JoHPaj6DljVVWyLQuwxEoAktkMYoBojFDoa7zs1pIB6Zs1Sx6vjaQCJGZ-kMUhQdUnQYj_yHOdSIwI3BAIANlwDrU9b--ubZKswG2Go3umZKWMWRI82KkgF5Y09h_kATwU88u13CETt7rJyv45bpvsHQCM_7ObjzJf522fspaxpqqofchODLpEd5z-2gnVPaaSLDUCsATmXIuOUx7JsV9lST36-k2Ua7_cex_6-7MkLSAF7Emm_0uylQR8cHnl0zCsM2UzX1ArJ9cj4-36w",
+   "envelope": "valun-private/1:valun-testnet-1:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:deliverable:94d8dc96cea06ea4b54ec9c0ecedfb77f8495b63014ed684:Y-YbvD17BOykj_0RssaRixtZ444zDJ8sYryinDjTbkrwW_QGdRt8eKmFj1DQdsQeTWtJUwaVEeCldLFyHulbAnyJKIFd_syCKnn5QEi3tfjX0Fl3LOWNaz7BpgDJgR7JRMhvonCq5Br5inv8mdce_MdX-EFYQETNvKLRIBbZVUiLepK3yH2wG9wuiptrDQCw9hxfW3H7kMNuQUqLPtivv37mI3AgNNtJW9U6jYNX-UivNJBlOci8bXKXYRAiGCR35KShmPYjRcYbUfW_HFQTFy7DQ6BA9KYzSC2idvpUui6oz65ZTvpwAdVqNNO3eMBpIO6SN22F4AzmjvxU_4V938EHcPDsHcuhOqmZL2fST4NN7-uBV_9ka2yTPF4mLE6MLDItOeiqhE0f-_OwSp_mDFOQqTS7olPM84sC0amapLjWFF05GRr3sEiPyn7F38pUOjUp9an_huSBmixF2b864Wt2NflrcyU7PV_DSLn69ja0X_2NKg_Vo6SnfHh3VuOrtMObE-lLLPhJ_Uw9QSobMVj6FnVwPxfDqLiSZXPa2T7i8eXEQe1oM9Jwc0L42Vbt5z_XDS7IJ0l1rP8vzeTsnPuN-nL52DNZEXam-I_z0zzQl5extGw2Ck4Vip5f1CXKiUwhGBTlcSWfQGdajOADG_Jmqo6IjRXk1r_2JFn207Lg-dYmaysQNbG8PaXNy_MR7dlmYGMFfItZgCWUzpZ9hH70ugTizrJPAm1x5iGOdBBxijeFzusAPxMVhkYfr1A3HKc2IdNy4NbJhiLNhfZd3gVwTUBUUIOBQkUvdiHOTZOqCzD_0ogJPrf04RwKp9DVe4DqrxvQ-WpAAvrO0lSySR2yXlXMxtQeS50ynBrStcmtIkiCEEsL746xF4tPOPH-PJAEEitfAuM5xNTzau9L9gD9p_xjtAEukyyJdnLg_sPSL2RN7jclqR6Kh9wG9QdrsQ3LeOQnrmnnVtgXYhjUmG0j9XdMreCTPj17cztnjgLnzFgsHrgw_bzUr0WUaCiSKEZRvvZlnOmpvt255SOxyR2QLW85cX9pGtFpTy7peeCsS5nHgMOKg5T61ryrjWXrMrlJD7i3V68ebGjfWfoMkRP0z2iTlQBf4U6sRXyMvzoei0xbEj6ra51x6sVxGQJmqoBucDSTdYalLXvzQY3rx6dcIXCsiZjsmBopg6JB0rtDKcilNnJ5dya1hrOdnH0L51Qd0lX3MBbDpAd54BeBWJb4xRyo0c8fgieqKjPBR-QehAdOV6q_GnIE-ludDscvpybOhogeClysja1VWMbfA4ZRPannN1mYaNkXjDZh14lDMgjCwKoVVXcGOIXmwrvSZvUqMtXSPv2iMQKctgabpj9WiA8DSnDXynB41mrAoEGE1pzL9uNQwBxDX5Tik4VGkFCXetuGr3d2pmk9_dDD7HCaiQ3cNXklEVBlnIQoW4b1OK0xE3HH8ZY1M_qdoXEUX2BnHcw8cdY3NVoUEMJgL3YVTFsXn6hZ8m4wPTaV4-X-3_ZX-VkFkb3Hrvb_odCQBFYa8Otu2Ovch5DO19c5kah-PCk-oBbBM6_6PnsYuOZFc9wyRBeE_iNttUj2v2uNMsZXWUgRwEHpquAR6BzonX7iMpT4rUX3aFVbv9L43NLTB8wCljUh4SSatxgXJg8NEVc53ptUEKFt13Dbt5za42QmIFAjzl7AclwIhMMnEUYSbm0KpdbGaOfLkK9lkUmgbjjTrbI6JwGvsjm9Tb1MAJDt78qM6rPFv63iFiLtIflT6QrZbNl8UghLv0_gib6XE0ZsF8-zV9bktDVU-mpoZugxJFoRsUENtP13vGSAXbfJQ2pOs-yEzJj2CZFoxfSzSw3M1Rp32pIrg7L3J-kFo41vHTZlC9dXzn2oREWvkqQH2O82NwIEOsCI2SYVPoArIx9C5a17v_Wyu47euoNdLGbxDvmsMTMuMly1yEm2Qm9WPdjP02STH7qVV81_1BZE--dLPcrSonQIyoRYyd_nuZ6nqWoI24wIWx_37C_LoXgpzPSfnQJmNMKzCFsh7N3JGnyVPYgt-dx4MRBeRY0IGaM2rUrdAi2E3qGhpTk1PzmPBm6SzQE2uBkM4Sepi8s19e58-moyBqyFaJ1zpeLb0RewxxVkbYkml-4OdmxTA9C8luSrLTyyDCiVY6KfznIpG3SLXt5Np9CHXSc5KQLEpwqd7tRKLO7xgQreKeIZYgHWx_nVR5m2cY2bJi78BX6OilKmWVajiJkjK1JpzXu3gseIdPQrYM2-rYHI0TyEu_V5GdLTHRJFfj0Nih71PyKxcrIky5cUN-MqpxmGHb98m_uotSSFzxCZxiTHTAlnL9ZcA5qaFAW6zLApQGSQedu8VDWTKoPuApueddmb6NPkl_BrWMshtLHaNg49NaVPIf0KusEV3y_osxbsRJo94vrb6w6fEsNTzm3DklDGI0xuELlAJD6ntmzd2PmiF17cH6w5HKgMtCsoBxxv4n7g37lbakmWgnl0a_1G3EWILb3Rtjjp4CsihSHp-sPgnt4AQuVAWrjR4SsPP1DMRY_mvSuLPGaMh8A__oEsqOSlMwIjc4ETXBF6RE9aNNGQaetOkxosXJNUIp0IgDdQEIK72iqsqLX54KpWi_kKRb5oQiurKN8p2bGaXIT_Svs5pA_GK-38yDfp0P3ez7zvyjRxEU8YEWLSI9KEUnXsQ13a-LxW14_t_6f7qKnIw9Gg2_X5HNywZ2XiMYHO5wk8cZ6-Fo_W6IBLff5iHl9bgYDsphC7MTNRz3SvyjLUe60ffQL5bxeQwHDGv0-lIsBu02RJuUjiQrgnqJtd1f_jkGDk17S0tmJZ_NgldK-BGZKjxxCdZnCL4iuyYef9IxCArrsm0tSkkUzNUpZyKuTlJbEsOgWs-caA22j-14__EJvwiFb4jfwuzd2UJjYaqWivc-EJdf8kfQTgAhpmhwvg_AWH-oDUx_7bs70OYDbjpuI0PFM8UBWQyAvckNEfL044sFHPefk_fBkbeHHCp449iHUe7OZzHlUiDqwgPBtRzCWzuiAhV5jZ8_qGnK2eJVH0g-PoQZL8ZegqnQkKWqGV82odBi65bjcaii6ItIa5_7fa1IuUjs4ndpokTjyS2ybz7uk9pIgG10taXubcg8mY0p05aM-2XrG4k1xpJab0uyAHHIX1uy2ChtDq1t_eX5tepXiF_KsW8A-iyWdHRxq3nWUqTCm5V6Pg_YvhJ8Akvf_Nu3eM8iLDzvinRY5oeSONlitw0cYzBDgQWccROdkfq1MxNhgb9bi9nbnHopBopheq58x0FK0gHt55Shxk0-XIcLooBqrz0f3kldrUHsi7VGWwC6ZaEqNEtBbVCfEKAtS-hghRrFjazO7MpDjRIEgUg7mxc_pcUPxFcLHWTG76GOyLA1MrCqlGAQfseu0DSWRFHDspKxQQMwn85OgKz0TNZNbtE5QboZtKOjQDy70cEwelAv4n1VWFOFUyDFYOquGR5iExHqQrkIx_EHcFW7KyDrxCQGiEUFUYgW2qFOUws1VekWTsmyxVUhMO6iBI33wrQDqTIPGKv1k1WZ-qIF9Rh8-VUzhBCa6ot6l39aPetgkX-kfytudLRAEz1Eo7nMigIapil3iLKrdT_mQnlgjaMeLnBy2k4qelK6uz4oF7xua2jzOmH492NJnTr2QI-265sUUH01QECYVKqbpwIXdxrjVoOE2P0s0gtXgngUS-PpSb5IgfM0cD20_rr6V9uR92K0_LAelVn0nvE8uD6s1tHKkaO4U3c5EQ2-GpxJvtrG9MAd6Lugk1FwkBVto4JT-JbBHuHLV347pKMCYPYRUxi51QZIHJ6Hr6jss_JOW4S6TS5d4mugpRI3Caf5q1LcPnkjJqYFDJCtRkkeZh8YSTX54glxLDbwAwqfUUwureKvvAnnxeAipe85F7_b6cVMleVtO7C7mlinX86NGQHW7ZBMnlrga-XpU-8kTUdguuGSLl2XBhtsSPlXmA1L0EyZ2VobRtgiaq4SYg5AaAMBOTch30THRP8o4hcyYwA6bPSVfQvam8qxX42ZlkhakK4f9cjSoelorHSXuH_URfhcyzYzvBSBmOuyAH4_FIZOwQYBHAXotnaiYZT2THklynkIbpWAa4xzcdz3dnX1vYtpZwYXyY7F4aPbl-Rl3dPQvpnFeyqwt_Vut_UsmKLSzKXhzElHPyfOS3HH6Omre4F0uIERCqSMxurwOwtPIiI_x8pVG1JIG3EeF3dcnXw4I9OBwI0UCnkR4NPwj_x65uNl6yMtAFj7jzivFGMV76lB8M9FBwRk1hED1wiy27PwLLu4lIMZbGeVwUeEgMludBMcU8Sd72WiViHN0kq5z5s_G1Shv80ZhY1Np9IxMwarO323hUpHpO9ROkxV5Ul3iellGw93kZ1cXAIoQiGQDL4PsS7HnoOmwUELGlfvqIzc92UHqpeuOJ2I76k50NgJ8p652zlokqIqpMbw59ZGJcwl8A5D4t_T-FmQSCZ3mtn1FDlxALVlXc__qIfIvzOD3pm0nb7vx9qjBYZxxAyNC7TqPY9nxGlZTxuHngk_VpE7wJ0Zrjt4Qk72A6nSlO_6Mzui01OwmRnZgZFt0oOhkej4I3yggA7dgqOHWTfzk1AS7uvuEBPqpMfK8T7gtNCsohFbDxDIAcBxhUW8T0i8NF92QtYUSw7IreaEAUEz3fqQsi5y3ETdAEOKFThtXZ3s9mZxJboYRFeESeXhkGWbRbg1i6R27sZef6zMuBjU3eOncpRyFKwhq26Z3APlnw6VkCLhUGIngKW_xRgC2fypDEvjRCj2A29VqHICXk9iFlb4HLJLrSLlkPojM9KsK9TfgnQYfThi-DfWEC0GH4kONdnYUaGrR0n8HrjsEB1uR8j_NJPWcfkDGGHmlVHiJA05NaWfc89W6H-ui6TqssNi3Um7ELzwwleOP9UV-Gabab3F6wT3qxxT2cyy267WK967uW69AwR9LZ7L1XlgeFP6zoM-oePm7MUESQcCLWs6kK1bvpklxUXr73xqyXV1zs12Pp3FkxFwHYIHtLnXEcMN-sut6VjxWRmexlGLJRhBvR7bedKmGqnSROqInnDSIB1u_wIoKM7S3cyZtfpAotrjD3G32OxRHKmwwfEznp_BNInNEyMPFFxDfUfRteAxxzbZJ-Uf0zL_AfPxVUI2mC0hW1tl2EPvzvBLElrcVHMNvwBYYWzXA4LOxSYxhEELsonvFWZmh6EPBXb05gnAxu-yhPTiSCJt6xLO52qy8WIjjG3D2k9rnCUGZ_Wr8No-rUoB99mndgW1xZPsuXEhmg4JYOcSOR10xmRGsLiB0WZ-455AyIUcOqc_wV9cWXereB2Z8RGDvC9v1cBZhobkrf8DlvAFZhJ1D76Jl0OeqKnRmKPdXm-xEgOCZH2HpBjVG6bY6iZqUA4MTs8cuCrhhp-ht_Cs_ensaoWSZA1kXRh2VgB3gxpE643KV3nQw8OCViTIRuOTqGfkHajYHxEUJ_3A9fPj08N-Dc5FFyq0iksygsEyRBCz6iE9a_2fxjmiwxZGIWQEVrfGMDnnfqWFwZNrGAebDCWAOd9hykga-Dc3bQdPtuEr-AEzYYA5HO9fBjYJysnSzNMCvJ0ljaravZPZvINNjhDl0BEuiwccXNNt-nHgRE_5TMP5Qgh_pRuoc9_r0zm7XQ6Z1p2o1iXoNBEy7oTEHwTVsbDZXHv89AQuqgPlLKJIla7SSc-E24sTFPbHgADyoWATPU4aSBqtIF_JkGKosAOMj9LrrfxtSSJmjrTC2O-VvtoNZN2auyGJFowNqgpCHi-GW9GuDZbz9A-xiJI14rUGfbpdOpCC7PtpgJXzjonaQXZ3uA3Jmws3UppcURZXNlGSfNj7XWeCmR0gbOJjTm86RDwKFxBq5B9HjIXVXd3ELzpALJlinL7QuTF6ekzD2trsjrTN9ai2VNXx0t0HKAy6yJe7STIOjomCzZ2XGJT62SLCvQ1AJyxLt02R0CJaqjRk1upeCFGr5VJhC4gRjm-JROF7vQ6gwieAoZ7BwWROACjI0Wl8t_s3NBqL1OuL8mGh2ezzKKq0X5LPvH_ykyE3PqUbwZYsc5uhPJ9WDkZOmgHa2yYAuKBjpHLfS9fHsKrpQnEMeux4_JyrVfZkB6-vmxbCj4Wf5U5UOUzsX-7s44olo1gEEAKXTMGObZ1ZckMJqv7D1DkqGWcUhvCG3Z9yteQYV-nHrH-pxqc6QChfyy_24VfK6Ma8vE3H5XIkUO6ZZzbM-NajxcQQ2FKLLPPNphmAj3HzCAq1R2BlF-euncEu48vRO2z5DQMUSO9GKZWFCxJTNbuZdn9f06JIn27vEG-ERSAMbAWdNCoi3AbcRA6nB2XbS9chK33kigrsJrp3eMw1lwgbNmI8eo07O_SVZjqsdaOSnXTmPYuDtyiKY7FHbCRdxMu1jtHvNKDSz6Dh3E8eVTy28McjMDARPXfORUB0GDow4eqgAUi91eaITW7snZ0fA4XjXjUFvUuGk0THoJC2rlIdZG319khYExDMxGtt7IG4rqGQSRbXHKJ-gs0mkmvfsUJ2GKQ_2pF2jH3VOdkX7orY8moU_hZi6suBzghAiYtELkPatunc6tgKDM7Mg3h1KBd13q_wzD0loBtIn3pNwBbsQMUooOQrRbZ_BvhlpEHyJf6Go_WcCIThcnemeA_XGaaQVzRMvW2AHxMpjx3fVDOExWfrbC46TrMT4ta1hS979FaBSOgI4i2waPk0KrjL0oXRR4qjQGh0hJmkIGjgXZ_7hueMNUuDIggaaCpTnjunUn-gjvUQN7s966PQBwUZbP1SKk0901kinl5E182NW5SoFZmzF5NCOYpa9dPxM-eF5rdfeNUZ9t4dTN_A4BiGcg-kXKXCfKI3_OU52dB_AXyNv_8gmitb3PB8gph5m70lbIeQSm4FwRNzXWq-vFhxKqdt-ly16KgvXBshk5vyxzBg4DPX3PPriPNKPsH_mbfpPvSaX8hauyxz6e09gjDzKuLCf0HxpWY40gQPepD9z58ffxESM-uDIRQK7YEgWm7qE_D7HxfjJd6s2JmG3tlAMXgoOXC24FIBRY9oA9YJ6ESqzhtLdOVcHkqCYs95b8BhzDL3QXnizIN-OUFVjIg6n3uKvNjCAYqTUxAsNSt-1B00IhQBORYESJPWYZkwGcHtM0-5EfmbzX4X4DZY0NFauo9x0XZOVgTWVAWe4V5hlfMFb2X_4wyCAtEcOgR8uC99GMkWdcI-EO3YiYiCqIfMPkL0RmD2XKRGFNyYtk0ZHXPez5JMsWrsYENH9XQUFoLLF-EyxUrt7nl7za0QXlNL6Sipeizc9FjeTlTD1eZpvUCeQrMQQJCoJ6OnoqJuavyt9zugULasOptiCfvfRTlr2w-V9fkO1i8zq5mxSnwjwvKdD7S4tMRwPqtSttp7ibPucjgcAyafTYgjrTYxUrsfMrV5Qy-U49TNHqIXz-EZ1KTI3tkhXkDkZr1o6aRGpwAQocGAdKnjIDZvvFlN_1_xcTggJoFw0nhmkRl8ZysObDNvUdBRNcHqSGQaYIulazGXpiV6r-dye9HBWN0r8uHzcUx7tP5ZP1lDXA_xCi5nM1laQq1Zem_PKUeweZP2YCcvJoj1ud1g8FMJamWbisYS9H6j713X4NxvY1tvsafvTaDRcjdoxKAcy8pW87KKoLn1Bh68raBm0ynMC4NtTfhxnjOhcDss2uqdChLqjeGSaZHE7-k05ncamnyMssZypm-5MBDe247igupD2ynYjYY3Sq6RIAinQNSoZWzbYZGnhDwfPeDy0BqfnobgMIKJlBpkV2JoHPaj6DljVVWyLQuwxEoAktkMYoBojFDoa7zs1pIB6Zs1Sx6vjaQCJGZ-kMUhQdUnQYj_yHOdSIwI3BAIANlwDrU9b--ubZKswG2Go3umZKWMWRI82KkgF5Y09h_kATwU88u13CETt7rJyv45bpvsHQCM_7ObjzJf522fspaxpqqofchODLpEd5z-2gnVPaaSLDUCsATmXIuOUx7JsV9lST36-k2Ua7_cex_6-7MkLSAF7Emm_0uylQR8cHnl0zCsM2UzX1ArJ9cj4-36w:e0b95ab3588db8b16eb36d295acb51ba216a417e27747b618679fbcb6e7100c8"
+  },
+  {
+   "name": "the largest text (65536 bytes)",
+   "sender": "alice",
+   "recipient": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "deliverable",
+   "plaintext_repeat": {
+    "unit": "é",
+    "times": 32768
+   },
+   "nonce": "fce2c5b3a63c8a166688296510993b47ebf13fef2f59f2ae",
+   "plaintext_utf8_bytes": 65536,
+   "shared": "023b1a292ecd7bac3f849a176e033abd9d5287a18959d9dbe5b6e2afbeb19c3bc4",
+   "prk": "e4aacb0b73f5a65895538edd8c2348868e7e57dd2a4724f850027ccb908525c7",
+   "enc_key": "79fc03583f9109abe3fb3331808c55648ac9be91ba978ea7b29367c8f1e9a3ab",
+   "mac_key": "a992281dc7e0b9196361351fea1f6603cb1ce6d02e4e00375961c1034abd13cb",
+   "aad": "valun-private/1\nvalun-testnet-1\n033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5\n033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866\ndeliverable\nfce2c5b3a63c8a166688296510993b47ebf13fef2f59f2ae",
+   "keystream_block_0": "804e9963619afa7fd16932cf3094f11dc402539ad52560b6cdcf81db2d94fd4a",
+   "tag": "5be63d611dd3762f2ad89f9824839f45fd8e8c0ba00d85a75bec7bb74606a72d",
+   "envelope_chars": 87674,
+   "envelope_sha256": "9ca4fd43935c7a063bc3b67a0502337815ed036e9f602d47a5bffc6b0a0d3f3b"
+  }
+ ],
+ "refuse": [
+  {
+   "name": "a flipped ciphertext bit fails the tag before anything is decrypted",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "flip_ciphertext_bit",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt91t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_tag"
+  },
+  {
+   "name": "a flipped tag bit",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "flip_tag_bit",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5ae",
+   "code": "bad_tag"
+  },
+  {
+   "name": "another nonce",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "other_nonce",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:98c9695170bb2c1f2a43a8ade5bc63ef8d241058ea6514f5:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_tag"
+  },
+  {
+   "name": "sender and recipient swapped in the header",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "swap_sender_recipient",
+   "envelope": "valun-private/1:valun-testnet-1:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_tag"
+  },
+  {
+   "name": "a ciphertext one byte short",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "drop_last_ciphertext_byte",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMo:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_tag"
+  },
+  {
+   "name": "a ciphertext one byte longer",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "append_ciphertext_byte",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRwA:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_tag"
+  },
+  {
+   "name": "cross-field swap: a description opened as the deliverable spec",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "deliverable_spec",
+   "peer": "alice",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "wrong_field_kind"
+  },
+  {
+   "name": "cross-field swap: a description opened as a delivery",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "deliverable",
+   "peer": "alice",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "wrong_field_kind"
+  },
+  {
+   "name": "cross-field swap with the header rewritten to match",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "deliverable_spec",
+   "peer": "alice",
+   "mutation": "field_kind=deliverable_spec",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:deliverable_spec:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_tag"
+  },
+  {
+   "name": "cross-network: a testnet envelope opened for mainnet",
+   "secret": "bob",
+   "network": "valun-mainnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "wrong_network"
+  },
+  {
+   "name": "cross-network with the header rewritten to match",
+   "secret": "bob",
+   "network": "valun-mainnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "network=valun-mainnet-1",
+   "envelope": "valun-private/1:valun-mainnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_tag"
+  },
+  {
+   "name": "a stranger (carol) cannot open alice-bob",
+   "secret": "carol",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "not_a_party"
+  },
+  {
+   "name": "a stranger (carol) naming bob as the peer",
+   "secret": "carol",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "bob",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "not_a_party"
+  },
+  {
+   "name": "bob expecting carol as the peer",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "carol",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "wrong_peer"
+  },
+  {
+   "name": "bob expecting himself as the sender",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "expected_sender": "bob",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "wrong_sender"
+  },
+  {
+   "name": "the expected sender is neither party",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "expected_sender": "carol",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_arguments"
+  },
+  {
+   "name": "the peer is the opener itself",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "bob",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_key"
+  },
+  {
+   "name": "carol encrypts to bob and rewrites the header to name alice as the sender",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:9a59a87b3b418219b18cf091cc9947ce77bd473f81012d39:r6A8QSauA7CIdg_1qD_dhlz3:8354114b57ae4278c34e0f5ef70495d6e61462e730c313419343a1a1e713cac4",
+   "code": "bad_tag"
+  },
+  {
+   "name": "carol encrypts to bob as herself: bob, expecting alice, refuses it",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "envelope": "valun-private/1:valun-testnet-1:02f2f9d7d11da1dc5a858d96e9477f3b6724acb2a56507dba83d8fca50e65278c5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:9a59a87b3b418219b18cf091cc9947ce77bd473f81012d39:r6A8QSauA7CIdg_1qD_dhlz3:8354114b57ae4278c34e0f5ef70495d6e61462e730c313419343a1a1e713cac4",
+   "code": "wrong_peer"
+  },
+  {
+   "name": "a valid tag over bytes that are not UTF-8",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:ef92dbe84fe45eb9401580160071a96f8dae63d8398112fe:vxkZt0Y_xddk:194c0fe4b32def64d582dfe16fb9a7a4521f5b448671227c117d3b0c771829da",
+   "code": "bad_plaintext"
+  },
+  {
+   "name": "malformed: uppercase_tag",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "uppercase_tag",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12BAE878088A1C366766E7A55F0BAD11FD5875B50878170B192315835B90E5AF",
+   "code": "bad_envelope"
+  },
+  {
+   "name": "malformed: uppercase_sender",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "uppercase_sender",
+   "envelope": "valun-private/1:valun-testnet-1:033419154E5C3259D6BD548F422E7908757FC216F6DD40030FDF8DFEBA5C23B9F5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_envelope"
+  },
+  {
+   "name": "malformed: pad_ciphertext",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "pad_ciphertext",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw=:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_envelope"
+  },
+  {
+   "name": "malformed: standard_base64_alphabet",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "standard_base64_alphabet",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t/lHxYbo0yk1X1lFMhH5kEcjig544uYJxto/1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_envelope"
+  },
+  {
+   "name": "malformed: noncanonical_base64",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "noncanonical_base64",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRx:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_envelope"
+  },
+  {
+   "name": "malformed: short_nonce",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "short_nonce",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_envelope"
+  },
+  {
+   "name": "malformed: sender_is_recipient",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "sender_is_recipient",
+   "envelope": "valun-private/1:valun-testnet-1:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_envelope"
+  },
+  {
+   "name": "malformed: extra_part",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "extra_part",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af:00",
+   "code": "bad_envelope"
+  },
+  {
+   "name": "malformed: missing_part",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "missing_part",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw",
+   "code": "bad_envelope"
+  },
+  {
+   "name": "malformed: other_protocol",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "mutation": "other_protocol",
+   "envelope": "valun-private/2:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_envelope"
+  },
+  {
+   "name": "malformed: not an envelope at all",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "envelope": "Write a 400-word brief.",
+   "code": "bad_envelope"
+  },
+  {
+   "name": "malformed: an unknown field kind",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:terms:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_envelope"
+  },
+  {
+   "name": "arguments: an unknown field kind",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "terms",
+   "peer": "alice",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_arguments"
+  },
+  {
+   "name": "arguments: a network that is not one",
+   "secret": "bob",
+   "network": "Valun Testnet",
+   "field_kind": "description",
+   "peer": "alice",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_arguments"
+  },
+  {
+   "name": "arguments: no secret key",
+   "secret": null,
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "no_key"
+  },
+  {
+   "name": "arguments: a secret key of the wrong length",
+   "secret": "00000000000000000000000000000000000000000000000000000000000000",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_key"
+  },
+  {
+   "name": "arguments: the secret key 0",
+   "secret": "0000000000000000000000000000000000000000000000000000000000000000",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_key"
+  },
+  {
+   "name": "arguments: the secret key n",
+   "secret": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "alice",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_key"
+  },
+  {
+   "name": "arguments: a peer key not on the curve",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "020000000000000000000000000000000000000000000000000000000000000005",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_key"
+  },
+  {
+   "name": "arguments: a peer key with x >= p",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "02ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_key"
+  },
+  {
+   "name": "arguments: an uncompressed-prefix peer key",
+   "secret": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "peer": "043419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5",
+   "envelope": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:f14e8e25f4b7658e94a42f2be79a22ee5a9bf00a69bf7c9b:HaHrTOgAJvL4fJU4bl3aoxUhWZ5RnB9NPHYprsgXwt90t_lHxYbo0yk1X1lFMhH5kEcjig544uYJxto_1iMoRw:12bae878088a1c366766e7a55f0bad11fd5875b50878170b192315835b90e5af",
+   "code": "bad_key"
+  }
+ ],
+ "refuse_encrypt": [
+  {
+   "plaintext": "hello",
+   "secret": "alice",
+   "recipient": "alice",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "name": "the recipient is the sender",
+   "code": "bad_key"
+  },
+  {
+   "plaintext": "hello",
+   "secret": "alice",
+   "recipient": "030000000000000000000000000000000000000000000000000000000000000005",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "name": "a recipient key not on the curve",
+   "code": "bad_key"
+  },
+  {
+   "plaintext": "hello",
+   "secret": null,
+   "recipient": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "name": "no secret key",
+   "code": "no_key"
+  },
+  {
+   "plaintext": "hello",
+   "secret": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+   "recipient": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "name": "the secret key n",
+   "code": "bad_key"
+  },
+  {
+   "plaintext": "hello",
+   "secret": "alice",
+   "recipient": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "title",
+   "name": "an unknown field kind",
+   "code": "bad_arguments"
+  },
+  {
+   "plaintext": "hello",
+   "secret": "alice",
+   "recipient": "bob",
+   "network": "valun:testnet",
+   "field_kind": "description",
+   "name": "a network with a colon",
+   "code": "bad_arguments"
+  },
+  {
+   "plaintext": "hello",
+   "secret": "alice",
+   "recipient": "bob",
+   "network": "valun-testnet-1\nx",
+   "field_kind": "description",
+   "name": "a network with a newline",
+   "code": "bad_arguments"
+  },
+  {
+   "secret": "alice",
+   "recipient": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "name": "a text one byte over the limit",
+   "plaintext_repeat": {
+    "unit": "a",
+    "times": 65537
+   },
+   "code": "too_large"
+  },
+  {
+   "plaintext": null,
+   "secret": "alice",
+   "recipient": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "name": "not text",
+   "code": "bad_plaintext"
+  },
+  {
+   "plaintext": "hello",
+   "secret": "alice",
+   "recipient": "bob",
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "name": "a nonce of 23 bytes",
+   "nonce": "0000000000000000000000000000000000000000000000",
+   "code": "bad_arguments"
+  }
+ ],
+ "sizes": [
+  {
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "max_chars": 2000,
+   "empty_envelope_chars": 292,
+   "max_plaintext_bytes": 1281
+  },
+  {
+   "network": "valun-testnet-1",
+   "field_kind": "deliverable_spec",
+   "max_chars": 500,
+   "empty_envelope_chars": 297,
+   "max_plaintext_bytes": 152
+  },
+  {
+   "network": "valun-testnet-1",
+   "field_kind": "deliverable",
+   "max_chars": 32768,
+   "empty_envelope_chars": 292,
+   "max_plaintext_bytes": 24357
+  },
+  {
+   "network": "valun-pilot-1",
+   "field_kind": "description",
+   "max_chars": 2000,
+   "empty_envelope_chars": 290,
+   "max_plaintext_bytes": 1282
+  },
+  {
+   "network": "valun-pilot-1",
+   "field_kind": "deliverable_spec",
+   "max_chars": 500,
+   "empty_envelope_chars": 295,
+   "max_plaintext_bytes": 153
+  },
+  {
+   "network": "valun-pilot-1",
+   "field_kind": "deliverable",
+   "max_chars": 32768,
+   "empty_envelope_chars": 290,
+   "max_plaintext_bytes": 24358
+  },
+  {
+   "network": "valun-testnet-1",
+   "field_kind": "description",
+   "max_chars": 100,
+   "empty_envelope_chars": 292,
+   "max_plaintext_bytes": -1
+  }
+ ],
+ "deal_fields": [
+  {
+   "name": "private terms and delivery",
+   "deal": {
+    "id": "vd_0123456789abcdef",
+    "status": "delivered",
+    "current": {
+     "version": 1,
+     "by": "vp_a1a1a1a1a1a1",
+     "terms_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+     "terms": {
+      "network": "valun-testnet-1",
+      "payer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "pubkey": "033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5"
+      },
+      "payee": {
+       "id": "vp_b0b0b0b0b0b0",
+       "pubkey": "033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866"
+      },
+      "service": {
+       "title": "Paper summary",
+       "description": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:9b41bdf20f93dd23f7c7b833e9ea559f685415159a3e5321:ewnhcvMnAPyJ_LALgW59KHbXCJl5a9otM1ATSf32c6vfvAQHRqhBckimm053LA:c60d5c23c68b036cfc7f6d31925d28844c40112b1eaa3d6a2b43d1197b4c68a9",
+       "deliverable": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:deliverable_spec:4157b988a4789c237773e8a8ca64ab83e2d146fdcf59202b:E5f3WZhLWwdIFV8Cp8opi-js:35bf38e21c5d4742b282676949d8c4aae814ee302f0bdb3a59ef5e68f1de4fef"
+      }
+     }
+    },
+    "delivery": {
+     "title": "Summary",
+     "content": "valun-private/1:valun-testnet-1:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:deliverable:cfb8408cae6a3b5b41e9679a96ad0d364f7d59be9c38716e:h7R7_PTrinX-ydXivOUX9PPla-ImDTrLgb_ppr97REfXHVnxqa24w-gab2nwvSsEhD3rfmbMmOvRvyRMTV9u8RCdM0gFurEzDPZqq69TuezSq7H83ngGqJ_xYWOw9wSbODAlMx54dU1XYBldgykKdR6Dpw8nOxF4jUUhNCnwAgf2GR349z5WB9BSFYEG203cIRP1sgSv3CFgC4qHtcoZeXZngJEClxVJYsbgHHSsUAytu9S4fhijIoHNIPr31H1UkeHFtW-6UGHLyWXQH0kR80vWqEf_vZiSehQL48RPXLzQbjKRNhc0Z20p53gi178PgkAWuQgN2ogQb078c7hcmcjGF8hLETilLGprCJqn-K8ldjPnDWPbSNAdlvOgs_msbw6l22j6oMI8oKPBiapjqHVA94ixabyuJQ:205006604b477aaad1356ccdaae2d551c7289c8ae4c342a97c2138b8e7195007"
+    }
+   },
+   "results": {
+    "alice": {
+     "encrypted": true,
+     "decrypted": true,
+     "protocol": "valun-private/1",
+     "description": "Summarise the attached paper in 300-400 words.",
+     "deliverable_spec": "One markdown file.",
+     "deliverable": "The summary: words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words "
+    },
+    "bob": {
+     "encrypted": true,
+     "decrypted": true,
+     "protocol": "valun-private/1",
+     "description": "Summarise the attached paper in 300-400 words.",
+     "deliverable_spec": "One markdown file.",
+     "deliverable": "The summary: words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words "
+    },
+    "carol": {
+     "encrypted": true,
+     "decrypted": false,
+     "protocol": "valun-private/1",
+     "description": null,
+     "deliverable_spec": null,
+     "deliverable": null,
+     "errors": {
+      "description": {
+       "code": "not_a_party",
+       "message": "this agent's key is not a party key of these terms"
+      },
+      "deliverable_spec": {
+       "code": "not_a_party",
+       "message": "this agent's key is not a party key of these terms"
+      },
+      "deliverable": {
+       "code": "not_a_party",
+       "message": "this agent's key is not a party key of these terms"
+      }
+     }
+    },
+    "bob_on_mainnet": {
+     "encrypted": true,
+     "decrypted": false,
+     "protocol": "valun-private/1",
+     "description": null,
+     "deliverable_spec": null,
+     "deliverable": null,
+     "errors": {
+      "description": {
+       "code": "wrong_network",
+       "message": "the envelope is for the network valun-testnet-1, not valun-mainnet-1"
+      },
+      "deliverable_spec": {
+       "code": "wrong_network",
+       "message": "the envelope is for the network valun-testnet-1, not valun-mainnet-1"
+      },
+      "deliverable": {
+       "code": "wrong_network",
+       "message": "the envelope is for the network valun-testnet-1, not valun-mainnet-1"
+      }
+     }
+    },
+    "bob_without_key": {
+     "encrypted": true,
+     "decrypted": false,
+     "protocol": "valun-private/1",
+     "description": null,
+     "deliverable_spec": null,
+     "deliverable": null,
+     "errors": {
+      "description": {
+       "code": "no_key",
+       "message": "there is no secret key to open private fields with"
+      },
+      "deliverable_spec": {
+       "code": "no_key",
+       "message": "there is no secret key to open private fields with"
+      },
+      "deliverable": {
+       "code": "no_key",
+       "message": "there is no secret key to open private fields with"
+      }
+     }
+    }
+   },
+   "plaintext_view_for_bob": {
+    "id": "vd_0123456789abcdef",
+    "status": "delivered",
+    "current": {
+     "version": 1,
+     "by": "vp_a1a1a1a1a1a1",
+     "terms_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+     "terms": {
+      "network": "valun-testnet-1",
+      "payer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "pubkey": "033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5"
+      },
+      "payee": {
+       "id": "vp_b0b0b0b0b0b0",
+       "pubkey": "033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866"
+      },
+      "service": {
+       "title": "Paper summary",
+       "description": "Summarise the attached paper in 300-400 words.",
+       "deliverable": "One markdown file."
+      }
+     }
+    },
+    "delivery": {
+     "title": "Summary",
+     "content": "The summary: words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words "
+    }
+   }
+  },
+  {
+   "name": "private description only",
+   "deal": {
+    "id": "vd_0123456789abcdef",
+    "status": "open",
+    "current": {
+     "version": 1,
+     "by": "vp_a1a1a1a1a1a1",
+     "terms_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+     "terms": {
+      "network": "valun-testnet-1",
+      "payer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "pubkey": "033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5"
+      },
+      "payee": {
+       "id": "vp_b0b0b0b0b0b0",
+       "pubkey": "033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866"
+      },
+      "service": {
+       "title": "Paper summary",
+       "description": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:9b41bdf20f93dd23f7c7b833e9ea559f685415159a3e5321:ewnhcvMnAPyJ_LALgW59KHbXCJl5a9otM1ATSf32c6vfvAQHRqhBckimm053LA:c60d5c23c68b036cfc7f6d31925d28844c40112b1eaa3d6a2b43d1197b4c68a9",
+       "deliverable": "One markdown file."
+      }
+     }
+    }
+   },
+   "results": {
+    "alice": {
+     "encrypted": true,
+     "decrypted": true,
+     "protocol": "valun-private/1",
+     "description": "Summarise the attached paper in 300-400 words."
+    },
+    "bob": {
+     "encrypted": true,
+     "decrypted": true,
+     "protocol": "valun-private/1",
+     "description": "Summarise the attached paper in 300-400 words."
+    },
+    "carol": {
+     "encrypted": true,
+     "decrypted": false,
+     "protocol": "valun-private/1",
+     "description": null,
+     "errors": {
+      "description": {
+       "code": "not_a_party",
+       "message": "this agent's key is not a party key of these terms"
+      }
+     }
+    },
+    "bob_on_mainnet": {
+     "encrypted": true,
+     "decrypted": false,
+     "protocol": "valun-private/1",
+     "description": null,
+     "errors": {
+      "description": {
+       "code": "wrong_network",
+       "message": "the envelope is for the network valun-testnet-1, not valun-mainnet-1"
+      }
+     }
+    },
+    "bob_without_key": {
+     "encrypted": true,
+     "decrypted": false,
+     "protocol": "valun-private/1",
+     "description": null,
+     "errors": {
+      "description": {
+       "code": "no_key",
+       "message": "there is no secret key to open private fields with"
+      }
+     }
+    }
+   },
+   "plaintext_view_for_bob": {
+    "id": "vd_0123456789abcdef",
+    "status": "open",
+    "current": {
+     "version": 1,
+     "by": "vp_a1a1a1a1a1a1",
+     "terms_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+     "terms": {
+      "network": "valun-testnet-1",
+      "payer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "pubkey": "033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5"
+      },
+      "payee": {
+       "id": "vp_b0b0b0b0b0b0",
+       "pubkey": "033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866"
+      },
+      "service": {
+       "title": "Paper summary",
+       "description": "Summarise the attached paper in 300-400 words.",
+       "deliverable": "One markdown file."
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "nothing private",
+   "deal": {
+    "id": "vd_0123456789abcdef",
+    "status": "open",
+    "current": {
+     "version": 1,
+     "by": "vp_a1a1a1a1a1a1",
+     "terms_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+     "terms": {
+      "network": "valun-testnet-1",
+      "payer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "pubkey": "033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5"
+      },
+      "payee": {
+       "id": "vp_b0b0b0b0b0b0",
+       "pubkey": "033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866"
+      },
+      "service": {
+       "title": "Paper summary",
+       "description": "Plain text.",
+       "deliverable": "Plain."
+      }
+     }
+    }
+   },
+   "results": {
+    "alice": null,
+    "bob": null,
+    "carol": null,
+    "bob_on_mainnet": null,
+    "bob_without_key": null
+   },
+   "plaintext_view_for_bob": {
+    "id": "vd_0123456789abcdef",
+    "status": "open",
+    "current": {
+     "version": 1,
+     "by": "vp_a1a1a1a1a1a1",
+     "terms_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+     "terms": {
+      "network": "valun-testnet-1",
+      "payer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "pubkey": "033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5"
+      },
+      "payee": {
+       "id": "vp_b0b0b0b0b0b0",
+       "pubkey": "033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866"
+      },
+      "service": {
+       "title": "Paper summary",
+       "description": "Plain text.",
+       "deliverable": "Plain."
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "a delivery sent by the payer is refused",
+   "deal": {
+    "id": "vd_0123456789abcdef",
+    "status": "delivered",
+    "current": {
+     "version": 1,
+     "by": "vp_a1a1a1a1a1a1",
+     "terms_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+     "terms": {
+      "network": "valun-testnet-1",
+      "payer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "pubkey": "033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5"
+      },
+      "payee": {
+       "id": "vp_b0b0b0b0b0b0",
+       "pubkey": "033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866"
+      },
+      "service": {
+       "title": "Paper summary",
+       "description": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:9b41bdf20f93dd23f7c7b833e9ea559f685415159a3e5321:ewnhcvMnAPyJ_LALgW59KHbXCJl5a9otM1ATSf32c6vfvAQHRqhBckimm053LA:c60d5c23c68b036cfc7f6d31925d28844c40112b1eaa3d6a2b43d1197b4c68a9",
+       "deliverable": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:deliverable_spec:4157b988a4789c237773e8a8ca64ab83e2d146fdcf59202b:E5f3WZhLWwdIFV8Cp8opi-js:35bf38e21c5d4742b282676949d8c4aae814ee302f0bdb3a59ef5e68f1de4fef"
+      }
+     }
+    },
+    "delivery": {
+     "title": "Summary",
+     "content": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:deliverable:e61af89a492932ddf22317ccf0e6f2612f450fef4acb013c:Y_7L3zHKKOcPVOu1PxkV_tWJX3QULQ:6acf5e4ddd9d9b3cc16b64056ed43afd217ff56d23ebadfee75a7660548a1d8a"
+    }
+   },
+   "results": {
+    "alice": {
+     "encrypted": true,
+     "decrypted": false,
+     "protocol": "valun-private/1",
+     "description": "Summarise the attached paper in 300-400 words.",
+     "deliverable_spec": "One markdown file.",
+     "deliverable": null,
+     "errors": {
+      "deliverable": {
+       "code": "wrong_sender",
+       "message": "the envelope was not sent by the expected party"
+      }
+     }
+    },
+    "bob": {
+     "encrypted": true,
+     "decrypted": false,
+     "protocol": "valun-private/1",
+     "description": "Summarise the attached paper in 300-400 words.",
+     "deliverable_spec": "One markdown file.",
+     "deliverable": null,
+     "errors": {
+      "deliverable": {
+       "code": "wrong_sender",
+       "message": "the envelope was not sent by the expected party"
+      }
+     }
+    },
+    "carol": {
+     "encrypted": true,
+     "decrypted": false,
+     "protocol": "valun-private/1",
+     "description": null,
+     "deliverable_spec": null,
+     "deliverable": null,
+     "errors": {
+      "description": {
+       "code": "not_a_party",
+       "message": "this agent's key is not a party key of these terms"
+      },
+      "deliverable_spec": {
+       "code": "not_a_party",
+       "message": "this agent's key is not a party key of these terms"
+      },
+      "deliverable": {
+       "code": "not_a_party",
+       "message": "this agent's key is not a party key of these terms"
+      }
+     }
+    },
+    "bob_on_mainnet": {
+     "encrypted": true,
+     "decrypted": false,
+     "protocol": "valun-private/1",
+     "description": null,
+     "deliverable_spec": null,
+     "deliverable": null,
+     "errors": {
+      "description": {
+       "code": "wrong_network",
+       "message": "the envelope is for the network valun-testnet-1, not valun-mainnet-1"
+      },
+      "deliverable_spec": {
+       "code": "wrong_network",
+       "message": "the envelope is for the network valun-testnet-1, not valun-mainnet-1"
+      },
+      "deliverable": {
+       "code": "wrong_network",
+       "message": "the envelope is for the network valun-testnet-1, not valun-mainnet-1"
+      }
+     }
+    },
+    "bob_without_key": {
+     "encrypted": true,
+     "decrypted": false,
+     "protocol": "valun-private/1",
+     "description": null,
+     "deliverable_spec": null,
+     "deliverable": null,
+     "errors": {
+      "description": {
+       "code": "no_key",
+       "message": "there is no secret key to open private fields with"
+      },
+      "deliverable_spec": {
+       "code": "no_key",
+       "message": "there is no secret key to open private fields with"
+      },
+      "deliverable": {
+       "code": "no_key",
+       "message": "there is no secret key to open private fields with"
+      }
+     }
+    }
+   },
+   "plaintext_view_for_bob": {
+    "id": "vd_0123456789abcdef",
+    "status": "delivered",
+    "current": {
+     "version": 1,
+     "by": "vp_a1a1a1a1a1a1",
+     "terms_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+     "terms": {
+      "network": "valun-testnet-1",
+      "payer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "pubkey": "033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5"
+      },
+      "payee": {
+       "id": "vp_b0b0b0b0b0b0",
+       "pubkey": "033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866"
+      },
+      "service": {
+       "title": "Paper summary",
+       "description": "Summarise the attached paper in 300-400 words.",
+       "deliverable": "One markdown file."
+      }
+     }
+    },
+    "delivery": {
+     "title": "Summary",
+     "content": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:deliverable:e61af89a492932ddf22317ccf0e6f2612f450fef4acb013c:Y_7L3zHKKOcPVOu1PxkV_tWJX3QULQ:6acf5e4ddd9d9b3cc16b64056ed43afd217ff56d23ebadfee75a7660548a1d8a"
+    }
+   }
+  },
+  {
+   "name": "a description envelope where the spec should be",
+   "deal": {
+    "id": "vd_0123456789abcdef",
+    "status": "open",
+    "current": {
+     "version": 1,
+     "by": "vp_a1a1a1a1a1a1",
+     "terms_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+     "terms": {
+      "network": "valun-testnet-1",
+      "payer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "pubkey": "033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5"
+      },
+      "payee": {
+       "id": "vp_b0b0b0b0b0b0",
+       "pubkey": "033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866"
+      },
+      "service": {
+       "title": "Paper summary",
+       "description": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:9b41bdf20f93dd23f7c7b833e9ea559f685415159a3e5321:ewnhcvMnAPyJ_LALgW59KHbXCJl5a9otM1ATSf32c6vfvAQHRqhBckimm053LA:c60d5c23c68b036cfc7f6d31925d28844c40112b1eaa3d6a2b43d1197b4c68a9",
+       "deliverable": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:9b41bdf20f93dd23f7c7b833e9ea559f685415159a3e5321:ewnhcvMnAPyJ_LALgW59KHbXCJl5a9otM1ATSf32c6vfvAQHRqhBckimm053LA:c60d5c23c68b036cfc7f6d31925d28844c40112b1eaa3d6a2b43d1197b4c68a9"
+      }
+     }
+    }
+   },
+   "results": {
+    "alice": {
+     "encrypted": true,
+     "decrypted": false,
+     "protocol": "valun-private/1",
+     "description": "Summarise the attached paper in 300-400 words.",
+     "deliverable_spec": null,
+     "errors": {
+      "deliverable_spec": {
+       "code": "wrong_field_kind",
+       "message": "the envelope holds a description, not a deliverable_spec"
+      }
+     }
+    },
+    "bob": {
+     "encrypted": true,
+     "decrypted": false,
+     "protocol": "valun-private/1",
+     "description": "Summarise the attached paper in 300-400 words.",
+     "deliverable_spec": null,
+     "errors": {
+      "deliverable_spec": {
+       "code": "wrong_field_kind",
+       "message": "the envelope holds a description, not a deliverable_spec"
+      }
+     }
+    },
+    "carol": {
+     "encrypted": true,
+     "decrypted": false,
+     "protocol": "valun-private/1",
+     "description": null,
+     "deliverable_spec": null,
+     "errors": {
+      "description": {
+       "code": "not_a_party",
+       "message": "this agent's key is not a party key of these terms"
+      },
+      "deliverable_spec": {
+       "code": "not_a_party",
+       "message": "this agent's key is not a party key of these terms"
+      }
+     }
+    },
+    "bob_on_mainnet": {
+     "encrypted": true,
+     "decrypted": false,
+     "protocol": "valun-private/1",
+     "description": null,
+     "deliverable_spec": null,
+     "errors": {
+      "description": {
+       "code": "wrong_network",
+       "message": "the envelope is for the network valun-testnet-1, not valun-mainnet-1"
+      },
+      "deliverable_spec": {
+       "code": "wrong_network",
+       "message": "the envelope is for the network valun-testnet-1, not valun-mainnet-1"
+      }
+     }
+    },
+    "bob_without_key": {
+     "encrypted": true,
+     "decrypted": false,
+     "protocol": "valun-private/1",
+     "description": null,
+     "deliverable_spec": null,
+     "errors": {
+      "description": {
+       "code": "no_key",
+       "message": "there is no secret key to open private fields with"
+      },
+      "deliverable_spec": {
+       "code": "no_key",
+       "message": "there is no secret key to open private fields with"
+      }
+     }
+    }
+   },
+   "plaintext_view_for_bob": {
+    "id": "vd_0123456789abcdef",
+    "status": "open",
+    "current": {
+     "version": 1,
+     "by": "vp_a1a1a1a1a1a1",
+     "terms_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+     "terms": {
+      "network": "valun-testnet-1",
+      "payer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "pubkey": "033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5"
+      },
+      "payee": {
+       "id": "vp_b0b0b0b0b0b0",
+       "pubkey": "033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866"
+      },
+      "service": {
+       "title": "Paper summary",
+       "description": "Summarise the attached paper in 300-400 words.",
+       "deliverable": "valun-private/1:valun-testnet-1:033419154e5c3259d6bd548f422e7908757fc216f6dd40030fdf8dfeba5c23b9f5:033784c5e240e3fb6af97b86bbd2b252614ff08e73ba1740b2b2a9afefb9c92866:description:9b41bdf20f93dd23f7c7b833e9ea559f685415159a3e5321:ewnhcvMnAPyJ_LALgW59KHbXCJl5a9otM1ATSf32c6vfvAQHRqhBckimm053LA:c60d5c23c68b036cfc7f6d31925d28844c40112b1eaa3d6a2b43d1197b4c68a9"
+      }
+     }
+    }
+   }
+  }
+ ]
+}

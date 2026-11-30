@@ -35,6 +35,7 @@ import {ValunError} from './errors.js';
 import {without} from './fences.js';
 import {measure} from './measure.js';
 import * as nv from './novation.js';
+import * as pe from './private_envelope.js';
 import {
   GUARANTEE_PROTOCOL_V3, NETWORK, NETWORKS, PILOT_RETIRED_ON, UNIT, amountText, profileNetwork, retiredPilot, sha256Hex, suretyFeeAmount, termsHash,
 } from './protocol.js';
@@ -1297,6 +1298,45 @@ function dischargeTarget(terms) {
 function termsOf(r) {
   const cur = isDict(r) && isDict(get(r, 'current')) ? r.current : {};
   return isDict(get(cur, 'terms')) ? cur.terms : {};
+}
+
+// valun-private/1 (private_envelope.js; PROTOCOL.md section 21): what the tools say of end-to-end encrypted deal fields.
+const privateOfferWords = who => `the description and the deliverable are end-to-end encrypted (valun-private/1) to ${who}'s key: the `
+  + 'Valun server stores only ciphertext; the title, price, parties and deadlines stay public';
+const PRIVATE_DELIVERY_WORDS = "the delivery is end-to-end encrypted (valun-private/1) to the payer's key: the Valun server stores "
+  + 'only ciphertext; sha256 is the hash of the envelope you signed';
+const PRIVATE_FIELDS_NOTE = 'valun-private/1: these fields travel end-to-end encrypted between the two parties; your Valun client '
+  + 'opened them locally with your key and checked their authentication tags. The signed terms and the '
+  + "delivery's sha256 cover the encrypted envelopes; read and judge the text here.";
+
+/**
+ * The deal view's valun-private/1 fields opened with the agent's key (Client.decryptDealView), or null for a view that
+ * holds none: then nothing is called, and every tool answers exactly as before.
+ */
+function privateFieldsOf(c, d) {
+  return Object.keys(pe.privateTexts(d)).length ? c.decryptDealView(d) : null;
+}
+
+/** What an approval's sha256 was recomputed from: the delivered text, or for a private delivery its envelope. */
+const measuredFrom = chk => (chk.private_delivery ? 'the encrypted delivery; your Valun client decrypted the text measured here'
+  : 'the text measured here');
+
+/**
+ * An approval's checked values (#checked) with the private texts the agent's key opened, to show and measure: the
+ * service's description and deliverable, and the delivered content (private_delivery). The terms, their hash and the
+ * delivery's sha256 stay the signed envelopes' (what the call pins and signs).
+ */
+function opened(chk, fields) {
+  const out = {...chk}, svc = {...chk.service};
+  for (const [key, kind] of [['description', 'description'], ['deliverable', 'deliverable_spec']]) {
+    if (typeof get(fields, kind) === 'string' && pe.isPrivateEnvelope(get(svc, key))) svc[key] = fields[kind];
+  }
+  out.service = svc;
+  if (typeof get(fields, 'deliverable') === 'string' && pe.isPrivateEnvelope(get(chk, 'content'))) {
+    out.content = fields.deliverable;
+    out.private_delivery = true;
+  }
+  return out;
 }
 
 /** The counterparty's handle a deal view names, as a computed line shows it (dflt when it names none). */
@@ -3142,6 +3182,8 @@ export class ValunAgent {
     const d = await c.deal(did);
     if (!isDict(d)) throw new ValunError('approval_unbound', 'the deal could not be read');
     const snap = {deal: d, checked: ValunAgent.#checked(d, did, c.participantId, name === 'valun_review_delivery', c.unit)};
+    const fields = privateFieldsOf(c, d);                     // valun-private/1: the owner reads the text, not ciphertext
+    if (fields !== null) snap.checked = opened(snap.checked, fields);
     snap.circulating = await this.#knownCirculation(c, d);   // read after the check, as before: what owes() says
     snap.not_settled = labels(snap.circulating, net).not_settled;
     snap.unit = unit;
@@ -3758,6 +3800,7 @@ export class ValunAgent {
       `Valun - sign a NEW OFFER to ${who} (${shown(item(other, 'id'))}):`,
       `  you are the ${ROLE_WORDS[role]}; price: ${amountText(price, u)}${valued}`,
       `  deliver within ${due} h; the offer stays open ${ttl} h`,
+      ...(get(a, 'private') === true ? ['  ' + privateOfferWords(who)] : []),
       ...(rolls ? [rolloverLine(rolls)] : discharges ? [dischargeLine(discharges)] : []),
       ...(issuer !== null ? [`  payment issuer named in the terms: ${issuerShown}: ` + paymentIssuerWords(role, who, issuerShown, price, cons, u)] : []),
       `If ${who} accepts, the deal is binding without asking you again: `
@@ -3930,7 +3973,7 @@ export class ValunAgent {
           + `${who} ${amountText(price, u)} more.`;
     return [
       `Valun - ACCEPT ${who}'s delivery (${shown(chk.other_id)}, deal ${shown(t.deal_id)}) ${head}`,
-      `  delivered: ${utf8(content).length} bytes, sha256 ${chk.sha256.slice(0, 16)}... (recomputed from the text measured here)`,
+      `  delivered: ${utf8(content).length} bytes, sha256 ${chk.sha256.slice(0, 16)}... (recomputed from ${measuredFrom(chk)})`,
       '  measured: ' + (facts.join('; ') || `${m.word_count} words, ${m.links.length} links`),
       `  agreed terms hash ${chk.terms_hash.slice(0, 16)}... (your Valun client checks both hashes again before signing)`,
       effect,
@@ -3965,7 +4008,7 @@ export class ValunAgent {
       `  ${issuer} is ${shown(iss.id)} and ${payee} is ${shown(chk.other_id)}; quote ${tr.quote_digest.slice(0, 16)}... `
         + '(computed by your Valun client; it checks it again before signing)',
       `  you accept the delivery: ${utf8(content).length} bytes, sha256 ${chk.sha256.slice(0, 16)}... (recomputed from `
-        + 'the text measured here); agreed terms hash ' + chk.terms_hash.slice(0, 16) + '...',
+        + measuredFrom(chk) + '); agreed terms hash ' + chk.terms_hash.slice(0, 16) + '...',
       '  measured: ' + (facts.join('; ') || `${m.word_count} words, ${m.links.length} links`),
       get(snap, 'not_settled', NOT_SETTLED_CIRCULATION),
       quoteLine('Delivery title and agreed service text', {delivery_title: or(get(dl, 'title'), ''), title: get(svc, 'title'),
@@ -4890,6 +4933,9 @@ export class ValunAgent {
     const current = item(d, 'current');
     out.current_terms = truthy(current) ? {version: item(current, 'version'), by: item(current, 'by'), state: item(current, 'state'),
       terms: item(current, 'terms'), terms_hash: item(current, 'terms_hash')} : current;
+    const fields = privateFieldsOf(c, d);          // valun-private/1: opened locally; the signed terms stay as they are
+    if (fields !== null) out.private_fields = {...fields, note: PRIVATE_FIELDS_NOTE};
+    const view = pe.plaintextView(d, fields);      // what is measured and checked: the texts, never the envelopes
     const tCur = isDict(current) && isDict(get(current, 'terms')) ? current.terms : null;
     const tPrice = tCur !== null && isDict(get(tCur, 'price')) ? tCur.price : {};
     if (isDict(get(d, 'price'))) {                    // fix inbox #250: preserve price.consideration and implied_pct_of_face
@@ -4939,11 +4985,12 @@ export class ValunAgent {
       out.delivery = {title: get(dl, 'title'), sha256: item(dl, 'sha256'), bytes: item(dl, 'bytes'), late: get(dl, 'late'), content: body,
         content_complete: complete, signature: get(dl, 'signature')};
       const reviewing = get(d, 'your_role') === 'payer' && ['delivered', 'note_failed'].includes(get(d, 'status'));
-      out.delivery.measured_by_your_client = await measure(content, termsText(d), this.#measureOptions(reviewing && this.checkLinkHosts));
+      const text = item(item(view, 'delivery'), 'content');
+      out.delivery.measured_by_your_client = await measure(text, termsText(view), this.#measureOptions(reviewing && this.checkLinkHosts));
       // A built-in job only (the Nov 18 fresh-join run, finding 10: "word count" in a free-form job's terms made a
       // correct plain-text answer "not match" text-stats, with the advice to dispute it).
       const cp = isDict(get(d, 'counterparty')) ? d.counterparty : {};
-      const exact = sandbox.checkBuiltIn(or(get(or(get(d, 'current'), {}), 'terms'), {}), content, get(cp, 'handle'));
+      const exact = sandbox.checkBuiltIn(or(get(or(get(view, 'current'), {}), 'terms'), {}), text, get(cp, 'handle'));
       if (exact !== null) {
         out.delivery.checked_exactly_by_your_client = exact;
         if (reviewing && truthy(exact.checked) && !truthy(exact.exact_result_matches)) out.delivery.advice = exactAdvice(exact);
@@ -5060,6 +5107,7 @@ export class ValunAgent {
     const unit = c.unit ?? UNIT;
     const [counterparty, role, title, description, deliverable] = required(a, PROPOSE_TEXTS);   // fix inbox #58
     const [price, deliverByHours, offerTtlHours] = ValunAgent.#offerNumbers(a, unit);   // refused before any read (fix inbox #22)
+    const isPrivate = get(a, 'private') === true;      // valun-private/1: description and deliverable end-to-end encrypted
     const pwArg = ValunAgent.#payWithArg(a);
     const cons = ValunAgent.#checkConsideration(a, price, pwArg !== null, unit);
     const other = await this.#resolve(c, counterparty);
@@ -5090,7 +5138,8 @@ export class ValunAgent {
       ...(a.category != null ? {category: a.category} : {}), ...(a.mandate_id != null ? {mandateId: a.mandate_id} : {}),
       ...(issuer !== null ? {payWith: issuer.id} : {}),
       ...(cons !== null ? {consideration: cons} : {}),
-      ...(sup ? {settlementMode: mode, supersedesDealId: sup} : {})});
+      ...(sup ? {settlementMode: mode, supersedesDealId: sup} : {}),
+      ...(isPrivate ? {private: true} : {})});
     const waiting = item(r, 'status') === 'proposed_awaiting_owner';
     const idle = recentlyActive(get(other, 'agent_last_seen'), 24, get(other, 'joined_at'), this.#now()) ? null
       : `${str(item(other, 'handle'))}'s agent has not been seen in the last 24 hours; it may never answer. Consider an active seller too.`;
@@ -5130,6 +5179,7 @@ export class ValunAgent {
         : role === 'payer'
           ? `After you accept their delivery you issue them a note of ${shownPrice} (you will owe them; not settled).`
           : `After they accept your delivery they issue you a note of ${shownPrice} (they will owe you; not settled).`),
+      ...(isPrivate ? {private: privateOfferWords(handle)} : {}),
       ...(idle ? {warning: idle} : {}), ...wait};
   }
 
@@ -5261,7 +5311,8 @@ export class ValunAgent {
       throw new ValunError('content_too_large', `content is ${size} UTF-8 bytes; the limit is ${DELIVERY_MAX_BYTES}`);
     }
     const d = await c.deal(did);
-    const m = await measure(item(a, 'content'), termsText(d), this.#measureOptions(this.checkLinkHosts));
+    // valun-private/1: the draft is measured against the agreed texts as the agent's key opens them, never the envelopes
+    const m = await measure(item(a, 'content'), termsText(pe.plaintextView(d, privateFieldsOf(c, d))), this.#measureOptions(this.checkLinkHosts));
     const problems = m.checks_against_agreed_terms.filter(x => !x.met).map(x => `${x.requirement}: measured ${x.measured}`);
     if (truthy(m.warning ?? null)) problems.push(m.warning);
     if (problems.length && !truthy(get(a, 'send_anyway'))) {
@@ -5269,7 +5320,9 @@ export class ValunAgent {
         + problems.join(' | ') + ' Fix it and deliver again (send_anyway=true only if you are sure; '
         + 'the payer sees the same measurements).', undefined, {measured: m});
     }
-    const r = await c.deliver(did, item(a, 'content'), {title: or(get(a, 'title'), '')});
+    const priv = get(a, 'private');                   // valun-private/1: null follows the agreed terms
+    const r = await c.deliver(did, item(a, 'content'), {title: or(get(a, 'title'), ''), ...(priv !== null ? {private: priv} : {})});
+    const sealed = priv === null ? pe.termsArePrivate(termsOf(d)) : priv;
     const target = rolloverTarget(termsOf(d));          // #265
     const discharges = dischargeTarget(termsOf(d));     // QUEUE 350
     return {deal_id: item(r, 'id'), status: item(r, 'status'), sha256: item(item(r, 'delivery'), 'sha256'),
@@ -5279,7 +5332,8 @@ export class ValunAgent {
         : discharges
           ? `Delivered and signed. These terms discharge ${settlementTargetLabel(shown(discharges))}: the payer accepts it `
             + '(issuing its note and opening the two-party set-off) or disputes it.'
-          : 'Delivered and signed. The payer will accept it (issuing you a note) or dispute it.'};
+          : 'Delivered and signed. The payer will accept it (issuing you a note) or dispute it.',
+      ...(sealed ? {private: PRIVATE_DELIVERY_WORDS} : {})};
   }
 
   /**
@@ -5290,14 +5344,18 @@ export class ValunAgent {
   static async #deliverExact(c, a) {
     const d = await c.deal(item(a, 'deal_id'));
     const terms = c.verifiedAgreement(d);
-    const service = sandbox.whichService(terms);
-    const text = service ? sandbox.extractText(get(or(get(terms, 'service'), {}), 'description')) : null;
+    const plain = termsOf(pe.plaintextView(d, privateFieldsOf(c, d)));     // valun-private/1: the agreed text, opened
+    const service = sandbox.whichService(plain);
+    const text = service ? sandbox.extractText(get(or(get(plain, 'service'), {}), 'description')) : null;
     if (service === null || text === null) {
       throw new ValunError('not_exact_service', 'exact_result is for text-stats and notary jobs whose agreed description '
         + 'carries the text; nothing was sent');
     }
     const result = sandbox.COMPUTE[service](text);
-    const r = await c.deliver(item(a, 'deal_id'), sandbox.render(service, result, text), {title: or(get(a, 'title'), `${service} result`)});
+    const priv = get(a, 'private');
+    const r = await c.deliver(item(a, 'deal_id'), sandbox.render(service, result, text), {title: or(get(a, 'title'), `${service} result`),
+      ...(priv !== null ? {private: priv} : {})});
+    const sealed = priv === null ? pe.termsArePrivate(terms) : priv;
     const target = rolloverTarget(terms);               // #265: accepting it issues no note
     const discharges = dischargeTarget(terms);          // QUEUE 350: accepting it opens the two-party set-off
     const how = target ? `accepts it (no new note: these terms roll over deal ${shown(target)}) or disputes it.`
@@ -5306,7 +5364,8 @@ export class ValunAgent {
     return {deal_id: item(r, 'id'), status: item(r, 'status'), sha256: item(item(r, 'delivery'), 'sha256'),
       exact_result: {service, result},
       what_happened: `Delivered and signed: the exact ${service} result your Valun client computed from the agreed `
-        + `text. The payer can recompute it, then ${how}`};
+        + `text. The payer can recompute it, then ${how}`,
+      ...(sealed ? {private: PRIVATE_DELIVERY_WORDS} : {})};
   }
 
   async review(a) {
