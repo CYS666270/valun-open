@@ -30,6 +30,10 @@ import {novationTimestamp} from './novation.mjs';
 import {TRANSFER_MS} from './caps.mjs';
 import {syncOriginLotRedemptions} from './lots.mjs';
 import {NETWORK} from './units.mjs';
+// valun-mandate/1 (fix inbox #54): an owner that honored a call on its mandate cover takes over the part it paid for the
+// same way. mandate-pilot.mjs gives such a call as a guarantee and its call ({g, c}: g.mandate true, g.id the mandate,
+// g.issuer the agent, g.backer the owner); its transfers name {mandate_id, call_id, amount}. Used only inside functions.
+import {subrogationCallOf, honoredForSubrogation} from './mandate-pilot.mjs';
 
 // A subrogation collects signatures for at most this long, and never past its T + this: the clients sign a consent
 // whose T is at most 55 minutes old (CONSENT_WINDOW_MS), the tracker one at most an hour old.
@@ -196,7 +200,7 @@ export async function proposeSubrogation(pilot, g, c, {wait = true} = {}) {
   const t = {id: 'vt_' + crypto.randomBytes(8).toString('hex'), kind: 'transfer', deal_id: null, state: 'collecting', attempt: mine.length + 1, regenerated_from: null,
     created_at: iso(now), expires_at: iso(Math.min(now + SUBROGATION_TTL_MS, T + SUBROGATION_TTL_MS)), updated_at: iso(now),
     network: NETWORK, tracker_nft_id: pilot.basis.nft, denomination: pilot.basis.denomination, timestamp: T, amount: H, quote_digest: null,
-    subrogation: {guarantee_id: g.id, call_id: c.id, amount: H},
+    subrogation: g.mandate ? {mandate_id: g.id, call_id: c.id, amount: H} : {guarantee_id: g.id, call_id: c.id, amount: H},
     issuer: {id: I.id, pubkey: I.pubkey}, payer: {id: C.id, pubkey: C.pubkey}, payee: {id: G.id, pubkey: G.pubkey},
     from_edge: {edge: fromEdge, before: from, new_total: from.total - H, revision: 1},
     to_edge: {edge: toEdge, before: to, new_total: (to?.total ?? 0) + H, revision: 1},
@@ -220,6 +224,12 @@ export async function proposeSubrogations(pilot, p = null) {
   try {
     if (!pilot.circulating || !pilot.guarantees) return [];
     const now = pilot.now(), tried = (pilot.subrogationTried ??= new Map()), due = [];
+    for (const {g, c} of pilot.mandates ? honoredForSubrogation(pilot) : []) {
+      if (p && roleIn(pilot, g, c, p.id) === null) continue;
+      if (now - (tried.get(c.id) ?? -Infinity) < SUBROGATION_RETRY_MS) continue;
+      if (subrogationBlock(pilot, g, c)) continue;
+      due.push({g, c});
+    }
     for (const g of pilot.guarantees.list()) {
       if (p && p.id !== g.issuer && p.id !== g.backer && !g.calls.some(c => pilot.guarantees.callHolder(g, c) === p.id)) continue;
       for (const c of g.calls) {
@@ -253,6 +263,11 @@ export async function proposeAfterHonor(pilot, g, c) {
 
 // The call a subrogation transfer moves, while it is still to be moved as the transfer moves it: {g, c} or null.
 export function dueCall(pilot, t) {
+  if (t.subrogation?.mandate_id) {
+    const x = subrogationCallOf(pilot, t.subrogation.call_id);
+    return x && x.g.id === t.subrogation.mandate_id && x.c.state === 'honored' && unsubrogated(x.c) === t.amount && x.c.holder === t.payer.id && x.g.backer === t.payee.id
+      && x.g.issuer === t.issuer.id ? x : null;
+  }
   const g = pilot.s.guarantees?.[t.subrogation?.guarantee_id], c = g?.calls.find(x => x.id === t.subrogation.call_id);
   return c && c.state === 'honored' && unsubrogated(c) === t.amount && pilot.guarantees.callHolder(g, c) === t.payer.id && g.backer === t.payee.id
     && g.issuer === t.issuer.id ? {g, c} : null;
@@ -287,6 +302,12 @@ export async function subrogationApplyBlock(pilot, t) {
 // three parties with the keys this transfer names, and, for the holder and the backer, the backer's honor note (its
 // state as the backer signed it) for their clients to verify offline with the guarantee they read (GET /guarantees/{id}).
 export function subrogationContext(pilot, t, role) {
+  if (t.subrogation.mandate_id) {
+    const x = subrogationCallOf(pilot, t.subrogation.call_id), n = x?.c.note;
+    return {mandate_id: t.subrogation.mandate_id, call_id: t.subrogation.call_id, amount: t.amount,
+      backer: {id: t.payee.id, pubkey: t.payee.pubkey}, issuer: {id: t.issuer.id, pubkey: t.issuer.pubkey}, holder: {id: t.payer.id, pubkey: t.payer.pubkey},
+      ...(role !== 'issuer' && n ? {honor_note: {total: n.total, timestamp: n.timestamp, signature: n.signature}} : {})};
+  }
   const g = pilot.s.guarantees?.[t.subrogation.guarantee_id], c = g?.calls.find(x => x.id === t.subrogation.call_id);
   const n = c?.note;
   return {guarantee_id: t.subrogation.guarantee_id, call_id: t.subrogation.call_id, amount: t.amount,
@@ -297,6 +318,12 @@ export function subrogationContext(pilot, t, role) {
 // The tracker applied subrogation t (Pilot.transferApplied, which saves): its call records what moved to the backer.
 // The journal entries the caller wrote moved the call's lot units (lots.mjs consumeSubrogationLots) before this.
 export function subrogationApplied(pilot, t) {
+  if (t.subrogation.mandate_id) {
+    if (!pilot.mandates?.syncSubrogated(t.subrogation.call_id, t.amount, {transferId: t.id, at: t.applied_at ?? null}))
+      pilot.log?.(`Pilot: ALARM: subrogation ${t.id} applied, but its mandate call ${t.subrogation.call_id} is not on record as honored`);
+    pilot.store.audit({type: 'mandate.subrogated', mandate: t.subrogation.mandate_id, call: t.subrogation.call_id, transfer: t.id, amount: t.amount});
+    return;
+  }
   const g = pilot.s.guarantees?.[t.subrogation.guarantee_id], c = g?.calls.find(x => x.id === t.subrogation.call_id);
   if (!c) { pilot.log?.(`Pilot: ALARM: subrogation ${t.id} applied, but its guarantee call ${t.subrogation.call_id} is not on record`); return; }
   c.subrogated_amount = subrogatedOf(c) + t.amount;

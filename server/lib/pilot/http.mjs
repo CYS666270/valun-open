@@ -13,9 +13,10 @@ import {wholeOf, outstandingOf, ratioOf, isTokenReserve, RESERVE_READ_MS} from '
 import {loopsOf, loopsBefore, loopOf, memberRecords, LOOP_ID_RE, renderLoopPage, renderLoopNotFound} from './loops.mjs';
 import {AnchorWatch, CHECK_INTERVAL_S, DAILY_TRACKER_SIGNATURES, blockWait, boxWindows, chainUpdates, confirmedUpdates, creatingTx, dailyCap, explorerStatus, isAnchored, loopAnchor, nodeTip, nodeTipStatus, novationFreshness, trackerBoxUpdates} from './anchors.mjs';
 import {AGENT_HANDLE_RE, agentPageShown, agentView, pageHandles, renderAgentPage, renderAgentNotFound} from './agents.mjs';
-import {assertCardPublic, backerShown, budgetCard, budgetCardProof, cardPublic, checkPayer, dealUnderReview, findPayee, parseAmount, parseCardProof, parseDeliverBy, parsePath, roomOf} from './card.mjs';
+import {assertCardPublic, backerShown, budgetCard, budgetCardProof, cardPublic, checkPayer, dealUnderReview, findPayee, parseAmount, parseCardProof, parseCategory, parseDeliverBy, parsePath, roomOf} from './card.mjs';
 import {assertBackerPublic, backerView, renderBackerPage, renderBackerNotFound} from './backer.mjs';
 import {withUnitNeutralNames as unitNeutral} from './amount-names.mjs';
+import {recordMandate, revokeMandate, mandateView, callCover, honorTemplate, honorCall, participantFields, meFields, mandatesInfo} from './mandate-pilot.mjs';
 import {ENVIRONMENT, LOCAL, LOCAL_NOTE} from '../environment.mjs';
 import {trackerPin, trackerProbe} from '../basis.mjs';
 import {TRACKER_SHA256_TR20} from './pins.mjs';
@@ -384,6 +385,8 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     return send(res, r.status, r.body);
   };
   const publicOf = x => pilot.publicParticipant(x);
+  // valun-mandate/1 (fix inbox #54): its routes and the fields it adds to views, from mode bound up (mode off: v15's).
+  const mandatesOn = () => !!pilot.mandates && pilot.mode !== 'off';
   const bearer = req => (/^Bearer\s+(\S+)$/i.exec(req.headers.authorization || '') || [])[1] || null;
   // A HEAD sent with a token where the token would be checked (fix inbox #142): 405, never authenticated. `allow`: the
   // methods that take the token there. A HEAD gets no body, so the status and Allow say it; the body says it too.
@@ -477,6 +480,9 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         statements: sources(statements),
         participants: Object.values(pilot.s.participants).filter(x => x.status === 'active').length,
         ...(mode !== 'off' ? {features: featuresFor(mode), novation: NOVATION_INFO, circulation_statements: sources(circulationStatements)} : {}),
+        // valun-mandate/1 (fix inbox #54): the server's record key, which a verifier pins (verifyMandateOffline), and the
+        // protocol's statements, bounds and routes; from mode bound up, as the features that list mandates/1.
+        ...(mode !== 'off' && pilot.mandates ? {mandate_record_pubkey: pilot.mandates.serverKey.pubkey, mandates: mandatesInfo(pilot, sources)} : {}),
         // Guarantees (fix inbox #18; modes sandbox and on): the protocol, its bounds and the statements each party signs;
         // with a chain, what a /3 shared_reserve's collateral_ref must name (surety.mjs).
         ...(mode === 'sandbox' || mode === 'on' ? {guarantees: {...GUARANTEE_INFO, ...suretyInfo(pilot)}, guarantee_statements: sources(guaranteeStatements), tab_statements: TAB_INFO} : {}),
@@ -591,10 +597,17 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         return directoryOrder(pilot, Object.values(pilot.s.participants).filter(x => all || !x.unlisted)).map(x => pilot.directoryRecord(x, now));
       });
     }
+    // With mandates (valun-mandate/1, fix inbox #54; from mode bound up, as /info lists them: in mode off the answers are
+    // v15's) the record also says whom the participant acts for under its active mandate, and which mandate that is (null
+    // and null otherwise).
     if (R && (m = /^\/participants\/(vp_[0-9a-f]{12})$/.exec(p))) {
       const x = pilot.participant(m[1]);
-      return sendCached(res, send, `participant:${x.id}`, async () => ({...pilot.directoryRecord(x), public_position: unitNeutral(await settledNow(x, await pilot.publicPosition(x)))}));
+      return sendCached(res, send, `participant:${x.id}`, async () => ({...pilot.directoryRecord(x), ...(mandatesOn() ? participantFields(pilot, x) : {}),
+        public_position: unitNeutral(await settledNow(x, await pilot.publicPosition(x)))}));
     }
+    // A mandate (valun-mandate/1, fix inbox #54) is a public credential: anyone reads it, its status and its room, under
+    // the read budget of every public read (not cached: its room is read now).
+    if (R && mandatesOn() && (m = /^\/mandates\/(vm_[0-9a-f]{64})$/.exec(p))) return send(res, 200, await mandateView(pilot, m[1]));
     // The budget card and its check (lib/pilot/card.mjs), once the agent's owner published it (mandate public_card);
     // otherwise 404 card_not_public. Cached as the other public reads are: a check is keyed by its payee, amount and path,
     // which are checked first (400 invalid_field, 404 not_found). Fix inbox #87: the payee's own check (its token) is
@@ -604,13 +617,15 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     // card.mjs budgetCardProof), cached apart; without proof= it is as it was.
     if (R && (m = /^\/participants\/(vp_[0-9a-f]{12})\/(card|check)$/.exec(p))) {
       const x = pilot.participant(m[1]);
-      if (m[2] === 'card' || !bearer(req)) assertCardPublic(x);
+      if (m[2] === 'card' || !bearer(req)) assertCardPublic(x, pilot);
       if (m[2] === 'card' && parseCardProof(url.searchParams)) return sendCached(res, send, `card-proof:${x.id}`, () => budgetCardProof(pilot, x));
       if (m[2] === 'card') return sendCached(res, send, `card:${x.id}`, () => budgetCard(pilot, x));
       const amount = parseAmount(url.searchParams.get('amount'), pilot.unit), payee = findPayee(pilot, url.searchParams.get('payee'), x);
       // path=payer_proposes|payee_proposes: who would propose the new deal (the payer when not given); the payer's open-offer
       // limit binds only when it proposes.
       const path = parsePath(url.searchParams.get('path'));
+      // category= (valun-mandate/1, fix inbox #54): a new deal's category, for a payer whose signed mandate scopes them.
+      const category = parseCategory(url.searchParams.get('category'));
       // The payee's cover and its own side of the step (payee_side) are its own business: shown only to a check sent with
       // the payee's token (agent or owner), and such an answer is never cached; everyone else gets the cached public
       // answer, with cover.covered null and no payee_side. A check sent with the payee's agent token is a request of its
@@ -618,20 +633,20 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
       // answers on that state. So a HEAD sent with a token is refused here, never authenticated.
       if (H && bearer(req)) return headRefused(res, send, 'GET');
       const asker = bearer(req) ? pilot.authenticate(bearer(req), {features: req.headers['x-valun-features']}) : null, ownCheck = asker?.p?.id === payee.id;
-      if (!ownCheck) assertCardPublic(x);
+      if (!ownCheck) assertCardPublic(x, pilot);
       // Fix inbox #60: deal=vd_... names the offer the payee is deciding on, so the check counts it once, as accepting it
       // does. It is the payee's business: answered only to a check sent with the payee's token, never cached. So is
       // deliver_by=, the delivery time of a new deal the payee's own side counts guarantees for.
       const dealRaw = url.searchParams.get('deal'), deliverRaw = url.searchParams.get('deliver_by');
       if (dealRaw !== null) {
         if (!ownCheck) throw new PilotError('not_payee', 'deal= is answered only to the payee: send the check with the payee\'s agent or owner token', 403);
-        if (path !== null || deliverRaw !== null) throw new PilotError('invalid_field', 'path and deliver_by are for a new deal: the deal named with deal= has its own proposer and deliver_by');
+        if (path !== null || deliverRaw !== null || category !== null) throw new PilotError('invalid_field', 'path, deliver_by and category are for a new deal: the deal named with deal= has its own proposer, deliver_by and category');
         const deal = dealUnderReview(pilot, dealRaw, {payer: x, payee, amount});
         return send(res, 200, await checkPayer(pilot, x, {amount, payee, showCover: true, deal}));
       }
       if (deliverRaw !== null && !ownCheck) throw new PilotError('not_payee', 'deliver_by= is answered only to the payee: send the check with the payee\'s agent or owner token', 403);
-      if (ownCheck) return send(res, 200, await checkPayer(pilot, x, {amount, payee, showCover: true, path, deliverBy: parseDeliverBy(pilot, deliverRaw)}));
-      return sendCached(res, send, `check:${x.id}:${payee.id}:${amount}:${path ?? ''}`, () => checkPayer(pilot, x, {amount, payee, path}));
+      if (ownCheck) return send(res, 200, await checkPayer(pilot, x, {amount, payee, showCover: true, path, deliverBy: parseDeliverBy(pilot, deliverRaw), category}));
+      return sendCached(res, send, `check:${x.id}:${payee.id}:${amount}:${path ?? ''}:${category ?? ''}`, () => checkPayer(pilot, x, {amount, payee, path, category}));
     }
     // The backer view (fix inbox #93, lib/pilot/backer.mjs): a backer's underwriting record, for a participant with an
     // agent page that published its budget card or gave a guarantee that was accepted; otherwise 404 backer_not_public.
@@ -894,6 +909,9 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     // public_card: whether the owner published the budget card (lib/pilot/card.mjs). room (fix inbox #54 item 7): what the
     // agent owes and has committed as a payer, and what is left under max_issue_outstanding, counted as checkMandate
     // counts it (the card's room).
+    // signed_mandate, mandate_status and mandate_room (valun-mandate/1, fix inbox #54): the agent's current signed
+    // mandate (the envelope as it verifies offline), its status and its room as the mandate book counts it
+    // (outstanding.room_left, reserved_by_offers, per_period, lifetime, cover); null for an agent with none.
     if (G && p === '/me') {
       const ledger = await pilot.ledger();
       await pilot.guarantees?.settle?.(ledger);
@@ -905,7 +923,22 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
           ? 'agent token: may read this participant\'s deals and act within the owner\'s mandate; commitments above approve_above wait for the owner'
           : 'owner token: may change the mandate, decide approvals, revoke the agent and rotate this owner token',
         ...(sandboxTour ? {sandbox_tour: sandboxTour} : {}),
+        ...(mandatesOn() ? await meFields(pilot, me, ledger) : {}),
         ...circulationKeys()});
+    }
+    // valun-mandate/1 (fix inbox #54; lib/pilot/mandate-pilot.mjs). Recording and revoking: the owner's participant or
+    // the agent's (either one's token; the agent's owner token too): what authorizes them is the signatures in the body.
+    // A call on the owner cover: the creditor's agent (its key signs it). The honor's template and the honor: the
+    // owner's agent (its key signs the note). From mode bound up (in mode off these routes do not exist).
+    if (mandatesOn()) {
+      if (P && p === '/mandates') return send(res, 201, await recordMandate(pilot, who, await readJson(req)));
+      if (P && (m = /^\/mandates\/(vm_[0-9a-f]{64})\/revoke$/.exec(p))) return send(res, 200, await revokeMandate(pilot, who, m[1], await readJson(req)));
+      if (P && (m = /^\/mandates\/(vm_[0-9a-f]{64})\/calls$/.exec(p))) return send(res, 201, await callCover(pilot, who, m[1], await readJson(req)));
+      if (G && (m = /^\/mandates\/(vm_[0-9a-f]{64})\/calls\/(vmc_[0-9a-f]{16})\/note-template$/.exec(p))) {
+        const q = url.searchParams;
+        return send(res, 200, await honorTemplate(pilot, who, m[1], m[2], {prior: q.get('prior') === '1', bound: q.get('bound') === '1'}));
+      }
+      if (P && (m = /^\/mandates\/(vm_[0-9a-f]{64})\/calls\/(vmc_[0-9a-f]{16})\/honor$/.exec(p))) return send(res, 200, await honorCall(pilot, who, m[1], m[2], await readJson(req)));
     }
     // Fix inbox #119: O(1)-byte status check (reads only the sandbox-exact -> sandbox-mallory pair when needed, never the full ledger).
     // position.owed_to_backers (fix inbox #139) reads only the pairs whose creditor backers paid for the caller's debt.
@@ -1061,7 +1094,7 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     const r = await cachedRead(`agent-page:${x.id}`, async () => {
       let pos = null, card = null;
       try { pos = await pilot.publicPosition(x); } catch { pos = null; }   // the page still shows, without the record
-      if (cardPublic(x)) { try { card = await budgetCard(pilot, x); } catch { card = null; } }   // and without the card
+      if (cardPublic(x, pilot)) { try { card = await budgetCard(pilot, x); } catch { card = null; } }   // and without the card
       const loops = loopsOf(pilot.s.setoffs, pilot.s.participants, publicOf);
       // A counterparty or a vouch is linked only to a page this server shows (pageHandles; fix inbox #141). Its loops
       // are cleared, and committed once a tracker box commits them, as their cards say (nettingOf).

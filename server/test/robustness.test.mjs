@@ -681,7 +681,7 @@ test('bound notes (tracker v3, mode bound): the template ends in 997 ms and carr
   if (needsV3(t)) return;
   assert.equal(boundPilot.mode, 'bound', JSON.stringify(boundLog)); assert.deepEqual(boundLog, []);
   await onBound(async () => {
-    assert.deepEqual(ok(await call('GET', '/info')).features, ['bound_notes/1']);
+    assert.deepEqual(ok(await call('GET', '/info')).features, ['bound_notes/1', 'mandates/1']);
     const X = await newParticipant('rb-bound-x'), Y = await newParticipant('rb-bound-y');
     let expected = 0;
     for (const price of [2, 3]) {

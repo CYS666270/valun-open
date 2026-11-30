@@ -394,8 +394,8 @@ test('the deal counts split: notes_issued_as_payer and notes_received (the welco
 
 test('HTTP: /info lists guarantees/1 and the statements; the routes take agent tokens; owners cannot sign; the inbox shows offers to answer', async () => {
   const w = await world(), {pilot, A, B, C} = w;
-  assert.deepEqual(featuresFor('on'), ['bound_notes/1', 'circulation/1', 'guarantees/1']);
-  assert.deepEqual(featuresFor('bound'), ['bound_notes/1']);
+  assert.deepEqual(featuresFor('on'), ['bound_notes/1', 'circulation/1', 'guarantees/1', 'mandates/1']);
+  assert.deepEqual(featuresFor('bound'), ['bound_notes/1', 'mandates/1']);
   const routes = createPilotRoutes({pilot, cfg: {pilotRateLimitPerMinute: 100000, publicCacheMs: 0}});
   const server = http.createServer(createHandler({service: {}, mcp: {}, cfg: {}, publicDir: path.join(root, 'public'), pilotRoutes: routes}));
   await new Promise(r => server.listen(0, '127.0.0.1', r));

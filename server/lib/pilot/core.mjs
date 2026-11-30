@@ -25,6 +25,11 @@ import {SHIELD_FIELDS, SHIELD_DEFAULTS, SHIELD_KINDS, isShieldField, shieldValue
 // Guarantees (fix inbox #18; lib/pilot/guarantees.mjs). guarantees.mjs imports PilotError and helpers from this module
 // and uses them only inside functions, so the import cycle is safe (as with novation.mjs).
 import {GuaranteeBook, guaranteeStatements} from './guarantees.mjs';
+// valun-mandate/1 (fix inbox #54; Wave 26): the book and its wiring; both import this module and use what they import
+// from it only inside functions.
+import {MANDATE_ID_RE, CATEGORY_RE} from './mandates.mjs';
+import {loadRecordKey, createMandateBook, offerStep as mandateOfferStep, acceptStep as mandateAcceptStep,
+  dealFields as mandateDealFields, issuingOn as mandateHonorIssuingOn, recoverHonors as recoverMandateHonors} from './mandate-pilot.mjs';
 // Subrogation (fix inbox #139): the transfer that moves what a backer paid for to the backer (lib/pilot/subrogation.mjs,
 // which imports PilotError from here and uses it only inside functions, so the import cycle is safe).
 import {proposeSubrogations, subrogationRoleCheck, subrogationApplyBlock, subrogationApplied, subrogationContext, liveSubrogationsOn, unsubrogated, subrogationView} from './subrogation.mjs';
@@ -574,7 +579,7 @@ export class Pilot {
   // a local server's settings may change them: lib/pilot/limits.mjs).
   constructor({store, basis, unitLabel = UNIT, now = () => Date.now(), openSandbox = false, openNetwork = false,
     circulation = 'off', trackerCaps = undefined, trackerSha256 = null, trackerPins = TRACKER_SHA256_PINS, log = m => console.warn(m),
-    unclaimedJoinTtlMs = UNCLAIMED_JOIN_TTL_MS, joinLimits = SANDBOX_JOIN_LIMITS}) {
+    unclaimedJoinTtlMs = UNCLAIMED_JOIN_TTL_MS, joinLimits = SANDBOX_JOIN_LIMITS, mandateEnv = null}) {
     this.store = store; this.basis = basis; this.unit = unitLabel; this.now = now;
     this.unclaimedJoinTtlMs = Number.isSafeInteger(unclaimedJoinTtlMs) && unclaimedJoinTtlMs >= 0 ? unclaimedJoinTtlMs : UNCLAIMED_JOIN_TTL_MS;
     this.joinLimits = Object.freeze(joinLimitsOf(joinLimits));
@@ -603,6 +608,15 @@ export class Pilot {
     this.changeListeners = new Set();
     this.circulationConfig = {circulation, trackerCaps, trackerSha256, trackerPins};
     this.guarantees = new GuaranteeBook(this);   // fix inbox #18: s.guarantees, made on the first offer
+    // valun-mandate/1 (fix inbox #54): the server's record key (mandate-record-key.json beside the state, or
+    // MANDATE_RECORD_SECRET; lib/pilot/mandate-pilot.mjs loadRecordKey) and the book, loaded from s.mandates_v1. A
+    // tracker id that is not one (a stand-in of a test) leaves mandates off: no book, no routes.
+    this.mandates = null; this.mandateServerKey = null;
+    if (/^[0-9a-f]{64}$/.test(basis?.nft ?? '')) {
+      this.mandateServerKey = loadRecordKey(store, {env: mandateEnv ?? process.env}).key;
+      this.mandates = createMandateBook(this, this.mandateServerKey, {maxAmount: LIMIT_MAX});
+      this.mandatesSaved = this.mandates.changes;
+    }
     this.writesRefused = null;          // MIG-1 (release v16.1): {code, reason, since} while pilot writes are refused (writeRefusal)
     this.migrate();
     this.constructed = true;
@@ -740,7 +754,12 @@ export class Pilot {
   outsideLock(fn) { return this.lockScope.exit(() => this.reserveScope.exit(fn)); }
   // Journal entries written since the last save reach pilot-edge-log.jsonl right after the state that holds them.
   // Every save bumps `generation`: the public read cache (lib/pilot/http.mjs) serves an entry only while it is unchanged.
-  save() { this.recentSandboxJoins(); this.store.save(); flushEdgeLog(this); this.generation = (this.generation ?? 0) + 1; }
+  // The mandate book is written into the state (s.mandates_v1) when it changed since the last save (MandateBook.changes),
+  // so it is saved with the deals it follows, in the same file write.
+  save() {
+    if (this.mandates && this.mandates.changes !== this.mandatesSaved) { this.s.mandates_v1 = this.mandates.toJSON(); this.mandatesSaved = this.mandates.changes; }
+    this.recentSandboxJoins(); this.store.save(); flushEdgeLog(this); this.generation = (this.generation ?? 0) + 1;
+  }
 
   // ---------- identities & credentials ----------
   // `persist: false` (joinSandbox's own one-use invite) keeps the invite in memory only: the join that uses it saves it,
@@ -2010,7 +2029,11 @@ export class Pilot {
       .filter(t => t.id !== excludeTransferId && !t.subrogation && LIVE_TRANSFER.has(t.state) && t.payee.id === p.id && t.issuer.id === counterpartyId).reduce((a, t) => a + t.amount, 0) : 0;
     const guaranteed = !this.guarantees ? 0 : asRole === 'payer' ? this.guarantees.backerObligation(p, {excludeGuaranteeId, ledger})
       : this.guarantees.contingentClaims(p, {backerId: counterpartyId, excludeGuaranteeId, ledger});
-    return {tracker, committed, reserved, ...(pendingIn ? {pending_in: pendingIn} : {}), ...(guaranteed ? {guaranteed} : {}), total: tracker + committed + reserved + pendingIn + guaranteed};
+    // valun-mandate/1 (fix inbox #54): what p may still have to pay under the owner covers it gave its agents (bound to
+    // their creditors and not honored yet), as a backer's guarantee caps count in what it owes.
+    const ownerCover = asRole === 'payer' && this.mandates ? this.mandates.ownerObligation(p.id) : 0;
+    return {tracker, committed, reserved, ...(pendingIn ? {pending_in: pendingIn} : {}), ...(guaranteed ? {guaranteed} : {}), ...(ownerCover ? {owner_cover: ownerCover} : {}),
+      total: tracker + committed + reserved + pendingIn + guaranteed + ownerCover};
   }
   // What counts against p's max_issue_outstanding: its exposure as a payer, less what a sandbox agent owes participants
   // whose sandbox time has ended (dormant; circulating credit on, design §5.8, spec 18.15; null otherwise). `owed` is the
@@ -2128,7 +2151,7 @@ export class Pilot {
       // dormant_PC (owed_on_tracker is then the part that counts). Every other check is v15's.
       const {e, dormant, owed, total} = this.issueExposure(p, ledger, {excludeDealId, excludeGuaranteeId, views});
       checks.push({rule: 'max_issue_outstanding', owed_on_tracker: owed, ...(dormant === null ? {} : {dormant_PC: dormant}), committed: e.committed, reserved: e.reserved,
-        ...(e.guaranteed ? {guaranteed: e.guaranteed} : {}), this_deal: rollover ? 0 : price, ...(rollover ? {rollover: true} : {}), limit: m.max_issue_outstanding});
+        ...(e.guaranteed ? {guaranteed: e.guaranteed} : {}), ...(e.owner_cover ? {owner_cover: e.owner_cover} : {}), this_deal: rollover ? 0 : price, ...(rollover ? {rollover: true} : {}), limit: m.max_issue_outstanding});
       if (!rollover && total + price > m.max_issue_outstanding) fail('max_issue_outstanding', `issuing ${price} would bring this agent's outstanding credit to ${total + price}, above max_issue_outstanding ${m.max_issue_outstanding}`);
     } else {
       if (!m.may_accept_credit) fail('may_accept_credit', 'the owner has not allowed this agent to accept credit');
@@ -2309,7 +2332,7 @@ export class Pilot {
     const bad = m => { throw new PilotError('invalid_terms', m); };
     if (!t || typeof t !== 'object') bad('terms must be an object');
     const keys = ['protocol', 'network', 'tracker_nft_id', 'denomination', 'deal_id', 'version', 'prior_terms_hash', 'nonce', 'proposer', 'payer', 'payee',
-      'service', 'price', 'consideration', 'deliver_by', 'offer_expires_at', 'payment_issuer', 'settlement_mode', 'supersedes_deal_id'];
+      'service', 'price', 'consideration', 'deliver_by', 'offer_expires_at', 'payment_issuer', 'settlement_mode', 'supersedes_deal_id', 'mandate'];
     for (const k of Object.keys(t)) if (!keys.includes(k)) bad(`unknown terms field ${k}`);
     if (t.protocol !== PROTOCOL) bad(`protocol must be ${PROTOCOL}`);
     if (t.network !== NETWORK) bad(`network must be ${NETWORK}`);
@@ -2329,6 +2352,17 @@ export class Pilot {
     }
     if (t.payer.id === t.payee.id) bad('payer and payee must differ');
     if (proposer.id !== t.payer.id && proposer.id !== t.payee.id) bad('the proposer must be the payer or the payee');
+    // mandate (optional; valun-mandate/1, fix inbox #54): the payer's signed mandate the deal is made under, and the
+    // deal's category, signed into the terms so that the payee's acceptance commits to both. Terms without it are as
+    // before (the same fields, the same hash). Whether the payer must name it, and which, is the mandate book's
+    // (lib/pilot/mandate-pilot.mjs offerStep: a payer with a recorded mandate names its current one in every offer).
+    if (Object.hasOwn(t, 'mandate')) {
+      if (!this.mandates) bad('mandate: this server records no valun-mandate/1; leave it out');
+      const x = t.mandate;
+      if (!x || typeof x !== 'object' || Array.isArray(x) || Object.keys(x).sort().join() !== 'category,mandate_id') bad('mandate must be {mandate_id, category}');
+      if (typeof x.mandate_id !== 'string' || !MANDATE_ID_RE.test(x.mandate_id)) bad('mandate.mandate_id must be vm_ + 64 hex: the payer\'s valun-mandate/1');
+      if (x.category !== null && (typeof x.category !== 'string' || !CATEGORY_RE.test(x.category))) bad('mandate.category must be null or a category: lowercase letters, digits, _ and -, at most 32 characters, a letter or a digit first');
+    }
     // payment_issuer (optional; fix inbox #192/#196): the participant whose note the payer will pass to the payee by
     // transfer, signed into the terms, so the payee agrees to it before it works. Terms without it are as before (the
     // same fields, the same hash): the payer pays with its own note, or with any note it holds that the payee takes.
@@ -2522,6 +2556,9 @@ export class Pilot {
       await this.assertNamedIssuerHeld(t, {excludeDealId: t.deal_id});
       if (isRollover(t)) await assertRolloverTarget(this, t, {excludeDealId: t.deal_id});
       if (isDischarge(t)) await assertDischargeTarget(this, t, {excludeDealId: t.deal_id, proposing: true});
+      // valun-mandate/1 (fix inbox #54): a payer with a recorded mandate commits only under it; the last check, after
+      // which nothing can refuse the offer (the book holds its room from here).
+      await mandateOfferStep(this, p, t, h);
       const v = {v: 1, by: p.id, terms: t, terms_hash: h, signature, created_at: iso(this.now()), state: chk.needsOwner ? 'awaiting_owner' : 'open', mandate_check: chk,
         offered_at: chk.needsOwner ? null : iso(this.now())};
       const d = {id: t.deal_id, payer: t.payer.id, payee: t.payee.id, created_at: iso(this.now()), status: chk.needsOwner ? 'proposed_awaiting_owner' : 'open', versions: [v], history: []};
@@ -2551,6 +2588,10 @@ export class Pilot {
       await this.assertNamedIssuerHeld(t, {excludeDealId: d.id});
       if (isRollover(t)) await assertRolloverTarget(this, t, {excludeDealId: d.id});
       if (isDischarge(t)) await assertDischargeTarget(this, t, {excludeDealId: d.id, proposing: true});
+      // valun-mandate/1 (fix inbox #54): the counter-offer replaces the book's version of the offer (its room with it).
+      await mandateOfferStep(this, p, t, h, {replace: true});
+      this.sweep(d);
+      if (d.status !== 'open' || this.current(d) !== cur || cur.state !== 'open' || d.pending_counter) throw new PilotError('not_open', `deal is ${d.status}; only an open offer can be countered`, 409);
       const v = {v: t.version, by: p.id, terms: t, terms_hash: h, signature, created_at: iso(this.now()), state: chk.needsOwner ? 'awaiting_owner' : 'open', mandate_check: chk,
         offered_at: chk.needsOwner ? null : iso(this.now())};
       if (chk.needsOwner) { v.approval_id = this.approval(p, d, 'propose', v, chk).id; d.pending_counter = v; }
@@ -2563,8 +2604,11 @@ export class Pilot {
 
   // `settlement_mode` (optional; #265): what the acceptor means the terms to do; a rollover's payee must say it, and a
   // bilateral discharge's acceptor (QUEUE 350).
-  accept(p, id, {terms_hash, signature, settlement_mode}) {
+  // `min_cover` (optional; valun-mandate/1): the payee accepting an offer the payer made under its mandate requires at
+  // least this much of the owner's cover bound to the deal, or nothing is agreed (MandateBook.bindingFor).
+  accept(p, id, {terms_hash, signature, settlement_mode, min_cover: minCover}) {
     return this.serial(async () => {
+      if (minCover !== undefined && minCover !== null && !isInt(minCover, 0, Number.MAX_SAFE_INTEGER)) throw new PilotError('invalid_field', 'min_cover must be a whole number of at least 0');
       const d = this.sweep(this.partyDeal(id, p)), cur = this.current(d);
       if (d.status !== 'open' || cur.state !== 'open') throw new PilotError('not_open', `deal is ${d.status}; nothing to accept`, 409);
       if (cur.by === p.id) throw new PilotError('own_offer', 'you cannot accept your own offer', 409);
@@ -2582,9 +2626,13 @@ export class Pilot {
       if (isRollover(cur.terms)) await assertRolloverTarget(this, cur.terms, {excludeDealId: d.id});
       if (isDischarge(cur.terms)) await assertDischargeTarget(this, cur.terms, {excludeDealId: d.id});
       const pchk = await this.proposerStillAuthorized(d, cur);
+      // valun-mandate/1 (fix inbox #54): the payer's mandate, last: committed (and the owner cover bound) when the
+      // acceptance takes effect now, else checked only, and committed when the owners it waits for approve it.
+      await mandateAcceptStep(this, d, cur, p, {forms: !chk.needsOwner && !this.proposerMustConfirm(cur, pchk), minCover: minCover ?? 0});
       d.acceptance = {version: cur.v, by: p.id, terms_hash: cur.terms_hash, signature, at: iso(this.now()), mandate_check: chk, proposer_mandate_check: pchk, state: 'awaiting_owner'};
       this.event(d, p.id, 'accepted', {version: cur.v, terms_hash: cur.terms_hash, awaiting_owner: chk.needsOwner});
       if (chk.needsOwner) d.acceptance.approval_id = this.approval(p, d, 'accept', cur, chk).id;
+      if (minCover) d.acceptance.min_cover = minCover;              // the payee's minimum owner cover, for when it takes effect
       this.settleAcceptance(d, cur, pchk);              // agreed now, or held for the acceptor's and/or the proposer's owner
       this.save(); this.store.audit({type: 'deal.accepted', deal: d.id, by: p.id, terms_hash: cur.terms_hash});
       return this.dealView(d, p);
@@ -2807,6 +2855,13 @@ export class Pilot {
         if (isDischarge(v.terms)) await assertDischargeTarget(this, v.terms, {excludeDealId: d.id, proposing: a.kind === 'propose'});
         if (a.kind === 'accept') pchk = await this.proposerStillAuthorized(d, v);
         if (a.kind === 'confirm_offer') achk = await this.acceptorStillAuthorized(d, v);
+        // valun-mandate/1 (fix inbox #54): an acceptance that takes effect with this decision (no other owner left to
+        // decide; settleAcceptance) is committed under the payer's mandate now, the owner cover bound with it.
+        if (a.kind === 'accept' || a.kind === 'confirm_offer') {
+          const acc = d.acceptance;
+          const forms = a.kind === 'accept' ? !(acc.proposer_approval_id ? !v.owner_approval : this.proposerMustConfirm(v, pchk)) : !(acc.approval_id && !acc.owner_approval);
+          if (forms) await mandateAcceptStep(this, d, v, this.s.participants[acc.by], {forms: true, minCover: acc.min_cover ?? 0});
+        }
         // The lock serialises writes only: while the checks above awaited the tracker, a read that sweeps (a deal view,
         // /inbox, /owner) may have expired the offer or the held acceptance, voiding this approval. The deal is swept
         // again and must still wait for this decision, so an expired offer is never revived; otherwise 409 not_pending
@@ -2902,8 +2957,9 @@ export class Pilot {
       if (k.issuer === issuer && k.recipient === recipient)
         throw new PilotError('pair_busy', "another note for this key pair is being issued and the tracker has not confirmed it yet; a new note now could count it twice. Try again in 60 s.", 409, {retry_after_ms: PAIR_BUSY_RETRY_MS});
     }
-    // A backer's note honoring a guarantee call on this pair, being recorded (fix inbox #18), holds it the same way.
-    if (this.guarantees?.issuingOn(edgeKey(issuer, recipient)))
+    // A backer's note honoring a guarantee call on this pair, being recorded (fix inbox #18), holds it the same way; so
+    // does an owner's note honoring a call on its mandate cover (valun-mandate/1).
+    if (this.guarantees?.issuingOn(edgeKey(issuer, recipient)) || (this.mandates && mandateHonorIssuingOn(this, edgeKey(issuer, recipient))))
       throw new PilotError('pair_busy', "another note for this key pair is being issued and the tracker has not confirmed it yet; a new note now could count it twice. Try again in 60 s.", 409, {retry_after_ms: PAIR_BUSY_RETRY_MS});
   }
 
@@ -3287,6 +3343,8 @@ export class Pilot {
       const [entry] = appendEntries(this, [{kind: 'issue', ref: d.id, issuer_pubkey: issuer, recipient_pubkey: recipient, delta: d.agreement.terms.price.amount,
         total_after: Number(rb.amount_collected), timestamp: rb.timestamp, signature: rb.signature}]);
       d.journal_seq = entry.seq;
+      // valun-mandate/1 (fix inbox #54), in the same save: the agent owes the creditor the price under its mandate.
+      if (this.mandates?.syncNoteIssued(d.id) === 'unexpected') this.log?.(`Pilot: ALARM: mandate book: deal ${d.id}'s note is recorded, but the book never saw the deal agreed; it binds no owner cover`);
       // A bilateral discharge (QUEUE 350), in the same save: the set-off that cancels this note is now owed to it.
       const t = d.agreement.terms;
       if (isDischarge(t)) d.discharge = {original_deal_id: t.supersedes_deal_id, amount: t.price.amount, state: 'pending', setoffs: [], recorded_at: d.credit_note.recorded_at};
@@ -3314,6 +3372,8 @@ export class Pilot {
       for (const d of Object.values(this.s.deals)) if (d.status === 'issuing_note') { const st = (await this.submitNote(d, {recovering: true})).status; if (!refused || st !== 'issuing_note') out.push(st); }
       // Backers' notes for guarantee calls left issuing (fix inbox #18): '<vgc id>:<state>'.
       out.push(...await this.guarantees.recover({refused}));
+      // Owners' notes honoring calls on their mandate covers left issuing (valun-mandate/1): '<vmc id>:<state>'.
+      if (this.mandates) out.push(...await recoverMandateHonors(this));
       for (const t of Object.values(this.s.transfers || {})) {
         this.sweepTransfer(t);
         if (t.state === 'applying') { const st = (await this.recoverTransfer(t)).state; if (!refused || st !== 'applying') out.push(`${t.id}:${st}`); }
@@ -3758,8 +3818,11 @@ export class Pilot {
   // off or redeem it, or it would be paid twice for one debt. The tracker still records A's debt to C (it moves no note
   // without its issuer's signature), so A still owes it, until a subrogation (fix inbox #139, lib/pilot/subrogation.mjs)
   // that A, C and the backer sign moves it to the backer: then that call counts no more here, as C's claim falls by it.
+  // valun-mandate/1 (fix inbox #54): what owners paid the creditor under the covers they gave the issuer's mandates, and
+  // is still on the creditor's notes (MandateBook.paidOnPair), is held the same way.
   heldForBackers(issuerId, creditorId) {
-    return this.guarantees && issuerId && creditorId && issuerId !== creditorId ? this.guarantees.paidOnPair(issuerId, creditorId) : 0;
+    if (!issuerId || !creditorId || issuerId === creditorId) return 0;
+    return (this.guarantees ? this.guarantees.paidOnPair(issuerId, creditorId) : 0) + (this.mandates ? this.mandates.paidOnPair(issuerId, creditorId) : 0);
   }
   // Fix inbox #139: what of p's debts on the tracker is held for backers, the sum of what each creditor's
   // held_for_backers shows of them (from the tracker's rows, so never more than p owes): p still owes it, and that
@@ -5104,7 +5167,7 @@ export class Pilot {
     }
     this.save(); this.transferAudit(t, `transfer.${state}`, {code, ...(extra.tracker_status ? {tracker_status: extra.tracker_status} : {})});
     if (unresolved) this.log?.(t.subrogation
-      ? `Pilot: ALARM: subrogation ${t.id} (guarantee ${t.subrogation.guarantee_id}, call ${t.subrogation.call_id}) is ${state}: the read-back cannot decide whether it applied; no other subrogation of the call is opened, and the operator must look into it`
+      ? `Pilot: ALARM: subrogation ${t.id} (${t.subrogation.mandate_id ? `mandate ${t.subrogation.mandate_id}` : `guarantee ${t.subrogation.guarantee_id}`}, call ${t.subrogation.call_id}) is ${state}: the read-back cannot decide whether it applied; no other subrogation of the call is opened, and the operator must look into it`
       : `Pilot: ALARM: transfer ${t.id} (deal ${t.deal_id}) is ${state}: the read-back cannot decide whether it applied; no other payment of the deal starts until its payer's owner resolves it`);
     return t;
   }
@@ -5305,7 +5368,8 @@ export class Pilot {
       const n = this.noteKeysOf(d);
       if (edgeKey(n.issuer, n.recipient) === k) return true;
     }
-    return !!this.guarantees?.issuingOn(k);         // a backer's note for a guarantee call, being recorded (fix inbox #18)
+    // A backer's note for a guarantee call, or an owner's for a call on its mandate cover, being recorded (fix inbox #18).
+    return !!this.guarantees?.issuingOn(k) || (!!this.mandates && mandateHonorIssuingOn(this, k));
   }
   // Decision D-1 and set-offs: the edges that an earlier payment attempt of a deal not yet paid would change, each with
   // the earliest such attempt's timestamp (Map edge -> ms). A payer's client decides whether an earlier attempt can
@@ -6294,6 +6358,10 @@ export class Pilot {
       ...(d.settlement_state ? {settlement_state: d.settlement_state, ...(d.superseded_by ? {superseded_by: d.superseded_by} : {})} : {}),
       // A bilateral discharge's terms, and on the deal they name, what they did (QUEUE 350).
       ...discharge,
+      // valun-mandate/1 (fix inbox #54): a deal under the payer's mandate, its state there and the owner cover bound to
+      // it (mandate_binding); nothing on other deals.
+      ...(this.mandates ? mandateDealFields(this, d) : {}),
+      ...(d.ended_reason ? {ended_reason: d.ended_reason} : {}),
       current: seen(cur) ?{version: cur.v, by: cur.by, state: cur.state, terms: cur.terms, terms_hash: cur.terms_hash, signature: cur.signature, offered_at: cur.offered_at} : null,
       pending_counter: pending && {version: pending.v, state: pending.state, terms: pending.terms, terms_hash: pending.terms_hash, signature: pending.signature, created_at: pending.created_at},
       versions: versions.map(v => ({version: v.v, by: v.by, state: v.state, terms_hash: v.terms_hash, price: v.terms.price, signature: v.signature, created_at: v.created_at, offered_at: v.offered_at})),

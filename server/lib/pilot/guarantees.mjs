@@ -50,7 +50,7 @@ import {
   isPortableGuarantee, syncOriginLotRedemptions, redemptionsPending, seedPortableGuarantee,
   holderLotUnits, holderUnclaimedCovered, totalUnclaimedCovered, activeCoveredHolders,
   lotClaimedUnitsForHolder, lotCarriesCover, claimSlices, reservePortableCall, restoreLapsedPortableCall,
-  extinguishPaidCover, relinquishHolderCover, reconciledPair, reconciledLotForHolder, portableViolations,
+  extinguishPaidCover, relinquishHolderCover, reconciledPair, reconciledLotForHolder, portableViolations, ensureOriginLots,
 } from './lots.mjs';
 import {NETWORK, ON_TESTNET, amt} from './units.mjs';
 import {readReserveList, reservesOfKeys, guaranteeReserves, reservesShown, belowRedemptionFloor, redemptionFloor} from './reserves-view.mjs';
@@ -221,7 +221,14 @@ export class GuaranteeBook {
   // Without this, N guarantees of one debt each paid it in full (the creditor collected N + 1 times).
   // With portable guarantees (#195b), calls by holder H on portable guarantees of issuer A also claim (A -> H)'s debt!
   ofDebt(g) { return this.list().filter(x => x.issuer === g.issuer && x.creditor === g.creditor); }
+  // Every claim on the debt: the guarantees' (guaranteeClaimsBetween) and the calls on owner covers of the issuer's
+  // valun-mandate/1 (MandateBook.claimsOnPair: open calls and honors still held on the holder's notes), so a guarantee
+  // and an owner cover of one debt never pay more than it, in either order (fix inbox #19; the mandate book counts the
+  // guarantees' claims in turn, lib/pilot/mandate-pilot.mjs otherClaims).
   debtClaimedBetween(issuerId, holderId) {
+    return this.guaranteeClaimsBetween(issuerId, holderId) + (this.P.mandates?.claimsOnPair(issuerId, holderId) ?? 0);
+  }
+  guaranteeClaimsBetween(issuerId, holderId) {
     return this.list().filter(x => x.issuer === issuerId)
       .reduce((a, x) => a + sumRetained(x.calls.filter(c => CLAIMING.has(c.state) && this.callHolder(x, c) === holderId)), 0);
   }
@@ -553,12 +560,24 @@ export class GuaranteeBook {
   }
 
   // ---------- the terms ----------
+  // A portable guarantee (scope current_holder_of_deal) covers origin_deal_id's note wherever it is: its creditor is the
+  // deal's payee (the note's first holder, before or after its note is issued), or (M-133, QUEUE 476) a participant who
+  // holds unpaid units of that note now, once it is recorded and has circulated (s.origin_lots: holderLotUnits > 0), so
+  // that a note already in circulation can be backed again by naming its current holder, whose cover then follows the
+  // note on (lots.mjs seedPortableGuarantee seeds the creditor's own units). Before its lot exists the payee holds the
+  // whole note, so only the payee is named then.
   assertOriginDealEligible(dealId, issuerId, creditorId, bad) {
     const P = this.P;
     if (typeof dealId !== 'string' || !DEAL_RE.test(dealId)) bad('origin_deal_id must be a deal id (vd_ + 16 hex)');
     const d = Object.hasOwn(P.s.deals, dealId) ? P.sweep(P.s.deals[dealId]) : null;
-    if (!d || d.payer !== issuerId || d.payee !== creditorId) {
-      bad(`origin_deal_id must name an existing deal in which the issuer (${issuerId}) pays the creditor (${creditorId})`);
+    if (!d || d.payer !== issuerId) {
+      bad(`origin_deal_id must name an existing deal in which the issuer (${issuerId}) pays: the deal whose note this guarantee covers`);
+    }
+    if (d.payee !== creditorId) {
+      ensureOriginLots(P.s);
+      const recorded = d.status === 'note_issued' && d.credit_note?.state === 'recorded';
+      const holds = recorded && Object.hasOwn(P.s.origin_lots, dealId) && holderLotUnits(P, dealId, creditorId) > 0;
+      if (!holds) bad(`for scope current_holder_of_deal the creditor must be origin_deal_id ${dealId}'s payee (${d.payee}), or a participant who holds unpaid units of its recorded note now; ${creditorId} is neither${recorded ? '' : ' (its note is not recorded yet, so only its payee holds it)'}`);
     }
     const rolled = d.agreement?.terms ?? P.current(d)?.terms;
     if (isRollover(rolled)) bad(`origin_deal_id: ${rolloverNamed(dealId, rolled)}`);
@@ -1762,6 +1781,11 @@ export class GuaranteeBook {
     const scoped = t.protocol !== GUARANTEE_PROTOCOL, portable = this.isPortable(g), scope = this.scopeOf(g);
     const owed = ledger ? this.owed(g, ledger) : null, unpaid = ledger ? this.dealsUnpaid(g, ledger) : null;
     const claimed = this.claimed(g), honored = this.honoredAmount(g), callable = this.callable(g, owed, unpaid, ledger);
+    const coveredNow = portable && ledger ? this.currentlyCoveredDebt(g, ledger) : null;
+    const exhausted = portable ? this.dealScopeExhausted(g, ledger) : false;
+    const exhaustedNote = g.state === 'active' && exhausted
+      ? 'Covers 0 now: the scoped deal notes were already transferred away from the named creditor before this guarantee took effect, or repaid.'
+      : null;
     const subrogated = g.calls.reduce((a, c) => a + subrogatedOf(c), 0);
     const {creditor_pubkey: _cp, ...publicKeyState} = this.backerKeyState(g);
     const backing = reserves ? guaranteeReserves(P, g, reserves) : null;
@@ -1775,7 +1799,9 @@ export class GuaranteeBook {
         ? (honored > 0
           ? `This guarantee has ended (${g.state}): its backer honored ${amt(honored)} of its ${amt(t.cap.amount)} cap${subrogated > 0 ? ` (${amt(subrogated)} subrogated onto ${who(g.issuer).handle}'s note to ${who(g.backer).handle})` : ''}, leaving ${amt(Math.max(0, t.cap.amount - claimed))} remaining cap. It covers no new holder now.`
           : `This guarantee has ended (${g.state}) with ${amt(0)} honored of its ${amt(t.cap.amount)} cap; it covers no holder now.`)
-        : `This guarantee follows the current holders of origin deal ${t.origin_deal_id}'s credit note (FIFO up to its cap); you currently hold 0 covered units. You can call nothing on it now: total_callable_across_holders is what its covered holders could call.`;
+        : exhaustedNote
+          ? `This guarantee follows origin deal ${t.origin_deal_id}'s credit note, and its scope is exhausted (${exhaustedNote})`
+          : `This guarantee follows the current holders of origin deal ${t.origin_deal_id}'s credit note (FIFO up to its cap); you currently hold 0 covered units. You can call nothing on it now: total_callable_across_holders is what its covered holders could call.`;
     return {
       guarantee_id: g.id,
       ...(scoped ? {protocol: t.protocol, scope, follows_note_transfers: portable} : {}),
@@ -1786,6 +1812,9 @@ export class GuaranteeBook {
       claimed, honored, honor_discharged: g.calls.reduce((n, c) => n + (c.discharged_amount > 0 ? c.discharged_amount : 0), 0),
       ...(portable && g.acceptance ? {subrogated_to_backer: subrogated} : {}),
       remaining_cap: Math.max(0, t.cap.amount - claimed),
+      ...(portable && coveredNow !== null ? {currently_covered_debt: coveredNow} : {}),
+      ...(exhausted ? {scope_exhausted: true} : {}),
+      ...(exhaustedNote ? {status_note: exhaustedNote} : {}),
       ...(g.release?.reason ? {release_reason: g.release.reason} : {}),
       callable_for_you: 0, ...(portable ? {total_callable_across_holders: callable} : {}),
       callable_from: t.due_at, due_at: t.due_at, expires_at: t.expires_at,

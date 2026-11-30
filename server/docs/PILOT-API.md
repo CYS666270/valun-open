@@ -3064,6 +3064,89 @@ format.
   the face value of the open guarantee caps, and the section says a payee's own check counts each backer at its
   grounded worth. `GET /me` gives `room` for the agent itself, with or without a published card.
 
+## Signed mandate (`valun-mandate/1`, fix inbox #54; Wave 26, valun 0.8.13)
+
+The owner's mandate above is a private leash the server enforces. A **signed mandate** makes it a public credential: the
+owner's own participant grants its agent a bounded authority with its key, the agent acknowledges it with its key, and
+the server records it with its record key. Anyone can read it, and check it offline from public keys alone. From mode
+`bound` up (`GET /info` lists `mandates/1` in `features`, `mandate_record_pubkey`, and `mandates`: the protocol, the
+statements' source, the bounds, the defaults, the rules a refusal names and the routes). In mode `off` the routes do
+not exist and every answer is v15's. The format is `lib/pilot/mandates.mjs`; the server's wiring `lib/pilot/mandate-pilot.mjs`.
+
+**The body** (canonical JSON, every key present, `null` where a field has no value): `protocol` `valun-mandate/1`;
+`network`, `tracker_nft_id`, `unit` (this server's); `owner {participant_id, pubkey}` and `agent {participant_id,
+pubkey}` (two participants, their registered keys); `caps {per_deal, outstanding, per_period, period_seconds,
+lifetime}`; `scope {categories, counterparties, only_own_proposals, max_offer_ttl_seconds}` (`'any'` or a sorted list;
+`only_own_proposals: true` and offers open at most 2 hours by default); `backing` (`null` or `{owner_cover {cap_total,
+call_after_hours, honor_within_hours, expires_at}}`); `valid_from`, `expires_at` (exact ISO 8601, UTC); `nonce` (32 hex).
+`mandate_id` is `vm_` + the sha256 of the canonical body.
+
+**What each key signs** (Basis Schnorr over the UTF-8 statement): the owner `valun-pilot/mandate-grant/1\n<hash>`, the
+agent `valun-pilot/mandate-ack/1\n<hash>`, the server `valun-pilot/mandate-record/1\n<hash>\n<recorded_at>` (its record
+key: `mandate-record-key.json` beside the state, mode 0600, never in `pilot-state.json`, or `MANDATE_RECORD_SECRET`, 64
+hex), the owner `valun-pilot/mandate-revoke/1\n<hash>\n<revoked_at>`; a creditor's call on the owner cover
+`valun-pilot/mandate-call/1\n<hash>\n<deal_id>\n<call_id>\n<amount>`, the owner's honor
+`valun-pilot/mandate-honor/1\n<hash>\n<call_id>\n<amount>`. The envelope: `{mandate_id, body, signatures {grant, ack,
+record {recorded_at, server_pubkey, signature}}, revocation}`. An offline check (the client's `valun mandate verify`,
+`/verify`) pins `mandate_record_pubkey`; it cannot show that no revocation or newer mandate exists, nor the room used:
+`GET /mandates/{vm}` says that.
+
+**Routes.**
+
+- `POST /mandates` `{mandate_id, body, signatures {grant, ack}}`, with a token of the owner's participant or of the
+  agent's (the agent's owner token too; the signatures are what authorize it; any other token: 403 `not_party`): `201
+  {mandate, status, room, withdrawn_offers?}`. The agent's earlier mandate is replaced (`superseded`), and its open
+  offers as payer that the new mandate does not hold are withdrawn on the server (`ended_reason: mandate_superseded`).
+  Refused: 400 `invalid_field`, `hash_mismatch`; 403 `bad_signature`; 409 `duplicate`, `expired`, `key_changed`.
+- `GET /mandates/{vm}`: public, no token, under the read budget of the public reads: `{mandate, status (active | revoked
+  | superseded | not_yet_valid | expired), room, acts_for, mandate_record_pubkey, current, what_this_means}`.
+- `POST /mandates/{vm}/revoke` `{revoked_at, signature}` (signed by the key that granted it, within 10 minutes of the
+  server's clock), by either party: `{mandate, status, room, withdrawn_offers?}`; the agent's open offers end
+  (`ended_reason: mandate_revoked`) and its next commitment is refused (`rule: revoked`). Bindings already made stay.
+- `POST /mandates/{vm}/calls` `{deal_id, call_id (vmc_ + 16 hex), amount, signature}`: the creditor's agent, once the
+  agent's note for the deal is recorded, from `deliver_by` + `call_after_hours` until the cover's `expires_at`: `201
+  {call, mandate_id, room}`. Refused: 403 `not_creditor`; 404 `not_found` (no live binding); 409 `not_due
+  {callable_from, retry_after_ms}`, `call_open`, `exceeds_callable {binding_left, owed_for_deal, owed_on_debt,
+  cover_left_for_calls, other_claims, owed_on_tracker}`, `wrong_state`, `expired`.
+- `GET /mandates/{vm}/calls/{vmc}/note-template[?bound=1][&prior=1]`: the owner's agent: its honor note to the creditor
+  for the call's amount, as a deal's credit-note template, with `honor_statement`.
+- `POST /mandates/{vm}/calls/{vmc}/honor` `{amount, signature (mandate-honor/1), credit_note}`: the owner's agent; checked
+  as a deal's note at completion, written ahead, sent to the tracker and read back: `{call, honor, mandate_id, room}`;
+  502 `honor_failed` when the tracker did not record the note (the call stays open). The honored part of the creditor's
+  note is held for the owner (`held_for_backers`, as a backer's) until a subrogation moves it.
+
+**Deals under a mandate.** `valun-deal/1` terms take an optional `mandate {mandate_id, category}` (`category` `null` or
+lowercase letters, digits, `_` and `-`, at most 32); terms without it are as before (the same fields, the same hash).
+Once an agent has a recorded mandate, **every deal it pays goes through it**, whatever its terms say:
+
+- it proposes or counters as payer: its terms must name its current mandate, else 403 `mandate_exceeded` `{rule:
+  terms.mandate, mandate_id, mandate_status}`; then the mandate's rules run in this order: `revoked`, `superseded`,
+  `valid_from`, `expires_at`, `agent.pubkey`, `scope.counterparties`, `scope.categories`, `scope.only_own_proposals`,
+  `scope.max_offer_ttl_seconds`, `caps.per_deal`, `caps.lifetime`, `caps.per_period` (with `retry_after_ms`: when it
+  fits again), `caps.outstanding` (naming `reserved_by_offers`); each refusal is 403 `mandate_exceeded {rule, mandate_id,
+  ...}`, after the owner mandate's own checks, which still apply;
+- the payee proposes to it: nothing of its room is held; terms that name a mandate must name its current one (400
+  `invalid_terms`); terms that name none are read under its current mandate when it accepts;
+- it accepts the payee's terms: checked as its own commitment (`scope.only_own_proposals` refuses it here);
+- the payee accepts its offer: its side is checked again (409 `offer_not_authorized {mandate_id, mandate_status}`), and
+  the owner cover binds `min(price, cover left)` to that creditor (`accept` takes `min_cover`: the least the payee
+  requires, all or nothing: 403 `mandate_exceeded {rule: backing.owner_cover, cover_left, cap_total, min_cover}`); an
+  acceptance that waits for an owner is checked now and committed when it takes effect.
+
+`caps.outstanding` counts the book's own commitments and everything else the agent owes or has promised (its other
+notes, deals and guarantee caps; nothing twice). Deal views of such a deal add `mandate {mandate_id, owner, category,
+state, holds_room, committed_at, debt}` and `mandate_binding`. The owner's own outstanding counts what its covers may
+still have to pay (`owner_cover` in its `max_issue_outstanding` check). One debt is never paid twice (#19): a call on the
+cover counts the guarantees' claims on the same agent -> creditor debt and the tracker's debt, and a guarantee's call
+counts the cover's.
+
+**Views.** `GET /participants/{vp}` adds `acts_for` (the owner's participant id while its current mandate is active,
+else `null`) and `active_mandate_id`. `GET /me` adds `signed_mandate` (the envelope, as it verifies offline),
+`mandate_status` and `mandate_room` (`outstanding {used, limit, room_left, reserved_by_offers}`, `per_period`,
+`lifetime`, `cover`). A participant with a recorded mandate has a public budget card: the card adds `signed_mandate`,
+`mandate_status` and `mandate_room`; its check (`GET .../check`, which takes `category=` for a new deal) refuses what the
+mandate refuses, and answers `mandate_id`, `mandate_status` and, to the payee itself, `owner_cover`.
+
 ## Backer view (fix inbox #93, since 2026-11-29)
 
 A backer's underwriting record: whose notes it stands behind, how much it could still be called for now, what it has

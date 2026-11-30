@@ -39,7 +39,9 @@ export const NOVATION_INFO = Object.freeze({transfer_ms: TRANSFER_MS, setoff_ms:
 
 // GET /info `features` for an effective mode (absent in mode off). guarantees/1 (fix inbox #18, lib/pilot/guarantees.mjs):
 // guarantees between participants circulating credit is on for.
-export const featuresFor = mode => mode === 'bound' ? ['bound_notes/1'] : mode === 'sandbox' || mode === 'on' ? ['bound_notes/1', 'circulation/1', 'guarantees/1'] : [];
+// mandates/1: valun-mandate/1 (fix inbox #54), the owner's signed public mandate (GET /info mandate_record_pubkey and
+// mandates; lib/pilot/mandate-pilot.mjs), listed wherever features are.
+export const featuresFor = mode => mode === 'bound' ? ['bound_notes/1', 'mandates/1'] : mode === 'sandbox' || mode === 'on' ? ['bound_notes/1', 'circulation/1', 'guarantees/1', 'mandates/1'] : [];
 
 // The fields validateCaps requires, with the exact value each must have. `commit` is informative, and the set-off's
 // `max_edges` and `per_edge_timestamps` are read where they are used (per-edge timestamps may be false, design §3.4).

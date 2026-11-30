@@ -41,6 +41,9 @@ import {keyReserveNow} from './reserves-view.mjs';
 import {payeeLoopFit} from './loop-fit.mjs';
 import {isSurety, feeAmount, feePaymentStatus} from './surety.mjs';
 import {activeShield, shieldValue} from './shield.mjs';
+// valun-mandate/1 (fix inbox #54): mandate-pilot.mjs imports core.mjs, which this module imports too; used only inside
+// functions.
+import {hasSignedMandate, cardFields as mandateCardFields, checkStep as mandateCheckStep} from './mandate-pilot.mjs';
 
 export const CARD_VERSION = 1;
 export const OBJECTIVE_MAX = 300;
@@ -53,9 +56,11 @@ const HOUR = 3600e3;
 const iso = t => new Date(t).toISOString();
 const listed = xs => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
-export const cardPublic = p => p?.mandate?.public_card === true;
-export function assertCardPublic(p) {
-  if (!cardPublic(p)) throw new PilotError('card_not_public', "this agent's owner has not published its budget card", 404);
+// A card is public once its owner published it (public_card), or (with `pilot`) once the agent acts under a recorded
+// valun-mandate/1, which is a public credential by design (fix inbox #54 item 2): its card shows it with its room.
+export const cardPublic = (p, pilot = null) => p?.mandate?.public_card === true || hasSignedMandate(pilot, p);
+export function assertCardPublic(p, pilot = null) {
+  if (!cardPublic(p, pilot)) throw new PilotError('card_not_public', "this agent's owner has not published its budget card", 404);
 }
 
 // The card's mandate: the values the server enforces (Pilot.effectiveLimits). approve_above 0 means its owner approves
@@ -209,16 +214,20 @@ export function cardCommitment(pilot, p, {mandate, room, backing, cardHash: hash
 
 // GET /participants/{vp}/card. `ledger`: the tracker's notes when the caller has read them already. On the testnet on
 // chain also ergo_reserve, of the agent's current key (QUEUE 388; lib/pilot/reserves-view.mjs).
+// With a recorded valun-mandate/1 (fix inbox #54) the card also carries it, signed (signed_mandate: the envelope a
+// verifier checks offline against the server key GET /info names; mandate_status beside it), and the room the mandate
+// book counts (mandate_room); card_hash and card_commitment cover the card's own parts, as before.
 export async function budgetCard(pilot, p, {ledger = null} = {}) {
-  assertCardPublic(p);
+  assertCardPublic(p, pilot);
   ledger ??= await pilot.ledger();
   await pilot.guarantees?.settle?.(ledger);          // repaid calls lapse before the room and the cover are counted
   const mandate = cardMandate(pilot, p), room = roomOf(pilot, p, ledger), backing = backingOf(pilot, p), hash = cardHash(p, mandate);
   const reserve = await keyReserveNow(pilot, p.pubkey, {ledger});
+  const signed = pilot.mandates ? await mandateCardFields(pilot, p, ledger) : {};
   return {card: CARD_VERSION, network: NETWORK, unit: pilot.unit,
     agent: {id: p.id, handle: p.handle, display_name: p.display_name, operator: p.operator},
     mandate, room: {...room, as_of: iso(pilot.now())}, backing, ...(reserve ? {ergo_reserve: reserve} : {}),
-    record: recordOf(await pilot.position(p, ledger)),
+    record: recordOf(await pilot.position(p, ledger)), ...signed,
     card_hash: hash, card_commitment: cardCommitment(pilot, p, {mandate, room, backing, cardHash: hash}),
     check: checkTemplate(p), page: agentPageShown(p) ? `${PUBLIC_ORIGIN}/agent/${p.handle}` : null};
 }
@@ -329,6 +338,12 @@ export function findPayee(pilot, raw, payer) {
   return q;
 }
 // `path` (path=): one of CHECK_PATHS, or null when the query does not name one (a new deal is then the payer's proposal).
+// category= (valun-mandate/1): null when not given; else a category as a deal's terms name it (terms.mandate.category).
+export function parseCategory(raw) {
+  if (raw === null) return null;
+  if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(raw)) throw new PilotError('invalid_field', 'category: lowercase letters, digits, _ and -, at most 32 characters, a letter or a digit first');
+  return raw;
+}
 export function parsePath(raw) {
   if (raw === null || raw === undefined) return null;
   if (!CHECK_PATHS.includes(raw)) throw new PilotError('invalid_field', `path must be ${CHECK_PATHS.join(' or ')}: who would propose the new deal (the other side accepts it)`);
@@ -755,7 +770,10 @@ function unpublishedSide(pilot, payee, {verdict, rule, reasons}) {
 // Each side as the step finds it (atStep): the payer renewed where its own agent acts (it proposes, or accepts), the
 // payee likewise, and the payer's outstanding counts what it owes the payee as the payee's renewal leaves it (views).
 // Returns the side ({verdict, rule, reasons}), the payer as the step finds it (P) and the room (stepRoom), for stepOrder.
-async function payerSideOf(pilot, p, payee, amount, {ledger, card, deal, step}) {
+// valun-mandate/1 (fix inbox #54): a payer with a recorded mandate is checked against it too, after its owner mandate,
+// by the mandate book's own dry run (mandate-pilot.mjs checkStep: the same rules the step meets, the offer's life the
+// longest its mandate allows, the deal's category from `category`), so the check refuses what enforcement refuses.
+async function payerSideOf(pilot, p, payee, amount, {ledger, card, deal, step, category = null, deliverBy = null}) {
   const {mandate} = card;
   const P = atStep(pilot, deal, p), views = new Map([[payee.id, atStep(pilot, deal, payee)]]);
   const room = stepRoom(pilot, p, ledger, {card, deal, amount, views});
@@ -773,6 +791,10 @@ async function payerSideOf(pilot, p, payee, amount, {ledger, card, deal, step}) 
     try { chk = await pilot.checkMandate(P, 'payer', payee.id, amount, {ledger, views, proposer, agentActs: actsAtStep(pilot, deal, p),
       ...(deal ? {excludeDealId: deal.id, rollover: isRollover(pilot.current(deal).terms), discharge: isDischarge(pilot.current(deal).terms)} : {})}); }
     catch (e) { if (e?.code !== 'mandate_exceeded') throw e; refusal = e; }
+    if (!refusal && pilot.mandates) {
+      const r = await mandateCheckStep(pilot, p, {payee, amount, proposer, deal, category, deliverBy});
+      if (r?.verdict === 'refused') refusal = new PilotError(r.code, r.message, 403, {...r.extra, rule: r.rule ?? r.extra?.rule ?? r.code, source: 'valun-mandate/1'});
+    }
   }
   const needsOwner = !refusal && (deal ? ownerDecides(pilot, deal, p, chk) : !!chk.needsOwner);
   // What the payee's renewal at the step adds to the card's outstanding, when the room is what decides.
@@ -865,20 +887,24 @@ const countedWords = counted => (counted.length ? [`Its open ${counted.length ==
 // Wave 12A: the payee's own check, with circulating credit on for it, also says the loop of debts the note it would take
 // closes for it (loop_fit, loop-fit.mjs): the payment issuer's note the deal under review names, else the payer's own; a
 // rollover or a bilateral discharge brings no note to close one with.
-export async function checkPayer(pilot, p, {amount, payee, showCover = false, deal = null, path = null, deliverBy = null}) {
+// valun-mandate/1 (fix inbox #54): `category` (category=, a new deal's) is the deal's category for the payer's mandate's
+// scope.categories; with a recorded mandate the answer also carries its id and status (mandate_id, mandate_status), and,
+// for the payee itself, the owner cover it could bind (owner_cover: cap_total, what is bound and honored, what is left).
+export async function checkPayer(pilot, p, {amount, payee, showCover = false, deal = null, path = null, deliverBy = null, category = null}) {
   const started = performance.now();
-  if (!showCover) assertCardPublic(p);
+  if (!showCover) assertCardPublic(p, pilot);
   if (deal && (path !== null || deliverBy !== null)) throw new PilotError('invalid_field', 'path and deliver_by are for a new deal: the deal named with deal= has its own proposer and deliver_by');
+  if (deal && category !== null) throw new PilotError('invalid_field', 'category is for a new deal: the deal named with deal= names its own (terms.mandate.category)');
   const ledger = await pilot.ledger();
   const step = deal ? 'deal' : path ?? 'payer_proposes';
-  const card = cardPublic(p) ? await budgetCard(pilot, p, {ledger}) : null;
+  const card = cardPublic(p, pilot) ? await budgetCard(pilot, p, {ledger}) : null;
   // payer_ergo_reserve (QUEUE 388): the payer key's reserves, public on chain (GET /reserves), so given whether or not
   // the card is published.
   const payerReserve = card ? card.ergo_reserve ?? null : await keyReserveNow(pilot, p.pubkey, {ledger});
   const record = card ? card.record : (showCover ? recordOf(await pilot.position(p, ledger), {hideBalances: true}) : null);
   const disputeNote = record?.disputes_raised_as_payer >= 2
     ? [`It has raised ${record.disputes_raised_as_payer} dispute${record.disputes_raised_as_payer === 1 ? '' : 's'} as payer across ${record.disputed_counterparties_as_payer} counterpart${record.disputed_counterparties_as_payer === 1 ? 'y' : 'ies'} (${record.completed} completed).`] : [];
-  const payer = card ? await payerSideOf(pilot, p, payee, amount, {ledger, card, deal, step}) : null;
+  const payer = card ? await payerSideOf(pilot, p, payee, amount, {ledger, card, deal, step, category, deliverBy}) : null;
   const P = payer?.side ?? {verdict: 'unknown', rule: null, reasons: [PAYER_NOT_PUBLISHED]};
   // The payee's own figures are shown with the payer's card only (fix inbox #87 review: without it they would show the
   // payer's private room).
@@ -900,8 +926,10 @@ export async function checkPayer(pilot, p, {amount, payee, showCover = false, de
   const terms = deal ? pilot.current(deal).terms : null, named = terms?.payment_issuer ?? null;
   const loopFit = showCover && pilot.circulationFor(payee) && !isRollover(terms) && !isDischarge(terms)
     ? await payeeLoopFit(pilot, payee.id, named?.id ?? p.id, amount, {ledger, pubkey: named?.pubkey ?? null}) : null;
+  const signed = card?.signed_mandate ?? null, ownerCover = signed && showCover ? card.mandate_room?.cover ?? null : null;
   return {verdict: top.verdict, reasons: top.reasons, rule: top.rule,
     payer: {id: p.id, handle: p.handle}, payee: {id: payee.id, handle: payee.handle}, amount,
+    ...(signed ? {mandate_id: signed.mandate_id, mandate_status: card.mandate_status} : {}), ...(ownerCover ? {owner_cover: ownerCover} : {}),
     mandate: card ? {version: card.mandate.version, expires_at: card.mandate.expires_at, ...activeShield(card.mandate)} : null, room_left: card ? card.room.room_left : null,
     approval_needed: top.verdict === 'ask_owner', cover, record,
     card_hash: card ? card.card_hash : null, checked_at: iso(pilot.now()), took_ms: Math.round(performance.now() - started),

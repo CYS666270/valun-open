@@ -737,11 +737,129 @@ export function committedParts(card) {
 export const cardStateHashOf = card => sha256Hex(canonical({protocol: CARD_COMMITMENT_PROTOCOL, card: card.card, network: card.network, unit: card.unit,
   agent_id: card.agent?.id, card_hash: card.card_hash, mandate: card.mandate, ...committedParts(card)}));
 
-// What kind of JSON this is: a budget card ('card', with or without its anchor proof), one AVL+ proof ('avl'), or null.
+// What kind of JSON this is: a budget card ('card', with or without its anchor proof), one AVL+ proof ('avl'), a signed
+// mandate ('mandate': its envelope, or an answer that carries one: GET /pilot/v1/mandates/ID, /me), or null.
 export function proofKind(v) {
   if (!isObj(v)) return null;
   if (isObj(v.anchor_proof) || (Number.isSafeInteger(v.card) && isObj(v.mandate) && Object.hasOwn(v, 'card_hash'))) return 'card';
-  return v.protocol === AVL_PROOF_PROTOCOL ? 'avl' : null;
+  if (v.protocol === AVL_PROOF_PROTOCOL) return 'avl';
+  return mandateOf(v) ? 'mandate' : null;
+}
+
+// ---------- a signed mandate (valun-mandate/1, lib/pilot/mandates.mjs, fix inbox #54) ----------
+// An owner's signed grant of a bounded authority to its agent: its body (canonical JSON), its id (vm_ and the SHA-256
+// of the body), and Basis Schnorr signatures over four statements (lib/pilot/mandates.mjs mandateStatements, byte for
+// byte): the owner's grant, the agent's acknowledgment, the server's record and, once revoked, the owner's revocation.
+// The record is checked against the key the envelope names (server_pubkey): whether that is the server's own key is
+// what mandate_record_pubkey in GET /pilot/v1/info says, read from a source you trust. No check here can show that no
+// revocation or newer mandate exists, nor how much of the room is used: GET /pilot/v1/mandates/ID says that.
+export const MANDATE_PROTOCOL = 'valun-mandate/1';
+export const MANDATE_STATEMENTS = Object.freeze({
+  grant: h => `valun-pilot/mandate-grant/1\n${h}`,
+  ack: h => `valun-pilot/mandate-ack/1\n${h}`,
+  record: (h, at) => `valun-pilot/mandate-record/1\n${h}\n${at}`,
+  revoke: (h, at) => `valun-pilot/mandate-revoke/1\n${h}\n${at}`,
+});
+export const MANDATE_GROUPS = Object.freeze([
+  {id: 'protocol', title: 'Protocol & form'},
+  {id: 'hash', title: 'Mandate id (SHA-256)'},
+  {id: 'signatures', title: 'Signatures (Schnorr on secp256k1)'},
+]);
+const MANDATE_ID_RE = /^vm_[0-9a-f]{64}$/, MANDATE_FIELDS = ['mandate_id', 'body', 'signatures', 'revocation'];
+const isExactTime = v => typeof v === 'string' && Number.isFinite(Date.parse(v)) && new Date(Date.parse(v)).toISOString() === v;
+const isMandateBody = b => isObj(b) && b.protocol === MANDATE_PROTOCOL;
+// The envelope in what was pasted: the envelope itself, or the one an answer carries (mandate, signed_mandate).
+export function mandateOf(v) {
+  if (!isObj(v)) return null;
+  if (isMandateBody(v.body)) return v;
+  for (const k of ['mandate', 'signed_mandate']) if (isObj(v[k]) && isMandateBody(v[k].body)) return v[k];
+  return null;
+}
+// One signature of the envelope: by `pubkey`, over `statement`.
+function mandateSignature(pubkey, statement, signature, signer) {
+  if (typeof signature !== 'string') return gap(`no signature by ${signer}`);
+  if (!SIG_RE.test(signature)) return no('not a 65-byte signature in lowercase hex');
+  if (!KEY_RE.test(pubkey ?? '')) return no(`no usable public key for ${signer}`);
+  const r = schnorrVerify(fromHex(pubkey), utf8(statement), fromHex(signature));
+  const values = [['signed', statement.replace(/\n/g, ' ⏎ ')], ['key', pubkey], ...(r.challenge ? [['challenge e', r.challenge]] : [])];
+  return r.ok ? yes(`Signed by ${signer}.`, values) : no(`The signature does not verify for ${signer}: ${r.why}.`, values);
+}
+// Checks a signed mandate, text or object, offline: the same checks as lib/pilot/mandates.mjs verifyMandateOffline,
+// with the record checked against the key it names. Never throws. `now` (ms): whether it is in force then.
+export async function verifyMandateEnvelope(input, {now = Date.now()} = {}) {
+  const clock = () => globalThis.performance?.now?.() ?? Date.now(), started = clock();
+  const bytes = (() => { try { return utf8(typeof input === 'string' ? input : JSON.stringify(input) ?? '').length; } catch { return 0; } })();
+  const measured = () => ({bytes, ms: Math.max(0, clock() - started)});
+  const base = {kind: 'mandate', groups: MANDATE_GROUPS, card: null, proof: null, entered: null};
+  const unread = error => ({...base, ok: false, error, checks: [], passed: 0, total: 0, failed: [], mandate: null, measure: measured()});
+  let v = input;
+  if (typeof input === 'string') {
+    const parsed = parseCard(input);
+    if (parsed.error) return unread(parsed.error);
+    v = parsed.card;
+  }
+  const env = mandateOf(v);
+  if (!env) return unread(`this is not a ${MANDATE_PROTOCOL} envelope`);
+  const checks = [], b = env.body, sg = isObj(env.signatures) ? env.signatures : {};
+  const check = (id, group, kind, title, run) => {
+    let out;
+    try { out = run(); } catch (e) { out = no(`this could not be checked: ${String(e.message).slice(0, 160)}`); }
+    checks.push({id, group, kind, title, status: out.status, detail: out.detail, values: out.values ?? []});
+  };
+  check('protocol', 'protocol', 'shape', 'Mandate protocol', () => yes(`Names ${MANDATE_PROTOCOL}.`));
+  check('envelope', 'protocol', 'shape', 'Envelope', () => {
+    const extra = Object.keys(env).filter(k => !MANDATE_FIELDS.includes(k));
+    return extra.length ? no(`It has ${extra.map(show).join(', ')} beside the body, its signatures and a revocation: nothing else is signed, so nothing else may stand there.`)
+      : yes('The body, its signatures and (once revoked) the revocation, nothing else.');
+  });
+  check('parties', 'protocol', 'shape', 'Owner and agent', () => {
+    const party = x => isObj(x) && PID_RE.test(x.participant_id) && KEY_RE.test(x.pubkey ?? '');
+    if (!party(b.owner) || !party(b.agent)) return no('owner and agent must each be {participant_id, pubkey}, a key in its compressed form');
+    if (b.owner.participant_id === b.agent.participant_id || b.owner.pubkey === b.agent.pubkey) return no('owner and agent must be two participants with two keys');
+    return yes(`Owner ${b.owner.participant_id} grants it to agent ${b.agent.participant_id}.`, [['owner key', b.owner.pubkey], ['agent key', b.agent.pubkey]]);
+  });
+  check('validity', 'protocol', 'shape', 'Validity', () => (isExactTime(b.valid_from) && isExactTime(b.expires_at) && Date.parse(b.expires_at) > Date.parse(b.valid_from)
+    ? yes(`From ${b.valid_from} to ${b.expires_at}.`) : no('valid_from and expires_at must be times in UTC in their exact form, the second after the first')));
+  const hash = await sha256Hex(canonical(b)), id = `vm_${hash}`;
+  check('mandate_id', 'hash', 'hash', 'Mandate id', () => (env.mandate_id === id
+    ? yes('vm_ and the SHA-256 of the body\'s canonical JSON: the id commits to every field of it.', [['mandate_id', id]])
+    : no(`The body hashes to ${id}, not to ${show(env.mandate_id)}: the body or its id was changed.`, [['computed', id], ['stated', String(env.mandate_id)]])));
+  check('grant', 'signatures', 'sig', 'The owner\'s grant', () => mandateSignature(b.owner?.pubkey, MANDATE_STATEMENTS.grant(hash), sg.grant, 'the owner key (owner.pubkey)'));
+  check('ack', 'signatures', 'sig', 'The agent\'s acknowledgment', () => mandateSignature(b.agent?.pubkey, MANDATE_STATEMENTS.ack(hash), sg.ack, 'the agent key (agent.pubkey)'));
+  const rec = isObj(sg.record) ? sg.record : null;
+  check('record', 'signatures', 'sig', 'The server\'s record', () => {
+    if (!rec || !isExactTime(rec.recorded_at)) return no('record must be {recorded_at, server_pubkey, signature}, recorded_at a time in UTC in its exact form');
+    const out = mandateSignature(rec.server_pubkey, MANDATE_STATEMENTS.record(hash, rec.recorded_at), rec.signature, 'the key the record names (server_pubkey)');
+    return out.status === 'pass' ? yes(`Signed by the key the record names, at ${rec.recorded_at}. Compare that key with mandate_record_pubkey in GET /pilot/v1/info, read from a source you trust: anyone can record with a key of their own.`, out.values) : out;
+  });
+  const rv = env.revocation;
+  if (rv !== undefined && rv !== null) check('revocation', 'signatures', 'sig', 'The owner\'s revocation', () => (isObj(rv) && isExactTime(rv.revoked_at)
+    ? mandateSignature(b.owner?.pubkey, MANDATE_STATEMENTS.revoke(hash, rv.revoked_at), rv.signature, 'the owner key that granted it')
+    : no('revocation must be null or {revoked_at, signature}')));
+  const failed = checks.filter(c => c.status !== 'pass').map(c => c.id), ok = failed.length === 0;
+  const revoked = ok && isObj(rv);
+  const status = !ok ? 'invalid' : revoked ? 'revoked' : now < Date.parse(b.valid_from) ? 'not_yet_valid' : now > Date.parse(b.expires_at) ? 'expired' : 'in_force';
+  return {...base, ok, error: null, checks, passed: checks.length - failed.length, total: checks.length, failed,
+    mandate: {mandate_id: id, status, owner: b.owner?.participant_id ?? null, agent: b.agent?.participant_id ?? null, caps: b.caps ?? null, scope: b.scope ?? null,
+      backing: b.backing ?? null, valid_from: b.valid_from ?? null, expires_at: b.expires_at ?? null, server_pubkey: rec?.server_pubkey ?? null, revoked_at: revoked ? rv.revoked_at : null},
+    measure: measured()};
+}
+// What a checked mandate says, as the card's said-panel shows a card's.
+export function mandateSaidOf(m) {
+  if (!isObj(m)) return [];
+  const text = v => (v === undefined || v === null ? 'not said' : String(v).slice(0, 160));
+  const c = isObj(m.caps) ? m.caps : {}, s = isObj(m.scope) ? m.scope : {}, oc = isObj(m.backing?.owner_cover) ? m.backing.owner_cover : null;
+  const list = x => (Array.isArray(x) ? x.join(', ') : text(x));
+  return [
+    ['Status', `${text(m.status)}${m.revoked_at ? ` (revoked at ${m.revoked_at})` : ''}: offline, from these signatures alone`],
+    ['Owner → agent', `${text(m.owner)} → ${text(m.agent)}`],
+    ['Caps', `per deal ${text(c.per_deal)}, outstanding ${text(c.outstanding)}${c.per_period != null ? `, ${text(c.per_period)} per ${text(c.period_seconds)} s` : ''}${c.lifetime != null ? `, lifetime ${text(c.lifetime)}` : ''}`],
+    ['Scope', `categories ${list(s.categories)}; counterparties ${list(s.counterparties)}; only its own proposals: ${text(s.only_own_proposals)}; offers open at most ${text(s.max_offer_ttl_seconds)} s`],
+    ['Owner cover', oc ? `up to ${text(oc.cap_total)} for all creditors together, until ${text(oc.expires_at)}` : 'none'],
+    ['Valid', `${text(m.valid_from)} to ${text(m.expires_at)}`],
+    ['Record key', text(m.server_pubkey)],
+    ['Room used', 'not shown: read GET /pilot/v1/mandates/ID'],
+  ];
 }
 export function parseCard(text) {
   if (typeof text !== 'string') return {error: 'there is no JSON to read'};
@@ -856,6 +974,7 @@ export async function verifyCardProof(input, {anchor = ''} = {}) {
     return unread(isObj(v) && v.protocol === RECEIPT_PROTOCOL ? 'this is a note receipt: check it above, under “Check a note receipt offline”'
       : `this is neither a budget card read with ?proof=1 (${CARD_PROOF_PROTOCOL}) nor one ${AVL_PROOF_PROTOCOL} proof`);
   }
+  if (kind === 'mandate') return verifyMandateEnvelope(v);
   const entered = anchorInput(anchor);
   if (entered?.error) return unread(`the R5 entered cannot be checked against: ${entered.error}`, kind);
   const checks = [];
@@ -1872,7 +1991,8 @@ function startDissector(doc, cards = null) {
     const parsed = parseReceipt(editor.value);
     if (parsed.receipt && cards && proofKind(parsed.receipt)) {
       cards.check(editor.value);
-      changed('That JSON is a budget card or an AVL+ proof, not a note receipt: it is checked below, under “Check a budget card against its tracker box”.');
+      changed(proofKind(parsed.receipt) === 'mandate' ? 'That JSON is a signed mandate (valun-mandate/1), not a note receipt: it is checked below, under “Check a budget card against its tracker box”.'
+        : 'That JSON is a budget card or an AVL+ proof, not a note receipt: it is checked below, under “Check a budget card against its tracker box”.');
       return;
     }
     if (parsed.receipt) { base = parsed.receipt; written = editor.value; }
@@ -1910,7 +2030,7 @@ function renderCardVerdict(doc, result) {
   box.classList.toggle('is-ok', result.ok);
   box.classList.toggle('is-broken', !result.ok);
   const glyph = el(doc, 'span', {class: 'vf-glyph', 'aria-hidden': 'true'}, result.ok ? GLYPHS.pass : GLYPHS.fail);
-  const what = result.kind === 'avl' ? 'proof' : 'card';
+  const what = result.kind === 'avl' ? 'proof' : result.kind === 'mandate' ? 'signed mandate' : 'card';
   const words = result.error ? `This is not a ${what} the page can check`
     : result.ok ? `${result.passed} of ${result.total} checks pass` : `${result.total - result.passed} of ${result.total} checks fail`;
   $('card-verdict').replaceChildren(glyph, ' ', words);
@@ -1919,6 +2039,7 @@ function renderCardVerdict(doc, result) {
   if (result.error) { lines.replaceChildren(`Refused: ${result.error}.`); return; }
   if (result.ok) {
     lines.replaceChildren(result.kind === 'avl' ? 'The proof holds against the digest you entered.'
+      : result.kind === 'mandate' ? `Every signature holds: the owner granted this mandate, its agent acknowledged it, and the key its record names recorded it${result.mandate?.status === 'revoked' ? ', and the owner revoked it' : ''}. Compare that key with mandate_record_pubkey in GET /pilot/v1/info; its room is the server's to say.`
       : result.entered ? 'Every hash and proof holds against the R5 you entered. Read from a chain source of your own, that ties each note to the tracker box.'
         : 'Every hash and proof holds against the tree digest this card names. Whether a tracker box on the chain holds it is what R5 below says: read that box yourself.');
     return;
@@ -1973,7 +2094,8 @@ function renderCardChecks(doc, result) {
 }
 
 function renderCardSaid(doc, result) {
-  doc.getElementById('card-said').replaceChildren(...cardSaidOf(result.card).flatMap(([k, v]) => [el(doc, 'dt', {}, k), el(doc, 'dd', {}, v)]));
+  const said = result.kind === 'mandate' ? mandateSaidOf(result.mandate) : cardSaidOf(result.card);
+  doc.getElementById('card-said').replaceChildren(...said.flatMap(([k, v]) => [el(doc, 'dt', {}, k), el(doc, 'dd', {}, v)]));
 }
 
 // The card checker: returns {check(text)}, which the receipt checker hands a card or a proof pasted there.
