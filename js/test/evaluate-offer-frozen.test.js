@@ -22,6 +22,81 @@ const NAMED = {held_for_backers: `call ${CALL} (honored, subrogation waiting) on
 const TAIL = {held_for_backers: 'Covered, called and honored: not a note that was never covered.',
   held_for_open_call: 'Covered and called, the call still open: not a note that was never covered.'};
 
+const PASS_ON = 'evaluate_offer: the QUEUE 388 second-hand offer';
+const PASS_DEAL = `GET /pilot/v1/deals/${D2}`, ISSUER_RECORD = `GET /pilot/v1/participants/${ID.frank}`;
+
+async function gatePackets(edit = () => {}, name = PASS_ON) {
+  const {out: full, w} = await run(name, edit);
+  const brief = await w.agent.call('valun_evaluate_offer', {deal_id: full.deal_id, brief: true});
+  assert.deepEqual(posts(w.fetch), [], 'reads only');
+  assert.deepEqual(brief.warnings, full.warnings);
+  assert.equal(brief.summary, full.summary);
+  assert.deepEqual(brief.accounting.decision_options.accept.issuer_signature_gate,
+    full.accounting.decision_options.accept.issuer_signature_gate);
+  return [full, brief];
+}
+
+test('QUEUE 459: an independent issuer pass-on names the signature gate once, full and brief', async () => {
+  const means = "Moving frank's note after delivery waits on frank's client co-signing the "
+    + '3-party transfer within the 20-minute transfer window (on its next clearing or consent '
+    + "run); if frank does not sign in time, the transfer expires without moving frank's note.";
+  const expected = {required: true, issuer: {id: ID.frank, handle: 'frank'}, operator_run: false,
+    transfer_window_seconds: 1200, means};
+  for (const duplicate of [false, true]) {
+    for (const out of await gatePackets(r => {
+      r[ISSUER_RECORD].body.operator_run = false;
+      if (duplicate) r[PASS_DEAL].body.warnings = [means, means];
+    })) {
+      assert.equal(out.accounting.decision_options.accept.available, true);
+      assert.deepEqual(out.accounting.decision_options.accept.issuer_signature_gate, expected);
+      assert.equal(out.warnings.filter(x => x === means).length, 1);
+      assert.ok(out.summary.includes("Settlement gate: moving frank's note after delivery waits on frank's client co-signing "
+        + 'the 3-party transfer within 20 minutes.'));
+    }
+  }
+});
+
+test('QUEUE 459: operator issuers sign automatically; a server boolean overrides the record', async () => {
+  for (const [record, raw] of [[true, {}], [false, {operator_run: true}], [true, {operator_run: 'false'}]]) {
+    for (const out of await gatePackets(r => {
+      r[ISSUER_RECORD].body.operator_run = record;
+      (r[PASS_DEAL].body.movability ??= {}).issuer_signature_gate = raw;
+    })) {
+      const gate = out.accounting.decision_options.accept.issuer_signature_gate;
+      assert.equal(gate.operator_run, true);
+      assert.equal(gate.means, 'frank is operator-run on this server, so its novation signature is added '
+        + 'automatically when payment by transfer starts.');
+      assert.ok(!out.warnings.includes(gate.means));
+      assert.ok(!out.warnings.some(x => x.includes('co-signing')));
+      assert.ok(!out.summary.includes('Settlement gate:'));
+    }
+  }
+});
+
+test('QUEUE 459: the server window and false override are read strictly', async () => {
+  for (const [window, seconds, minutes] of [[90_999, 90, 1], [1, 0, 1], [0, 1200, 20], ['60000', 1200, 20],
+    [true, 1200, 20], [-1, 1200, 20]]) {
+    for (const out of await gatePackets(r => {
+      r[ISSUER_RECORD].body.operator_run = true;
+      (r[PASS_DEAL].body.movability ??= {}).issuer_signature_gate = {operator_run: false, transfer_window_ms: window};
+    })) {
+      const gate = out.accounting.decision_options.accept.issuer_signature_gate;
+      assert.equal(gate.operator_run, false);
+      assert.equal(gate.transfer_window_seconds, seconds);
+      assert.ok(gate.means.includes(`the ${minutes}-minute transfer window`));
+      assert.ok(out.summary.includes(`the 3-party transfer within ${minutes} minutes.`));
+    }
+  }
+});
+
+test('QUEUE 459: an own-note offer has no issuer signature gate', async () => {
+  for (const out of await gatePackets(() => {}, 'evaluate_offer: an own-note offer covered by guarantees naming you')) {
+    assert.equal(out.payment_kind, 'own_note');
+    assert.equal(Object.hasOwn(out.accounting.decision_options.accept, 'issuer_signature_gate'), false);
+    assert.ok(!out.summary.includes('Settlement gate:'));
+  }
+});
+
 const callRow = reason => ({scope: 'current_holder_of_deal', guarantee_id: PG, origin_deal_id: D1, backer: {id: ID.erin, handle: 'erin'},
   call_id: CALL, call_state: reason === 'held_for_backers' ? 'honored' : 'open', amount: FROZEN, frozen_as: reason, frozen_units: FROZEN,
   ...(reason === 'held_for_backers' ? {subrogation_state: 'waiting'} : {})});

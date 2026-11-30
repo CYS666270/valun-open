@@ -1538,7 +1538,8 @@ class ConsentsOnReads(Base):
         # long-lived adapter makes exactly the requests and writes it makes without the option.
         w = World(None, welcome=False)
         clock = [now_ms()]
-        with routed(w), mock.patch.object(vc, 'time', types.SimpleNamespace(time=lambda: clock[0] / 1000)):
+        with routed(w), mock.patch.object(vc, 'time', types.SimpleNamespace(time=lambda: clock[0] / 1000)), \
+                mock.patch(f'{__name__}.now_ms', side_effect=lambda: clock[0]):
             plain, safe = (va.ValunAgent(MemStore(profile_state()), check_link_hosts=False, consents_on_reads=on)
                            for on in (False, True))
             for name in ('valun_status', 'valun_inbox', 'valun_status'):

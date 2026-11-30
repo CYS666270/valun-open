@@ -2301,6 +2301,19 @@ def consent_scenarios():
     add('evaluate_offer: brief, the read after that withdrawal sends no header (M-125, QUEUE 457)',
         w.payee_routes(**circulating, **{deal_key: w.consent_offer()}), {'deal_id': q.D2, 'brief': True},
         state={'consent_roles_declared': ''})
+    # QUEUE 459: the server's gate overrides the public record only for a boolean; full and brief keep the same gate.
+    for label, operator_run, raw_gate in (
+            ('an operator issuer signs automatically', True, {}),
+            ('the server names an independent issuer and a shorter window', True,
+             {'operator_run': False, 'transfer_window_ms': 90_999}),
+            ('the server names an operator issuer', False, {'operator_run': True})):
+        w = world()
+        routes = w.payee_routes()
+        routes[f'GET /pilot/v1/participants/{ID[q.ISSUER]}']['body']['operator_run'] = operator_run
+        routes[deal_key]['body'].setdefault('movability', {})['issuer_signature_gate'] = raw_gate
+        for brief in (False, True):
+            add(f'evaluate_offer: {"brief, " if brief else ""}{label} (QUEUE 459)', routes,
+                {'deal_id': q.D2, **({'brief': True} if brief else {})})
     return S
 
 

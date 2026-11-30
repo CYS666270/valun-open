@@ -9,7 +9,14 @@ import {guaranteeBrief, toolArguments} from '../src/agent.js';
 import {forNetwork} from '../src/schemas.js';
 import {fakeFetch, testKey} from './helpers.js';
 
-const python = process.env.VALUN_TEST_PYTHON || (process.platform === 'win32' ? 'C:/Python314/python.exe' : 'python3');
+function findPython() {
+  for (const cmd of [process.env.VALUN_TEST_PYTHON, 'python3', 'python', 'C:/Python314/python.exe'].filter(Boolean)) {
+    const r = spawnSync(cmd, ['-c', 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)'], {encoding: 'utf8'});
+    if (!r.error && r.status === 0) return cmd;
+  }
+  throw new Error('Python >= 3.10 not found for honor-discharge snapshots');
+}
+const python = findPython();
 const emitted = spawnSync(python, [fileURLToPath(new URL('../../python/tests/test_honor_discharge.py', import.meta.url)), '--snapshots'],
   {encoding: 'utf8', maxBuffer: 4 * 1024 * 1024});
 assert.equal(emitted.status, 0, emitted.stderr || String(emitted.error));

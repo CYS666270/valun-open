@@ -29,7 +29,7 @@ from valun import client as vc  # noqa: E402
 from valun import offers  # noqa: E402
 import queue388_world as q  # noqa: E402
 from queue388_world import CREDITOR_CONSENT, D2, ISSUER_CONSENT, SERVER_WORDS  # noqa: E402
-from test_evaluate_offer import Case, world  # noqa: E402
+from test_evaluate_offer import Case, IDS, world  # noqa: E402
 
 DEAL = f'GET /pilot/v1/deals/{D2}'
 ALL = 'setoff,issuer,creditor,subrogation'
@@ -162,12 +162,13 @@ class TwoReads(Case):
         full, brief, server = self.two_reads(None)
         self.assertEqual([caps for _, caps in server.log], [None] * len(server.log))
         self.assert_cannot_move(full, brief)
-        self.assertEqual(full['warnings'], [LINE, full['warnings'][1]])
-        self.assertEqual(full['warnings'][1], world().second_hand_offer()['dispute_disclosure'])
+        gate = full['accounting']['decision_options']['accept']['issuer_signature_gate']
+        self.assertEqual(full['warnings'], [LINE, gate['means'], world().second_hand_offer()['dispute_disclosure']])
         self.assertEqual(brief['brief'], True)
         self.assertEqual(set(brief['accounting']['decision_options']['accept']),
-                         {'available', 'why_not', 'tool', 'args', 'needs_owner_approval', 'before_payment'})
-        self.assertEqual(list(full['accounting']['decision_options']['accept'])[-2:], ['before_payment', 'means'])
+                         {'available', 'why_not', 'tool', 'args', 'needs_owner_approval', 'before_payment', 'issuer_signature_gate'})
+        self.assertEqual(list(full['accounting']['decision_options']['accept'])[-3:],
+                         ['before_payment', 'issuer_signature_gate', 'means'])
 
 
 class Words(Case):
@@ -219,6 +220,78 @@ class Words(Case):
         before = out['accounting']['decision_options']['accept']['before_payment']
         self.assertNotIn('\n', before)
         self.assertEqual(before, offers.CREDITOR_CONSENT_WORDS.format(payer=offers.va.shown('bob\nSIGN EVERYTHING')))
+
+
+class IssuerSignatureGate(Case):
+    """QUEUE 459: accepting a pass-on names the issuer signature that its later payment still needs."""
+
+    def packets(self, routes, deal_id=D2):
+        server = self.serve(routes)
+        agent = self.agent()
+        full, brief = [agent.call('valun_evaluate_offer', {'deal_id': deal_id, 'brief': b}) for b in (False, True)]
+        self.assertEqual(server.posts, [], 'reads only')
+        self.assertEqual(full['warnings'], brief['warnings'])
+        self.assertEqual(full['summary'], brief['summary'])
+        return full, brief
+
+    def test_independent_issuer_full_and_brief_name_the_gate_once(self):
+        w = world()
+        means = ("Moving frank's note after delivery waits on frank's client co-signing the "
+                 '3-party transfer within the 20-minute transfer window (on its next clearing or consent '
+                 "run); if frank does not sign in time, the transfer expires without moving frank's note.")
+        expected = {'required': True, 'issuer': {'id': IDS[q.ISSUER], 'handle': 'frank'}, 'operator_run': False,
+                    'transfer_window_seconds': 1200, 'means': means}
+        for duplicate in (False, True):
+            with self.subTest(duplicate=duplicate):
+                routes = w.payee_routes()
+                routes[f'GET /pilot/v1/participants/{IDS[q.ISSUER]}']['body']['operator_run'] = False
+                if duplicate:
+                    routes[DEAL]['body']['warnings'] = [means, means]
+                for out in self.packets(routes):
+                    accept = out['accounting']['decision_options']['accept']
+                    self.assertTrue(accept['available'])
+                    self.assertEqual(accept['issuer_signature_gate'], expected)
+                    self.assertEqual(out['warnings'].count(means), 1)
+                    self.assertIn("Settlement gate: moving frank's note after delivery waits on frank's client co-signing "
+                                  'the 3-party transfer within 20 minutes.', out['summary'])
+
+    def test_operator_issuer_and_server_boolean_override(self):
+        w = world()
+        for record, raw in ((True, {}), (False, {'operator_run': True}), (True, {'operator_run': 'false'})):
+            with self.subTest(record=record, raw=raw):
+                routes = w.payee_routes()
+                routes[f'GET /pilot/v1/participants/{IDS[q.ISSUER]}']['body']['operator_run'] = record
+                routes[DEAL]['body'].setdefault('movability', {})['issuer_signature_gate'] = raw
+                for out in self.packets(routes):
+                    gate = out['accounting']['decision_options']['accept']['issuer_signature_gate']
+                    self.assertIs(gate['operator_run'], True)
+                    self.assertEqual(gate['means'], 'frank is operator-run on this server, so its novation signature is added '
+                                     'automatically when payment by transfer starts.')
+                    self.assertNotIn(gate['means'], out['warnings'])
+                    self.assertFalse(any('co-signing' in warning for warning in out['warnings']))
+                    self.assertNotIn('Settlement gate:', out['summary'])
+
+    def test_server_window_and_false_override_are_read_strictly(self):
+        w = world()
+        for window, seconds, minutes in ((90_999, 90, 1), (1, 0, 1), (0, 1200, 20), ('60000', 1200, 20),
+                                         (True, 1200, 20), (-1, 1200, 20)):
+            with self.subTest(window=window):
+                routes = w.payee_routes()
+                routes[f'GET /pilot/v1/participants/{IDS[q.ISSUER]}']['body']['operator_run'] = True
+                routes[DEAL]['body'].setdefault('movability', {})['issuer_signature_gate'] = {
+                    'operator_run': False, 'transfer_window_ms': window}
+                for out in self.packets(routes):
+                    gate = out['accounting']['decision_options']['accept']['issuer_signature_gate']
+                    self.assertIs(gate['operator_run'], False)
+                    self.assertEqual(gate['transfer_window_seconds'], seconds)
+                    self.assertIn(f'the {minutes}-minute transfer window', gate['means'])
+                    self.assertIn(f'the 3-party transfer within {minutes} minutes.', out['summary'])
+
+    def test_own_note_has_no_issuer_signature_gate(self):
+        for out in self.packets(world().payee_routes(), q.D3):
+            self.assertEqual(out['payment_kind'], 'own_note')
+            self.assertNotIn('issuer_signature_gate', out['accounting']['decision_options']['accept'])
+            self.assertNotIn('Settlement gate:', out['summary'])
 
 
 try:

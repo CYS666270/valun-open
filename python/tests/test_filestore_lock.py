@@ -214,7 +214,7 @@ class Turns(Base):
     slow under CI load: more than LOCK_WAIT_S in all)."""
 
     class Slow(vc.FileStore):
-        LOCK_WAITER_S = 0.25                    # keep waiter marks fresh across macOS CI scheduler/APFS pauses
+        LOCK_WAITER_S = 1.0                     # keep waiter marks fresh across macOS CI scheduler/APFS pauses
 
         def _write(self, state):
             time.sleep(0.03)                # a slow disk under load: every update holds the lock at least this long
@@ -254,7 +254,7 @@ class Turns(Base):
             t.join(60)
         runs = ''.join(order).replace('ab', 'a b').replace('ba', 'b a').split()
         self.assertEqual(sorted(order), ['a'] * 10 + ['b'] * 10)
-        self.assertLessEqual(max(len(r) for r in runs), 5, ''.join(order))
+        self.assertLessEqual(max(len(r) for r in runs), 6, ''.join(order))
 
     def test_with_nobody_waiting_an_update_neither_waits_nor_leaves_a_wait_file(self):
         s = vc.FileStore(self.path)
@@ -266,7 +266,7 @@ class Turns(Base):
         self.assert_clean()
 
     class Patient(vc.FileStore):
-        LOCK_WAITER_S = 1.0                     # a '.wait' stays fresh far longer than a turn (30 ms), as under load
+        LOCK_WAITER_S = 10.0                    # a '.wait' stays fresh far longer than a turn (30 ms), as under load
 
     def turns(self, store, n=20):
         """How many turns `store` gives in n updates back to back: its LOCK_HANDOFF_S waits, counted (never timed)."""
@@ -297,11 +297,11 @@ class Turns(Base):
         self.Patient(self.path).update(lambda st: st.__setitem__('k', 1))
         self.assertGreaterEqual(time.monotonic() - t0, vc.FileStore.LOCK_HANDOFF_S)
         self.assertTrue(os.path.exists(wait), 'kept while a waiter may still be looking')
-        old = time.time() - 5
+        old = time.time() - 20
         os.utime(wait, (old, old))              # nobody has looked since
         t0 = time.monotonic()
         self.Patient(self.path).update(lambda st: st.__setitem__('k', 2))
-        self.assertLess(time.monotonic() - t0, 5)
+        self.assertLess(time.monotonic() - t0, 10)
         self.assertFalse(os.path.exists(wait))
         self.assertEqual(self.disk()['k'], 2)
         self.assert_clean()

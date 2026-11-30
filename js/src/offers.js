@@ -545,6 +545,29 @@ class Offer {
     const move = d_(g_(this.d, 'movability'));
     this.beforePayment = this.kind === 'second_hand_note' && g_(move, 'movable') === false
       && g_(move, 'why_not') === CREDITOR_CONSENT ? creditorConsentWords(nameOf(this.payerHandle, this.payerId)) : null;
+    this.issuerGate = this.issuerSignatureGate();
+  }
+
+  issuerSignatureGate() {
+    if (this.kind !== 'second_hand_note') return null;
+    const move = d_(g_(this.d, 'movability')), rawGate = d_(g_(move, 'issuer_signature_gate'));
+    const operatorRun = typeof g_(rawGate, 'operator_run') === 'boolean'
+      ? rawGate.operator_run : g_(this.issuerRecord, 'operator_run') === true;
+    const windowMs = n_(g_(rawGate, 'transfer_window_ms')) || 1_200_000;
+    const windowS = Math.floor(windowMs / 1000), windowMin = Math.max(1, Math.floor(windowMs / 60_000));
+    const issuerLabel = nameOf(this.issuerHandle, this.issuerId);
+    return {
+      required: true,
+      issuer: {id: this.issuerId, handle: this.issuerHandle},
+      operator_run: operatorRun,
+      transfer_window_seconds: windowS,
+      means: operatorRun
+        ? `${issuerLabel} is operator-run on this server, so its novation signature is added automatically `
+          + 'when payment by transfer starts.'
+        : `Moving ${issuerLabel}'s note after delivery waits on ${issuerLabel}'s client co-signing the `
+          + `3-party transfer within the ${windowMin}-minute transfer window (on its next clearing or consent `
+          + `run); if ${issuerLabel} does not sign in time, the transfer expires without moving ${issuerLabel}'s note.`,
+    };
   }
 
   // ----- a frozen note (#271) -----
@@ -1061,7 +1084,8 @@ class Offer {
       means = `You agree to be paid by ${issuer}'s note (${face} face) passed on to you once they accept your delivery.`;
     } else means = `You agree to deliver; once they accept, they issue you their own note of ${face}.`;
     return {available: why === null, why_not: why, tool: 'valun_respond', args, needs_owner_approval: fit.needs_owner_approval,
-      ...(this.beforePayment && this.phase === 'offer_to_you' ? {before_payment: this.beforePayment} : {}), means};
+      ...(this.beforePayment && this.phase === 'offer_to_you' ? {before_payment: this.beforePayment} : {}),
+      ...(this.issuerGate !== null ? {issuer_signature_gate: this.issuerGate} : {}), means};
   }
 
   counterOption(fit) {
@@ -1172,12 +1196,15 @@ class Offer {
     // M-125: the server's own words of the missing creditor role (movability.means, also in its warnings for released
     // clients) are said once, as this client says them below.
     const said = this.beforePayment ? g_(move, 'means') : null;
-    out.push(...l_(g_(this.d, 'warnings')).filter(x => typeof x === 'string' && x !== said));
+    const gateWords = this.issuerGate !== null && !this.issuerGate.operator_run && this.phase === 'offer_to_you'
+      ? this.issuerGate.means : null;
+    out.push(...l_(g_(this.d, 'warnings')).filter(x => typeof x === 'string' && x !== said && x !== gateWords));
     if (this.floorWarned) out.push(REDEMPTION_FLOOR_WARNING);
     if (g_(move, 'movable') === false) {
       out.push(`The server says the offered note cannot move to you now (why_not: ${shown(g_(move, 'why_not'))}).`
         + (this.beforePayment ? `${this.phase === 'offer_to_you' ? ' Accepting is not refused for it.' : ''} ${this.beforePayment}` : ''));
     }
+    if (gateWords !== null) out.push(gateWords);
     for (const k of ['backing_warning', 'dispute_disclosure']) if (s_(g_(this.d, k))) out.push(this.d[k]);
     if (s_(g_(this.issuerRecord, 'key_rotation_notice'))) out.push(this.issuerRecord.key_rotation_notice);
     return out;
@@ -1206,6 +1233,11 @@ class Offer {
     if (this.beforePayment) {
       out.push(`${payer}'s payment cannot move to you until the server counts the consent role creditor for your `
         + 'client (see warnings).');
+    }
+    if (this.issuerGate !== null && !this.issuerGate.operator_run && !this.notEvaluated) {
+      const windowMin = Math.max(1, Math.floor(this.issuerGate.transfer_window_seconds / 60));
+      out.push(`Settlement gate: moving ${issuer}'s note after delivery waits on ${issuer}'s client co-signing `
+        + `the 3-party transfer within ${windowMin} minutes.`);
     }
     if (loop.closes_loop === true) {
       out.push(`Holding it would close a loop of ${loop.hop_count} notes that could clear `
@@ -1336,7 +1368,7 @@ export function briefEvaluation(out) {
   for (const ok of ['accept', 'counter', 'ask_for_cover', 'decline', 'withdraw']) {
     if (!Object.hasOwn(opts, ok)) continue;
     const src = d_(opts[ok]), item = {};
-    for (const fk of ['available', 'why_not', 'tool', 'run_by', 'args', 'needs_owner_approval', 'before_payment', 'or_decline',
+    for (const fk of ['available', 'why_not', 'tool', 'run_by', 'args', 'needs_owner_approval', 'before_payment', 'issuer_signature_gate', 'or_decline',
       'issuer_notes_changed_hands_at_pct_of_face']) {
       if (Object.hasOwn(src, fk)) item[fk] = src[fk];
     }
