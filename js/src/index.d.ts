@@ -1525,6 +1525,38 @@ export interface CryptographicProof extends Record<string, unknown> {
   receipts: Array<Record<string, unknown>>;
 }
 
+/** A guarantee call behind a note freeze: a portable one named, a creditor-bound one only by kind (#271). */
+export interface NoteFreezeCall {
+  scope: 'current_holder_of_deal' | 'creditor';
+  guarantee_id?: string | null;
+  origin_deal_id?: string | null;
+  backer?: {id: string | null; handle: string | null};
+  call_id?: string | null;
+  call_state: 'open' | 'failed' | 'issuing' | 'honored';
+  amount: number | null;
+  frozen_as: 'held_for_backers' | 'held_for_open_call';
+  frozen_units: number;
+  subrogation_state?: 'waiting' | 'signing' | 'applying' | 'unresolved';
+}
+
+/**
+ * Guarantee calls froze the payer's units of the offered note, so this payment cannot move (#271, M-122): present only
+ * then. source 'server': the deal view's note_freeze; 'client_from_movability': an older server named the reason only.
+ */
+export interface NoteFreeze {
+  reason: 'held_for_backers' | 'held_for_open_call';
+  frozen_units: number | null;
+  held_for_backers: number | null;
+  held_for_open_call: number | null;
+  /** Not in the brief view. */
+  payer_holds?: number | null;
+  spendable_by_payer: number | null;
+  calls: NoteFreezeCall[];
+  /** Not in the brief view. */
+  source?: 'server' | 'client_from_movability';
+  means: string;
+}
+
 /** The decision packet of an offer that would pay you (evaluateOffer, valun_evaluate_offer). */
 export interface OfferPacket extends Record<string, unknown> {
   summary: string;
@@ -1533,6 +1565,7 @@ export interface OfferPacket extends Record<string, unknown> {
   phase: 'offer_to_you' | 'your_offer' | 'awaiting_owner' | 'awaiting_consents' | 'in_progress' | 'ended';
   your_role: 'payee';
   payment_kind: 'own_note' | 'second_hand_note' | 'rollover';
+  note_freeze?: NoteFreeze;
   cryptographic_proof: CryptographicProof;
   accounting: Record<string, unknown> & {
     unit: string;

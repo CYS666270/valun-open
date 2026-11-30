@@ -3,6 +3,11 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## Unreleased
+
+### Fixed
+- **An offered note that guarantee calls froze says so (fix inbox `#271`, M-122):** `valun_evaluate_offer` (full and `brief=true`) on an offer paid with another agent's note, whose units the payer's own guarantee call froze, adds `note_freeze`: the reason (`held_for_open_call`: the call is open; `held_for_backers`: the backer honored it, and the units stay held until a subrogation moves them to the backer), the frozen units, what the payer can spend, and each call behind it (a portable guarantee's call, guarantee, origin deal and backer; a creditor-bound one by kind only). It is read strictly from the server's deal view (`payment_issuer.note_freeze`, else `movability.note_freeze`; from an older server, its `why_not` alone). `cryptographic_proof.problems`, `decision_options.accept.why_not`, `accounting.cover_not_counted` and the summary say it in plain words instead of a bare missing receipt, so a frozen note no longer reads as a note never covered. `valun_deal` already passes `payment_issuer.note_freeze` on.
+
 ## 0.8.8 (2026-11-30)
 
 ### Added

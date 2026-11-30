@@ -20,6 +20,8 @@ D1 = 'vd_d1d1d1d1d1d1d1d1'          # frank paid bob with its own note: the orig
 D2 = 'vd_d2d2d2d2d2d2d2d2'          # bob offers alice work paid with frank's note
 D3 = 'vd_d3d3d3d3d3d3d3d3'          # bob offers alice work paid with bob's own note
 D4 = 'vd_d4d4d4d4d4d4d4d4'          # alice offers bob work for bob's note
+D5 = 'vd_d5d5d5d5d5d5d5d5'          # bob offers alice work paid with frank's note that bob's call of PG froze (#271)
+CALL = 'vgc_6666666666666666'       # bob's call of PG for the units it covers (#271)
 PG = 'vg_9999999999999999'          # erin's portable guarantee of D1's note
 FG = 'vg_7777777777777777'          # erin's guarantee naming alice, of what frank owes alice
 SG = 'vg_5555555555555555'          # erin's /3 shared-reserve guarantee naming alice, of what bob owes alice
@@ -29,6 +31,7 @@ FACE1, PRICE, CONSIDERATION, PORTABLE_CAP = 30_000_000, 25_000_000, 20_000_000, 
 ALICE_OWES, CAROL_OWES = 10_000_000, 8_000_000
 FRANK_RESERVE, ERIN_RESERVE = 50_000_000, 25_000_000
 SMALL = 500_000                     # below the 1,000,000 nanoERG on-chain redemption minimum (QUEUE 410)
+FROZEN = PORTABLE_CAP               # what bob holds of frank's note, all of it covered by PG and called (#271)
 HOUR_MS = 3_600_000
 
 
@@ -256,6 +259,35 @@ class Queue388:
         return self.offer_view(D2, self.terms(D2, HOLDER, HOLDER, PAYEE, price, payment_issuer=ISSUER), HOLDER, payment_issuer=pi,
                                movability={'movable': True, 'payer_holds': FACE1, 'spendable_by_payer': FACE1, 'enough': True,
                                            'why_not': None})
+
+    def frozen_offer(self, honored=True, server=True):
+        """#271 (M-122, QUEUE 432): bob holds FROZEN of frank's note (the rest of D1's he passed on), all of it covered by
+        erin's portable guarantee PG, and called PG for all of it (CALL): erin honored the call (held_for_backers) or has not
+        yet (held_for_open_call). He offers alice work paid with all of it (D5): nothing of it can move, so the server
+        names no note receipt and offers no accept. `server` False: what an older server shows, the reason only."""
+        reason = 'held_for_backers' if honored else 'held_for_open_call'
+        call = {'guarantee_id': PG, 'scope': 'current_holder_of_deal', 'origin_deal_id': D1,
+                'backer': self.who(BACKER), 'call_id': CALL, 'call_state': 'honored' if honored else 'open', 'amount': FROZEN,
+                'frozen_as': reason, 'frozen_units': FROZEN, **({'subrogation_state': 'waiting'} if honored else {})}
+        means = (f"{FROZEN} nanoERG (0.02 tERG) of frank's note held by bob is frozen ({reason}). The server's words for it; "
+                 'bob can spend 0 nanoERG (0 tERG) of it now: this payment cannot move, whatever the payee consents to.')
+        freeze = {'reason': reason, 'unit': 'nanoERG', 'price': FROZEN, 'payer_holds': FROZEN, 'spendable_by_payer': 0,
+                  'frozen_units': FROZEN, 'held_for_backers': FROZEN if honored else 0, 'held_for_open_call': 0 if honored else FROZEN,
+                  'calls': [call], 'means': means}
+        hold = {'enough': False, 'spendable': 0, 'committed_elsewhere': 0, **({reason: FROZEN} if server else {}), 'as_of': self.iso()}
+        pi = {'id': self.ids[ISSUER], 'handle': ISSUER, 'pubkey': self.pk(ISSUER),
+              'words': f'bob will pay by passing alice a note issued by frank ({self.ids[ISSUER]}), not a note of its own.',
+              'payer_holds_enough': hold, **({'note_freeze': freeze} if server else {}),
+              'ergo_reserve': self.reserve(ISSUER, FRANK_RESERVE, FACE1)}
+        move = {'movable': False, 'payer_holds': FROZEN, 'spendable_by_payer': 0, 'enough': False, 'issuer_consents': 'auto',
+                'payee_consents': 'auto', 'why_not': reason, **({'note_freeze': freeze} if server else {})}
+        return self.offer_view(D5, self.terms(D5, HOLDER, HOLDER, PAYEE, FROZEN, payment_issuer=ISSUER), HOLDER, payment_issuer=pi,
+                               movability=move, next_actions=['decline', 'counter'], **({'warnings': [means]} if server else {}))
+
+    def frozen_routes(self, honored=True, server=True):
+        """alice's reads of the frozen offer D5 (#271)."""
+        return self.payee_routes(**{f'GET /pilot/v1/deals/{D5}': self.frozen_offer(honored=honored, server=server),
+                                    self.check_key(D5, FROZEN): self.check(D5)})
 
     def held_for_backers_me(self, held=FACE1):
         """bob's own position when backers paid him `held` of what frank owes him: that much of frank's note is held for
