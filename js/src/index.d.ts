@@ -17,6 +17,7 @@ export interface Service {
 
 /** valun-deal/1 terms: exactly these 16 fields (spec 7.1). */
 export interface Terms {
+  mandate?: {mandate_id: string; category: string | null};
   protocol: 'valun-deal/1';
   network: 'valun-pilot-1';
   tracker_nft_id: string;
@@ -284,7 +285,9 @@ export interface ClientState {
   /** Per edge: the confirmed state and what is signed but not known yet (records.js). */
   records?: Records;
   /** The tracker and unit this profile is pinned to (set on its first /info read or completion; R13). */
-  pins?: {tracker_nft_id: string; denomination: string};
+  pins?: {tracker_nft_id: string; denomination: string; mandate_record_pubkey?: string};
+  mandate_record_pubkey?: string;
+  mandate_honors?: Record<string, Record<string, {amount: number; total: number; timestamp: number; state: 'pending' | 'honored' | 'failed'}>>;
   /**
    * Circulating credit (0.4): the R4 record of what was signed per edge and timestamp ({op?, slots: {slot: total}}, and
    * prior_state, the state a prior slot there acknowledged as PA; absent in records written before it was recorded).
@@ -547,6 +550,9 @@ export interface JoinResponse {
 }
 
 export interface BuildTermsRequest {
+  category?: string | null;
+  mandateId?: string | null;
+  signedMandate?: MandateEnvelope | null;
   counterpartyId: string;
   /** "payer": you pay with your credit; "payee": you do the work. */
   role: 'payer' | 'payee';
@@ -582,6 +588,9 @@ export type ProposeRequest = Omit<BuildTermsRequest, 'dealId' | 'version' | 'pri
 };
 
 export interface CounterRequest {
+  category?: string | null;
+  mandateId?: string | null;
+  signedMandate?: MandateEnvelope | null;
   price?: number | string;
   title?: string;
   description?: string;
@@ -762,6 +771,15 @@ export class Client {
   /** The agreed terms, after checking the hash and both signatures against the keys the terms name. */
   verifiedAgreement(deal: DealView): Terms;
 
+  prepareMandate(options: MandateBuildOptions & {agent: MandateParty | {id: string; pubkey: string} | string}): Promise<MandateEnvelope>;
+  signMandateGrant(body: MandateBody): string;
+  signMandateAck(body: MandateBody): string;
+  recordMandate(envelope: MandateEnvelope | string): Promise<MandateView>;
+  createMandate(ownerOrGrant: Client | MandateEnvelope | string, options?: MandateBuildOptions): Promise<MandateView>;
+  getMandate(id: string, options?: {verify?: boolean}): Promise<MandateView>;
+  revokeMandate(id: string): Promise<MandateView>;
+  callMandateCover(id: string, dealId: string, amount: number): Promise<MandateView>;
+  honorMandateCover(id: string, callId: string, options?: {expectedAmount?: number | null; expectedRecipientPubkey?: string | null}): Promise<MandateView>;
   buildTerms(request: BuildTermsRequest): Promise<Terms>;
   propose(request: ProposeRequest): Promise<DealView>;
   counter(dealId: string, changes?: CounterRequest): Promise<DealView>;
@@ -987,6 +1005,16 @@ export function verifyNote(issuerPubkey: string, recipientPubkey: string, total:
 
 /** A participant's own records of its credit edges (port of python/src/valun/records.py; pure). Malformed input throws a ValueError. */
 export namespace records {
+  const MANDATE_PROTOCOL: 'valun-mandate/1';
+  function validateMandateBody(body: unknown): MandateBody;
+  function buildMandateBody(options: MandateBuildOptions): MandateBody;
+  function mandateHash(body: MandateBody): string;
+  function mandateIdOf(body: MandateBody): string;
+  function mandateStatements(bodyOrHash: MandateBody | string, fields?: {recorded_at?: string; revoked_at?: string;
+    deal_id?: string; call_id?: string; amount?: number}): {grant: string; ack: string; record?: string; revoke?: string; call?: string; honor?: string};
+  function parseMandateEnvelope(input: unknown): MandateEnvelope;
+  function verifyMandateOffline(input: unknown, options?: {server_pubkey?: string | null; now?: number | string | Date | null}): MandateVerification;
+
   const MAX_U64: number;
   function pairKey(issuerPubkey: string, recipientPubkey: string): string;
   /** A checked copy of an EdgeState. */
@@ -1453,11 +1481,14 @@ export interface CardProofCoverage {
 }
 export type CardPacketResult = CardProofCoverage & ({valid: false; code: string; reason: string}
   | {valid: true; card_hash: string; tracker_nft_id: string; digest: string; edge_count: number;
+      commitment_verified: boolean; signed_mandate?: MandateVerification; mandate_verified?: boolean;
       edges: Array<Extract<avl.ProofResult, {valid: true}> & {debt_key: string}>});
 /** Verify only supplied edge witnesses and the mandate hash; no chain I/O or completeness/solvency claim. Never throws. */
 export function verifyCardPacket(card: unknown, options?: {expectedDigest?: string | null;
-  expectedTrackerNft?: string | null}): CardPacketResult;
+  expectedTrackerNft?: string | null; mandate_record_pubkey?: string | null; mandateRecordPubkey?: string | null;
+  now?: number | string | Date | null}): CardPacketResult;
 export const verifyCardProof: typeof verifyCardPacket;
+export const verifyCard: typeof verifyCardPacket;
 
 /** One side of the step a check answers for: the payer's (payer_side) or the payee's own (payee_side). */
 export interface CheckSide {
@@ -1511,7 +1542,7 @@ export type ToolName =
   | 'valun_status' | 'valun_directory' | 'valun_inbox' | 'valun_deal' | 'valun_propose' | 'valun_respond' | 'valun_deliver'
   | 'valun_review_delivery' | 'valun_set_limits'
   | 'valun_guarantees' | 'valun_offer_guarantee' | 'valun_respond_guarantee' | 'valun_call_guarantee'
-  | 'valun_check_payer' | 'valun_evaluate_offer' | 'valun_match_payment';
+  | 'valun_check_payer' | 'valun_evaluate_offer' | 'valun_match_payment' | 'valun_mandate';
 
 /** One choice of a decision packet: whether it is open to you, and the exact tool call for it (args null: none fits). */
 export interface DecisionOption extends Record<string, unknown> {
@@ -1681,6 +1712,7 @@ export namespace schemas {
   const EVALUATE_OFFER: ToolDefinition;
   /** Which of your notes to offer a payee (read only). */
   const MATCH_PAYMENT: ToolDefinition;
+  const MANDATE: ToolDefinition;
   /**
    * The tools, in the order every adapter lists them: the original nine, the guarantee tools, valun_check_payer, then
    * valun_evaluate_offer and valun_match_payment.
@@ -2300,6 +2332,7 @@ export class ValunAgent {
   deliver(args: ToolArgs): Promise<ToolResult>;
   review(args: ToolArgs): Promise<ToolResult>;
   setLimits(args: ToolArgs): Promise<ToolResult>;
+  mandate(args: ToolArgs): Promise<ToolResult>;
   /**
    * valun_check_payer ({payer, amount, deal_id?}; read only): the server's verdict on the payer's budget card with
    * `summary` first, or verdict 'unknown' when its owner has not published one. The amount is checked as valun_propose
@@ -2477,3 +2510,47 @@ export interface TabReceiptResult {
   receipt: TabReceiptRecord; tracker_mutated: false; meaning: string; tracker_residual: number;
   receipted_off_tracker: number; unreceipted_residual: number; how_to_retire_on_tracker?: Record<string, string>;
 }
+
+/** Owner-signed spending authority; signatures do not prove current room or solvency. */
+export const MANDATE_PROTOCOL: 'valun-mandate/1';
+export interface MandateParty {participant_id: string; pubkey: string}
+export interface MandateBody {
+  protocol: 'valun-mandate/1'; network: string; tracker_nft_id: string; unit: string;
+  owner: MandateParty; agent: MandateParty;
+  caps: {per_deal: number; outstanding: number; per_period: number | null; period_seconds: number | null; lifetime: number | null};
+  scope: {categories: 'any' | string[]; counterparties: 'any' | string[]; only_own_proposals: boolean; max_offer_ttl_seconds: number};
+  backing: {owner_cover: {cap_total: number; call_after_hours: number; honor_within_hours: number; expires_at: string} | null};
+  valid_from: string; expires_at: string; nonce: string;
+}
+export interface MandateEnvelope {
+  mandate_id: string; body: MandateBody;
+  signatures: {grant: string; ack?: string; record?: {recorded_at: string; server_pubkey: string; signature: string}};
+  revocation: {revoked_at: string; signature: string} | null;
+}
+export interface MandateBuildOptions extends Record<string, unknown> {
+  owner?: MandateParty | {id: string; pubkey: string}; agent?: MandateParty | {id: string; pubkey: string} | string;
+  network?: string; tracker_nft_id?: string; unit?: string; per_deal?: number; perDeal?: number; outstanding?: number;
+  per_period?: number | null; period_seconds?: number | null; lifetime?: number | null;
+  categories?: 'any' | string[]; counterparties?: 'any' | string[]; only_own_proposals?: boolean; max_offer_ttl_seconds?: number;
+  caps?: MandateBody['caps']; scope?: MandateBody['scope']; backing?: MandateBody['backing'];
+  owner_cover?: MandateBody['backing']['owner_cover']; cap_total?: number; cover_cap?: number;
+  call_after_hours?: number; honor_within_hours?: number; cover_expires_at?: string;
+  valid_from?: string; expires_at?: string; valid_days?: number; cover_expires_days?: number; nonce?: string;
+}
+export interface MandateVerification {
+  protocol: 'valun-mandate/1'; ok: boolean; status: 'invalid' | 'active' | 'revoked' | 'not_yet_valid' | 'expired';
+  in_force: boolean; mandate_id: string | null; mandate_hash: string | null; revoked: boolean; revoked_at: string | null;
+  checks: Array<{name: string; ok: boolean; detail: string}>; what_this_means: string[];
+}
+export interface MandateView extends Record<string, unknown> {
+  mandate: MandateEnvelope; status?: string; room?: Record<string, unknown>; acts_for?: unknown;
+  calls?: Array<Record<string, unknown>>; checked_by_your_client?: MandateVerification;
+}
+export function validateMandateBody(body: unknown): MandateBody;
+export function buildMandateBody(options: MandateBuildOptions): MandateBody;
+export function mandateHash(body: MandateBody): string;
+export function mandateIdOf(body: MandateBody): string;
+export function mandateStatements(bodyOrHash: MandateBody | string, fields?: {recorded_at?: string; revoked_at?: string;
+  deal_id?: string; call_id?: string; amount?: number}): {grant: string; ack: string; record?: string; revoke?: string; call?: string; honor?: string};
+export function parseMandateEnvelope(input: string | unknown): MandateEnvelope;
+export function verifyMandateOffline(input: unknown, options?: {server_pubkey?: string | null; now?: number | string | Date | null}): MandateVerification;

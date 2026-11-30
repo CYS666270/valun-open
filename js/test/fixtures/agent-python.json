@@ -2,18 +2,18 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
-  "agent.py": "2fb12ffee1933ae09ffe74e3b61b49b258d44f00b563efcea563472318f0af69",
+  "agent.py": "52429fe8d0c66236cfe1e7b80cbe221c78a38c172d34f0d8f17c70f448fc10ac",
   "avl.py": "246528ec79d4fb6db7f64dbfbf569c520f937e2b468d31ec1bc352fc6c23e9a0",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "deaa9d92ed0b17747a63da4f9256f401763925e492113a06a8c34876b17bab8b",
+  "client.py": "dc3213afa40cc55f07eb4652e3451b1b1080b7a2f158324abb41b633bb26493c",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
-  "mcp_server.py": "66837499c05c0adce7cacd42aa24594e5377f180d68fd5abc5392d3f513728bd",
+  "mcp_server.py": "8f134728ccf5d609a0ea3a47e671cce56072e9b6fa018660cae669bde321c340",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "565244311d1948f389b02d92c5d6a6aa00d38d441cea5bfb9f750532955fc4c9",
-  "offers.py": "368cef324cb3c50cde374165a79d94a58731e2476b6acb7162e9964913bef2ea",
-  "records.py": "d857ef843852250656c8fc379f5431faa0e60f3805c47d8f1bf189353c7c65b7",
+  "offers.py": "59e4243bc79c3daccce669ab61f34cbd950cf0ddd17f3c389fa5e7bc5d64c86d",
+  "records.py": "c3bbf847e0d908154105635e9174917fd36fc6073b67e9297454774f53e1cbbc",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
-  "schemas.py": "3a6eb2bffd010d547be5179738d9a9738269ccd49e405a9027ebaf248102444d"
+  "schemas.py": "71e0a1b585101e8470a3b9622792fd595a9a36bf3dd33ab0309311f6b26384fc"
  },
  "base": "https://valun.invalid",
  "t0_ms": 1793966400000,
@@ -84888,6 +84888,476 @@
    ]
   },
   {
+   "name": "arguments: valun_mandate with {}",
+   "tool": "valun_mandate",
+   "args": {},
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {}
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate with null",
+   "tool": "valun_mandate",
+   "args": null,
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {}
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate with \"x\"",
+   "tool": "valun_mandate",
+   "args": "x",
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "the arguments are not a JSON object; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "the arguments are not a JSON object; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {}
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate with 42",
+   "tool": "valun_mandate",
+   "args": 42,
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "the arguments are not a JSON object; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "the arguments are not a JSON object; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {}
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate with [1]",
+   "tool": "valun_mandate",
+   "args": [
+    1
+   ],
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "the arguments are not a JSON object; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "the arguments are not a JSON object; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {}
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate with []",
+   "tool": "valun_mandate",
+   "args": [],
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "the arguments are not a JSON object; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "the arguments are not a JSON object; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {}
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate with \"\"",
+   "tool": "valun_mandate",
+   "args": "",
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "the arguments are not a JSON object; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "the arguments are not a JSON object; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {}
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate with false",
+   "tool": "valun_mandate",
+   "args": false,
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "the arguments are not a JSON object; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "the arguments are not a JSON object; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {}
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate with 1.5",
+   "tool": "valun_mandate",
+   "args": 1.5,
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "the arguments are not a JSON object; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "the arguments are not a JSON object; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {}
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
    "name": "deliver: the gate reads the deliverable when its description ends at its closing fence (#70 review)",
    "tool": "valun_deliver",
    "args": {
@@ -90570,6 +91040,286 @@
    }
   },
   {
+   "name": "arguments: valun_propose category=42, of another type",
+   "tool": "valun_propose",
+   "args": {
+    "counterparty": "sandbox-exact",
+    "role": "payer",
+    "title": "t",
+    "description": "d",
+    "deliverable": "x",
+    "price": 1,
+    "category": 42
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "category must be a string, not 42; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "category must be a string, not 42; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "counterparty": "sandbox-exact",
+     "role": "payer",
+     "title": "t",
+     "description": "d",
+     "deliverable": "x",
+     "price": 1,
+     "category": 42
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_propose category={\"a\": 1}, of another type",
+   "tool": "valun_propose",
+   "args": {
+    "counterparty": "sandbox-exact",
+    "role": "payer",
+    "title": "t",
+    "description": "d",
+    "deliverable": "x",
+    "price": 1,
+    "category": {
+     "a": 1
+    }
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "category must be a string, not {\"a\":1}; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "category must be a string, not {\"a\":1}; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "counterparty": "sandbox-exact",
+     "role": "payer",
+     "title": "t",
+     "description": "d",
+     "deliverable": "x",
+     "price": 1,
+     "category": {
+      "a": 1
+     }
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_propose mandate_id=42, of another type",
+   "tool": "valun_propose",
+   "args": {
+    "counterparty": "sandbox-exact",
+    "role": "payer",
+    "title": "t",
+    "description": "d",
+    "deliverable": "x",
+    "price": 1,
+    "mandate_id": 42
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "mandate_id must be a string, not 42; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "mandate_id must be a string, not 42; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "counterparty": "sandbox-exact",
+     "role": "payer",
+     "title": "t",
+     "description": "d",
+     "deliverable": "x",
+     "price": 1,
+     "mandate_id": 42
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_propose mandate_id={\"a\": 1}, of another type",
+   "tool": "valun_propose",
+   "args": {
+    "counterparty": "sandbox-exact",
+    "role": "payer",
+    "title": "t",
+    "description": "d",
+    "deliverable": "x",
+    "price": 1,
+    "mandate_id": {
+     "a": 1
+    }
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "mandate_id must be a string, not {\"a\":1}; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "mandate_id must be a string, not {\"a\":1}; nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "counterparty": "sandbox-exact",
+     "role": "payer",
+     "title": "t",
+     "description": "d",
+     "deliverable": "x",
+     "price": 1,
+     "mandate_id": {
+      "a": 1
+     }
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
    "name": "arguments: valun_respond deal_id=\"vd_1\", of another type",
    "tool": "valun_respond",
    "args": {
@@ -92160,6 +92910,190 @@
     {
      "error": "bad_arguments",
      "message": "consideration must be a whole number of PC, at least 1 (a JSON integer), not true; nothing was signed"
+    }
+   ]
+  },
+  {
+   "name": "arguments: valun_respond category=42, of another type",
+   "tool": "valun_respond",
+   "args": {
+    "deal_id": "vd_0000000000000000",
+    "action": "decline",
+    "category": 42
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "category must be a string, not 42; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_0000000000000000",
+      "action": "decline",
+      "category": 42
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "category must be a string, not 42; nothing was signed"
+    }
+   ]
+  },
+  {
+   "name": "arguments: valun_respond category={\"a\": 1}, of another type",
+   "tool": "valun_respond",
+   "args": {
+    "deal_id": "vd_0000000000000000",
+    "action": "decline",
+    "category": {
+     "a": 1
+    }
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "category must be a string, not {\"a\":1}; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_0000000000000000",
+      "action": "decline",
+      "category": {
+       "a": 1
+      }
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "category must be a string, not {\"a\":1}; nothing was signed"
+    }
+   ]
+  },
+  {
+   "name": "arguments: valun_respond mandate_id=42, of another type",
+   "tool": "valun_respond",
+   "args": {
+    "deal_id": "vd_0000000000000000",
+    "action": "decline",
+    "mandate_id": 42
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "mandate_id must be a string, not 42; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_0000000000000000",
+      "action": "decline",
+      "mandate_id": 42
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "mandate_id must be a string, not 42; nothing was signed"
+    }
+   ]
+  },
+  {
+   "name": "arguments: valun_respond mandate_id={\"a\": 1}, of another type",
+   "tool": "valun_respond",
+   "args": {
+    "deal_id": "vd_0000000000000000",
+    "action": "decline",
+    "mandate_id": {
+     "a": 1
+    }
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "mandate_id must be a string, not {\"a\":1}; nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": false,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_0000000000000000",
+      "action": "decline",
+      "mandate_id": {
+       "a": 1
+      }
+     },
+     "text": null
+    }
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "mandate_id must be a string, not {\"a\":1}; nothing was signed"
     }
    ]
   },
@@ -97633,6 +98567,914 @@
      "message": "brief must be true or false"
     }
    ]
+  },
+  {
+   "name": "arguments: valun_mandate action=\"Accept\", of another type",
+   "tool": "valun_mandate",
+   "args": {
+    "action": "Accept"
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "action must be show, verify, call_cover or honor_cover"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "action must be show, verify, call_cover or honor_cover"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "action": "Accept"
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate action=7, of another type",
+   "tool": "valun_mandate",
+   "args": {
+    "action": 7
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "action must be show, verify, call_cover or honor_cover"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "action must be show, verify, call_cover or honor_cover"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "action": 7
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate mandate_id=42, of another type",
+   "tool": "valun_mandate",
+   "args": {
+    "mandate_id": 42
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "mandate_id": 42
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate mandate_id={\"a\": 1}, of another type",
+   "tool": "valun_mandate",
+   "args": {
+    "mandate_id": {
+     "a": 1
+    }
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "mandate_id": {
+      "a": 1
+     }
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate envelope=42, of another type",
+   "tool": "valun_mandate",
+   "args": {
+    "envelope": 42
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "envelope": 42
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate envelope={\"a\": 1}, of another type",
+   "tool": "valun_mandate",
+   "args": {
+    "envelope": {
+     "a": 1
+    }
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "envelope": {
+      "a": 1
+     }
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate server_pubkey=42, of another type",
+   "tool": "valun_mandate",
+   "args": {
+    "server_pubkey": 42
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "server_pubkey": 42
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate server_pubkey={\"a\": 1}, of another type",
+   "tool": "valun_mandate",
+   "args": {
+    "server_pubkey": {
+     "a": 1
+    }
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "server_pubkey": {
+      "a": 1
+     }
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate deal_id=\"vd_1\", of another type",
+   "tool": "valun_mandate",
+   "args": {
+    "deal_id": "vd_1"
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "deal_id": "vd_1"
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate deal_id=\"VD_6A6A6A6A6A6A6A6A\", of another type",
+   "tool": "valun_mandate",
+   "args": {
+    "deal_id": "VD_6A6A6A6A6A6A6A6A"
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "deal_id": "VD_6A6A6A6A6A6A6A6A"
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate deal_id=7, of another type",
+   "tool": "valun_mandate",
+   "args": {
+    "deal_id": 7
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "deal_id": 7
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate call_id=\"vgc_1\", of another type",
+   "tool": "valun_mandate",
+   "args": {
+    "call_id": "vgc_1"
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "call_id": "vgc_1"
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate call_id=7, of another type",
+   "tool": "valun_mandate",
+   "args": {
+    "call_id": 7
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "call_id": 7
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate amount=\"7\", of another type",
+   "tool": "valun_mandate",
+   "args": {
+    "amount": "7"
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "amount": "7"
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate amount=1.5, of another type",
+   "tool": "valun_mandate",
+   "args": {
+    "amount": 1.5
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "amount": 1.5
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
+  },
+  {
+   "name": "arguments: valun_mandate amount=true, of another type",
+   "tool": "valun_mandate",
+   "args": {
+    "amount": true
+   },
+   "routes": {},
+   "store": "alice",
+   "agent": {},
+   "state": {},
+   "result": {
+    "error": "bad_arguments",
+    "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+   },
+   "requests": [],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "prepare_requests": [],
+   "prepare_or_refusal": [
+    null,
+    {
+     "error": "bad_arguments",
+     "message": "missing argument: action (show, verify, call_cover or honor_cover); nothing was signed"
+    }
+   ],
+   "describe": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bound": {
+    "value": {
+     "amount": true
+    }
+   },
+   "bind_requests": [],
+   "describe_bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   }
   },
   {
    "name": "arguments: valun_set_limits clear names a limit that is not one",
@@ -137943,6 +139785,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -137951,10 +139803,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -139464,6 +141316,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -139472,10 +141334,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -141039,6 +142901,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 25000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 25000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -141047,10 +142919,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -142622,6 +144494,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 25000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 25000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -142630,10 +144512,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -144139,6 +146021,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 25000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 25000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -144147,10 +146039,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -145719,6 +147611,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 25000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 25000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -145727,10 +147629,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -147156,6 +149058,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 25000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 25000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -147164,10 +149076,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -148829,15 +150741,24 @@
         "action": "accept",
         "expected_terms_hash": "2c7165fa818f2c0324f853123c34f85f05aaa015a265460a4c4167a929969d72"
        },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 10000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
        "or_decline": {
         "tool": "valun_respond",
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 10000000 nanoERG (0.01 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 10000000 nanoERG (0.01 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "A guarantee is already offered to you: accept it, then evaluate the offer again."
+       "means": "A guarantee is already offered to you: accept it, then evaluate the offer again. A new guarantee can be a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. "
       },
       "decline": {
        "available": true,
@@ -150552,20 +152473,19 @@
         "issuer": "bob",
         "creditor": "alice",
         "cap": 19000000,
+        "scope": "creditor",
         "due_in_hours": 72,
-        "callable_for_hours": 168,
-        "scope": "current_holder_of_deal",
-        "origin_deal_id": "vd_d3d3d3d3d3d3d3d3"
+        "callable_for_hours": 168
        },
        "or_decline": {
         "tool": "valun_respond",
         "args": {
          "deal_id": "vd_d3d3d3d3d3d3d3d3",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 19000000 nanoERG (0.019 tERG) of bob's notes to me."
+         "reason": "Please offer again once a backer guarantees 19000000 nanoERG (0.019 tERG) of bob's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -151979,20 +153899,19 @@
         "issuer": "bob",
         "creditor": "alice",
         "cap": 25000000,
+        "scope": "creditor",
         "due_in_hours": 72,
-        "callable_for_hours": 168,
-        "scope": "current_holder_of_deal",
-        "origin_deal_id": "vd_d4d4d4d4d4d4d4d4"
+        "callable_for_hours": 168
        },
        "or_decline": {
         "tool": "valun_respond",
         "args": {
          "deal_id": "vd_d4d4d4d4d4d4d4d4",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of bob's notes to me."
+         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of bob's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": false,
@@ -153491,6 +155410,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -153499,10 +155428,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": false,
@@ -154939,7 +156868,7 @@
        "run_by": "a backer",
        "args": null,
        "or_decline": null,
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -156466,6 +158395,16 @@
         "issuer": "vp_f0f0f0f0f0f0",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "vp_f0f0f0f0f0f0",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -156474,10 +158413,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of vp_f0f0f0f0f0f0's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of vp_f0f0f0f0f0f0's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -160355,6 +162294,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 25000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 25000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -160363,10 +162312,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -161877,6 +163826,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -161885,10 +163844,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -163743,20 +165702,19 @@
         "issuer": "bob",
         "creditor": "alice",
         "cap": 21000000,
+        "scope": "creditor",
         "due_in_hours": 72,
-        "callable_for_hours": 168,
-        "scope": "current_holder_of_deal",
-        "origin_deal_id": "vd_d3d3d3d3d3d3d3d3"
+        "callable_for_hours": 168
        },
        "or_decline": {
         "tool": "valun_respond",
         "args": {
          "deal_id": "vd_d3d3d3d3d3d3d3d3",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 21000000 nanoERG (0.021 tERG) of bob's notes to me."
+         "reason": "Please offer again once a backer guarantees 21000000 nanoERG (0.021 tERG) of bob's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -169990,6 +171948,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -169998,10 +171966,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -171539,6 +173507,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 25000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 25000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -171547,10 +173525,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -172970,7 +174948,7 @@
        "run_by": "a backer",
        "args": null,
        "or_decline": null,
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": false,
@@ -174337,7 +176315,7 @@
        "run_by": "a backer",
        "args": null,
        "or_decline": null,
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": false,
@@ -175907,7 +177885,7 @@
        "run_by": "a backer",
        "args": null,
        "or_decline": null,
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -177404,20 +179382,19 @@
         "issuer": "bob",
         "creditor": "alice",
         "cap": 500000,
+        "scope": "creditor",
         "due_in_hours": 72,
-        "callable_for_hours": 168,
-        "scope": "current_holder_of_deal",
-        "origin_deal_id": "vd_d3d3d3d3d3d3d3d3"
+        "callable_for_hours": 168
        },
        "or_decline": {
         "tool": "valun_respond",
         "args": {
          "deal_id": "vd_d3d3d3d3d3d3d3d3",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 500000 nanoERG (0.0005 tERG) of bob's notes to me."
+         "reason": "Please offer again once a backer guarantees 500000 nanoERG (0.0005 tERG) of bob's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -178871,20 +180848,19 @@
         "issuer": "bob",
         "creditor": "alice",
         "cap": 500000,
+        "scope": "creditor",
         "due_in_hours": 72,
-        "callable_for_hours": 168,
-        "scope": "current_holder_of_deal",
-        "origin_deal_id": "vd_d3d3d3d3d3d3d3d3"
+        "callable_for_hours": 168
        },
        "or_decline": {
         "tool": "valun_respond",
         "args": {
          "deal_id": "vd_d3d3d3d3d3d3d3d3",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 500000 nanoERG (0.0005 tERG) of bob's notes to me."
+         "reason": "Please offer again once a backer guarantees 500000 nanoERG (0.0005 tERG) of bob's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -182202,6 +184178,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -182210,9 +184187,19 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
-       }
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -183541,6 +185528,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -183549,9 +185537,19 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
-       }
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -184910,6 +186908,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 25000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -184918,9 +186917,19 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 25000000 nanoERG (0.025 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
-       }
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 25000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -187368,6 +189377,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 20000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -187376,10 +189386,10 @@
         "args": {
          "deal_id": "vd_d5d5d5d5d5d5d5d5",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 20000000 nanoERG (0.02 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 20000000 nanoERG (0.02 tERG) of frank's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -188990,6 +191000,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 20000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -188998,9 +191009,10 @@
         "args": {
          "deal_id": "vd_d5d5d5d5d5d5d5d5",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 20000000 nanoERG (0.02 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 20000000 nanoERG (0.02 tERG) of frank's notes to me with a pair guarantee naming me as creditor."
         }
-       }
+       },
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -190704,6 +192716,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 20000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -190712,10 +192725,10 @@
         "args": {
          "deal_id": "vd_d5d5d5d5d5d5d5d5",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 20000000 nanoERG (0.02 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 20000000 nanoERG (0.02 tERG) of frank's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -192323,6 +194336,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 20000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -192331,9 +194345,10 @@
         "args": {
          "deal_id": "vd_d5d5d5d5d5d5d5d5",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 20000000 nanoERG (0.02 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 20000000 nanoERG (0.02 tERG) of frank's notes to me with a pair guarantee naming me as creditor."
         }
-       }
+       },
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -193957,6 +195972,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 20000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -193965,10 +195981,10 @@
         "args": {
          "deal_id": "vd_d5d5d5d5d5d5d5d5",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 20000000 nanoERG (0.02 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 20000000 nanoERG (0.02 tERG) of frank's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -195496,6 +197512,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 20000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -195504,9 +197521,10 @@
         "args": {
          "deal_id": "vd_d5d5d5d5d5d5d5d5",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 20000000 nanoERG (0.02 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 20000000 nanoERG (0.02 tERG) of frank's notes to me with a pair guarantee naming me as creditor."
         }
-       }
+       },
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -197477,6 +199495,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 20000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -197485,10 +199504,10 @@
         "args": {
          "deal_id": "vd_d5d5d5d5d5d5d5d5",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 20000000 nanoERG (0.02 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 20000000 nanoERG (0.02 tERG) of frank's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -200741,6 +202760,7 @@
         "issuer": "erin",
         "creditor": "alice",
         "cap": 15000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -200749,10 +202769,10 @@
         "args": {
          "deal_id": "vd_d6d6d6d6d6d6d6d6",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me."
+         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -202319,6 +204339,7 @@
         "issuer": "erin",
         "creditor": "alice",
         "cap": 15000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -202327,9 +204348,10 @@
         "args": {
          "deal_id": "vd_d6d6d6d6d6d6d6d6",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me."
+         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me with a pair guarantee naming me as creditor."
         }
-       }
+       },
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -205644,6 +207666,7 @@
         "issuer": "erin",
         "creditor": "alice",
         "cap": 15000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -205652,10 +207675,10 @@
         "args": {
          "deal_id": "vd_d6d6d6d6d6d6d6d6",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me."
+         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -207300,6 +209323,7 @@
         "issuer": "erin",
         "creditor": "alice",
         "cap": 15000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -207308,9 +209332,10 @@
         "args": {
          "deal_id": "vd_d6d6d6d6d6d6d6d6",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me."
+         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me with a pair guarantee naming me as creditor."
         }
-       }
+       },
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -210583,6 +212608,7 @@
         "issuer": "erin",
         "creditor": "alice",
         "cap": 15000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -210591,10 +212617,10 @@
         "args": {
          "deal_id": "vd_d6d6d6d6d6d6d6d6",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me."
+         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -212401,6 +214427,7 @@
         "issuer": "erin",
         "creditor": "alice",
         "cap": 15000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -212409,10 +214436,10 @@
         "args": {
          "deal_id": "vd_d6d6d6d6d6d6d6d6",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me."
+         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -214220,6 +216247,7 @@
         "issuer": "erin",
         "creditor": "alice",
         "cap": 15000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -214228,10 +216256,10 @@
         "args": {
          "deal_id": "vd_d6d6d6d6d6d6d6d6",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me."
+         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -216039,6 +218067,7 @@
         "issuer": "erin",
         "creditor": "alice",
         "cap": 15000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -216047,10 +218076,10 @@
         "args": {
          "deal_id": "vd_d6d6d6d6d6d6d6d6",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me."
+         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -217858,6 +219887,7 @@
         "issuer": "erin",
         "creditor": "alice",
         "cap": 15000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -217866,10 +219896,10 @@
         "args": {
          "deal_id": "vd_d6d6d6d6d6d6d6d6",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me."
+         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -219647,6 +221677,7 @@
         "issuer": "erin",
         "creditor": "alice",
         "cap": 15000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -219655,10 +221686,10 @@
         "args": {
          "deal_id": "vd_d6d6d6d6d6d6d6d6",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me."
+         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -221345,6 +223376,7 @@
         "issuer": "erin",
         "creditor": "alice",
         "cap": 15000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -221353,10 +223385,10 @@
         "args": {
          "deal_id": "vd_d6d6d6d6d6d6d6d6",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me."
+         "reason": "Please offer again once a backer guarantees 15000000 nanoERG (0.015 tERG) of erin's notes to me with a pair guarantee naming me as creditor."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -225815,6 +227847,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -225823,10 +227865,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -227408,6 +229450,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -227416,10 +229468,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -228992,6 +231044,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -229000,10 +231062,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": false,
@@ -230556,6 +232618,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -230564,10 +232636,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -231970,6 +234042,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -231978,9 +234051,19 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
-       }
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -233350,6 +235433,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -233358,9 +235442,19 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
-       }
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -234727,6 +236821,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -234735,9 +236830,19 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
-       }
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": false,
@@ -236094,6 +238199,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -236102,9 +238208,19 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
-       }
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -237651,6 +239767,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -237659,10 +239785,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -239248,6 +241374,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -239256,10 +241392,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -240664,6 +242800,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -240672,9 +242809,19 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
-       }
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -242216,6 +244363,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -242224,10 +244381,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -243626,6 +245783,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -243634,9 +245792,19 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
-       }
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -245178,6 +247346,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -245186,10 +247364,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -246592,6 +248770,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -246600,9 +248779,19 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
-       }
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -248144,6 +250333,16 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -248152,10 +250351,10 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
        },
-       "means": "Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,
@@ -249556,6 +251755,7 @@
         "issuer": "frank",
         "creditor": "alice",
         "cap": 5000000,
+        "scope": "creditor",
         "due_in_hours": 72,
         "callable_for_hours": 168
        },
@@ -249564,9 +251764,19 @@
         "args": {
          "deal_id": "vd_d2d2d2d2d2d2d2d2",
          "action": "decline",
-         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me."
+         "reason": "Please offer again once a backer guarantees 5000000 nanoERG (0.005 tERG) of frank's notes to me with a pair guarantee naming me as creditor, or attaches a portable guarantee to bob as current holder of the note from vd_d1d1d1d1d1d1d1d1, so it follows the note to me."
         }
-       }
+       },
+       "portable_args": {
+        "issuer": "frank",
+        "creditor": "bob",
+        "cap": 5000000,
+        "scope": "current_holder_of_deal",
+        "origin_deal_id": "vd_d1d1d1d1d1d1d1d1",
+        "due_in_hours": 72,
+        "callable_for_hours": 168
+       },
+       "means": "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. portable_args instead attaches a portable guarantee to bob, the current holder of the note from vd_d1d1d1d1d1d1d1d1; that guarantee follows the note to you when it moves. Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept its guarantee (valun_respond_guarantee), then evaluate the offer again."
       },
       "decline": {
        "available": true,

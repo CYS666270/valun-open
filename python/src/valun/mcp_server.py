@@ -132,7 +132,8 @@ TITLES = {'valun_status': 'Valun: status and instructions', 'valun_directory': '
           'valun_call_guarantee': 'Valun: call a guarantee you hold',
           'valun_check_payer': "Valun: check a payer's budget card",
           'valun_evaluate_offer': 'Valun: evaluate an offer that pays you (verified, one call)',
-          'valun_match_payment': 'Valun: which of your notes to offer'}
+          'valun_match_payment': 'Valun: which of your notes to offer',
+          'valun_mandate': 'Valun: signed mandate and owner cover'}
 COMMITS = SIGNING_TOOLS     # from the core's classification: every tool that can sign a commitment (fail closed)
 # client-prompt mode: the tools this app is asked to confirm. valun_set_limits too: a call that loosens a recorded cap is a
 # commitment for the core (agent.is_commitment), and `valun call` asks for it (audit AI-4).

@@ -1,0 +1,27 @@
+{
+  "mandate_id": "vm_47adefef287c7b54a91f0f50539335f6c54a78ebf542c12b6d9fe1ba0a56d098",
+  "body": {
+    "protocol": "valun-mandate/1",
+    "network": "valun-testnet-1",
+    "tracker_nft_id": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "unit": "nanoERG",
+    "owner": {"participant_id": "vp_333333333333", "pubkey": "0337e92b8f62e0a5939ac26bde87dbd9584d275ecd5d83a9414503b1ca583be3e2"},
+    "agent": {"participant_id": "vp_444444444444", "pubkey": "026351ab3c8b78aa1a5da543d8c65fbce4514be464e27f2f9bdab283cc4052495a"},
+    "caps": {"per_deal": 1000000, "outstanding": 2000000, "per_period": 4000000, "period_seconds": 2592000, "lifetime": null},
+    "scope": {"categories": ["research", "summaries"], "counterparties": "any", "only_own_proposals": true, "max_offer_ttl_seconds": 7200},
+    "backing": {"owner_cover": {"cap_total": 2000000, "call_after_hours": 24, "honor_within_hours": 72, "expires_at": "2027-01-30T00:00:00.000Z"}},
+    "valid_from": "2026-11-30T00:00:00.000Z",
+    "expires_at": "2026-12-30T00:00:00.000Z",
+    "nonce": "20a50bad3d97551ac12a7e1f5af2afc8"
+  },
+  "signatures": {
+    "grant": "02e63881547af59c73073efd7837e73de9e3586fcc7b947051115bd1da1f4d65853962a7aac4e1aa7180ca36f67c94e5cd52ae15fe9d939092fb5d9ddfbc7cbf6f",
+    "ack": "034a26ffbdc96d2fa8e27b7e25ad83bb557b6172f99a2327770ff7292d909669e541ba9e8874dbd4d7f6891f773df2e2cc455e6a89072ba906feeb8f0992009800",
+    "record": {
+      "recorded_at": "2026-11-30T01:00:00.000Z",
+      "server_pubkey": "02dc04a09ddf36e1b413ed29830b72aa2d9ca93f070ca54cf7c2d0827e30611d6c",
+      "signature": "03ec163389ce44bff521432e653ba033c8e320e64df8881fc85ecca46eb741edec09604ceef88b2933036fce3014db9e694a23ddf7430f4d57498a88cf205a8a6c"
+    }
+  },
+  "revocation": null
+}

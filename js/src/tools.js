@@ -172,6 +172,8 @@ async function run(agent, name, raw, mode, approve, command, server) {
  *              an approve hook and without 'none', every commitment is refused with approval_unavailable (fail closed);
  *              before the profile has joined, with not_connected and how to join, as valun_status answers.
  *   compact    true for shorter descriptions, false for full prose; null or omitted reads VALUN_COMPACT_SCHEMAS.
+ * Includes valun_mandate: show/verify are reads, call_cover claims cover, and honor_cover asks approval for the
+ * exact amount and recipient key before issuing the owner's note.
  * If agent.approvals (the sentence valun_status shows the model) is empty, it is set to match the mode chosen here.
  */
 export function valunTools(agent, options = {}) {

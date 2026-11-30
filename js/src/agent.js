@@ -38,7 +38,7 @@ import * as nv from './novation.js';
 import {
   GUARANTEE_PROTOCOL_V3, NETWORK, NETWORKS, PILOT_RETIRED_ON, UNIT, amountText, profileNetwork, retiredPilot, sha256Hex, suretyFeeAmount, termsHash,
 } from './protocol.js';
-import {verifyNoteReceipt} from './records.js';
+import {verifyNoteReceipt, verifyMandateOffline} from './records.js';
 import {utf8} from './bytes.js';
 import * as sandbox from './sandbox.js';
 import {extractText} from './sandbox.js';
@@ -406,6 +406,9 @@ export function briefStatus(out) {
     limits_in_force: get(out, 'limits_in_force'), approvals: get(out, 'approvals'),
     you_hold_PC: get(pos, 'claims_held'), you_owe_PC: get(pos, 'owes'), net_PC: get(pos, 'net')};
   if (isDict(get(out, 'room'))) b.room = out.room;
+  for (const key of ['signed_mandate', 'mandate_room', 'mandate_verification']) {
+    if (Object.hasOwn(out, key)) b[key] = out[key];
+  }
   if ('notes_you_can_spend' in out) {
     b.notes_you_can_spend = (get(out, 'notes_you_can_spend') || []).filter(isDict)
       .map(n => Object.fromEntries(['issuer', 'amount_PC', 'checked_by_your_client'].map(k => [k, get(n, k)])));
@@ -813,6 +816,7 @@ export const ARGUMENT_WORDS = Object.freeze({
   payee: 'the handle or participant id of the agent you would pay',
 });
 export const ARGUMENT_WORDS_OF = Object.freeze({valun_respond_guarantee: Object.freeze({action: 'accept, decline, release, withdraw or honor'}),
+  valun_mandate: Object.freeze({action: 'show, verify, call_cover or honor_cover'}),
   valun_match_payment: Object.freeze({amount: 'what you would pay: a whole number, at least 1'})});
 /** The arguments each tool requires: its schema's `required`, what the model reads (toolArguments refuses a call without one). */
 export const REQUIRED_ARGUMENTS = Object.freeze(Object.fromEntries(schemas.ALL.map(t => [t.name, Object.freeze([...(t.parameters.required ?? [])])])));
@@ -905,6 +909,7 @@ function settlementArguments(name, a) {
 export const PROPERTIES = Object.freeze(Object.fromEntries(schemas.ALL.map(t => [t.name, t.parameters.properties ?? {}])));
 // Fix inbox #251 (E53-2): internal snapshot pins added by prepare() for signing tools.
 export const PINNED_ARGUMENTS = Object.freeze({
+  valun_mandate: Object.freeze(['expected_amount', 'expected_recipient_pubkey']),
   valun_respond: Object.freeze(['expected_terms_hash']),
   valun_review_delivery: Object.freeze(['expected_deliverable_sha256', 'expected_terms_hash', 'expected_quote_digest', 'expected_claim_total']),
   valun_respond_guarantee: Object.freeze(['expected_terms_hash']),
@@ -926,6 +931,7 @@ const SAME_ID_SHAPE = Object.freeze({});
 const BAD_SETTLEMENT_MODE = Object.freeze(['bad_arguments',
   "settlement_mode must be 'additional', 'rollover', 'bilateral_discharge' or 'discharge' (not available); nothing was signed"]);
 export const ENUM_REFUSALS = Object.freeze({
+  valun_mandate: Object.freeze({action: Object.freeze(['bad_arguments', 'action must be show, verify, call_cover or honor_cover'])}),
   valun_propose: Object.freeze({role: Object.freeze(['bad_role', 'role must be payer (you pay with your credit) or payee (you do the work)']),
     settlement_mode: BAD_SETTLEMENT_MODE}),
   valun_respond: Object.freeze({action: Object.freeze(['bad_action', 'action must be accept, decline, counter or withdraw']),
@@ -998,7 +1004,9 @@ export function argumentRefusal(name, k, v, unit = UNIT) {
   }
   if (t === 'string') {
     const id = Object.hasOwn(SAME_ID_SHAPE, k) ? SAME_ID_SHAPE[k] : k;
-    const shape = Object.hasOwn(ID_SHAPES, id) ? ID_SHAPES[id] : null;
+    const shape = name === 'valun_mandate' && k === 'call_id' ? /^vmc_[0-9a-f]{16}$/
+      : k === 'mandate_id' ? /^vm_[0-9a-f]{64}$/ : k === 'category' ? /^[a-z0-9][a-z0-9_-]{0,31}$/
+      : Object.hasOwn(ID_SHAPES, id) ? ID_SHAPES[id] : null;
     fits = typeof v === 'string' && (shape === null || shape.test(v));
     const req = Object.hasOwn(REQUIRED_ARGUMENTS, name) && REQUIRED_ARGUMENTS[name].includes(k);
     const words = req ? ({...ARGUMENT_WORDS, ...(Object.hasOwn(ARGUMENT_WORDS_OF, name) ? ARGUMENT_WORDS_OF[name] : {})})[k] : undefined;
@@ -2572,6 +2580,7 @@ export class ValunAgent {
       valun_respond_guarantee: a => this.respondGuarantee(a), valun_call_guarantee: a => this.callGuarantee(a),
       valun_check_payer: a => this.checkPayer(a), valun_evaluate_offer: a => this.evaluateOffer(a),
       valun_match_payment: a => this.matchPayment(a),
+      valun_mandate: a => this.mandate(a),
     });
   }
 
@@ -2661,6 +2670,7 @@ export class ValunAgent {
   }
 
   async #call(name, a) {
+    if (name === 'valun_mandate' && ['show', 'verify'].includes(a.action)) return this.handlers[name](a);
     if (!READ_ONLY_TOOLS.includes(name)) {
       await this.#consentsIfDue();
       return withUnitNeutralNames(await this.handlers[name](a));
@@ -2872,6 +2882,7 @@ export class ValunAgent {
 
   /** The classification without any read: false only for calls that can never commit the owner. */
   static #mayCommit(name, a) {
+    if (name === 'valun_mandate') return !['show', 'verify', 'call_cover'].includes(get(a, 'action'));
     if (NOT_COMMITMENT_TOOLS.includes(name)) return false;
     if (name === 'valun_respond') return !['decline', 'withdraw'].includes(get(a, 'action'));
     if (name === 'valun_review_delivery') return get(a, 'decision') !== 'dispute';
@@ -2913,6 +2924,7 @@ export class ValunAgent {
     let bound, text;
     try {
       a = dictCopy(this.toolArguments(name, args));    // normalize aliases before binding or describing what is signed
+      if (name === 'valun_mandate' && a.action === 'honor_cover') return await this.#prepareMandateHonor(a);
       let render = this.#textFor(name, a);            // before any read: a misspelt action or decision has no text
       const snap = await this.#snapshot(name, a);
       if (name === 'valun_review_delivery' && (snap.transfer ?? null) !== null) {
@@ -3961,6 +3973,51 @@ export class ValunAgent {
   }
 
   // ---------- tools ----------
+  async mandate(a) {
+    const action = a.action, c = this.client(!['show', 'verify'].includes(action)), mid = a.mandate_id;
+    if (action === 'verify') {
+      let envelope = a.envelope;
+      if (envelope == null) {
+        if (mid == null) throw new ValunError('bad_arguments', 'verify needs envelope or mandate_id');
+        envelope = (await c.getMandate(mid, {verify: false})).mandate;
+      }
+      return verifyMandateOffline(envelope, {server_pubkey: a.server_pubkey ?? c.state.mandate_record_pubkey});
+    }
+    if (mid == null) throw new ValunError('bad_arguments', 'mandate_id is required');
+    if (action === 'show') return c.getMandate(mid);
+    if (action === 'call_cover') {
+      if (a.deal_id == null) throw new ValunError('bad_arguments', 'call_cover needs deal_id');
+      return c.callMandateCover(mid, a.deal_id, count('amount', a.amount, c.unit));
+    }
+    if (action === 'honor_cover') {
+      if (a.call_id == null) throw new ValunError('bad_arguments', 'honor_cover needs call_id');
+      return c.honorMandateCover(mid, a.call_id, {expectedAmount: a.expected_amount,
+        expectedRecipientPubkey: a.expected_recipient_pubkey});
+    }
+    throw new ValunError('bad_arguments', 'action must be show, verify, call_cover or honor_cover');
+  }
+
+  async #prepareMandateHonor(a) {
+    const c = this.client(), mid = a.mandate_id, cid = a.call_id;
+    if (mid == null || cid == null) throw new ValunError('bad_arguments', 'honor_cover needs mandate_id and call_id');
+    const env = (await c.getMandate(mid)).mandate;
+    const checked = verifyMandateOffline(env, {server_pubkey: c.state.mandate_record_pubkey});
+    if (!checked.ok || env.body.owner.pubkey !== c.pubkey) throw new ValunError('bad_mandate', 'this is not your verified owner mandate');
+    const tpl = await c.request('GET', `/pilot/v1/mandates/${mid}/calls/${cid}/note-template`);
+    const amount = tpl.amount, recipient = tpl.recipient_pubkey;
+    count('amount', amount, c.unit);
+    if (typeof recipient !== 'string' || !/^0[23][0-9a-f]{64}$/.test(recipient)) {
+      throw new ValunError('bad_template', 'the call has no recipient key');
+    }
+    for (const [key, value] of [['expected_amount', amount], ['expected_recipient_pubkey', recipient]]) {
+      if (a[key] != null && a[key] !== value) throw new ValunError('stale_call', 'the call changed since it was reviewed');
+      a[key] = value;
+    }
+    return {args: a, text: `Valun - HONOR owner cover ${mid}, call ${cid}:\n`
+      + `  issue your own note of ${amountText(amount, c.unit)} to key ${recipient}.\n`
+      + 'You will owe that amount to this creditor. This is an outstanding promise, not settled funds.'};
+  }
+
   async status(a) {
     const given = isDict(a) ? get(a, 'brief') : null;
     const brief = given === null || given === undefined ? this.briefStatus : given;   // null is not given (fix inbox #58 review)
@@ -3994,6 +4051,12 @@ export class ValunAgent {
       approvals, position: item(me, 'position'),
     };
     if (isDict(get(me, 'room'))) out.room = me.room;         // budget cards: what this agent owes now and may still owe
+    if (me.signed_mandate != null) {
+      out.signed_mandate = me.signed_mandate;
+      out.mandate_verification = verifyMandateOffline(me.signed_mandate,
+        {server_pubkey: c.state.mandate_record_pubkey ?? info.mandate_record_pubkey});
+    }
+    if (isDict(me.mandate_room)) out.mandate_room = me.mandate_room;
     Object.assign(out, {authority: item(me, 'authority'), settlement: lab.settlement, honest_labels: {...lab.honest_labels},
       real_vs_simulated: {...lab.real_vs_simulated}});
     if (circulating) Object.assign(out, await this.#circulationStatus(c, me));
@@ -5021,7 +5084,9 @@ export class ValunAgent {
     const rolls = mode === 'rollover' ? get(a, 'supersedes_deal_id') : null;                    // #265
     const discharges = mode === 'bilateral_discharge' ? get(a, 'supersedes_deal_id') : null;    // QUEUE 350
     const sup = rolls || discharges;
-    const r = await c.propose({counterpartyId, role, title, description, deliverable, price, deliverByHours, offerTtlHours,
+    const r = await c.propose({counterpartyId, role, title, description, deliverable, price, deliverByHours,
+      offerTtlHours: a.offer_valid_hours == null ? undefined : offerTtlHours,
+      ...(a.category != null ? {category: a.category} : {}), ...(a.mandate_id != null ? {mandateId: a.mandate_id} : {}),
       ...(issuer !== null ? {payWith: issuer.id} : {}),
       ...(cons !== null ? {consideration: cons} : {}),
       ...(sup ? {settlementMode: mode, supersedesDealId: sup} : {})});
@@ -5118,6 +5183,7 @@ export class ValunAgent {
       const issuer = await this.#offerIssuer(c, a);   // fix inbox #192/#196: null keeps theirs; 'own_note' none
       r = await c.counter(did, {price: price ?? undefined, title: get(a, 'title'), description: get(a, 'description'),
         deliverable: get(a, 'deliverable'), deliverByHours: hours ?? undefined, offerTtlHours: ttl ?? undefined,
+        ...(a.category != null ? {category: a.category} : {}), ...(a.mandate_id != null ? {mandateId: a.mandate_id} : {}),
         expectedTermsHash: get(a, 'expected_terms_hash'),
         ...(issuer !== null ? {payWith: issuer.id} : dropped ? {payWith: 'own_note'} : {}),
         ...(givenCons !== null ? {consideration: givenCons} : {}),

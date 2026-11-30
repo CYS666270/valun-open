@@ -48,10 +48,10 @@ class CompactSchemas(CleanEnvironment):
                 full = copy.deepcopy(schemas.for_network(network))
                 compact = schemas.for_network(network, compact=True)
                 encoded = json.dumps(compact)
-                self.assertLessEqual(len(encoded.encode('utf-8')), 7800)
+                self.assertLessEqual(len(encoded.encode('utf-8')), 8400)  # 17 tools including mandate; JSON with spaces
                 if network != schemas.PILOT:
                     self.assertLessEqual(len(encoded), len(json.dumps(full)) * .25)
-                self.assertEqual(len(compact), 16)
+                self.assertEqual(len(compact), 17)
                 self.assertEqual(json.dumps(structure(compact)), json.dumps(structure(full)))
                 for tool in compact:
                     self.assertTrue(tool['description'].strip(), tool['name'])
@@ -256,7 +256,7 @@ class McpStdio(CleanEnvironment):
                 reduced = [{'name': t['name'], 'description': t['description'], 'parameters': t['inputSchema']} for t in listed]
                 self.assertEqual(reduced, schemas.for_network(schemas.TESTNET, compact=compact))
                 if compact:
-                    self.assertLessEqual(len(json.dumps(reduced)), 7800)
+                    self.assertLessEqual(len(json.dumps(reduced)), 8400)
 
     def test_brief_flag_and_env_default_all_three_reads_over_stdio(self):
         calls = [(name, dict(args, **override)) for name, args in READS.items()

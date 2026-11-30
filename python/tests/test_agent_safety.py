@@ -185,7 +185,7 @@ class Classification(unittest.TestCase):
             self.assertEqual(sum(name in g for g in groups), 1, name)
             self.assertIn(name, mcp_server.TITLES)
         self.assertEqual(va.SIGNING_TOOLS, ('valun_propose', 'valun_respond', 'valun_review_delivery', 'valun_offer_guarantee',
-                                            'valun_respond_guarantee', 'valun_call_guarantee'))
+                                            'valun_respond_guarantee', 'valun_call_guarantee', 'valun_mandate'))
         self.assertIs(mcp_server.COMMITS, va.SIGNING_TOOLS)
 
     def test_loosens_fails_closed(self):

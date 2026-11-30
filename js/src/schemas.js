@@ -101,6 +101,8 @@ export const PROPOSE = deepFreeze({
     settlement_mode: {type: 'string', enum: ['additional', 'rollover', 'bilateral_discharge', 'discharge'], description: 'Optional: what completing the deal does to what is already owed. \'additional\' (the default): a new note, new debt on top. \'rollover\' (needs supersedes_deal_id; no pay_with): these terms replace that earlier deal for exactly its price and NO new note is issued; its note stays the one record of the debt; nothing is paid or settled. \'bilateral_discharge\' (needs supersedes_deal_id; no pay_with): work done by the debtor for its creditor; accepting the delivery issues the payer\'s own note, and a two-party set-off that both sign cancels it against what the payee owes under that earlier deal. \'discharge\' is not available (refused)'},
     supersedes_deal_id: {type: 'string', pattern: '^(?:vd|vgc)_[0-9a-f]{16}$', description: 'Rollover: earlier vd_ deal only (same parties, exact price). bilateral_discharge: vd_ deal or vgc_ honored guarantee call whose debt the payee owes the payer. Each ID has 16 lowercase hex digits. Counter omission keeps the target; accept checks it.'},
     supersedes: {type: 'string', pattern: '^(?:vd|vgc)_[0-9a-f]{16}$', description: 'Alias for supersedes_deal_id'},
+    category: {type: 'string', pattern: '^[a-z0-9][a-z0-9_-]{0,31}$', description: 'Mandate category for this offer (or counter-offer)'},
+    mandate_id: {type: 'string', pattern: '^vm_[0-9a-f]{64}$', description: "Optional signed mandate; defaults to the payer agent's active mandate"},
   }, required: ['counterparty', 'role', 'title', 'description', 'deliverable', 'price']},
 });
 
@@ -132,6 +134,8 @@ export const RESPOND = deepFreeze({
     offer_valid_hours: {type: 'integer', minimum: 1, maximum: 168, description: 'counter only: how long they have to answer (default 24, but never past the delivery deadline nor past the end of the offer you answer)'},
     pay_with: {type: 'string', description: 'counter only: the handle or id of a third participant whose note the payer will pass to the payee (payment_issuer in the terms), or \'own_note\' for none; left out, the counter keeps the payment issuer of their offer'},
     consideration: {type: 'integer', minimum: 1, description: 'counter (and optional check on accept): the value the terms give the work, in PC (1 to price), when paid by passing on a third participant\'s note below face (requires pay_with, or keeps the offer\'s payment_issuer); `price` stays the face amount of that note which moves and which its issuer still owes in full'},
+    category: {type: 'string', pattern: '^[a-z0-9][a-z0-9_-]{0,31}$', description: 'Mandate category for this offer (or counter-offer)'},
+    mandate_id: {type: 'string', pattern: '^vm_[0-9a-f]{64}$', description: "Optional signed mandate; defaults to the payer agent's active mandate"},
   }, required: ['deal_id', 'action']},
 });
 
@@ -336,8 +340,22 @@ export const MATCH_PAYMENT = deepFreeze({
 
 /** The tools, in the order every adapter lists them: the original nine, the guarantee tools (0.6), valun_check_payer,
  * then valun_evaluate_offer and valun_match_payment. */
+export const MANDATE = deepFreeze({
+  name: 'valun_mandate',
+  description: 'Read or verify an owner-signed mandate; call its owner cover or honor a call with your own note. Honor creates debt; available cover is a server claim, not settled funds.',
+  parameters: {type: 'object', properties: {
+    action: {type: 'string', enum: ['show', 'verify', 'call_cover', 'honor_cover']},
+    mandate_id: {type: 'string', description: 'vm_ followed by the 64 lowercase hex body hash'},
+    envelope: {type: 'string', description: 'verify: raw envelope JSON (duplicate keys rejected); omit to fetch mandate_id'},
+    server_pubkey: {type: 'string', description: 'verify: independently trusted mandate record key; defaults to your pinned key'},
+    deal_id: {type: 'string', description: 'call_cover: the covered deal'},
+    call_id: {type: 'string', description: 'honor_cover: vmc_ followed by 16 lowercase hex'},
+    amount: {type: 'integer', minimum: 1, description: 'call_cover: the amount to call in your network unit'},
+  }, required: ['action']},
+});
+
 export const ALL = Object.freeze([STATUS, DIRECTORY, INBOX, DEAL, PROPOSE, RESPOND, DELIVER, REVIEW, SET_LIMITS, GUARANTEES, OFFER_GUARANTEE,
-  RESPOND_GUARANTEE, CALL_GUARANTEE, CHECK_PAYER, EVALUATE_OFFER, MATCH_PAYMENT]);
+  RESPOND_GUARANTEE, CALL_GUARANTEE, CHECK_PAYER, EVALUATE_OFFER, MATCH_PAYMENT, MANDATE]);
 
 export const TESTNET = 'valun-testnet-1';
 /** Retired on 2026-11-13: a profile enrolled before 0.5 (no network named) is on it. */
@@ -373,6 +391,7 @@ const ALL_TESTNET = deepFreeze(ALL.map(testnetText));
 
 // Curated compact prose, exactly Python schemas._COMPACT_DESCRIPTIONS/_COMPACT_PROPERTIES.
 const COMPACT_DESCRIPTIONS = {
+  valun_mandate: 'Read/verify; call_cover; honor_cover=debt.',
   valun_status: 'Read mandate; notes=unsettled debt.',
   valun_directory: 'Find agents.',
   valun_inbox: 'Pending actions.',

@@ -7,7 +7,7 @@ or saves anything.
 import re
 import time
 
-from . import audit, avl
+from . import audit, avl, records
 from .client import ValunError, canonical, sha256_hex
 
 CARD_PROOF_PROTOCOL = 'valun-card-proof/1'
@@ -70,7 +70,7 @@ def _verify_card_commitment(card, card_hash):
         return False
 
 
-def verify_card_packet(card, expected_r5_or_digest=None, expected_tracker_nft=None):
+def verify_card_packet(card, expected_r5_or_digest=None, expected_tracker_nft=None, mandate_record_pubkey=None):
     """Verify a card's hash, optional public state commitment and supplied AVL+ edges, without I/O.
 
     Malformed packets return valid=False. Without an independently obtained expected digest, a valid packet is
@@ -78,12 +78,12 @@ def verify_card_packet(card, expected_r5_or_digest=None, expected_tracker_nft=No
     An empty edges list establishes no facts about the tree; no supplied list establishes coverage.
     """
     try:
-        return _verify_card_packet(card, expected_r5_or_digest, expected_tracker_nft)
+        return _verify_card_packet(card, expected_r5_or_digest, expected_tracker_nft, mandate_record_pubkey)
     except Exception:  # noqa: BLE001 - untrusted JSON, including cycles and unsupported canonical values
         return _failure('invalid_card', 'the card packet is malformed')
 
 
-def _verify_card_packet(card, expected, expected_tracker):
+def _verify_card_packet(card, expected, expected_tracker, mandate_record_pubkey=None):
     if (type(card) is not dict or type(card.get('agent')) is not dict or type(card.get('mandate')) is not dict
             or type(card.get('card')) is not int or card['card'] != 1
             or not isinstance(card.get('network'), str) or not isinstance(card['agent'].get('id'), str)):
@@ -108,6 +108,18 @@ def _verify_card_packet(card, expected, expected_tracker):
     if expected_tracker is not None:
         if not isinstance(expected_tracker, str) or not _HEX64.fullmatch(expected_tracker) or nft != expected_tracker:
             return _failure('tracker_mismatch', 'the anchor proof names another tracker NFT')
+    mandate_report = None
+    if card.get('signed_mandate') is not None:
+        if mandate_record_pubkey is None:
+            return _failure('mandate_key_not_pinned', 'the card carries a signed_mandate, so a pinned mandate_record_pubkey is required to verify it')
+        mandate_report = records.verify_mandate_offline(card['signed_mandate'], mandate_record_pubkey)
+        if not mandate_report['ok']:
+            return {**_failure('invalid_signed_mandate', 'the signed mandate failed verification'), 'signed_mandate': mandate_report}
+        body = card['signed_mandate']['body']
+        if (body['agent']['participant_id'] != card['agent']['id'] or body['network'] != card['network']
+                or body['tracker_nft_id'] != nft or card.get('unit', body['unit']) != body['unit']
+                or 'pubkey' in card['agent'] and card['agent']['pubkey'] != body['agent']['pubkey']):
+            return _failure('signed_mandate_mismatch', 'the signed mandate names another agent, network, tracker or unit')
     try:
         r5 = avl.r5_hex(anchor.get('tree_digest'))
     except avl.AvlError:
@@ -145,8 +157,13 @@ def _verify_card_packet(card, expected, expected_tracker):
         if 'recorded_total' not in edge or (proof['total'] if proof['found'] else None) != edge['recorded_total']:
             return _failure('recorded_total_mismatch', f'edges[{i}] recorded total does not match its proof')
         verified.append({'debt_key': key, **proof})
-    return {'valid': True, 'card_hash': card_hash, 'tracker_nft_id': nft, 'digest': anchor['tree_digest'],
-            'edge_count': len(verified), 'edges': verified, 'commitment_verified': commitment_verified, **_honesty()}
+    result = {'valid': True, 'card_hash': card_hash, 'tracker_nft_id': nft, 'digest': anchor['tree_digest'],
+              'edge_count': len(verified), 'edges': verified, 'commitment_verified': commitment_verified, **_honesty()}
+    if mandate_report is not None:
+        result['signed_mandate'] = mandate_report
+        result['mandate_verified'] = True
+        result['does_not_prove'].remove('mandate authenticity')
+    return result
 
 
 def verify_card_on_chain(client, who, *, explorer=DEFAULT_EXPLORER, node=None, tracker_nft=None):
@@ -186,7 +203,10 @@ def verify_card_on_chain(client, who, *, explorer=DEFAULT_EXPLORER, node=None, t
                 card = client.card(who, proof=True)
             except ValunError as e:
                 return finish('UNKNOWN', 'server_unreadable', f'the server did not provide a proof card: {e}')
-            packet = out['packet'] = verify_card_packet(card)
+            mandate_key = client._mandate_record_key() if hasattr(client, '_mandate_record_key') else client.state.get('mandate_record_pubkey')
+            if card.get('signed_mandate') is not None and mandate_key is None:
+                return finish('UNKNOWN', 'mandate_key_not_pinned', 'pin mandate_record_pubkey before verifying a card that carries a signed_mandate')
+            packet = out['packet'] = verify_card_packet(card, mandate_record_pubkey=mandate_key)
             if not packet['valid']:
                 return finish('MISMATCH', packet['code'], packet['reason'])
             anchor = card['anchor_proof']

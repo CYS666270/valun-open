@@ -3,6 +3,7 @@
 import {debtKey, PROOF_PROTOCOL, r5Hex, R5_PREFIX, R5_SUFFIX, verifyKeyProof} from './avl.js';
 import {bytesToHex} from './bytes.js';
 import {canonical, sha256Hex} from './protocol.js';
+import {verifyMandateOffline} from './records.js';
 
 const HEX64 = /^[0-9a-f]{64}(?![\s\S])/, DIGEST = /^[0-9a-f]{66}(?![\s\S])/, PUBLIC_KEY = /^0[23][0-9a-f]{64}(?![\s\S])/;
 const LIMITS = Object.freeze(['that unlisted edges are absent', 'redemptions or outstanding balances', 'mandate authenticity', 'solvency']);
@@ -58,6 +59,21 @@ export function verifyCardPacket(card, options = {}) {
   try {
     if (!plain(options)) return fail('invalid_card', 'verification options must be a plain object');
     const {expectedDigest = null, expectedTrackerNft = null} = options;
+    const mandateKey = options.mandate_record_pubkey ?? options.mandateRecordPubkey ?? null;
+    let signedMandate = null;
+    if (plain(card) && Object.hasOwn(card, 'signed_mandate') && card.signed_mandate !== null) {
+      if (mandateKey === null) {
+        return fail('mandate_key_not_pinned', 'the card carries a signed_mandate, so a pinned mandate_record_pubkey is required to verify it');
+      }
+      signedMandate = verifyMandateOffline(card.signed_mandate, {server_pubkey: mandateKey, now: options.now ?? null});
+      if (!signedMandate.ok || card.signed_mandate.body.agent.participant_id !== card.agent?.id
+          || card.signed_mandate.body.network !== card.network
+          || card.signed_mandate.body.tracker_nft_id !== card.anchor_proof?.tracker_nft_id
+          || (card.unit !== undefined && card.unit !== card.signed_mandate.body.unit)
+          || (card.agent?.pubkey !== undefined && card.agent.pubkey !== card.signed_mandate.body.agent.pubkey)) {
+        return fail('invalid_mandate', 'the signed mandate did not verify for this card');
+      }
+    }
     if (!plain(card) || !plain(card.agent) || !plain(card.mandate) || card.card !== 1
         || typeof card.network !== 'string' || typeof card.agent.id !== 'string') {
       return fail('invalid_card', 'card must include its version, network, agent, mandate and lowercase card_hash');
@@ -98,11 +114,14 @@ export function verifyCardPacket(card, options = {}) {
       edges.push({debt_key: edge.debt_key, ...result});
     }
     return {valid: true, card_hash: cardHash, commitment_verified: commitmentVerified,
+      ...(signedMandate === null ? {} : {signed_mandate: signedMandate, mandate_verified: true}),
       tracker_nft_id: anchor.tracker_nft_id, digest: anchor.tree_digest,
-      edge_count: edges.length, edges, ...coverage()};
+      edge_count: edges.length, edges, ...coverage(),
+      ...(signedMandate === null ? {} : {does_not_prove: LIMITS.filter(x => x !== 'mandate authenticity')})};
   } catch {
     return fail('invalid_card', 'malformed card proof packet');
   }
 }
 
 export const verifyCardProof = verifyCardPacket;
+export const verifyCard = verifyCardPacket;

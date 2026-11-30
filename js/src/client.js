@@ -12,7 +12,7 @@
 // profile lock shared with the Python client), and one Client makes its changes one after another (a promise chain),
 // so concurrent calls never lose each other's records.
 
-import {sign, verifyHex, noteMessage, publicKey, generateSecret as defaultGenerateSecret} from './basis.js';
+import {sign, verifyHex, validatePublicKey, noteMessage, publicKey, generateSecret as defaultGenerateSecret} from './basis.js';
 import {bytesToHex, hexToBytes, utf8} from './bytes.js';
 import {SignatureError, ValunError} from './errors.js';
 import * as nv from './novation.js';
@@ -69,7 +69,7 @@ const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d
  */
 export const CORE_STATE_KEYS = Object.freeze(['issued', 'records', 'signed', 'novated_edges', 'transfer_attempts', 'approved_payments',
   'consent_policy', 'consent_loop', 'consents_last_run_ms', 'consent_log', 'pins', 'journal_seq', 'consents_last_safe_run_ms',
-  'consent_roles_declared', 'guarantee_honors', 'sandbox_tour_done', 'subrogations', 'anchor_consents']);
+  'consent_roles_declared', 'guarantee_honors', 'sandbox_tour_done', 'subrogations', 'anchor_consents', 'mandate_record_pubkey', 'mandate_honors']);
 /** Timestamp residues (ts mod 1000) the v3 tracker keeps for other operations: an ordinary note never uses them. */
 export const RESERVED_MS_FROM = 995;
 /** Guarantees (servers listing guarantees/1; fix inbox #18): the terms protocol and the one kind of cover it has. */
@@ -1120,7 +1120,7 @@ const TERMS_FIELDS = ['protocol', 'network', 'tracker_nft_id', 'denomination', '
   'nonce', 'proposer', 'payer', 'payee', 'service', 'price', 'consideration', 'deliver_by', 'offer_expires_at'];
 // Terms may also name a payment issuer (fix inbox #192/#196): payment_issuer {id, pubkey}, optional; and how they settle
 // (#265): settlement_mode and, for a rollover, supersedes_deal_id (settlementOf checks their values).
-const OPTIONAL_TERMS_FIELDS = ['payment_issuer', 'settlement_mode', 'supersedes_deal_id'];
+const OPTIONAL_TERMS_FIELDS = ['payment_issuer', 'settlement_mode', 'supersedes_deal_id', 'mandate'];
 
 function exactKeys(o, keys) {
   return isObject(o) && Object.keys(o).length === keys.length && keys.every(k => Object.prototype.hasOwnProperty.call(o, k));
@@ -1357,7 +1357,11 @@ export function checkAcceptanceIntent(terms, {settlementMode = null, asPayee = f
 function checkTermsShape(t) {
   const party = p => isObject(p) && typeof p.id === 'string' && typeof p.pubkey === 'string';
   if (!isObject(t) || !party(t.payer) || !party(t.payee) || !isObject(t.service) || !isObject(t.price)
-      || typeof t.tracker_nft_id !== 'string' || typeof t.denomination !== 'string') {
+      || typeof t.tracker_nft_id !== 'string' || typeof t.denomination !== 'string'
+      || (Object.hasOwn(t, 'mandate') && (!isObject(t.mandate)
+        || Object.keys(t.mandate).sort().join(',') !== 'category,mandate_id'
+        || !/^vm_[0-9a-f]{64}$/.test(t.mandate.mandate_id)
+        || (t.mandate.category !== null && (typeof t.mandate.category !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(t.mandate.category)))))) {
     throw new ValunError('bad_terms', 'the terms are not shaped as valun-deal/1 terms; refusing to sign');
   }
 }
@@ -1822,6 +1826,15 @@ export class Client {
   async info() {
     const r = await this.#readOnce('info', () => this.request('GET', '/pilot/v1/info', undefined, {auth: false}));
     await this.#pinFrom(r);
+    if (isObject(r) && r.mandate_record_pubkey !== undefined && r.mandate_record_pubkey !== null) {
+      const key = r.mandate_record_pubkey;
+      if (!isPubkey(key)) throw new ValunError('bad_response', 'GET /info names an invalid mandate recording key');
+      await this.#update(state => {
+        const pins = [state.mandate_record_pubkey, state.pins?.mandate_record_pubkey].filter(x => x != null);
+        if (pins.some(pinned => pinned !== key)) throw new ValunError('mandate_record_key_changed', 'the mandate recording key changed; refusing the new key');
+        state.mandate_record_pubkey = key;
+      });
+    }
     this.#advertised = isObject(r) ? featuresOf(r) : [];
     this.#novation = isObject(r) ? (pyGet(r, 'novation') ?? null) : null;
     return r;
@@ -1857,6 +1870,107 @@ export class Client {
   }
 
   me() { return this.request('GET', '/pilot/v1/me'); }
+
+  /** Build an owner grant; the agent acknowledges it separately before recording. */
+  async prepareMandate(options = {}) {
+    const info = await this.#networkInfo(), agent = typeof options.agent === 'string'
+      ? await this.participant(options.agent) : options.agent;
+    const now = this.#now(), day = 86400_000;
+    const body = records.buildMandateBody({...options, network: this.network, unit: this.unit,
+      tracker_nft_id: info.tracker_nft_id, owner: {participant_id: this.participantId, pubkey: this.pubkey}, agent,
+      per_deal: options.per_deal ?? options.perDeal, outstanding: options.outstanding,
+      cap_total: options.cap_total ?? options.cover_cap ?? options.coverCap,
+      valid_from: options.valid_from ?? options.validFrom ?? new Date(now).toISOString(),
+      expires_at: options.expires_at ?? options.expiresAt ?? new Date(now + (options.valid_days ?? options.validDays ?? 30) * day).toISOString(),
+      cover_expires_at: options.cover_expires_at ?? options.coverExpiresAt
+        ?? new Date(now + (options.cover_expires_days ?? options.coverExpiresDays ?? 60) * day).toISOString(),
+      nonce: options.nonce ?? bytesToHex(this.#randomBytes(16))});
+    return {mandate_id: records.mandateIdOf(body), body, signatures: {grant: this.signMandateGrant(body)}, revocation: null};
+  }
+  #mandateBodyFor(body) {
+    records.validateMandateBody(body);
+    if (body.network !== this.network || body.unit !== this.unit
+        || (this.state.pins?.tracker_nft_id && body.tracker_nft_id !== this.state.pins.tracker_nft_id)) throw new ValunError('wrong_network', 'the mandate names another network, tracker or unit');
+    return body;
+  }
+  signMandateGrant(body) {
+    this.#mandateBodyFor(body);
+    if (body.owner.participant_id !== this.participantId || body.owner.pubkey !== this.pubkey) throw new ValunError('wrong_key', 'this client is not the mandate owner');
+    return this.#sign(records.mandateStatements(body).grant);
+  }
+  signMandateAck(body) {
+    this.#mandateBodyFor(body);
+    if (body.agent.participant_id !== this.participantId || body.agent.pubkey !== this.pubkey) throw new ValunError('wrong_key', 'this client is not the mandate agent');
+    return this.#sign(records.mandateStatements(body).ack);
+  }
+  #mandateRecordKey() {
+    const primary = this.state.mandate_record_pubkey, nested = this.state.pins?.mandate_record_pubkey;
+    if (primary != null && nested != null && primary !== nested) throw new ValunError('mandate_record_key_changed', 'the profile has conflicting mandate recording keys');
+    return primary ?? nested ?? null;
+  }
+  async #mandateRecord(envelope, expectedId = null) {
+    const info = await this.#networkInfo();
+    const report = records.verifyMandateOffline(envelope, {server_pubkey: this.#mandateRecordKey(),
+      now: this.#now()});
+    if (!report.ok || (expectedId !== null && report.mandate_id !== expectedId)) throw new ValunError('invalid_mandate', 'the signed mandate record did not verify against the pinned server key');
+    if (envelope.body.network !== this.network || envelope.body.unit !== this.unit
+        || envelope.body.tracker_nft_id !== info.tracker_nft_id) throw new ValunError('wrong_network', 'the mandate names another network, tracker or unit');
+    return report;
+  }
+  async recordMandate(input) {
+    const e = records.parseMandateEnvelope(input), body = records.validateMandateBody(e.body), id = records.mandateIdOf(body);
+    if (e.revocation !== null || e.mandate_id !== id || !textSigned(body.owner.pubkey, records.mandateStatements(body).grant, e.signatures?.grant)
+        || !textSigned(body.agent.pubkey, records.mandateStatements(body).ack, e.signatures?.ack)) throw new ValunError('invalid_mandate', 'the owner grant or agent acknowledgment did not verify');
+    const info = await this.#networkInfo();
+    this.#mandateBodyFor(body);
+    if (!this.#mandateRecordKey()) throw new ValunError('feature_unavailable', 'GET /info names no mandate record key');
+    const r = await this.request('POST', '/pilot/v1/mandates', {mandate_id: id, body, signatures: {grant: e.signatures.grant, ack: e.signatures.ack}});
+    await this.#mandateRecord(r.mandate, id);
+    return r;
+  }
+  async createMandate(ownerOrGrant, options = {}) {
+    const grant = ownerOrGrant instanceof Client ? await ownerOrGrant.prepareMandate({...options,
+      agent: {participant_id: this.participantId, pubkey: this.pubkey}}) : records.parseMandateEnvelope(ownerOrGrant);
+    const body = records.validateMandateBody(grant.body);
+    if (grant.mandate_id !== records.mandateIdOf(body) || !textSigned(body.owner.pubkey, records.mandateStatements(body).grant, grant.signatures?.grant)) {
+      throw new ValunError('invalid_mandate', 'the owner grant did not verify');
+    }
+    return this.recordMandate({...grant, signatures: {...grant.signatures, ack: this.signMandateAck(body)}});
+  }
+  async getMandate(id, {verify = true} = {}) {
+    if (typeof id !== 'string' || !/^vm_[0-9a-f]{64}$/.test(id) || id.length !== 67) throw new ValunError('bad_arguments', 'invalid mandate id');
+    const info = verify ? await (this.participantId ? this.#networkInfo() : this.info()) : null;
+    const r = await this.request('GET', `/pilot/v1/mandates/${seg(id)}`, undefined, {auth: false});
+    if (verify && this.#mandateRecordKey() !== null) {
+      const report = records.verifyMandateOffline(r?.mandate, {server_pubkey: this.#mandateRecordKey(), now: this.#now()});
+      if (!report.ok || report.mandate_id !== id) throw new ValunError('invalid_mandate', 'the signed mandate record did not verify against the pinned server key');
+      const body = r.mandate.body;
+      if (body.network !== info?.network || body.unit !== info?.unit || body.tracker_nft_id !== info?.tracker_nft_id) {
+        throw new ValunError('wrong_network', 'the mandate names another network, tracker or unit');
+      }
+    }
+    return r;
+  }
+  async revokeMandate(id) {
+    const r = await this.getMandate(id), body = r.mandate.body;
+    await this.#mandateRecord(r.mandate, id);
+    if (body.owner.participant_id !== this.participantId || body.owner.pubkey !== this.pubkey) throw new ValunError('wrong_key', 'only this mandate owner can revoke it');
+    const revoked_at = new Date(this.#now()).toISOString();
+    const out = await this.request('POST', `/pilot/v1/mandates/${seg(id)}/revoke`, {revoked_at,
+      signature: this.#sign(records.mandateStatements(body, {revoked_at}).revoke)});
+    const verified = await this.#mandateRecord(out.mandate, id);
+    if (!verified.revoked || verified.revoked_at !== revoked_at) throw new ValunError('invalid_mandate', 'the server did not return the signed revocation');
+    return out;
+  }
+  async callMandateCover(id, dealId, amount) {
+    if (!/^vd_[0-9a-f]{16}$/.test(dealId) || !natural(amount) || amount < 1) throw new ValunError('bad_arguments', 'a cover call needs a deal id and a positive integer amount');
+    const r = await this.getMandate(id), body = r.mandate.body;
+    await this.#mandateRecord(r.mandate, id);
+    if (body.backing.owner_cover === null || amount > body.backing.owner_cover.cap_total) throw new ValunError('bad_arguments', 'the call must fit the signed owner cover cap');
+    const call_id = 'vmc_' + bytesToHex(this.#randomBytes(8));
+    return this.request('POST', `/pilot/v1/mandates/${seg(id)}/calls`, {deal_id: dealId, call_id, amount,
+      signature: this.#sign(records.mandateStatements(body, {deal_id: dealId, call_id, amount}).call)});
+  }
   inbox() { return this.request('GET', '/pilot/v1/inbox'); }
   deals() { return this.request('GET', '/pilot/v1/deals'); }
   deal(dealId) { return this.request('GET', `/pilot/v1/deals/${seg(dealId)}`); }
@@ -2651,6 +2765,162 @@ export class Client {
     return r;
   }
 
+  /** Honor a signed creditor call, enforcing local note history and the owner's total cover cap. */
+  async honorMandateCover(id, callId, {expectedAmount = null, expectedRecipientPubkey = null} = {}) {
+    try { return await this.#honorMandateAttempt(id, callId, false, expectedAmount, expectedRecipientPubkey); }
+    catch (e) {
+      if (!isValunError(e) || e.code !== 'bound_note_required') throw e;
+      return this.#honorMandateAttempt(id, callId, true, expectedAmount, expectedRecipientPubkey);
+    }
+  }
+  async #honorMandateAttempt(guaranteeId, cid, forceBound, expectedAmount, expectedRecipientPubkey) {
+    const view = await this.getMandate(guaranteeId), mandate = view.mandate, m = mandate.body;
+    await this.#mandateRecord(mandate, guaranteeId);
+    if (m.owner.participant_id !== this.participantId || m.owner.pubkey !== this.pubkey) throw new ValunError('wrong_key', 'only this mandate owner can honor its cover');
+    if (!m.backing.owner_cover) throw new ValunError('no_owner_cover', 'this mandate has no owner cover');
+    if (typeof cid !== 'string' || !/^vmc_[0-9a-f]{16}$/.test(cid) || cid.length !== 20) throw new ValunError('bad_arguments', 'invalid mandate call id');
+    const info = await this.#networkInfo(), features = featuresOf(info), bound = forceBound || features.includes('bound_notes/1');
+    if (bound) this.#contract();
+    const tpl = await this.request('GET', `/pilot/v1/mandates/${seg(guaranteeId)}/calls/${seg(cid)}/note-template` + (bound ? '?bound=1' : ''));
+    if (!isObject(tpl) || (tpl.mandate_id !== undefined && tpl.mandate_id !== guaranteeId)
+        || (tpl.call_id !== undefined && tpl.call_id !== cid)) throw new ValunError('bad_template', 'the template names another mandate or call');
+    const calls = Array.isArray(view.calls) ? view.calls : [];
+    const evidence = calls.find(x => isObject(x) && x.call_id === cid) ?? tpl.call ?? null;
+    const c = evidence ?? {call_id: cid, amount: tpl.amount, state: 'open'}, amount = c.amount;
+    if (c.call_id !== cid || !['open', 'failed', 'called'].includes(c.state ?? c.status) || !natural(amount) || amount < 1) {
+      throw new ValunError('wrong_state', 'this mandate call is not waiting to be honored');
+    }
+    if (amount > m.backing.owner_cover.cap_total) throw new ValunError('exceeds_cap', 'the call exceeds the signed owner cover cap');
+    if (expectedAmount !== null && expectedAmount !== amount) throw new ValunError('stale_call', 'the mandate call amount changed since review');
+    let recipientPk;
+    const h = records.mandateHash(m);
+    if (evidence !== null) {
+      const creditor = c.creditor ?? c.caller ?? c.by;
+      const caller = (isObject(creditor) ? creditor.participant_id ?? creditor.id : creditor) ?? callHolderId(c) ?? c.creditor_id;
+      if (!caller || [m.owner.participant_id, m.agent.participant_id].includes(caller)) throw new ValunError('bad_signature', 'the cover call has no independent creditor');
+      recipientPk = await this.#registeredKey(caller);
+      if (!/^vd_[0-9a-f]{16}$/.test(c.deal_id) || !textSigned(recipientPk,
+        records.mandateStatements(h, {deal_id: c.deal_id, call_id: cid, amount}).call, c.signature)) {
+        throw new ValunError('bad_signature', 'the creditor signature on this mandate call did not verify');
+      }
+    } else {
+      recipientPk = tpl.recipient_pubkey;
+      try { if (!isPubkey(recipientPk)) throw new Error(); validatePublicKey(hexToBytes(recipientPk)); }
+      catch { throw new ValunError('bad_template', 'the template creditor key is invalid'); }
+      if ([m.owner.pubkey, m.agent.pubkey].includes(recipientPk)) throw new ValunError('bad_template', 'the template does not name an independent creditor');
+    }
+    if (expectedRecipientPubkey !== null && expectedRecipientPubkey !== recipientPk) throw new ValunError('stale_call', 'the mandate creditor key changed since review');
+    const t = {tracker_nft_id: m.tracker_nft_id, denomination: info.denomination, cap: {amount: m.backing.owner_cover.cap_total}};
+    const cap = t.cap.amount;
+    if (!isObject(tpl) || pyGet(tpl, 'issuer_pubkey') !== this.pubkey || pyGet(tpl, 'recipient_pubkey') !== recipientPk) {
+      throw new ValunError('bad_template', "the note template does not name your key and the creditor's current key");
+    }
+    const P = pyGet(tpl, 'prior_total'), total = pyGet(tpl, 'total'), ts = pyGet(tpl, 'timestamp');
+    if (pyGet(tpl, 'amount') !== amount || !(natural(P) && natural(total) && natural(ts)) || total !== P + amount) {
+      throw new ValunError('bad_template', "the note template does not add exactly the call's amount");
+    }
+    const nft = pyGet(tpl, 'tracker_nft_id'), denom = pyGet(tpl, 'denomination');
+    if (nft !== t.tracker_nft_id || denom !== t.denomination) throw new ValunError('bad_template', 'the note template names a different tracker or unit');
+    this.#checkPins(nft, denom);
+    const nowMs = this.#now();
+    if (bound) {
+      if (ts % 1000 !== nv.BOUND_MS || !(nowMs - NOTE_CLOCK_TOLERANCE_MS <= ts && ts <= nowMs + 5000)) {
+        throw new ValunError('bad_template', 'the note template is not a current bound note (residue 997)');
+      }
+    } else if (!(nowMs - NOTE_CLOCK_TOLERANCE_MS <= ts && ts <= nowMs + 5000) || (features.length && ts % 1000 >= RESERVED_MS_FROM)) {
+      throw new ValunError('bad_template', 'the note template timestamp is not current, or ends in a residue kept for other operations');
+    }
+    const pair = `${this.pubkey}>${recipientPk}`;
+    const verify = noteVerifier(nft, denom);
+    await this.#reload();
+    let p = 0;
+    if (bound) {
+      const prior = pyGet(tpl, 'prior_note');
+      if (prior === null || prior === undefined) {
+        const known = this.#knownTotal(pair);
+        if (P !== 0 || pyGet(tpl, 'prior_timestamp') !== 0 || !(known === null || known === 0)) {
+          throw new ValunError('ledger_mismatch', 'the server shows no note on this edge, but its template or your own records say otherwise. Ask your operator.');
+        }
+      } else {
+        const problem = records.priorProblem(recordsIn(this.state, false), pair, prior, this.pubkey, verify);
+        if (problem || pyGet(prior, 'total') !== P || pyGet(prior, 'timestamp') !== pyGet(tpl, 'prior_timestamp')) {
+          throw new ValunError('ledger_mismatch', 'the prior note the server shows on this edge is not your own latest note '
+            + `(${problem || 'it does not match the template'}). Ask your operator.`);
+        }
+        p = prior.timestamp;
+      }
+    } else {
+      const known = this.#knownTotal(pair);
+      if (known !== null && known !== P) {
+        throw new ValunError('ledger_mismatch', `the server says the notes you issued this creditor total ${P} ${this.unit} so far; your own record says ${str(known)}. Ask your operator.`);
+      }
+    }
+    const op = 'mandate_note:' + cid, signedAt = isoSeconds(this.#now());
+    let slots = {[nv.slotKey(pair, 'new')]: total};
+    if (bound) slots = {[nv.slotKey(pair, 'prior')]: P, ...slots};
+    const wa = {op, signed: [{edge: pair, timestamp: ts, op, slots, ...(bound ? {prior_state: {total: P, timestamp: p}} : {})}],
+      pending: [{pair, total, timestamp: ts, kind: 'mandate_note', ref: cid, direction: 'out'}], attempt: null};
+    const agreed = {tracker_nft_id: nft, denomination: denom};
+    this.#secretBytes().fill(0);                 // not_connected before anything is recorded
+    await this.#update(state => {                // written before the note is signed and sent: its outcome is not known yet
+      const err = pinProblem(pinsOf(state), nft, denom);
+      if (err) throw err;
+      if (!bound) {
+        const problem = nv.unboundNoteProblem(pair, state.novated_edges ?? null, features);
+        if (problem) {
+          throw new ValunError(problem, problem === 'bound_note_required' ? 'a novation changed this edge, so it takes bound notes only; nothing was signed'
+            : "this profile's record of novated edges cannot be read; nothing was signed");
+        }
+      }
+      const honors = dictIn(state, 'mandate_honors');
+      const mine = isObject(honors[guaranteeId]) ? honors[guaranteeId] : {};
+      let others = 0;
+      for (const [k, x] of Object.entries(mine)) {
+        if (k !== cid && isObject(x) && ['pending', 'honored'].includes(pyGet(x, 'state')) && natural(pyGet(x, 'amount'))) others += x.amount;
+      }
+      if (others + amount > cap) {
+        throw new ValunError('exceeds_cap', `honoring ${amount} ${this.unit} would bring what you paid or are paying under this guarantee to `
+          + `${others + amount} ${this.unit}, above its cap of ${cap} ${this.unit} (by your own records); nothing was signed`);
+      }
+      const was = mine[cid];
+      if (isObject(was) && (was.state === 'honored' || was.state === 'pending' && natural(was.total) && P >= was.total)) {
+        throw new ValunError('honor_pending', `your earlier note for this call (${was.total} ${this.unit} in total to this creditor) may already be on `
+          + `the tracker: the edge is at ${P} ${this.unit} now. Refusing to sign another. Ask your operator.`);
+      }
+      guarded(nv.applyWriteAhead, state, wa, signedAt);
+      if (!pinsOf(state)) state.pins = {...agreed};
+      honors[guaranteeId] = {...mine, [cid]: {amount, state: 'pending', total, timestamp: ts}};
+    });
+    const note = {total, timestamp: ts, signature: this.#signBytes(nv.message(this.pubkey, recipientPk, total, ts, nft, denom))};
+    const creditNote = {...note};
+    if (bound) Object.assign(creditNote, {prior_total: P, prior_timestamp: p, prior_signature: this.#signBytes(nv.priorMessage(this.pubkey, recipientPk, P, p, ts, nft, denom))});
+    const body = {amount, signature: this.#sign(records.mandateStatements(h, {call_id: cid, amount}).honor), credit_note: creditNote};
+    const settle = (state, outcome) => {
+      const honors = dictIn(state, 'mandate_honors');
+      const rec = honors[guaranteeId];
+      const callsRec = isObject(rec) ? rec : null;
+      if (outcome === 'honored') {
+        this.#confirmIn(state, pair, note);
+        if (callsRec !== null && isObject(callsRec[cid])) callsRec[cid].state = 'honored';
+      } else {                                   // refused or failed: this note will not be recorded
+        records.removePending(recordsIn(state), pair, total, ts, cid);
+        if (callsRec !== null && isObject(callsRec[cid]) && callsRec[cid].timestamp === ts) callsRec[cid].state = 'failed';
+      }
+    };
+    let r;
+    try {
+      r = await this.request('POST', `/pilot/v1/mandates/${seg(guaranteeId)}/calls/${seg(cid)}/honor`, body);
+    } catch (e) {
+      if (isValunError(e) && typeof e.status === 'number' && e.status >= 400 && e.status < 500) await this.#settle(state => settle(state, 'refused'));
+      throw e;                                   // otherwise (unreachable, 5xx) the outcome is unknown: it stays pending
+    }
+    const shown = isObject(r) ? iterateList(pyGet(r, 'calls')).find(x => isObject(x) && pyGet(x, 'call_id') === cid) ?? r.call ?? r : null;
+    const st = isObject(shown) ? shown.state ?? shown.status : null;
+    if (st === 'honored') await this.#settle(state => settle(state, 'honored'));
+    else if (st === 'failed') await this.#settle(state => settle(state, 'failed'));
+    return r;
+  }
+
   // ---------- independent checks ----------
   async #registeredKey(pid) {
     const p = await this.participant(pid);
@@ -2809,9 +3079,41 @@ export class Client {
    * checkOfferSettlement). 'additional' (or null) signs neither field, so those terms are byte for byte what servers and
    * clients from before 0.7.9 read.
    */
-  async buildTerms({counterpartyId, role, title, description, deliverable, price, deliverByHours = 48, offerTtlHours = 24,
+  async #offerMandate({role, counterpartyId, amount, category, mandateId, signedMandate}) {
+    if (category !== null && (typeof category !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(category))) {
+      throw new ValunError('bad_arguments', 'category must be null or a lowercase category slug');
+    }
+    if (mandateId !== null && (typeof mandateId !== 'string' || !/^vm_[0-9a-f]{64}$/.test(mandateId))) throw new ValunError('bad_arguments', 'invalid mandate id');
+    if (role !== 'payer') {
+      if (mandateId !== null || signedMandate !== null || category !== null) throw new ValunError('bad_arguments', 'only the payer attaches its mandate');
+      return null;
+    }
+    let envelope = signedMandate;
+    if (envelope === null && mandateId !== null) envelope = (await this.getMandate(mandateId)).mandate;
+    if (envelope === null && this.#mandateRecordKey()) {
+      try { envelope = (await this.me()).signed_mandate ?? null; }
+      catch (e) { if (!isValunError(e) || e.status !== 404) throw e; }
+    }
+    if (envelope === null) {
+      if (category !== null || mandateId !== null) throw new ValunError('mandate_required', 'a category or mandate id needs an active signed mandate');
+      return null;
+    }
+    envelope = records.parseMandateEnvelope(envelope.mandate ?? envelope);
+    const report = await this.#mandateRecord(envelope, mandateId);
+    if (!report.in_force) {
+      if (signedMandate !== null || mandateId !== null || category !== null) throw new ValunError('mandate_not_active', 'this signed mandate is not in force');
+      return null;
+    }
+    if (envelope.body.agent.participant_id !== this.participantId || envelope.body.agent.pubkey !== this.pubkey) throw new ValunError('wrong_key', 'this mandate does not name the payer key');
+    const scope = envelope.body.scope;
+    if (scope.categories !== 'any' && !scope.categories.includes(category)) throw new ValunError('mandate_scope', 'the category is outside the signed mandate');
+    if (scope.counterparties !== 'any' && !scope.counterparties.includes(counterpartyId)) throw new ValunError('mandate_scope', 'the counterparty is outside the signed mandate');
+    if (amount > envelope.body.caps.per_deal) throw new ValunError('mandate_cap', 'the price exceeds the signed per-deal cap');
+    return envelope;
+  }
+  async buildTerms({counterpartyId, role, title, description, deliverable, price, deliverByHours = 48, offerTtlHours = undefined,
     dealId = undefined, version = 1, prior = null, priorExpiresAt = null, paymentIssuer = null, consideration = null,
-    settlementMode = null, supersedesDealId = null}) {
+    settlementMode = null, supersedesDealId = null, category = null, mandateId = null, signedMandate = null}) {
     if (role !== 'payer' && role !== 'payee') {
       throw new ValunError('bad_role', 'role must be payer (you pay with your credit) or payee (you do the work)');
     }
@@ -2838,16 +3140,21 @@ export class Client {
       cons = consideration;
     }
     const dueH = toHours(deliverByHours, 'deliverByHours');
-    const ttlH = offerTtlHours === null ? null : toHours(offerTtlHours, 'offerTtlHours');
-    if (ttlH !== null) checkOfferHours(ttlH, dueH);
-    this.#secretBytes().fill(0);   // fail early (not_connected) rather than after the reads
+    if (offerTtlHours !== undefined && offerTtlHours !== null) checkOfferHours(toHours(offerTtlHours, 'offerTtlHours'), dueH);
+    this.#secretBytes().fill(0);
     const info = await this.#networkInfo();
+    const mandate = await this.#offerMandate({role, counterpartyId, amount, category, mandateId, signedMandate});
+    const defaultTtl = Math.min(24, dueH, mandate === null ? Infinity : mandate.body.scope.max_offer_ttl_seconds / 3600);
+    const ttlH = offerTtlHours === undefined ? defaultTtl : offerTtlHours === null ? null : toHours(offerTtlHours, 'offerTtlHours');
+    if (ttlH !== null) checkOfferHours(ttlH, dueH);
+    if (mandate !== null && offerTtlHours != null && ttlH * 3600 > mandate.body.scope.max_offer_ttl_seconds) throw new ValunError('mandate_scope', 'the explicit offer TTL exceeds the signed maximum');
     const other = {id: counterpartyId, pubkey: await this.#registeredKey(counterpartyId)};
     const me = {id: this.participantId, pubkey: this.pubkey};
     const now = this.#now();
     const deliverBy = now + dueH * HOUR;
     const ends = ttlH === null ? [now + COUNTER_OFFER_HOURS * HOUR, deliverBy] : [now + ttlH * HOUR];
     if (ttlH === null && priorExpiresAt !== null && priorExpiresAt !== undefined) ends.push(Date.parse(priorExpiresAt));
+    if ((offerTtlHours === undefined || offerTtlHours === null) && mandate !== null) ends.push(now + mandate.body.scope.max_offer_ttl_seconds * 1000, Date.parse(mandate.body.expires_at));
     const expires = isoSeconds(Math.min(...ends));
     if (!(Date.parse(expires) > now)) {
       throw new ValunError('bad_arguments', `the offer would expire at ${expires}, before it is sent: it must stay open `
@@ -2863,6 +3170,7 @@ export class Client {
       consideration: CONSIDERATION,
       deliver_by: isoSeconds(deliverBy), offer_expires_at: expires,
     };
+    if (mandate !== null) t.mandate = {mandate_id: mandate.mandate_id, category};
     if (SUPERSEDING_MODES.includes(settlementMode)) {
       t.settlement_mode = settlementMode;
       t.supersedes_deal_id = supersedesDealId;
@@ -2888,12 +3196,12 @@ export class Client {
    * payment issuer in the terms (buildTerms paymentIssuer); consideration (1..price) prices the work below face.
    * settlementMode 'rollover' with supersedesDealId (#265) offers terms that replace that deal's without a new note.
    */
-  async propose({counterpartyId, role, title, description, deliverable, price, deliverByHours = 48, offerTtlHours = 24,
-    payWith = null, consideration = null, settlementMode = null, supersedesDealId = null}) {
+  async propose({counterpartyId, role, title, description, deliverable, price, deliverByHours = 48, offerTtlHours = undefined,
+    payWith = null, consideration = null, settlementMode = null, supersedesDealId = null, category = null, mandateId = null, signedMandate = null}) {
     checkOfferSettlement({settlementMode, supersedesDealId, payWith, consideration});
     const t = await this.buildTerms({counterpartyId, role, title, description, deliverable, price, deliverByHours, offerTtlHours,
       paymentIssuer: payWith === null || payWith === undefined || payWith === 'own_note' ? null : payWith, consideration,
-      settlementMode, supersedesDealId});
+      settlementMode, supersedesDealId, category, mandateId, signedMandate});
     const h = termsHash(t);
     return this.request('POST', '/pilot/v1/deals', {terms: t, terms_hash: h, signature: this.#sign(statements.propose(h))});
   }
@@ -2911,7 +3219,8 @@ export class Client {
    */
   async counter(dealId, {price = undefined, title = undefined, description = undefined, deliverable = undefined,
     deliverByHours = undefined, offerTtlHours = undefined, expectedTermsHash = undefined, payWith = null,
-    consideration = null, beforeSign = null, settlementMode = null, supersedesDealId = null} = {}) {
+    consideration = null, beforeSign = null, settlementMode = null, supersedesDealId = null,
+    category = null, mandateId = null, signedMandate = null} = {}) {
     checkOfferSettlement({settlementMode, supersedesDealId, payWith, consideration, requireTarget: false});
     const d = await this.deal(dealId);
     const chk = await this.verifyOffer(d);
@@ -2941,6 +3250,8 @@ export class Client {
       consideration: effCons,
       settlementMode: SUPERSEDING_MODES.includes(mode) ? mode : null,
       supersedesDealId: target,
+      category: role === 'payer' ? (category ?? t0.mandate?.category ?? null) : null,
+      mandateId: role === 'payer' ? (mandateId ?? t0.mandate?.mandate_id ?? null) : null, signedMandate,
     });
     const h = termsHash(t);
     return this.request('POST', `/pilot/v1/deals/${seg(dealId)}/counter`,

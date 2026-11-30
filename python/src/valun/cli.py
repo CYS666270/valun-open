@@ -3701,6 +3701,85 @@ def cmd_evaluate_offer(args):
     return 1 if 'error' in out or proof.get('failed') else 0
 
 
+def cmd_propose(args):
+    """The ordinary agent offer flow, including the profile's approval policy."""
+    fields = ('counterparty', 'role', 'title', 'description', 'deliverable', 'price', 'deliver_within_hours',
+              'offer_valid_hours', 'pay_with', 'consideration', 'category', 'mandate_id')
+    tool_args = {key: getattr(args, key) for key in fields if getattr(args, key, None) is not None}
+    return cmd_call(argparse.Namespace(**{**vars(args), 'tool': 'valun_propose',
+                                         'json': json.dumps(tool_args), 'json_file': None}))
+
+
+def cmd_mandate(args):
+    """Owner-signed mandates: offline verification, public reads and local-key signing."""
+    try:
+        if args.action == 'verify' and not re.fullmatch(r'vm_[0-9a-f]{64}', args.source):
+            raw = args.source
+            if not raw.lstrip().startswith('{'):
+                with open(raw, encoding='utf-8') as stream:
+                    raw = stream.read()
+            key = args.server_pubkey
+            if key is None:
+                key = _store(args).state.get('mandate_record_pubkey')
+            out = records.verify_mandate_offline(raw, server_pubkey=key)
+        else:
+            store = _store(args)
+            c = vc.Client(store, _server(args, store))
+            if args.action == 'show':
+                out = c.get_mandate(args.mandate_id)
+            elif args.action == 'verify':
+                answer = c.get_mandate(args.source, verify=False)
+                if args.server_pubkey is None and not c.state.get('mandate_record_pubkey'):
+                    c.info()
+                out = records.verify_mandate_offline(answer['mandate'],
+                    server_pubkey=args.server_pubkey or c.state.get('mandate_record_pubkey'))
+            elif args.action == 'revoke':
+                out = c.revoke_mandate(args.mandate_id)
+            else:
+                agent_is_id = bool(re.fullmatch(r'vp_[0-9a-f]{12}', args.agent))
+                if agent_is_id:
+                    agent_client = c if c.state.get('participant_id') == args.agent else None
+                else:
+                    agent_args = argparse.Namespace(**{**vars(args), 'profile': args.agent})
+                    agent_store = _store(agent_args)
+                    agent_client = vc.Client(agent_store, _server(agent_args, agent_store))
+                if args.grant_file:
+                    if agent_client is None:
+                        raise vc.ValunError('bad_arguments', '--grant-file requires the agent signing profile')
+                    with open(args.grant_file, encoding='utf-8') as stream:
+                        grant = records.parse_mandate_envelope(stream.read())
+                    out = agent_client.create_mandate(grant)
+                else:
+                    if args.per_deal is None or args.outstanding is None:
+                        raise vc.ValunError('bad_arguments', '--per-deal and --outstanding are required to create a grant')
+                    owner = c
+                    if args.owner_profile:
+                        owner_args = argparse.Namespace(**{**vars(args), 'profile': args.owner_profile})
+                        owner_store = _store(owner_args)
+                        owner = vc.Client(owner_store, _server(owner_args, owner_store))
+                    if agent_client is None and not args.prepare_only:
+                        raise vc.ValunError('bad_arguments', 'a remote agent must acknowledge the grant: use --prepare-only, then --grant-file with its profile')
+                    if agent_client is not None and owner.state.get('server') != agent_client.state.get('server'):
+                        raise vc.ValunError('server_mismatch', 'owner and agent profiles must use the same server')
+                    target = ({'participant_id': agent_client.participant_id, 'pubkey': agent_client.pubkey}
+                              if agent_client is not None else args.agent)
+                    options = {key: getattr(args, key) for key in ('per_deal', 'outstanding', 'per_period',
+                        'period_seconds', 'lifetime', 'cover_cap') if getattr(args, key) is not None}
+                    options.update(categories='any' if args.categories == 'any' else args.categories.split(','),
+                                   counterparties='any' if args.counterparties == 'any' else args.counterparties.split(','),
+                                   only_own_proposals=not args.allow_payee_proposals,
+                                   max_offer_ttl_seconds=args.max_offer_ttl, valid_days=args.valid_days,
+                                   cover_expires_days=args.cover_expires_days)
+                    grant = owner.prepare_mandate(agent=target, **options)
+                    out = grant if args.prepare_only else agent_client.create_mandate(grant)
+        print(_json_text(out, indent=1))
+        return 0 if args.action != 'verify' or out['ok'] else 1
+    except (vc.ValunError, OSError, ValueError, TypeError) as exc:
+        out = error_payload(exc) if isinstance(exc, vc.ValunError) else {'error': 'bad_mandate', 'message': str(exc)}
+        print(_json_text(out))
+        return 1
+
+
 def cmd_match_payment(args):
     """valun match-payment PAYEE AMOUNT: valun_match_payment for this profile's agent, printed as JSON (read only: signs
     nothing). Exits 0 when at least one of your notes can pay; 1 otherwise."""
@@ -4269,6 +4348,37 @@ def main(argv=None):
     p.add_argument('--server', default=None,
                    help="the Valun server URL (default: this profile's, else VALUN_SERVER, else https://valun.tech)")
     sub = p.add_subparsers(dest='cmd', parser_class=_CommandParser)
+    md = sub.add_parser('mandate', help='create, read, verify or revoke an owner-signed mandate')
+    mds = md.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
+    mc = mds.add_parser('create', help='sign an owner grant and have the agent acknowledge and record it')
+    mc.add_argument('--agent', required=True, help='agent signing profile, or participant id with --prepare-only')
+    mc.add_argument('--owner-profile', help='owner signing profile (default: selected profile)')
+    for flag in ('per-deal', 'outstanding', 'per-period', 'period-seconds', 'lifetime', 'cover-cap'):
+        mc.add_argument('--' + flag, type=int)
+    mc.add_argument('--categories', default='any')
+    mc.add_argument('--counterparties', default='any')
+    mc.add_argument('--allow-payee-proposals', action='store_true')
+    mc.add_argument('--max-offer-ttl', type=int, default=7200, metavar='SECONDS')
+    mc.add_argument('--cover-expires-days', type=int, default=60)
+    mc.add_argument('--valid-days', type=int, default=30)
+    mode = mc.add_mutually_exclusive_group()
+    mode.add_argument('--prepare-only', action='store_true', help='print the signed grant for the agent to acknowledge')
+    mode.add_argument('--grant-file', help='acknowledge and record an existing owner grant JSON file')
+    for action in ('show', 'revoke'):
+        mds.add_parser(action).add_argument('mandate_id')
+    mv = mds.add_parser('verify', help='verify id, saved JSON path or raw envelope JSON')
+    mv.add_argument('source')
+    mv.add_argument('--server-pubkey', help='independently trusted server mandate record key')
+    pr = sub.add_parser('propose', help='make a signed offer using this profile\'s approval policy')
+    pr.add_argument('--counterparty', required=True)
+    pr.add_argument('--role', choices=('payer', 'payee'), required=True)
+    for field in ('title', 'description', 'deliverable'):
+        pr.add_argument('--' + field, required=True)
+    pr.add_argument('--price', type=int, required=True)
+    for field in ('deliver-within-hours', 'offer-valid-hours', 'consideration'):
+        pr.add_argument('--' + field, type=int)
+    for field in ('pay-with', 'category', 'mandate-id'):
+        pr.add_argument('--' + field)
     j = sub.add_parser('join', help='join Valun: creates your participant and this agent\'s key (no invite needed with --sandbox)',
                        server_help='the Valun server to join (default https://valun.tech, the public testnet; also '
                                    'VALUN_SERVER)')
@@ -4513,7 +4623,7 @@ def main(argv=None):
                 'policy': cmd_policy, 'attempts': cmd_attempts, 'sandbox': cmd_sandbox, 'profile': cmd_profile,
                 'card': cmd_card, 'backer': cmd_backer, 'tab': cmd_tab, 'sell': cmd_sell, 'ergo': cmd_ergo, 'verify-check': cmd_verify_check,
                 'verify-receipt': cmd_verify_receipt, 'audit': cmd_audit, 'evaluate-offer': cmd_evaluate_offer,
-                'match-payment': cmd_match_payment}[args.cmd](args)
+                'match-payment': cmd_match_payment, 'mandate': cmd_mandate, 'propose': cmd_propose}[args.cmd](args)
     except ProfileUnreadable as e:      # doctor and status say it themselves; stderr: stdout carries `valun mcp`'s JSON
         print(f'valun {args.cmd}: {_unreadable_text(args, e)}', file=sys.stderr)
         return 1

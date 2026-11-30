@@ -12,3 +12,4 @@ __version__ = '0.8.12'
 
 # A note receipt is checked offline by anyone, with no profile and no network (#231; valun.records).
 from .records import verify_note_receipt  # noqa: E402,F401
+from .records import verify_mandate_offline  # noqa: E402,F401

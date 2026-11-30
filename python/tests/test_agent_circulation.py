@@ -873,7 +873,7 @@ class Schemas(unittest.TestCase):
                          ['valun_status', 'valun_directory', 'valun_inbox', 'valun_deal', 'valun_propose', 'valun_respond',
                           'valun_deliver', 'valun_review_delivery', 'valun_set_limits',
                           'valun_guarantees', 'valun_offer_guarantee', 'valun_respond_guarantee', 'valun_call_guarantee',
-                          'valun_check_payer', 'valun_evaluate_offer', 'valun_match_payment'])
+                          'valun_check_payer', 'valun_evaluate_offer', 'valun_match_payment', 'valun_mandate'])
         self.assertEqual(list(schemas.REVIEW['parameters']['properties']),
                          ['deal_id', 'decision', 'reason', 'expected_deliverable_sha256', 'pay_with'])
         self.assertEqual(list(schemas.DELIVER['parameters']['properties']),
