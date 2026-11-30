@@ -3710,18 +3710,37 @@ def cmd_propose(args):
                                          'json': json.dumps(tool_args), 'json_file': None}))
 
 
+def _mandate_source_text(source):
+    """The JSON text `valun mandate verify SOURCE` verifies: SOURCE itself when it is JSON (it starts with {), standard
+    input for -, else the file SOURCE names. A file or standard input is decoded as `valun call` decodes its arguments
+    (_decoded_arguments): UTF-8 with or without a BOM, or UTF-16 or UTF-32 by its BOM, which is what Windows PowerShell
+    5.1's > and Out-File write when `valun mandate show` is saved there (M-137). ValueError when it is none of those."""
+    if source.lstrip().startswith('{'):
+        return source
+    if source == '-':
+        where, buf = 'standard input', getattr(sys.stdin, 'buffer', None)
+        raw = b'' if sys.stdin is None else buf.read() if buf is not None else sys.stdin.read()
+    else:
+        where = source
+        with open(source, 'rb') as stream:
+            raw = stream.read()
+    text, why = (raw, None) if isinstance(raw, str) else _decoded_arguments(raw, where)
+    if why:
+        raise ValueError(why)
+    return text
+
+
 def cmd_mandate(args):
-    """Owner-signed mandates: offline verification, public reads and local-key signing."""
+    """Owner-signed mandates: offline verification, public reads and local-key signing. `verify` of a saved file takes
+    an envelope or what `valun mandate show` printed (records.verify_mandate_answer: the envelope in its "mandate" field
+    is verified, and its other fields are named as not checked, M-137)."""
     try:
         if args.action == 'verify' and not re.fullmatch(r'vm_[0-9a-f]{64}', args.source):
-            raw = args.source
-            if not raw.lstrip().startswith('{'):
-                with open(raw, encoding='utf-8') as stream:
-                    raw = stream.read()
+            raw = _mandate_source_text(args.source)
             key = args.server_pubkey
             if key is None:
                 key = _store(args).state.get('mandate_record_pubkey')
-            out = records.verify_mandate_offline(raw, server_pubkey=key)
+            out = records.verify_mandate_answer(raw, server_pubkey=key)
         else:
             store = _store(args)
             c = vc.Client(store, _server(args, store))
@@ -4367,7 +4386,8 @@ def main(argv=None):
     for action in ('show', 'revoke'):
         mds.add_parser(action).add_argument('mandate_id')
     mv = mds.add_parser('verify', help='verify id, saved JSON path or raw envelope JSON')
-    mv.add_argument('source')
+    mv.add_argument('source', help='a mandate id (vm_...), a saved file (an envelope, or what `valun mandate show` printed; '
+                                   '- for standard input) or raw envelope JSON')
     mv.add_argument('--server-pubkey', help='independently trusted server mandate record key')
     pr = sub.add_parser('propose', help='make a signed offer using this profile\'s approval policy')
     pr.add_argument('--counterparty', required=True)

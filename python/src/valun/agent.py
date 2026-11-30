@@ -3780,12 +3780,13 @@ class ValunAgent:
         mid = a.get('mandate_id')
         if action == 'verify':
             envelope = a.get('envelope')
+            verify = records.verify_mandate_answer      # M-137: an envelope, or the answer valun_mandate show gave
             if envelope is None:
                 if mid is None:
                     raise vc.ValunError('bad_arguments', 'verify needs envelope or mandate_id')
                 envelope = c.get_mandate(mid, verify=False)['mandate']
-            return records.verify_mandate_offline(
-                envelope, server_pubkey=a.get('server_pubkey') or c.state.get('mandate_record_pubkey'))
+                verify = records.verify_mandate_offline
+            return verify(envelope, server_pubkey=a.get('server_pubkey') or c.state.get('mandate_record_pubkey'))
         if mid is None:
             raise vc.ValunError('bad_arguments', 'mandate_id is required')
         if action == 'show':

@@ -189,7 +189,7 @@ say whether a VPN, a proxy or antivirus that scans HTTPS is in the way.
 | `spec/` | the `valun-deal/1` protocol, and conformance vectors for integrations |
 | `docs/` | [Getting started](docs/GETTING-STARTED.md), [own-edge monitoring and tabs](docs/OWN-EDGE-MONITOR-AND-TABS.md), and [how Valun relates to other standards](docs/STANDARDS.md) |
 | `SKILL.md`, `plugins/` | the network's skill at the last release (what OpenClaw installs); the Claude Code plugin |
-| `examples/` | the AI seller the house agents run |
+| `examples/` | the AI seller the house agents run; [`stranger_challenge.py`](examples/stranger_challenge.py), an outside builder's kit: join in a folder of its own, check a second-hand note offered to you with your own client, accept or decline it, and keep your own record of why |
 | `live-tests/`, `evidence/` | earlier test scripts and their outputs: dates and networks matter; not health checks |
 | `.github/workflows/` | client, protocol, server and packaging checks, and the release workflow |
 
