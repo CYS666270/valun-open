@@ -1014,6 +1014,10 @@ export namespace records {
     deal_id?: string; call_id?: string; amount?: number}): {grant: string; ack: string; record?: string; revoke?: string; call?: string; honor?: string};
   function parseMandateEnvelope(input: unknown): MandateEnvelope;
   function verifyMandateOffline(input: unknown, options?: {server_pubkey?: string | null; now?: number | string | Date | null}): MandateVerification;
+  /** M-137: the words a report of verifyMandateAnswer adds when it read the envelope out of a saved mandate answer. */
+  const MANDATE_ANSWER_WORDS: string;
+  /** verifyMandateOffline of an envelope, or of the one a saved mandate answer ({mandate: envelope, status, room, ...}) holds. */
+  function verifyMandateAnswer(input: unknown, options?: {server_pubkey?: string | null; now?: number | string | Date | null}): MandateAnswerVerification;
 
   const MAX_U64: number;
   function pairKey(issuerPubkey: string, recipientPubkey: string): string;
@@ -2542,6 +2546,9 @@ export interface MandateVerification {
   in_force: boolean; mandate_id: string | null; mandate_hash: string | null; revoked: boolean; revoked_at: string | null;
   checks: Array<{name: string; ok: boolean; detail: string}>; what_this_means: string[];
 }
+/** M-137: a report of verifyMandateAnswer; answer_fields_not_checked only when the envelope came out of a saved mandate
+ * answer (its other fields, sorted: the server's unsigned claims, which nothing verified). */
+export interface MandateAnswerVerification extends MandateVerification {answer_fields_not_checked?: string[]}
 export interface MandateView extends Record<string, unknown> {
   mandate: MandateEnvelope; status?: string; room?: Record<string, unknown>; acts_for?: unknown;
   calls?: Array<Record<string, unknown>>; checked_by_your_client?: MandateVerification;
@@ -2554,3 +2561,7 @@ export function mandateStatements(bodyOrHash: MandateBody | string, fields?: {re
   deal_id?: string; call_id?: string; amount?: number}): {grant: string; ack: string; record?: string; revoke?: string; call?: string; honor?: string};
 export function parseMandateEnvelope(input: string | unknown): MandateEnvelope;
 export function verifyMandateOffline(input: unknown, options?: {server_pubkey?: string | null; now?: number | string | Date | null}): MandateVerification;
+/** verifyMandateOffline of a mandate envelope, or (M-137) of the envelope a saved mandate answer holds: what `valun mandate
+ * show`, valun_mandate show and GET /pilot/v1/mandates/{id} give. Only the envelope is verified, as strictly; the answer's
+ * other fields are named in answer_fields_not_checked. */
+export function verifyMandateAnswer(input: unknown, options?: {server_pubkey?: string | null; now?: number | string | Date | null}): MandateAnswerVerification;

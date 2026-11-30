@@ -990,27 +990,10 @@ export function mandateStatements(bodyOrHash, {recorded_at, revoked_at, deal_id,
   }
   return out;
 }
-/** Parse JSON without silently accepting duplicate keys (including escaped spellings and nested objects). */
-export function parseMandateEnvelope(input) {
-  const checked = value => {
-    mandateFields(value, ['mandate_id', 'body', 'signatures', 'revocation'], 'mandate envelope');
-    validateMandateBody(value.body);
-    if (!mandateMatch(/^vm_[0-9a-f]{64}$/, value.mandate_id)) throw valueError('invalid mandate id');
-    mandateFields(value.signatures, ['grant'], 'signatures', ['ack', 'record']);
-    for (const name of ['grant', 'ack']) if (Object.hasOwn(value.signatures, name)
-      && !mandateMatch(SIGNATURE, value.signatures[name])) throw valueError(`invalid ${name} signature`);
-    if (Object.hasOwn(value.signatures, 'record')) {
-      const r = value.signatures.record;
-      mandateFields(r, ['recorded_at', 'server_pubkey', 'signature'], 'record');
-      if (!mandateDate(r.recorded_at) || !mandateMatch(PUBKEY, r.server_pubkey) || !mandateMatch(SIGNATURE, r.signature)) throw valueError('invalid recording evidence');
-    }
-    if (value.revocation !== null) {
-      mandateFields(value.revocation, ['revoked_at', 'signature'], 'revocation');
-      if (!mandateDate(value.revocation.revoked_at) || !mandateMatch(SIGNATURE, value.revocation.signature)) throw valueError('invalid revocation evidence');
-    }
-    return structuredClone(value);
-  };
-  if (typeof input !== 'string') return checked(input);
+/** The value of JSON text, refusing a duplicate key (including escaped spellings and nested objects), NaN or Infinity,
+ * and nesting deeper than MANDATE_JSON_DEPTH; throws ValueError. */
+const MANDATE_JSON_DEPTH = 24;
+function strictJson(input) {
   let pos = 0;
   const ws = () => { while (/[\t\n\r ]/.test(input[pos] ?? '\0')) pos++; };
   const string = () => {
@@ -1022,7 +1005,7 @@ export function parseMandateEnvelope(input) {
     throw valueError('unterminated JSON string');
   };
   const value = depth => {
-    if (depth > 24) throw valueError('mandate JSON is too deeply nested');
+    if (depth > MANDATE_JSON_DEPTH) throw valueError('mandate JSON is too deeply nested');
     ws();
     if (input[pos] === '"') return string();
     if (input[pos] === '{' || input[pos] === '[') {
@@ -1045,7 +1028,29 @@ export function parseMandateEnvelope(input) {
     pos += match[0].length; return JSON.parse(match[0]);
   };
   const result = value(0); ws(); if (pos !== input.length) throw valueError('trailing JSON content');
-  return checked(JSON.parse(JSON.stringify(result)));
+  return JSON.parse(JSON.stringify(result));
+}
+/** Parse JSON without silently accepting duplicate keys (including escaped spellings and nested objects). */
+export function parseMandateEnvelope(input) {
+  const checked = value => {
+    mandateFields(value, ['mandate_id', 'body', 'signatures', 'revocation'], 'mandate envelope');
+    validateMandateBody(value.body);
+    if (!mandateMatch(/^vm_[0-9a-f]{64}$/, value.mandate_id)) throw valueError('invalid mandate id');
+    mandateFields(value.signatures, ['grant'], 'signatures', ['ack', 'record']);
+    for (const name of ['grant', 'ack']) if (Object.hasOwn(value.signatures, name)
+      && !mandateMatch(SIGNATURE, value.signatures[name])) throw valueError(`invalid ${name} signature`);
+    if (Object.hasOwn(value.signatures, 'record')) {
+      const r = value.signatures.record;
+      mandateFields(r, ['recorded_at', 'server_pubkey', 'signature'], 'record');
+      if (!mandateDate(r.recorded_at) || !mandateMatch(PUBKEY, r.server_pubkey) || !mandateMatch(SIGNATURE, r.signature)) throw valueError('invalid recording evidence');
+    }
+    if (value.revocation !== null) {
+      mandateFields(value.revocation, ['revoked_at', 'signature'], 'revocation');
+      if (!mandateDate(value.revocation.revoked_at) || !mandateMatch(SIGNATURE, value.revocation.signature)) throw valueError('invalid revocation evidence');
+    }
+    return structuredClone(value);
+  };
+  return checked(typeof input === 'string' ? strictJson(input) : input);
 }
 /** Offline evidence check. A trusted server key is required; its key inside an envelope is never a trust anchor. */
 export function verifyMandateOffline(input, {server_pubkey = null, now = null} = {}) {
@@ -1086,5 +1091,36 @@ export function verifyMandateOffline(input, {server_pubkey = null, now = null} =
       out.in_force = out.status === 'active';
     }
   } catch (e) { check('envelope', false, e.message); }
+  return out;
+}
+/** M-137: what verifyMandateAnswer adds to its report when it read the envelope out of a saved mandate answer. */
+export const MANDATE_ANSWER_WORDS = 'Read from the "mandate" field of a saved mandate answer (what valun mandate show and valun_mandate '
+  + "show print): the answer's other fields (answer_fields_not_checked) are the server's unsigned claims, not checked here.";
+/** {envelope, fields}: the envelope in the "mandate" field of a saved mandate answer ({mandate: envelope, status, room, ...}:
+ * an object, or its JSON text, with a "mandate" object and no "body") and the answer's other keys, sorted; otherwise the
+ * input as it was given, fields null. Text strictJson cannot read is no answer (the verifier then says why it is no envelope
+ * either). Port of the Python records._mandate_answer. */
+function mandateAnswer(input) {
+  let value = input;
+  if (typeof input === 'string') {
+    try { value = strictJson(input); } catch { return {envelope: input, fields: null}; }
+  }
+  if (isDict(value) && !Object.hasOwn(value, 'body') && Object.hasOwn(value, 'mandate') && isDict(value.mandate)) {
+    return {envelope: value.mandate, fields: Object.keys(value).filter(k => k !== 'mandate').sort()};
+  }
+  return {envelope: input, fields: null};
+}
+/** verifyMandateOffline of a mandate envelope, or (M-137) of the envelope a saved mandate answer holds: the JSON that
+ * `valun mandate show`, valun_mandate show and GET /pilot/v1/mandates/{id} give, {mandate: envelope, status, room, ...}.
+ * Only the envelope is verified, as strictly as verifyMandateOffline verifies it: the answer's other fields are the
+ * server's unsigned claims, named in the report's answer_fields_not_checked (and its what_this_means). Anything that is
+ * not such an answer is verified exactly as verifyMandateOffline verifies it. */
+export function verifyMandateAnswer(input, {server_pubkey = null, now = null} = {}) {
+  const {envelope, fields} = mandateAnswer(input);
+  const out = verifyMandateOffline(envelope, {server_pubkey, now});
+  if (fields !== null) {
+    out.answer_fields_not_checked = fields;
+    out.what_this_means.push(MANDATE_ANSWER_WORDS);
+  }
   return out;
 }

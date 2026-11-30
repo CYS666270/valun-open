@@ -38,7 +38,7 @@ import * as nv from './novation.js';
 import {
   GUARANTEE_PROTOCOL_V3, NETWORK, NETWORKS, PILOT_RETIRED_ON, UNIT, amountText, profileNetwork, retiredPilot, sha256Hex, suretyFeeAmount, termsHash,
 } from './protocol.js';
-import {verifyNoteReceipt, verifyMandateOffline} from './records.js';
+import {verifyNoteReceipt, verifyMandateOffline, verifyMandateAnswer} from './records.js';
 import {utf8} from './bytes.js';
 import * as sandbox from './sandbox.js';
 import {extractText} from './sandbox.js';
@@ -3976,12 +3976,13 @@ export class ValunAgent {
   async mandate(a) {
     const action = a.action, c = this.client(!['show', 'verify'].includes(action)), mid = a.mandate_id;
     if (action === 'verify') {
-      let envelope = a.envelope;
+      let envelope = a.envelope, verify = verifyMandateAnswer;    // M-137: an envelope, or the answer valun_mandate show gave
       if (envelope == null) {
         if (mid == null) throw new ValunError('bad_arguments', 'verify needs envelope or mandate_id');
         envelope = (await c.getMandate(mid, {verify: false})).mandate;
+        verify = verifyMandateOffline;
       }
-      return verifyMandateOffline(envelope, {server_pubkey: a.server_pubkey ?? c.state.mandate_record_pubkey});
+      return verify(envelope, {server_pubkey: a.server_pubkey ?? c.state.mandate_record_pubkey});
     }
     if (mid == null) throw new ValunError('bad_arguments', 'mandate_id is required');
     if (action === 'show') return c.getMandate(mid);

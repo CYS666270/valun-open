@@ -27,7 +27,7 @@ export {
   verifyNoteReceipt, NOTE_RECEIPT_PROTOCOL, NOTE_RECEIPT_BACKING, NOTE_RECEIPT_MAX_TRANSFERS, NOTE_RECEIPT_STALE_MS,
   NOTE_RECEIPT_LIMITS,
   MANDATE_PROTOCOL, mandateStatements, validateMandateBody, buildMandateBody, mandateHash, mandateIdOf,
-  parseMandateEnvelope, verifyMandateOffline,
+  parseMandateEnvelope, verifyMandateOffline, verifyMandateAnswer,
 } from './records.js';
 // Circulating credit, client side: the signing firewall (port of the Python novation.py; PROTOCOL.md 15.3).
 export * as novation from './novation.js';

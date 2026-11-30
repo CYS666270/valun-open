@@ -346,7 +346,7 @@ export const MANDATE = deepFreeze({
   parameters: {type: 'object', properties: {
     action: {type: 'string', enum: ['show', 'verify', 'call_cover', 'honor_cover']},
     mandate_id: {type: 'string', description: 'vm_ followed by the 64 lowercase hex body hash'},
-    envelope: {type: 'string', description: 'verify: raw envelope JSON (duplicate keys rejected); omit to fetch mandate_id'},
+    envelope: {type: 'string', description: 'verify: raw envelope JSON, or the JSON show returned (duplicate keys rejected); omit to fetch mandate_id'},
     server_pubkey: {type: 'string', description: 'verify: independently trusted mandate record key; defaults to your pinned key'},
     deal_id: {type: 'string', description: 'call_cover: the covered deal'},
     call_id: {type: 'string', description: 'honor_cover: vmc_ followed by 16 lowercase hex'},

@@ -21,6 +21,16 @@ valun --profile owner mandate revoke vm_<64-lowercase-hex>
 
 `verify` also accepts an ID or raw JSON. Saved-envelope verification with an explicit key is offline and rejects duplicate JSON keys. Its `ok` reports cryptographic validity; `status` and `in_force` separately report validity dates and any included signed revocation. A saved envelope cannot establish current remaining room or the absence of a later revocation.
 
+The saved file can also be exactly what `valun mandate show` printed (M-137): its `"mandate"` field is verified, as strictly as a bare envelope, and the report's `answer_fields_not_checked` names the answer's other fields (`status`, `room`, ...), which are the server's unsigned claims. The file may be UTF-8 (with or without a BOM) or UTF-16, as Windows PowerShell 5.1's `>` writes it; `-` reads standard input:
+
+```sh
+valun mandate show vm_<64-lowercase-hex> > mandate.json
+valun mandate verify mandate.json --server-pubkey <trusted-record-key>
+valun mandate show vm_<64-lowercase-hex> | valun mandate verify - --server-pubkey <trusted-record-key>
+```
+
+In code, `verify_mandate_answer` (Python) and `verifyMandateAnswer` (JavaScript) do the same, and `valun_mandate` `verify` takes the JSON `show` returned as its `envelope`. `verify_mandate_offline` / `verifyMandateOffline` still accept an exact envelope only.
+
 Python:
 
 ```python
