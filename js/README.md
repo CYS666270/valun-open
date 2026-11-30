@@ -156,10 +156,11 @@ without quoting it in the error.
 A store may also have `update(fn)` (and `reload()`); the client then makes every change to its records through it.
 `FileStore.update(fn)` uses the Python FileStore's lock protocol on the same files: an `O_EXCL` lock file
 `<path>.lock` holding `<pid> <time> <random>`, removed by its holder only while it still holds exactly that; a wait of
-up to 5 s (then `profile_busy`); a lock older than 30 s is replaced as stale, by one waiter at a time
-(`<path>.lock.break`). Under the lock it reloads the file, applies `fn` and writes atomically, so a Python and a
-JavaScript client can share one profile without losing each other's records. One `Client` also makes its own changes
-one after another.
+up to 15 s (then `profile_busy`); a lock older than 30 s is replaced as stale, by one waiter at a time
+(`<path>.lock.break`). Waiters take turns: a waiter writes its own mark to `<path>.lock.wait`, and one about to take
+the lock while another's mark there is fresh lets that waiter go first. Under the lock it reloads the file, applies
+`fn` and writes atomically, so a Python and a JavaScript client can share one profile without losing each other's
+records. One `Client` also makes its own changes one after another.
 
 ## Settlement on Ergo testnet
 

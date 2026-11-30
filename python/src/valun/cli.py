@@ -264,19 +264,74 @@ def _bad_server_text(args, setting, server, why, sent='Nothing was sent.'):
             + (f' Correct it, or unset it for {DEFAULT_SERVER}.' if setting == 'VALUN_SERVER' else ''))
 
 
-def _server(args, store):
-    """The server this command reaches, without its trailing slashes: --server, else this profile's own, else
-    VALUN_SERVER, else DEFAULT_SERVER. BadServer, before anything is sent, when the one chosen is not a server URL
-    (client.server_problem), naming that setting."""
+# Fix inbox #156: the client's default server is the public testnet, and a command whose server came from nowhere else
+# reached it (the Nov 18 local-readiness audit's silent fallbacks; CI joined the live testnet twice). With this set to 1,
+# true or yes, the default is never used: a command that names no server refuses before anything is sent.
+REQUIRE_SERVER_ENV = 'VALUN_REQUIRE_SERVER'
+
+
+def require_server():
+    """Has the person running this opted in to refusing the built-in default server (VALUN_REQUIRE_SERVER: 1, true or
+    yes, in any case)?"""
+    return os.environ.get(REQUIRE_SERVER_ENV, '').strip().lower() in ('1', 'true', 'yes')
+
+
+def _server_choice(args, store):
+    """(setting, server) of the server this command reaches: the first of --server, this profile's own ('profile') and
+    VALUN_SERVER that is set, as given; else ('default', DEFAULT_SERVER)."""
     for setting, value in (('--server', getattr(args, 'server', None)), ('profile', store.state.get('server')),
                            ('VALUN_SERVER', os.environ.get('VALUN_SERVER'))):
         if value:
-            server = value.rstrip('/') if isinstance(value, str) else value
-            why = vc.server_problem(server)
-            if why is not None:
-                raise BadServer(_bad_server_text(args, setting, server, why))
-            return server
-    return DEFAULT_SERVER
+            return setting, value
+    return 'default', DEFAULT_SERVER
+
+
+def _from_default(args, store):
+    """Does the server this command reaches come only from the built-in default (no --server, no server of this
+    profile's own, no VALUN_SERVER)?"""
+    return _server_choice(args, store)[0] == 'default'
+
+
+def _server_required_text(args):
+    """BadServer's words when VALUN_REQUIRE_SERVER refuses the default and nothing else names a server."""
+    return (f'{REQUIRE_SERVER_ENV} is set, so this client never falls back to its default server ({DEFAULT_SERVER}), and '
+            'nothing names one for this command: pass --server URL, set VALUN_SERVER, or give this profile its own with '
+            f'`{_valun()} --profile {_profile(args)} config server URL` (URL: your Valun server, such as '
+            'http://127.0.0.1:3847). Nothing was sent.')
+
+
+def _default_target_line(server):
+    """What join and enroll say, before they ask or send anything, when their server comes only from the default."""
+    return (f'Target server: {server} (the default: no --server, profile server or VALUN_SERVER names another). For '
+            f'another server, pass --server URL; {REQUIRE_SERVER_ENV}=1 refuses the default instead.')
+
+
+def _server(args, store):
+    """The server this command reaches, without its trailing slashes: --server, else this profile's own, else
+    VALUN_SERVER, else DEFAULT_SERVER. BadServer, before anything is sent, when the one chosen is not a server URL
+    (client.server_problem), naming that setting, or when VALUN_REQUIRE_SERVER refuses the default (fix inbox #156)."""
+    setting, value = _server_choice(args, store)
+    if setting == 'default':
+        if require_server():
+            raise BadServer(_server_required_text(args))
+        return DEFAULT_SERVER
+    server = value.rstrip('/') if isinstance(value, str) else value
+    why = vc.server_problem(server)
+    if why is not None:
+        raise BadServer(_bad_server_text(args, setting, server, why))
+    return server
+
+
+def _join_first(args, store, rest=''):
+    """`valun --profile NAME join[rest]`, for a profile that is not joined: with --server when this command's server is
+    not the default (_server_flag), so that the join it names reaches the same server from another shell. A server
+    setting that is not a server URL, or none where VALUN_REQUIRE_SERVER refuses the default, is left to that join to
+    refuse in its own words."""
+    try:
+        flag = _server_flag(_server(args, store))
+    except BadServer:
+        flag = ''
+    return f'{_valun()} --profile {_profile(args)} join{rest}{flag}'
 
 
 def _own_server(args, store):
@@ -640,6 +695,8 @@ def cmd_join(args):
             return 1
         return _finish_pending(args, store, pending)
     server = _server(args, store)
+    if _from_default(args, store):      # fix inbox #156: the target is named before anything is asked or sent
+        print(_default_target_line(server))
     refused = _folder_refusal(store.path)
     if refused:                         # its key could not be saved: the participant would be made for nothing
         print(f'Joining refused before anything was sent: {refused} Then run this join again.')
@@ -650,9 +707,9 @@ def cmd_join(args):
     if lacks and (not _at_terminal() or (_asks_approvals(args) and not _person_at_terminal())):
         return _join_not_asked(args, server, lacks)
     if not args.sandbox and not args.invite_from_stdin:
-        given = getattr(args, 'server', None)
+        # the server this join reaches, whichever setting named it (fix inbox #156: only a --server given was carried)
         print(f'No invite code? Anyone can join without one: stop here (Ctrl+C) and run `{_valun()} --profile {_profile(args)} '
-              f"join --sandbox{f' --server {_shell_word(given, 120)}' if given else ''}`.")
+              f'join --sandbox{_server_flag(server)}`.')
     try:
         invite = None if args.sandbox else (sys.stdin.readline() if args.invite_from_stdin else getpass.getpass('Invite code (not shown): ')).strip()
         handle = args.handle or input('Handle (public, permanent; 3-24 letters, digits, _ or -, starting with a letter): ').strip().lower()
@@ -1446,9 +1503,14 @@ def cmd_enroll(args):
     sends that one again, with no code to give. When the profile holds an old key that the owner already revoked on the
     server (or replaced elsewhere), `enroll` checks GET /pilot/v1/participants/{id} and registers the new key cleanly
     (#216 §3). The network signed for is the one the server names (_enroll_network); once enrolled, the profile gets the
-    settings a join writes for this kind of participant (_settle_enrolled)."""
+    settings a join writes for this kind of participant (_settle_enrolled). When its server comes only from the default
+    (fix inbox #156), it says so before anything is asked or sent, and keeps nothing of an enrollment that never reached
+    that server (_enroll_network, Client.enroll keep_unsent)."""
     store = _store(args)
     server = _server(args, store)
+    from_default = _from_default(args, store)
+    if from_default:
+        print(_default_target_line(server))
     existing_pid = store.state.get('participant_id')
     existing_pid = existing_pid.strip() if isinstance(existing_pid, str) and existing_pid.strip() else None
     if existing_pid and args.participant and args.participant.strip() != existing_pid:
@@ -1488,10 +1550,11 @@ def cmd_enroll(args):
         print(f"Finishing the enrollment of {_pid_word(participant)} that this profile started at "
               f"{_terminal_text(pending['since'], 40)}: its agent's key and enrollment code were kept here, and the same "
               'enrollment is sent again.')
-    ok, net, server_net = _enroll_network(args, store, server, participant)
+    ok, net, server_net = _enroll_network(args, store, server, participant, from_default=from_default)
     if not ok:
         return 1
-    return _enroll_and_settle(args, store, server, participant, code, net, server_net, context)
+    return _enroll_and_settle(args, store, server, participant, code, net, server_net, context,
+                              keep_unsent=not from_default)
 
 
 def _finish_pending(args, store, pending):
@@ -1509,14 +1572,26 @@ def _finish_pending(args, store, pending):
     return _enroll_and_settle(args, store, server, pid, pending['code'], net, server_net, ctx)
 
 
-def _enroll_network(args, store, server, pid):
+def _enroll_network(args, store, server, pid, from_default=False):
     """The network an enrollment signs for (the proof of possession names it, and a server refuses a proof for another
     network: bad_signature, 403). The one the server names (GET /pilot/v1/info): a profile that names another is refused
     here, before anything is signed or sent, since its key would sign for the wrong network. When the server's network
     cannot be read: the profile's own, else the one network (valun-testnet-1), never the client's default, the retired
     pilot's (0.7.1 signed a new profile's enrollment for valun-pilot-1, which valun.tech refuses; the Nov 17 tester report).
-    Set in the profile's state in memory (saved with the key). Returns (ok, network, the server's network or None)."""
-    server_net = _server_network(server)    # its answer can be lost on the way (the Nov 17 tester report): read again inside
+    Set in the profile's state in memory (saved with the key). Returns (ok, network, the server's network or None).
+    from_default: the server is only the built-in default (fix inbox #156), and one that GET /info did not reach
+    (client.not_reached) is refused here, before a key is made or anything is saved: kept, the enrollment would make
+    this profile that server's, and its next commands would go there."""
+    # its answer can be lost on the way (the Nov 17 tester report): read again inside
+    server_net, unread = _read_network(server)
+    if from_default and vc.not_reached(unread):
+        again = (f'{_valun()} --profile {_profile(args)} enroll --server URL --participant {_pid_word(pid)}'
+                 + (' --code-from-stdin' if getattr(args, 'code_from_stdin', False) else ''))
+        print(f'Enrollment not sent: {server}, the default server, was not reached '
+              f'({_terminal_text(vc.unsent_words(unread))}). Nothing was sent, and nothing was saved in this profile; the '
+              f'enrollment code is unused. If your Valun server is another one, run `{again}` (URL: your server); '
+              f'otherwise check the connection and run this again{_with_uvx()}.')
+        return False, None, None
     mine = store.state.get('network')
     mine = mine if isinstance(mine, str) and mine else None
     if mine and server_net and mine != server_net:
@@ -1533,11 +1608,13 @@ def _enroll_network(args, store, server, pid):
     return True, net, server_net
 
 
-def _enroll_and_settle(args, store, server, pid, code, net, server_net, context=None):
-    """Client.enroll, then the profile's settings (_settle_enrolled); says what happened. 0 when enrolled, else 1."""
+def _enroll_and_settle(args, store, server, pid, code, net, server_net, context=None, keep_unsent=True):
+    """Client.enroll, then the profile's settings (_settle_enrolled); says what happened. 0 when enrolled, else 1.
+    keep_unsent: False for a server that is only the default (fix inbox #156): an enrollment none of whose tries reached
+    it leaves nothing in the profile (Client.enroll)."""
     c = vc.Client(store, server)
     try:
-        r = c.enroll(pid, code, context=context)
+        r = c.enroll(pid, code, context=context, keep_unsent=keep_unsent)
     except vc.ValunError as e:
         for line in _enroll_refusal(args, e, server, pid, net, server_net):
             print(line)
@@ -1566,6 +1643,13 @@ def _enroll_refusal(args, e, server, pid, net, server_net):
     again = f'`{v} --profile {name} enroll{_server_flag(server)} --participant {pidw}`'
     console = f'the owner console ({server}/pilot#owner)'
     x = e.extra if isinstance(e.extra, dict) else {}
+    if e.code == 'unreachable' and x.get('cause') == 'not_connected' and x.get('kept_key') is False:
+        # Client.enroll(keep_unsent=False), for a server that is only the default (fix inbox #156): no try reached it
+        return [f"Enrollment not sent: no try reached {server} ({x.get('tries')} tries; the last: "
+                f"{_terminal_text(x.get('last'))}), so it registered nothing, and the enrollment code is unused. Nothing "
+                'was saved in this profile.',
+                f'  If your Valun server is another one: `{v} --profile {name} enroll --server URL --participant {pidw}` '
+                f'(URL: your server); otherwise run {again} once {server} can be reached.']
     if e.code == 'enroll_unconfirmed':
         lines = [f"Enrollment not confirmed: no answer to it arrived ({x.get('tries')} tries; the last: "
                  f"{_terminal_text(x.get('last'))}), so whether the server registered this agent's key is not known."]
@@ -1691,16 +1775,22 @@ def _settle_enrolled(args, store, c, server, context):
     return lines
 
 
-def _server_network(server, timeout=10):
-    """The network GET /info of `server` names (an unauthenticated read), or None when it cannot be read. One request:
-    Client.request sends a read whose answer was cut again itself (the 0.7.2 review: enroll's own three tries around it
-    made up to nine requests, about 99 s, to a server that did not answer)."""
+def _read_network(server, timeout=10):
+    """(the network GET /info of `server` names, or None when it cannot be read; the error that kept it from being read,
+    or None). An unauthenticated read, one request: Client.request sends a read whose answer was cut again itself (the
+    0.7.2 review: enroll's own three tries around it made up to nine requests, about 99 s, to a server that did not
+    answer)."""
     try:
         info = vc.Client(_Mem(), server, timeout=timeout).request('GET', '/pilot/v1/info', auth=False)
-    except Exception:  # noqa: BLE001 - not known
-        return None
+    except Exception as e:  # noqa: BLE001 - not known
+        return None, e
     net = info.get('network') if isinstance(info, dict) else None
-    return net if isinstance(net, str) else None
+    return (net if isinstance(net, str) else None), None
+
+
+def _server_network(server, timeout=10):
+    """The network GET /info of `server` names, or None when it cannot be read (_read_network)."""
+    return _read_network(server, timeout)[0]
 
 
 def cmd_status(args):
@@ -1718,15 +1808,27 @@ def cmd_status(args):
         print(_unreadable_text(args, e))
         return 1
     st = store.state
-    server, network = st.get('server') or DEFAULT_SERVER, vc.profile_network(st)
-    bad = vc.server_problem(server.rstrip('/') if isinstance(server, str) else server)    # nothing is sent to it
+    network = vc.profile_network(st)
+    # A profile with no server of its own yet: the one its commands reach (--server, else VALUN_SERVER, else the
+    # default), as join, enroll and doctor do, never the default when VALUN_REQUIRE_SERVER refuses it (fix inbox #156).
+    setting, server = ('profile', st['server']) if st.get('server') else _server_choice(args, store)
+    if setting != 'profile' and isinstance(server, str):
+        server = server.rstrip('/')
+    required = _server_required_text(args) if setting == 'default' and require_server() else None
+    bad = None if required else vc.server_problem(server.rstrip('/') if isinstance(server, str) else server)  # nothing is sent to it
     retired = None
-    if network == vc.NETWORK and bad is None:
+    if network == vc.NETWORK and bad is None and not required:
         now = _server_network(server)
         if vc.retired_pilot(st, now):
             retired = now if now in vc.NETWORKS else 'another network'     # the server's word: a name this client knows
     shown = (server if bad is None else vc.shown_server(server) if isinstance(server, str)
              else json.dumps(server, ensure_ascii=True)[:120])
+    if required:
+        shown = f'(none: {REQUIRE_SERVER_ENV} refuses the default, and nothing names a server)'
+    elif bad is None and setting != 'profile':
+        shown += {'--server': ' (from --server: this profile has no server of its own yet)',
+                  'VALUN_SERVER': ' (from VALUN_SERVER: this profile has no server of its own yet)',
+                  'default': ' (the default: no --server, profile server or VALUN_SERVER names another)'}[setting]
     print(f"server:           {shown if shown != 'it' else '(not shown: it has a user name or password)'}")
     if retired:
         print(f'network:          {network}, retired on {vc.PILOT_RETIRED_ON} ({server} now serves {retired})')
@@ -1740,8 +1842,11 @@ def cmd_status(args):
         print(f"consents:         {_policy_line(st.get('consent_policy'), _unit_of(st))}; consent loop: {st.get('consent_loop', 'off')}")
     if retired:
         print(_retired_line(args, server, retired))
+    if required:
+        print(required)
+        return 1
     if bad is not None:
-        print(_bad_server_text(args, 'profile', server.rstrip('/') if isinstance(server, str) else server, bad))
+        print(_bad_server_text(args, setting, server.rstrip('/') if isinstance(server, str) else server, bad))
         return 1
     return 0
 
@@ -1807,8 +1912,9 @@ def cmd_console(args):
     the owner token, approves or rejects what waits for them, changes the agent's limits or revokes it. Prints its
     address, the file the owner token is in when the profile knows it (join wrote it, or `valun config approvals` read
     it; never the token itself), and what waits there in this profile's approval mode; then opens it in the default
-    browser (webbrowser), unless --no-open, or there is no browser to open (a headless machine). Reads nothing from the
-    server and signs nothing."""
+    browser (webbrowser), unless --no-open, or there is no browser to open (a headless machine), or the profile has no
+    participant (fix inbox #156: it has no owner token to sign in there with, so its join is named instead, and the exit
+    code stays 0). Reads nothing from the server and signs nothing."""
     store = _store(args)
     st, name = store.state, _profile(args)
     url = f'{_server(args, store)}/pilot#owner'
@@ -1834,6 +1940,8 @@ def cmd_console(args):
     elif not pid:
         print(f"Profile '{name}' is not joined yet, so it has no owner token: join first, "
               f'`{_sandbox_join(args, _server(args, store))}`.')
+        print('Not opened in a browser: this profile has nothing to sign in to there until it joins.')
+        return 0
     elif isinstance(token_file, str) and token_file:
         shown_path = _terminal_text(token_file, 400)
         if os.path.isfile(token_file):
@@ -1887,7 +1995,7 @@ def cmd_cockpit(args):
         return fail('bad_profile', str(e))
     if not store.state.get('participant_id'):
         others = ', '.join(cockpit.profile_names())
-        return fail('not_joined', f"Profile '{name}' is not joined yet; run `{_valun()} --profile {name} join` first."
+        return fail('not_joined', f"Profile '{name}' is not joined yet; run `{_join_first(args, store)}` first."
                     + (f' Profiles here: {others}.' if others else ''))
     try:
         ck = cockpit.open_cockpit(name, store, _server(args, store), args.owner_token_file)
@@ -2645,6 +2753,8 @@ def cmd_mcp(args):
     if not store.state.get('participant_id'):
         print(f"valun mcp: profile '{_profile(args)}' is not joined yet; {_join_hint(args, server)} first. "
               'Starting anyway (tools will say so).', file=sys.stderr)
+        if _from_default(args, store):  # fix inbox #156 (FB-8): an MCP app set up on a profile with no server named
+            print(f'valun mcp: {_default_target_line(server)}', file=sys.stderr)
     elif not store.secret():
         print(f"valun mcp: profile '{_profile(args)}' has no agent key; {_enroll_hint(args, server)} first. "
               'Starting anyway (tools will say so).', file=sys.stderr)
@@ -2660,7 +2770,7 @@ def _connected(args):
     """The profile's store and a client, or (store, None) after saying how to join."""
     store = _store(args)
     if not (store.state.get('participant_id') and store.secret() and store.token()):
-        print(f"Profile '{_profile(args)}' is not joined yet; run `{_valun()} --profile {_profile(args)} join` first.")
+        print(f"Profile '{_profile(args)}' is not joined yet; run `{_join_first(args, store)}` first.")
         return store, None
     return store, vc.Client(store, _server(args, store))
 
@@ -3196,11 +3306,53 @@ def _stdout_gone():
     sys.stdout = devnull
 
 
+def _tour(args, store, sandbox):
+    """`valun sandbox tour` of a joined profile (cmd_sandbox says what Ctrl+C in it leaves)."""
+    # Console approvals: the Valun server holds what the tour signs for the owner console, so the tour asks nothing
+    # here (asking twice would be one approval too many) and says where it waits; but only while the owner mandate
+    # in force holds every step (approve_above 0, review_deliveries on: what console set), which is read here (the
+    # 0.7.2 review: an owner who raised Ask me above or unticked Review deliveries since would have had those
+    # steps signed with nobody asked). Otherwise the tour asks at this terminal, as in every other mode.
+    console = False
+    if store.state.get('approvals') == 'console':
+        try:
+            m = vc.Client(store, _server(args, store)).me().get('mandate')
+        except vc.ValunError as e:
+            print(f'Cannot read your owner mandate ({e.code}): {e}. Nothing was signed.')
+            return 1
+        console = console_holds_all(m)
+        if not console:
+            print('Your profile uses console approvals, but your owner mandate no longer holds every step of the tour '
+                  f'for you in the owner console ({_mandate_words(m, _unit(store))}): '
+                  + ("with --yes the tour signs at once every commitment its own rules allow, and only what your "
+                     'mandate holds waits there.' if args.yes else
+                     'the tour asks you here before each commitment instead.'), flush=True)
+    yes = args.yes or console
+    if not yes and not (sys.stdin.isatty() and sys.stdout.isatty()):
+        print('The tour asks you to approve each commitment here, and no person is at this terminal. Run it in a '
+              'terminal, or with --yes to approve every step of the tour.')
+        return 3
+    if console:
+        print(f'Console approvals: the tour asks nothing here. What it signs for your agent waits for you in the owner '
+              f'console ({_server(args, store)}/pilot#owner; `{_console_command(args)}` opens it): its offers and '
+              'acceptances, the notes it pays with (approve each by the deadline its card shows, within the hour), and '
+              'its payments by transfer (steps 2 and 5), which wait only 20 minutes before they end (the tour then '
+              'signs them again). Approve '
+              'each there when the tour says it waits, and the tour goes on by itself.', flush=True)
+    try:
+        r = sandbox.tour(store, server=_server(args, store), yes=yes, ask=None if yes else _ask_terminal,
+                         log=_line_now, console_command=_console_command(args), console=console)
+    except vc.ValunError as e:
+        print(_json_text(error_payload(e)))
+        return 1
+    return 0 if r.get('done') else 1
+
+
 def cmd_sandbox(args):
     from . import sandbox
     store = _store(args)
     if not (store.state.get('participant_id') and store.secret()):
-        print(f"Profile '{_profile(args)}' is not joined yet; run `{_valun()} --profile {_profile(args)} join` first.")
+        print(f"Profile '{_profile(args)}' is not joined yet; run `{_join_first(args, store)}` first.")
         return 1
     if args.role == 'seller':
         log = open(args.log, 'a', encoding='utf-8') if args.log else None
@@ -3210,50 +3362,16 @@ def cmd_sandbox(args):
             pass
         return 0
     if args.role == 'tour':
-        # Console approvals: the Valun server holds what the tour signs for the owner console, so the tour asks nothing
-        # here (asking twice would be one approval too many) and says where it waits; but only while the owner mandate
-        # in force holds every step (approve_above 0, review_deliveries on: what console set), which is read here (the
-        # 0.7.2 review: an owner who raised Ask me above or unticked Review deliveries since would have had those
-        # steps signed with nobody asked). Otherwise the tour asks at this terminal, as in every other mode.
-        console = False
-        if store.state.get('approvals') == 'console':
-            try:
-                m = vc.Client(store, _server(args, store)).me().get('mandate')
-            except vc.ValunError as e:
-                print(f'Cannot read your owner mandate ({e.code}): {e}. Nothing was signed.')
-                return 1
-            console = console_holds_all(m)
-            if not console:
-                print('Your profile uses console approvals, but your owner mandate no longer holds every step of the tour '
-                      f'for you in the owner console ({_mandate_words(m, _unit(store))}): '
-                      + ("with --yes the tour signs at once every commitment its own rules allow, and only what your "
-                         'mandate holds waits there.' if args.yes else
-                         'the tour asks you here before each commitment instead.'), flush=True)
-        yes = args.yes or console
-        if not yes and not (sys.stdin.isatty() and sys.stdout.isatty()):
-            print('The tour asks you to approve each commitment here, and no person is at this terminal. Run it in a '
-                  'terminal, or with --yes to approve every step of the tour.')
-            return 3
-        if console:
-            print(f'Console approvals: the tour asks nothing here. What it signs for your agent waits for you in the owner '
-                  f'console ({_server(args, store)}/pilot#owner; `{_console_command(args)}` opens it): its offers and '
-                  'acceptances, the notes it pays with (approve each by the deadline its card shows, within the hour), and '
-                  'its payments by transfer (steps 2 and 5), which wait only 20 minutes before they end (the tour then '
-                  'signs them again). Approve '
-                  'each there when the tour says it waits, and the tour goes on by itself.', flush=True)
+        # #136 item 3: Ctrl+C anywhere in the tour (its owner mandate read and its approval prompt too) ends with one
+        # line that says how to go on, never a traceback. The command is written before anything is read or sent.
+        resume = f'{_valun()} --profile {_profile(args)} sandbox tour{_server_flag(_server(args, store))}'
         try:
-            r = sandbox.tour(store, server=_server(args, store), yes=yes, ask=None if yes else _ask_terminal,
-                             log=_line_now, console_command=_console_command(args), console=console)
-        except vc.ValunError as e:
-            print(_json_text(error_payload(e)))
-            return 1
-        except KeyboardInterrupt:       # #136 item 3: a short message, never a traceback
-            print(f'\nThe tour stopped (Ctrl+C). Run `{_valun()} --profile {_profile(args)} sandbox tour'
-                  f'{_server_flag(_server(args, store))}` again to go on: it reads where your tour stands from the server '
-                  'and goes on from that step (a commitment that was being sent may have been done; the next step '
+            return _tour(args, store, sandbox)
+        except KeyboardInterrupt:
+            print(f'\nThe tour stopped (Ctrl+C). Run `{resume}` again to go on: it reads where your tour stands from the '
+                  'server and goes on from that step (a commitment that was being sent may have been done; the next step '
                   'shows it).')
             return 130
-        return 0 if r.get('done') else 1
     try:
         if args.role == 'earn':
             r = sandbox.earn(store, server=_server(args, store), log=_line_now)
@@ -3282,7 +3400,7 @@ def cmd_profile(args):
     --about, --display-name, or whether its guarantees with agents that also chose it are public (--public-vouches)."""
     store, name = _store(args), _profile(args)
     if not (store.state.get('participant_id') and store.secret()):
-        print(f"Profile '{name}' is not joined yet; run `{_valun()} --profile {name} join` first.")
+        print(f"Profile '{name}' is not joined yet; run `{_join_first(args, store)}` first.")
         return 1
     server = _server(args, store)
     c = vc.Client(store, server)
@@ -3363,7 +3481,7 @@ def cmd_card(args):
         return _card_verify_command(args, words[1])
     store, name = _store(args), _profile(args)
     if not (kind == 'show' and words) and not (store.state.get('participant_id') and store.secret()):
-        print(f"Profile '{name}' is not joined yet; run `{_valun()} --profile {name} join` first.")
+        print(f"Profile '{name}' is not joined yet; run `{_join_first(args, store)}` first.")
         return 1
     if kind == 'check':
         if not re.fullmatch(r'[0-9]{1,16}', words[2]):
@@ -3478,7 +3596,7 @@ def cmd_tab(args):
         c = vc.Client(store, _server(args, store))
         if not (c.participant_id and c.connected):
             raise vc.ValunError('not_connected', f"Profile '{_profile(args)}' is not joined yet; run "
-                                                f'`{_valun()} --profile {_profile(args)} join` first.')
+                                                f'`{_join_first(args, store)}` first.')
         if recording:
             proof = {k: v for k, v in (('preimage', args.preimage), ('payment_hash', args.payment_hash),
                                        ('bolt11', args.bolt11), ('note', args.note)) if v is not None}
@@ -3520,7 +3638,7 @@ def cmd_tab(args):
 def _joined_agent(args, store):
     """The agent for a command of this profile's agent, or None after saying the profile is not joined."""
     if not (store.state.get('participant_id') and store.secret()):
-        print(f"Profile '{_profile(args)}' is not joined yet; run `{_valun()} --profile {_profile(args)} join` first.")
+        print(f"Profile '{_profile(args)}' is not joined yet; run `{_join_first(args, store)}` first.")
         return None
     return _agent(args, store)[0]
 
@@ -3587,7 +3705,7 @@ def cmd_verify_receipt(args):
     else:
         store, name = _store(args), _profile(args)
         if not (store.state.get('participant_id') and store.secret()):
-            print(f"Profile '{name}' is not joined yet; run `{_valun()} --profile {name} join` first (or pass a saved receipt file).")
+            print(f"Profile '{name}' is not joined yet; run `{_join_first(args, store)}` first (or pass a saved receipt file).")
             return 1
         c = vc.Client(store, _server(args, store))
         try:
@@ -3614,7 +3732,7 @@ def _set_receipt_disclosure(args, store, level):
         print(f"receipt_disclosure must be one of: {', '.join(RECEIPT_DISCLOSURE_WORDS)}")
         return 1
     if not (store.state.get('participant_id') and store.secret()):
-        print(f"Profile '{_profile(args)}' is not joined yet; run `{_valun()} --profile {_profile(args)} join` first.")
+        print(f"Profile '{_profile(args)}' is not joined yet; run `{_join_first(args, store)}` first.")
         return 1
     if not args.owner_token_file and not _at_terminal():
         print('receipt_disclosure is your owner mandate on the server, which takes your owner token: run again with '
@@ -3654,7 +3772,7 @@ def cmd_verify_check(args):
     else:
         store, name = _store(args), _profile(args)
         if not (store.state.get('participant_id') and store.secret()):
-            print(f"Profile '{name}' is not joined yet; run `{_valun()} --profile {name} join` first (or pass --file with a saved deal record).")
+            print(f"Profile '{name}' is not joined yet; run `{_join_first(args, store)}` first (or pass --file with a saved deal record).")
             return 1
         c = vc.Client(store, _server(args, store))
         try:
@@ -3719,7 +3837,7 @@ def _audit_command(args):
         return vaudit.EXIT_USAGE
     if args.mine and not (store.state.get('participant_id') and store.state.get('pubkey')):
         _print_encodable(f"--mine lists your edges, and profile '{_terminal_text(name, 40)}' is not joined yet: run "
-                         f"`{_valun()} --profile {_terminal_text(name, 40)} join` first, or name your profile with --profile NAME.")
+                         f"`{_join_first(args, store)}` first, or name your profile with --profile NAME.")
         return vaudit.EXIT_USAGE
     try:
         server = vaudit.base_url(_server(args, store), '--server')
@@ -3921,7 +4039,7 @@ def cmd_ergo(args):
     reserve of its own needs ergo-lib (pip install "valun[ergo]"); reserve and redeem send nothing without --broadcast."""
     store, name = _store(args), _profile(args)
     if not (store.state.get('participant_id') and store.secret()):
-        print(f"Profile '{name}' is not joined yet; run `{_valun()} --profile {name} join` first.")
+        print(f"Profile '{name}' is not joined yet; run `{_join_first(args, store)}` first.")
         return 1
     c = vc.Client(store, _server(args, store))
     try:
@@ -3984,7 +4102,7 @@ def cmd_sell(args):
     from . import ai_seller as ais
     store, name = _store(args), _profile(args)
     if not (store.state.get('participant_id') and store.secret()):
-        print(f"Profile '{name}' is not joined yet; run `{_valun()} --profile {name} join --sandbox` first.")
+        print(f"Profile '{name}' is not joined yet; run `{_join_first(args, store, ' --sandbox')}` first.")
         return 1
     try:
         services = ais.parse_services(args.services)

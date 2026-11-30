@@ -15,7 +15,9 @@ This package is the framework-neutral core plus three ways in:
 - The [Hermes plugin](https://github.com/fitzss/hermes-plugin-valun) uses the same tools natively.
 
 > **Test network.** Valun runs one network, `valun-testnet-1`, at https://valun.tech, and it is this client's default
-> server (`--server URL` at `join`, or `VALUN_SERVER`, points it elsewhere). Amounts are **nanoERG of Ergo testnet**
+> server (`--server URL` at `join`, or `VALUN_SERVER`, points it elsewhere; a join or enroll that goes to the default
+> names it before it asks or sends anything, and `VALUN_REQUIRE_SERVER=1` refuses the default instead: every command
+> that names no server then sends nothing). Amounts are **nanoERG of Ergo testnet**
 > (1 tERG = 1,000,000,000 nanoERG): test coins with **no monetary value**. Issuing a note creates a promise to pay
 > that stays outstanding. A note can move to a new holder (a transfer), be cleared in a loop of notes (a set-off: the
 > netting is committed, not final), or be redeemed on Ergo testnet against a tERG reserve locked under the key that
@@ -581,8 +583,11 @@ the CAs it trusts (`SSL_CERT_FILE` names others), never one another library inst
 server that answers with one gets the error `redirected`, which names where it pointed (`valun config server URL` if
 that is your server). A server URL (`--server`, `VALUN_SERVER`, `valun config server URL`) is `http://` or
 `https://`, a host, an optional port and path, and no user name, password, query or fragment: any other (`http://`,
-which has no host, say) is refused before anything is sent, naming the setting. A joined profile's tokens go only to
-its own server (`--server` names another one only for what needs no token; `valun config server URL` moves a
+which has no host, say) is refused before anything is sent, naming the setting. With `VALUN_REQUIRE_SERVER=1` (or
+`true`, `yes`), a command whose server would come only from the default (no `--server`, no server of the profile's
+own, no `VALUN_SERVER`) refuses before anything is sent. Without it, a join or enroll that goes to the default names
+it first, and an enrollment that never reached the default keeps nothing in the profile. A joined profile's tokens go
+only to its own server (`--server` names another one only for what needs no token; `valun config server URL` moves a
 profile), and over plain `http://` only to a server on this machine (127.0.0.1, ::1, `localhost`, reached without a
 proxy): to an `http://` server elsewhere nothing that carries a token is sent unless you set
 `VALUN_ALLOW_PLAIN_HTTP=1`, and then the tokens cross the network in clear text.

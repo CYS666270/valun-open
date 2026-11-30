@@ -8,10 +8,14 @@ import type {ClientState, ValunStore} from './index.js';
  * Python and a JavaScript client can share one profile without losing each other's records.
  */
 export class FileStore implements ValunStore {
-  /** How long update() waits for another process's lock before rejecting with profile_busy (5000). */
+  /** How long update() waits for another process's lock before rejecting with profile_busy (15000). */
   static LOCK_WAIT_MS: number;
   /** A lock older than this (30000) was left by a process that died and is replaced. */
   static LOCK_STALE_MS: number;
+  /** A '<path>.lock.wait' touched this recently (50) means a waiter looks for the lock right now. */
+  static LOCK_WAITER_MS: number;
+  /** How long (30) one about to take the lock lets such a waiter take it first, so that waiters take turns. */
+  static LOCK_HANDOFF_MS: number;
   constructor(filePath: string);
   readonly path: string;
   state: ClientState;

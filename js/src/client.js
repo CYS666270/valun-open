@@ -1297,6 +1297,7 @@ export class Client {
   #retryDelayMs;
   #readRetryWaitsMs;
   #server;
+  #stateServer;                                 // #server when it is a server URL: the one kept in state (#159)
   #queue = {tail: Promise.resolve()};           // this client's state changes, one after another (shared by fresh())
   #advertised = [];                             // the features the last GET /info listed (for the capability header)
   #novation = null;                             // the last GET /info novation: the tracker contract (novation.CONTRACT)
@@ -1344,7 +1345,11 @@ export class Client {
     this.#generateSecret = generateSecret || (() => defaultGenerateSecret());
     // Kept apart (as in Python): a profile reloaded from disk never redirects this client's requests.
     this.#server = server ? String(server).replace(/\/+$/, '') : null;
-    if (this.#server) this.state.server = this.#server;
+    // Copied into the state only when it is a server URL (serverProblem), so that no update or save writes one that is
+    // not into the profile (fix inbox #159: an invalid server option was copied there, and the next update saved it). A
+    // request to it is refused all the same, naming the server option, before anything is sent.
+    this.#stateServer = this.#server !== null && serverProblem(this.#server) === null ? this.#server : null;
+    if (this.#stateServer) this.state.server = this.#stateServer;
   }
 
   /**
@@ -1453,7 +1458,7 @@ export class Client {
         Object.assign(this.state, work);
         await store.save();
       }
-      if (this.#server) this.state.server = this.#server;
+      if (this.#stateServer) this.state.server = this.#stateServer;
       return result;
     });
   }
@@ -1491,7 +1496,7 @@ export class Client {
     if (typeof this.#store.reload !== 'function') return;
     await this.#serial(async () => {
       await this.#store.reload();
-      if (this.#server) this.state.server = this.#server;
+      if (this.#stateServer) this.state.server = this.#stateServer;
     });
   }
 

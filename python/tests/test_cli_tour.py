@@ -1332,6 +1332,43 @@ class ConsoleSwitchAsksForTheToken(Cli):
         self.assertIn(f'The tour stopped (Ctrl+C). Run `valun --profile s sandbox tour --server {SERVER}` again to go on: it '
                       'reads where your tour stands from the server and goes on from that step', out)
 
+    RESUME = (f'The tour stopped (Ctrl+C). Run `valun --profile s sandbox tour --server {SERVER}` again to go on: it reads '
+              'where your tour stands from the server and goes on from that step (a commitment that was being sent may '
+              'have been done; the next step shows it).')
+
+    def test_ctrl_c_at_the_tours_approval_prompt_says_how_to_go_on(self):
+        # #136 item 3, the way people press it: at "Approve this commitment? [y/N]", which takes Ctrl+C for no answer
+        self.join()
+        asked = []
+
+        def ctrl_c(prompt):
+            asked.append(prompt)
+            raise KeyboardInterrupt
+        with mock.patch('builtins.input', ctrl_c):
+            rc, out = self.run_cli('sandbox', 'tour', tty=True)
+        self.assertEqual(asked, ['Approve this commitment? [y/N] '], out)
+        self.assertEqual(rc, 130)
+        self.assertNotIn('Traceback', out)
+        self.assertEqual(out.rstrip('\n').splitlines()[-1], self.RESUME)
+
+    def test_ctrl_c_while_a_console_tour_reads_the_mandate_says_how_to_go_on(self):
+        # before the tour begins: console approvals read the owner mandate first (0.7.2's main() said only "stopped")
+        self.run_cli('join', '--sandbox', '--approvals', 'console', '--handle', 'stranger', '--operator', 'Ann', '--server',
+                     SERVER, '--owner-token-file', self.token_file)
+        self.assertEqual(self.disk()['approvals'], 'console')
+        err = io.StringIO()
+        with mock.patch.object(vc.Client, 'me', side_effect=KeyboardInterrupt), contextlib.redirect_stderr(err):
+            rc, out = self.run_cli('sandbox', 'tour')
+        self.assertEqual((rc, err.getvalue()), (130, ''))
+        self.assertEqual(out.strip(), self.RESUME)
+
+    def test_the_resume_command_names_the_server_only_when_it_is_not_the_default(self):
+        self.join()
+        with mock.patch.object(sb, 'tour', side_effect=KeyboardInterrupt), mock.patch.object(cli, 'DEFAULT_SERVER', SERVER):
+            rc, out = self.run_cli('sandbox', 'tour', '--yes')
+        self.assertEqual(rc, 130)
+        self.assertIn('The tour stopped (Ctrl+C). Run `valun --profile s sandbox tour` again to go on', out)
+
     def test_mcp_help_names_the_pinned_uvx_form_only(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):

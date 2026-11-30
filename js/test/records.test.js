@@ -836,6 +836,110 @@ test('FileStore lock: a holder never removes a lock that is no longer its own; .
   fs.unlinkSync(file + '.lock');
 });
 
+// Fix inbox #51 (the Python FileStore's test_two_instances_in_threads gave up with profile_busy on Windows CI): the lock
+// was not fair. A holder took it again at once after releasing it, while a waiter looks every 5-25 ms, so the waiter
+// waited for all of the other's updates; in one event loop a holder that updates back to back never even yields to a
+// waiter's timer. Waiters now take turns ('<path>.lock.wait').
+test('FileStore lock: waiters take turns: one that updates back to back lets a waiter in between (#51)', async () => {
+  const file = profileFile();
+  const a = new FileStore(file), b = new FileStore(file), order = [];
+  let waiting;
+  for (let i = 0; i < 20; i++) {
+    await a.update(() => {
+      order.push('a');
+      // b asks while a holds the profile, so b waits (on a timer); a then takes the profile again at once, 19 times
+      if (i === 0) waiting = b.update(() => { order.push('b'); });
+    });
+  }
+  await waiting;
+  assert.equal(order.filter(x => x === 'a').length, 20);
+  assert.ok(order.indexOf('b') <= 5, `before the fix b came after all of a's updates: ${order.join('')}`);
+  assert.deepEqual(leftovers(file), []);
+});
+
+test('FileStore lock: a turn is given once, then never to nobody; its own mark gives none (the review of #51)', async () => {
+  // A store that gave a turn wrote '.wait' itself, read it as a waiter's at its next update, and gave turns to nobody for
+  // as long as it went on updating back to back (30 updates: about 1.3 s, not 53 ms). Amplified here: a turn of 100 ms,
+  // and a '.wait' fresh for 1 s, as under load; each run is timed against the same updates with nobody waiting.
+  class Patient extends FileStore {
+    static LOCK_WAITER_MS = 1000;
+    static LOCK_HANDOFF_MS = 100;
+  }
+  const run = async s => {
+    const t0 = performance.now();
+    for (let i = 0; i < 20; i++) await s.update(st => { st.k = i; });
+    return performance.now() - t0;
+  };
+  const file = profileFile(), wait = file + '.lock.wait';
+  const quiet = await run(new Patient(file));
+  assert.equal(fs.existsSync(wait), false);
+  fs.writeFileSync(wait, '99999 0123456789abcdef\n');           // another store waited just now, and went away
+  const s = new Patient(file);
+  const once = await run(s);
+  assert.ok(once - quiet < 5 * Patient.LOCK_HANDOFF_MS, `${Math.round(once)} ms against ${Math.round(quiet)} ms: turns given to nobody`);
+  const again = await run(s);                                   // its own mark is all '.wait' holds now
+  assert.ok(again - quiet < 3 * Patient.LOCK_HANDOFF_MS, `${Math.round(again)} ms against ${Math.round(quiet)} ms`);
+});
+
+test('FileStore lock: with nobody waiting no turn is given and no .wait is made; an old .wait is removed', async () => {
+  const file = profileFile(), wait = file + '.lock.wait';
+  const s = new FileStore(file);
+  const t0 = performance.now();
+  for (let i = 0; i < 10; i++) await s.update(st => { st.k = i; });
+  assert.ok(performance.now() - t0 < 10 * FileStore.LOCK_HANDOFF_MS, 'no turn is given when nobody waits');
+  assert.equal(fs.existsSync(wait), false);
+  fs.writeFileSync(wait, '');                                   // a waiter looked just now
+  const t1 = performance.now();
+  await s.update(st => { st.k = 'turn'; });
+  assert.ok(performance.now() - t1 >= FileStore.LOCK_HANDOFF_MS - 5);
+  assert.ok(fs.existsSync(wait), 'kept while a waiter may still be looking');
+  const old = (Date.now() - 5000) / 1000;                       // nobody has looked since
+  fs.utimesSync(wait, old, old);
+  await s.update(st => { st.k = 'tidy'; });
+  assert.equal(fs.existsSync(wait), false);
+  assert.equal(disk(file).k, 'tidy');
+  assert.deepEqual(leftovers(file), []);
+});
+
+test('FileStore lock: a JavaScript waiter gets its turn between a Python FileStore\'s back-to-back updates (#51)',
+  {skip: !PYTHON && 'needs python/src and Python 3.10+ (the published package has no python/src)'}, async () => {
+    const file = profileFile();
+    const go = file + '.go';
+    const worker = [
+      'import os, sys, time',
+      `sys.path.insert(0, ${JSON.stringify(PY_SRC)})`,
+      'from valun import client as vc',
+      `path, go = ${JSON.stringify(file)}, ${JSON.stringify(go)}`,
+      'class Slow(vc.FileStore):',
+      '    def _write(self, state):',
+      '        time.sleep(0.03)',
+      '        super()._write(state)',
+      'deadline = time.monotonic() + 20',
+      'while not os.path.exists(go) and time.monotonic() < deadline: time.sleep(0.001)',
+      's = Slow(path)',
+      'for i in range(15):',
+      "    s.update(lambda st: st.__setitem__('py', st.get('py', 0) + 1))",
+      "print('ok')",
+    ].join('\n');
+    const child = spawn(PYTHON, ['-I', '-B', '-c', worker], {stdio: ['ignore', 'pipe', 'pipe']});
+    let out = '', err = '';
+    child.stdout.on('data', d => { out += d; });
+    child.stderr.on('data', d => { err += d; });
+    const done = new Promise(resolve => child.on('close', code => resolve(code)));
+    fs.writeFileSync(go, '');
+    const until = Date.now() + 20_000;
+    const pyCount = () => { try { return disk(file).py ?? 0; } catch { return 0; } };
+    while (pyCount() < 1 && Date.now() < until) await sleep(2);  // Python is in its run of updates now
+    let seen;
+    await new FileStore(file).update(st => { seen = st.py; st.js = 1; });
+    assert.equal(await done, 0, err);
+    assert.equal(out.trim(), 'ok');
+    fs.unlinkSync(go);
+    assert.equal(disk(file).py, 15);
+    assert.equal(disk(file).js, 1);
+    assert.ok(seen <= 6, `the JavaScript update came after ${seen} of Python's 15 back-to-back updates`);
+  });
+
 test('FileStore.update(): an unreadable profile is never overwritten; a failed update saves nothing; state is reloaded in place', async () => {
   let file = profileFile();
   const s = new FileStore(file);

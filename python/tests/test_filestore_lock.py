@@ -1,6 +1,7 @@
 """FileStore.update(): two FileStore instances on one profile (threads, and separate processes) lose no updates; a lock
 left by a dead process is replaced, a live one makes others wait (then profile_busy); an unreadable profile is never
-overwritten; a failed update saves nothing. Offline, in a temporary folder."""
+overwritten; a failed update saves nothing. Waiters take turns (fix inbox #51): one that updates back to back lets a
+waiter in between, which no longer waits for all of its updates. Offline, in a temporary folder."""
 import json
 import os
 import subprocess
@@ -9,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src')
 sys.path.insert(0, SRC)
@@ -203,6 +205,104 @@ class Locking(Base):
         finally:
             os.unlink(brk)
             os.unlink(self.path + '.lock')
+
+
+class Turns(Base):
+    """Fix inbox #51: test_two_instances_in_threads gave up with profile_busy on Windows CI. The cause was no race (no
+    update was ever lost) but a lock that was not fair: a holder took the lock again microseconds after releasing it,
+    while a waiter looks every 5-25 ms, so the waiter waited for all of the other's updates (30 of them in a row, each
+    slow under CI load: more than LOCK_WAIT_S in all)."""
+
+    class Slow(vc.FileStore):
+        def _write(self, state):
+            time.sleep(0.03)                # a slow disk under load: every update holds the lock at least this long
+            super()._write(state)
+
+    def test_a_waiter_gets_its_turn_between_back_to_back_updates(self):
+        a, b = self.Slow(self.path), self.Slow(self.path)
+        order, started = [], threading.Event()
+
+        def burst():
+            for _ in range(20):
+                a.update(lambda st: (order.append('a'), started.set()))
+        t = threading.Thread(target=burst)
+        t.start()
+        self.assertTrue(started.wait(10))       # a holds the lock now, and takes it again at once after each update
+        t0 = time.monotonic()
+        b.update(lambda st: order.append('b'))
+        waited = time.monotonic() - t0
+        t.join(60)
+        self.assertEqual(order.count('a'), 20)
+        # Before the fix, b came after all 20 of a's updates (about 0.6 s here, and more than LOCK_WAIT_S on a loaded
+        # runner); now a lets it in at its next update, or soon after.
+        self.assertLessEqual(order.index('b'), 5, ''.join(order))
+        self.assertLess(waited, 20 * 0.03, ''.join(order))
+        self.assert_clean()
+
+    def test_both_burst_and_neither_waits_for_all_of_the_other(self):
+        stores, order = {'a': self.Slow(self.path), 'b': self.Slow(self.path)}, []
+
+        def work(name):
+            for _ in range(10):
+                stores[name].update(lambda st: order.append(name))
+        threads = [threading.Thread(target=work, args=(n,)) for n in stores]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(60)
+        runs = ''.join(order).replace('ab', 'a b').replace('ba', 'b a').split()
+        self.assertEqual(sorted(order), ['a'] * 10 + ['b'] * 10)
+        self.assertLessEqual(max(len(r) for r in runs), 3, ''.join(order))
+
+    def test_with_nobody_waiting_an_update_neither_waits_nor_leaves_a_wait_file(self):
+        s = vc.FileStore(self.path)
+        t0 = time.monotonic()
+        for i in range(10):
+            s.update(lambda st, i=i: st.__setitem__('k', i))
+        self.assertLess(time.monotonic() - t0, 10 * vc.FileStore.LOCK_HANDOFF_S, 'no turn is given when nobody waits')
+        self.assertFalse(os.path.exists(self.path + '.lock.wait'))
+        self.assert_clean()
+
+    class Patient(vc.FileStore):
+        LOCK_WAITER_S = 1.0                     # a '.wait' stays fresh far longer than a turn (30 ms), as under load
+
+    def turns(self, store, n=20):
+        """How many turns `store` gives in n updates back to back: its LOCK_HANDOFF_S waits, counted (never timed)."""
+        with mock.patch.object(vc._systime, 'sleep', wraps=time.sleep) as slept:
+            for i in range(n):
+                store.update(lambda st, i=i: st.__setitem__('k', i))
+        return sum(1 for c in slept.call_args_list if c.args == (store.LOCK_HANDOFF_S,))
+
+    def test_a_turn_is_given_once_then_never_to_nobody(self):
+        # The review of this fix: a store that gave a turn wrote '.wait' itself, read it as a waiter's at its next update,
+        # and gave turns to nobody for as long as it went on updating back to back (30 updates: about 1 s, not 60 ms).
+        wait = self.path + '.lock.wait'
+        with open(wait, 'wb') as f:
+            f.write(b'99999 0123456789abcdef\n')    # another store waited just now, and went away
+        s = self.Patient(self.path)
+        self.assertEqual(self.turns(s), 1)
+        self.assertEqual(self.turns(s), 0)
+
+    def test_its_own_mark_gives_no_turn(self):
+        s = self.Patient(self.path)             # it waited itself just now: its own mark says nothing of another waiter
+        s._signal(self.path + '.lock.wait')
+        self.assertEqual(self.turns(s), 0)
+
+    def test_a_fresh_wait_file_gives_a_turn_and_an_old_one_is_removed(self):
+        wait = self.path + '.lock.wait'
+        open(wait, 'wb').close()                # a waiter looked just now
+        t0 = time.monotonic()
+        vc.FileStore(self.path).update(lambda st: st.__setitem__('k', 1))
+        self.assertGreaterEqual(time.monotonic() - t0, vc.FileStore.LOCK_HANDOFF_S)
+        self.assertTrue(os.path.exists(wait), 'kept while a waiter may still be looking')
+        old = time.time() - 5
+        os.utime(wait, (old, old))              # nobody has looked since
+        t0 = time.monotonic()
+        vc.FileStore(self.path).update(lambda st: st.__setitem__('k', 2))
+        self.assertLess(time.monotonic() - t0, 5)
+        self.assertFalse(os.path.exists(wait))
+        self.assertEqual(self.disk()['k'], 2)
+        self.assert_clean()
 
 
 class Safety(Base):

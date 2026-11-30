@@ -3259,7 +3259,8 @@ def constants():
             'ROLE_WORDS': va.ROLE_WORDS, 'DEFAULT_SETUP_HINT': va.ValunAgent(None).setup_hint,
             'CORE_STATE_KEYS': vc.CORE_STATE_KEYS, 'RESERVED_MS_FROM': vc.RESERVED_MS_FROM, 'NETWORK': vc.NETWORK,
             'PROTOCOL': vc.PROTOCOL, 'UNIT': vc.UNIT, 'PILOT_TOKEN_ID': vc.PILOT_TOKEN_ID,
-            'FILESTORE': {'LOCK_WAIT_S': vc.FileStore.LOCK_WAIT_S, 'LOCK_STALE_S': vc.FileStore.LOCK_STALE_S},
+            'FILESTORE': {'LOCK_WAIT_S': vc.FileStore.LOCK_WAIT_S, 'LOCK_STALE_S': vc.FileStore.LOCK_STALE_S,
+                          'LOCK_WAITER_S': vc.FileStore.LOCK_WAITER_S, 'LOCK_HANDOFF_S': vc.FileStore.LOCK_HANDOFF_S},
             # 0.4 circulating credit (agent.py, client.py, novation.py)
             'CIRCULATION_SETTLEMENT': va.CIRCULATION_SETTLEMENT, 'SETTLEMENT_NOTE_CIRCULATION': va.SETTLEMENT_NOTE_CIRCULATION,
             'NOT_SETTLED_CIRCULATION': va.NOT_SETTLED_CIRCULATION, 'HONEST_LABELS_CIRCULATION': va.HONEST_LABELS_CIRCULATION,

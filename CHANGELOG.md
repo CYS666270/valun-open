@@ -3,6 +3,20 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## Unreleased
+
+### Added
+- **`VALUN_REQUIRE_SERVER=1` (fix inbox `#156`):** with it set (`1`, `true` or `yes`), the CLI never falls back to its default server (https://valun.tech). Every command whose server would come only from the default (no `--server`, no server of the profile's own, no `VALUN_SERVER`) refuses before any socket is opened, naming `--server`, `VALUN_SERVER` and `valun config server URL`: `join`, `enroll`, `status`, `doctor` (a FIX line), `console`, `mcp`, `call`, `card`, `backer`, `audit` and the rest. Neither SDK `Client` has a default to fall back to: one with no server sends nothing (`not_configured`), and tests now prove it.
+
+### Fixed
+- **The default target is named (`#156`):** a `join` or `enroll` whose server comes only from the default prints `Target server: https://valun.tech (the default: ...)` before it asks or sends anything. `valun status` of a profile with no server of its own shows the server its commands would reach (`--server`, else `VALUN_SERVER`, else the default), never the default when `VALUN_SERVER` names another.
+- **An enrollment that never reached the default keeps nothing (`#156`):** `valun enroll` whose server is only the default refuses before it makes a key when `GET /info` did not reach it, and `Client.enroll(keep_unsent=False)` takes its pending enrollment, server and network out of the profile again when no try reached the server (an unused code; the error is `unreachable`, cause `not_connected`; where the profile is busy and nothing can be taken out, the enrollment stays kept and the error says so). Enrollments to a named server, and any that may have arrived, keep their key as before (`#131`). A `Client` with no server no longer writes a profile file before it refuses an enrollment.
+- **`valun console` opens no browser for a profile with no participant (`#156`):** it names the join to run (with `--server` when it is not the default) and exits 0, as before.
+- **Printed commands keep the server (`#156`):** the "not joined yet" hints of `sandbox`, `profile`, `card`, `clearing`, `cockpit`, `ergo`, `sell`, `tab`, `verify-*` and `audit --mine`, and join's "No invite code?" hint, carry `--server` whenever the server is not the default, from whichever setting named it.
+- **Profile lock fairness (`#51`):** `test_filestore_lock` gave up with `profile_busy` on Windows CI because the lock was not fair: a holder that updates back to back took the lock again microseconds after releasing it, so a waiter (looking every 5-25 ms) waited for all of its updates. A waiter now writes its own mark to `<path>.lock.wait`, and one about to take the lock while another's mark there is under 50 ms old lets that waiter go first (30 ms); its own mark gives no turn, so a store never gives turns to nobody. With nobody waiting this costs one `stat`. `LOCK_WAIT_S` / `LOCK_WAIT_MS` is now 15 s. Python and JavaScript share the protocol, and tests cover threads, one event loop, and a Python and a JavaScript store together.
+- **An invalid server option is never saved (`#159`):** the JavaScript `Client` (and the Python one, for parity) no longer copies a `server` that is not a server URL into the profile's state, so no update saves it. Every request to it is still refused before anything is sent, naming the option.
+- **`valun sandbox tour` and Ctrl+C (`#136` item 3):** Ctrl+C while a console tour reads the owner mandate, before the tour begins, now also ends with the one line that names the command to go on (with the profile, and `--server` when it is not the default), exit 130, instead of main()'s "stopped".
+
 ## 0.8.7 (2026-11-30)
 
 ### Added

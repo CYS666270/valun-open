@@ -7,7 +7,12 @@
 // agent, say). update(fn) changes it as one step they cannot interleave, with the Python FileStore's lock protocol on
 // the same files (python/src/valun/client.py FileStore):
 //   - the lock is '<path>.lock', created with O_CREAT|O_EXCL; a waiter retries every 5-25 ms (jittered) for at most
-//     LOCK_WAIT_MS (5 s), then gives up with profile_busy;
+//     LOCK_WAIT_MS (15 s), then gives up with profile_busy;
+//   - waiters take turns (fix inbox #51): each look that finds the lock held writes the store's own mark
+//     ('<pid> <16 random hex>\n') to '<path>.lock.wait' (made where missing), and one about to take the lock while
+//     another's mark there was written within LOCK_WAITER_MS first lets that waiter take it (it says it waits too, and
+//     waits LOCK_HANDOFF_MS), so back-to-back updates no longer keep a waiter out for all of them; its own mark gives no
+//     turn; a '.wait' nobody wrote for LOCK_WAITER_MS is removed by the next one that takes the lock;
 //   - the lock file holds '<pid> <time in s, 3 decimals> <16 random hex>\n', and its holder removes it only while it
 //     still holds exactly those bytes (unconditionally if writing them failed);
 //   - a lock last modified more than LOCK_STALE_MS (30 s) ago was left by a process that died. Only a waiter holding
@@ -39,13 +44,19 @@ function replaceIn(target, source) {
 }
 
 export class FileStore {
-  /** How long update() waits for another process's lock before profile_busy (Python: LOCK_WAIT_S = 5.0). */
-  static LOCK_WAIT_MS = 5000;
+  /** How long update() waits for another process's lock before profile_busy (Python: LOCK_WAIT_S = 15.0). */
+  static LOCK_WAIT_MS = 15_000;
   /** A lock older than this was left by a process that died (Python: LOCK_STALE_S = 30.0). */
   static LOCK_STALE_MS = 30_000;
+  /** A '.wait' touched this recently: a waiter looks for the lock right now (Python: LOCK_WAITER_S = 0.05). */
+  static LOCK_WAITER_MS = 50;
+  /** How long one about to take the lock lets such a waiter go first (Python: LOCK_HANDOFF_S = 0.03). */
+  static LOCK_HANDOFF_MS = 30;
 
   #secret = null;
   #token = null;
+  // What this store writes to '<lock>.wait' when it waits: its own mark, which it tells from another waiter's (#signal).
+  #waitMark = Buffer.from(`${process.pid} ${crypto.randomBytes(8).toString('hex')}\n`, 'ascii');
 
   /** Loads `filePath` if it exists. Nothing is created until save() or update(). */
   constructor(filePath) {
@@ -192,9 +203,14 @@ export class FileStore {
   // ---------- the profile lock (the Python FileStore's protocol) ----------
   /** Wait for the lock; resolves to the function that releases it. */
   async #lock() {
-    const lock = this.path + '.lock';
+    const lock = this.path + '.lock', wait = lock + '.wait';
     fs.mkdirSync(path.dirname(path.resolve(this.path)), {recursive: true, mode: 0o700});
     const deadline = performance.now() + this.constructor.LOCK_WAIT_MS;
+    const looked = this._age(wait);                    // ms since a waiter last looked for the lock; null: no '.wait'
+    if (looked !== null && Math.abs(looked) < this.constructor.LOCK_WAITER_MS && this.#anotherWaits(wait)) {
+      this.#signal(wait);                              // a waiter looks right now: it goes first, and this one waits too
+      await sleep(this.constructor.LOCK_HANDOFF_MS);
+    }
     let fd;
     for (;;) {
       try {
@@ -203,6 +219,7 @@ export class FileStore {
       } catch (e) {
         if (e?.code === 'EEXIST') {
           if (this._replaceStale(lock) && performance.now() < deadline) continue;
+          this.#signal(wait);                          // this one waits: one about to take the lock lets it go first
         } else if (!isBusy(e)) {
           throw e;                                     // e.g. the folder is not writable: say so at once
         }                                              // else (Windows) the holder is deleting the lock right now
@@ -211,6 +228,12 @@ export class FileStore {
         throw new ValunError('profile_busy', `another Valun process is using the profile ${this.path} (lock file ${lock}); try again`);
       }
       await sleep(5 + Math.random() * 20);
+    }
+    if (looked !== null) {                             // a '.wait' was there: removed when nobody has written it for a
+      const now = this._age(wait);                     // while, as it is now (a waiter may have written it since)
+      if (now !== null && Math.abs(now) >= this.constructor.LOCK_WAITER_MS) {
+        try { fs.unlinkSync(wait); } catch { /* gone already, or in use */ }
+      }
     }
     // this holder's own mark: '<pid> <time> <random>\n', ASCII
     const mark = Buffer.from(`${process.pid} ${(Date.now() / 1000).toFixed(3)} ${crypto.randomBytes(8).toString('hex')}\n`, 'ascii');
@@ -226,6 +249,31 @@ export class FileStore {
       throw e;
     }
     return () => FileStore.#release(lock, written ? mark : null);
+  }
+
+  /**
+   * Did another store, of this process or another, write '<lock>.wait' last (read as it is now)? Its own mark says only
+   * that it waited itself (the review of #51: a store that gave a turn, and so wrote the file, read it as a waiter at its
+   * next update, and gave turns to nobody for as long as it went on updating). Yes too while it cannot be read (it is
+   * being written), no when it is gone.
+   */
+  #anotherWaits(wait) {
+    try {
+      return !fs.readFileSync(wait).equals(this.#waitMark);
+    } catch (e) {
+      return e?.code !== 'ENOENT';
+    }
+  }
+
+  /**
+   * Say that this one waits for the lock: its own mark written to '<lock>.wait' (`wait`), made where missing, so that
+   * its time is now. A write, not utimes: WSL's /mnt/c keeps only whole seconds of a time set that way. Never throws: a
+   * waiter that cannot say so only waits its turn as before.
+   */
+  #signal(wait) {
+    try {
+      fs.writeFileSync(wait, this.#waitMark, {mode: 0o600});
+    } catch { /* no turn is given */ }
   }
 
   /**

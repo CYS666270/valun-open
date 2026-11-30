@@ -251,7 +251,8 @@ test('constants: approval texts, labels, tool classes, state keys and lock timin
     assert.equal(JSON.stringify(api[name]), JSON.stringify(C[name]), `${name}: same key order`);
   }
   assert.deepEqual([...api.SIGNING_TOOLS], C.COMMITS, 'what the MCP server gates is what the core classifies as signing');
-  assert.deepEqual([FileStore.LOCK_WAIT_MS, FileStore.LOCK_STALE_MS], [C.FILESTORE.LOCK_WAIT_S * 1000, C.FILESTORE.LOCK_STALE_S * 1000]);
+  assert.deepEqual([FileStore.LOCK_WAIT_MS, FileStore.LOCK_STALE_MS, FileStore.LOCK_WAITER_MS, FileStore.LOCK_HANDOFF_MS],
+    [C.FILESTORE.LOCK_WAIT_S, C.FILESTORE.LOCK_STALE_S, C.FILESTORE.LOCK_WAITER_S, C.FILESTORE.LOCK_HANDOFF_S].map(s => Math.round(s * 1000)));
 });
 
 // ---------- circulating credit (0.4) ----------
