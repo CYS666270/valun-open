@@ -181,16 +181,17 @@ export interface EdgeState {
   total: number;
   timestamp: number;
   signature: string;
+  anchored?: AnchorLocation;
 }
 
 /**
- * An edge state as the records keep it (EdgeRecord.confirmed): an EdgeState whose signature is dropped once it is past
- * use (SIGNATURES_KEEP_MS after it was confirmed; syncEdges() counts these in pruned.signatures).
+ * A retained edge state. Latest confirmed and anchored signatures are retained; legacy profiles may lack signatures.
  */
 export interface RecordedEdgeState {
   total: number;
   timestamp: number;
   signature?: string;
+  anchored?: AnchorLocation;
 }
 
 /** Something this client signed for an edge whose outcome is not known yet (records.js). */
@@ -206,12 +207,15 @@ export interface PendingEntry {
   signed_at: string | null;
   /** 0.7.2 (fix inbox #86): a consent's own signature over this state (the issuer's, on an edge this client issues). */
   signature?: string;
+  anchored?: AnchorLocation;
 }
 
 /** One edge's record: the state last confirmed applied on the tracker, and what is signed but not known yet. */
 export interface EdgeRecord {
   confirmed: RecordedEdgeState | null;
   pending: PendingEntry[];
+  /** Earlier confirmed states, including the retained signed states last observed anchored. */
+  history?: RecordedEdgeState[];
 }
 
 /** {"<issuer_pubkey>><recipient_pubkey>": EdgeRecord}: the same layout as the Python client's state['records']. */
@@ -270,6 +274,9 @@ export interface ClientState {
   server?: string;
   participant_id?: string;
   pubkey?: string;
+  past_pubkeys?: Array<string | {pubkey: string}>;
+  /** Whole locally signed set-off and transfer packages retained for own-edge monitoring. */
+  anchor_consents?: Record<string, RetainedAnchorConsent>;
   network?: string;
   enrolled_at?: string;
   /** Confirmed cumulative credit-note totals this agent issued, keyed "issuerPubkey>recipientPubkey" (the 0.3 record). */
@@ -671,6 +678,14 @@ export class Client {
   directory(): Promise<Array<Record<string, unknown>>>;
   participant(participantId: string): Promise<Record<string, unknown>>;
   ledger(): Promise<Record<string, unknown>>;
+  /** GET /tabs?with=who; verifies the canonical statement hash before returning the view. */
+  tab(who: string): Promise<TabView>;
+  /** Receipt history, which does not retire or reduce tracker notes. */
+  tabReceipts(who: string): Promise<TabReceiptsView>;
+  /** Locally sign the creditor acknowledgment, after checking the tab and optional preimage. Mainnet rails are disabled. */
+  recordTabReceipt(who: string, amount: number, rail: string, options?: TabReceiptOptions): Promise<TabReceiptResult>;
+  /** Monitor caller-supplied snapshots against verified local current and historical keys/states and signed packages. */
+  monitorAnchors(snapshots: AnchorSnapshot[], options?: {nowMs?: number | null; anchoring?: AnchorSchedule | null}): Promise<AnchorMonitorResult>;
   setLimits(body: Record<string, number | string | null>): Promise<Record<string, unknown>>;
 
   // Budget cards: an owner may publish its agent's budget card; anyone can read it and check a payment against it (public
@@ -2287,3 +2302,111 @@ export function startConsentLoop(agent: ValunAgent, options?: {intervalMs?: numb
  * how to join, before the profile has joined) unless approvals is 'none'.
  */
 export function valunTools(agent: ValunAgent, options?: ValunToolsOptions): FrameworkTool[];
+
+
+/** The own-edge monitor, a pure port of server/lib/anchor-monitor.mjs. */
+export type AnchorAmount = string | bigint | number;
+export type AnchorAlarmName = 'decrease_without_your_consent' | 'partial_setoff' | 'partial_transfer' | 'reverted_to_superseded_state' | 'above_your_signed_state' | 'unknown';
+export type AnchorRole = 'creditor' | 'issuer';
+export interface AnchorLocation {box_id: string; height: number}
+export interface AnchorEdge {issuer_pubkey: string; recipient_pubkey: string; denomination?: string}
+export interface AnchorRow extends AnchorEdge {total?: AnchorAmount; committed_total?: AnchorAmount}
+export interface AnchorSnapshot extends AnchorLocation {digest: string; rows: AnchorRow[]}
+export interface AnchorState extends AnchorEdge {total: AnchorAmount; timestamp: number; signature?: string | null; anchored?: AnchorLocation | null}
+export interface AnchorConsentEdge extends AnchorEdge {before_total: AnchorAmount; total: AnchorAmount; timestamp: number}
+export interface AnchorConsent {kind: 'setoff' | 'transfer'; id?: string; edges: AnchorConsentEdge[]}
+export interface AnchorSchedule {
+  check_interval_seconds?: number;
+  daily_cap?: {limit: number; signed_today: number; resets_at: string};
+}
+export interface AnchorMonitorInput {
+  keys: string[];
+  snapshots: AnchorSnapshot[];
+  states?: AnchorState[];
+  consents?: AnchorConsent[];
+  now_ms?: number | null;
+  anchoring?: AnchorSchedule | null;
+}
+export interface AnchorStateEvidence {total: string; timestamp: number; signature: string | null}
+export interface AnchorAlarm {
+  alarm: AnchorAlarmName;
+  cause?: string;
+  message: string;
+  edge?: AnchorEdge;
+  box_id?: string;
+  height?: number;
+  role?: AnchorRole | 'member' | 'old_creditor';
+  anchored_total?: string | null;
+  your_state?: AnchorStateEvidence | null;
+  consent_id?: string;
+  [field: string]: unknown;
+}
+export interface AnchorWarning extends AnchorLocation {
+  warning: 'not_yet_anchored'; edge: AnchorEdge; roles: AnchorRole[]; anchored_total: string | null;
+  latest_state: AnchorStateEvidence | null; expected_by: string | null; overdue: boolean | null; message: string;
+}
+export interface AnchorEdgeResult {
+  edge: AnchorEdge; roles: AnchorRole[]; anchored_total: string | null; latest_state: AnchorStateEvidence | null;
+  status: 'alarm' | 'unchecked' | 'anchored' | 'not_yet_anchored' | 'differs_in_your_favour';
+}
+export interface AnchorMonitorResult {
+  ok: boolean; alarms: AnchorAlarm[]; warnings: AnchorWarning[]; edges: AnchorEdgeResult[];
+  snapshots: {given: number; verified: number; latest: AnchorLocation | null};
+}
+export interface RetainedAnchorConsent extends AnchorConsent {
+  signer_pubkey: string; tracker_nft_id: string; denomination: string;
+  to_sign: Array<[string, string, string, number, number] | [string, string, string, number, number, number]>;
+  signatures: Record<string, string>; before_states: Array<EdgeState | null>; status?: string; server_id?: string;
+}
+export const ALARMS: readonly AnchorAlarmName[];
+export const WARNINGS: readonly ['not_yet_anchored'];
+export const ANCHOR_GRACE_MS: 180000;
+export const DEFAULT_CHECK_INTERVAL_S: 300;
+export const MAX_TIMESTAMP_MS: 8640000000000000;
+/** Missing or unreadable caller data returns unknown alarms, never throws. */
+export function monitor(input?: AnchorMonitorInput | null): AnchorMonitorResult;
+export namespace anchorMonitor {
+  const ALARMS: readonly AnchorAlarmName[];
+  const WARNINGS: readonly ['not_yet_anchored'];
+  const ANCHOR_GRACE_MS: 180000;
+  const DEFAULT_CHECK_INTERVAL_S: 300;
+  const MAX_TIMESTAMP_MS: 8640000000000000;
+  function monitor(input?: AnchorMonitorInput | null): AnchorMonitorResult;
+}
+
+export const TAB_PROTOCOL: 'valun-tab-statement/1';
+export const TAB_RECEIPT_PROTOCOL: 'valun-tab-receipt/1';
+export type TabRail = 'lightning-regtest' | 'lightning-signet' | 'ergo-testnet' | 'testnet-ack';
+export const TAB_RAILS: readonly TabRail[];
+export const TAB_RECEIPT_STATEMENT_PREFIX: string;
+export function tabReceiptStatement(hash: string): string;
+export interface TabParty {id: string; handle: string; pubkey: string | null}
+export interface TabStatement {
+  protocol: 'valun-tab-statement/1'; network: string; tracker_nft_id: string; denomination: string; as_of: string;
+  party_a: TabParty; party_b: TabParty; gross_a_to_b: number; gross_b_to_a: number;
+  residual: {issuer_id: string | null; issuer_pubkey: string | null; creditor_id: string | null; creditor_pubkey: string | null; amount: number};
+}
+export interface TabView {
+  me: TabParty; counterparty: TabParty; statement: TabStatement; statement_hash: string;
+  gross_owed_by_you: number; gross_owed_to_you: number;
+  settleable_residual: {direction: 'even' | 'you_owe' | 'they_owe'; issuer: TabParty | null; creditor: TabParty | null; amount: number};
+  tracker_residual: number; receipted_off_tracker: number; unreceipted_residual: number | null;
+  receipt_reconciliation_required: boolean; tracker_mutated: false; meaning: string;
+  how_to_retire_on_tracker?: Record<string, string>;
+  [field: string]: unknown;
+}
+export interface TabReceipt {
+  protocol: 'valun-tab-receipt/1'; statement_hash: string; issuer_id: string; creditor_id: string;
+  amount: number; rail: TabRail; proof: Record<string, unknown>; timestamp: string;
+}
+export interface TabReceiptRecord {
+  id: string; receipt: TabReceipt; receipt_hash: string; statement: TabStatement; signature: string;
+  creditor_pubkey: string; preimage_verified: boolean; recorded_at: string; submitted_by: string;
+  allocations: Array<{edge: string; amount: number; total: number; redeemed: number; timestamp: number; reductions: number; increases: number}>;
+}
+export interface TabReceiptsView {me: TabParty; counterparty: TabParty; receipts: TabReceiptRecord[]; meaning: string}
+export interface TabReceiptOptions {statement?: TabStatement | TabView | null; proof?: Record<string, unknown>; timestamp?: string | null}
+export interface TabReceiptResult {
+  receipt: TabReceiptRecord; tracker_mutated: false; meaning: string; tracker_residual: number;
+  receipted_off_tracker: number; unreceipted_residual: number; how_to_retire_on_tracker?: Record<string, string>;
+}

@@ -21,6 +21,9 @@
   valun card [WHO] | check PAYER AMOUNT [--deal vd_...] | publish | unpublish
                         budget cards: show one, check a payer against one (--deal: the offer you are deciding on); the
                         OWNER publishes or hides yours
+  valun tab HANDLE [--receipts]     a bilateral tab, or its off-tracker acknowledgments
+  valun tab receipt HANDLE --amount N --rail RAIL
+                        the creditor acknowledges satisfaction outside Valun; the tracker claim remains
   valun evaluate-offer DEAL_ID      one call for an offer that would pay you: checked offline, with its accounting and
                         your choices (read only; exits 1 when a check fails)
   valun match-payment PAYEE AMOUNT  which of your notes gives PAYEE the strongest reason to accept at par (read only)
@@ -3456,6 +3459,61 @@ def cmd_backer(args):
     return 0
 
 
+def cmd_tab(args):
+    """Read a bilateral statement or record the creditor's signed acknowledgment of external satisfaction."""
+    words = args.words
+    recording = words[0] == 'receipt'
+    receipt_options = (args.amount, args.rail, args.preimage, args.payment_hash, args.bolt11, args.note)
+    if (recording and (len(words) != 2 or args.receipts or args.amount is None or args.rail is None)) \
+            or (not recording and (len(words) != 1 or any(v is not None for v in receipt_options))):
+        print('Usage: valun tab HANDLE [--receipts] [--json]\n'
+              '       valun tab receipt HANDLE --amount N --rail RAIL [--preimage HEX --payment-hash HEX] '
+              '[--bolt11 STR] [--note STR] [--json]')
+        return 2
+    store = _store(args)
+    try:
+        c = vc.Client(store, _server(args, store))
+        if not (c.participant_id and c.connected):
+            raise vc.ValunError('not_connected', f"Profile '{_profile(args)}' is not joined yet; run "
+                                                f'`{_valun()} --profile {_profile(args)} join` first.')
+        if recording:
+            proof = {k: v for k, v in (('preimage', args.preimage), ('payment_hash', args.payment_hash),
+                                       ('bolt11', args.bolt11), ('note', args.note)) if v is not None}
+            result = c.record_tab_receipt(words[1], args.amount, args.rail, proof=proof)
+        else:
+            result = c.tab_receipts(words[0]) if args.receipts else c.tab(words[0])
+    except vc.ValunError as e:
+        print(_json_text(error_payload(e)) if args.json else f'Could not read or record tab ({e.code}): {_terminal_text(e)}')
+        return 1
+    if args.json:
+        print(_json_text(result, indent=1))
+        return 0
+    if recording:
+        record = result.get('receipt') or {}
+        print('Recorded creditor acknowledgment: ' + _terminal_text(record.get('id', 'receipt')))
+    elif args.receipts:
+        receipts = result.get('receipts') or []
+        print(f'{len(receipts)} off-tracker acknowledgment(s) with {_terminal_text(words[0], 64)}.')
+        for record in receipts:
+            receipt = record.get('receipt') or {}
+            print(f"  {_terminal_text(record.get('id', 'receipt'))}: "
+                  f"{vc.amount_text(receipt.get('amount'), c.unit)} via {_terminal_text(receipt.get('rail'))}")
+    else:
+        residual = result.get('settleable_residual') or {}
+        direction = {'they_owe': 'They owe you', 'you_owe': 'You owe them', 'even': 'Even'}.get(
+            residual.get('direction'), 'Available residual')
+        print(f'{_terminal_text(words[0], 64)}: {direction}; {vc.amount_text(residual.get("amount"), c.unit)} '
+              'available for acknowledgment.')
+    if 'tracker_residual' in result:
+        print(f'Tracker residual: {vc.amount_text(result["tracker_residual"], c.unit)}; '
+              f'off-tracker acknowledged: {vc.amount_text(result.get("receipted_off_tracker"), c.unit)}; '
+              f'unreceipted: {vc.amount_text(result.get("unreceipted_residual"), c.unit)}.')
+    if result.get('receipt_reconciliation_required'):
+        print('Tracker changes require reconciliation before another receipt can be recorded.')
+    print('A receipt acknowledges satisfaction outside Valun. The tracker claim remains until retired on tracker.')
+    return 0
+
+
 def _joined_agent(args, store):
     """The agent for a command of this profile's agent, or None after saying the profile is not joined."""
     if not (store.state.get('participant_id') and store.secret()):
@@ -4143,6 +4201,17 @@ def main(argv=None):
     bk.add_argument('who', metavar='HANDLE_OR_ID')
     bk.add_argument('--server')
     bk.add_argument('--json', action='store_true', help='print the underwriting record as JSON')
+    tb = sub.add_parser('tab', help='read a bilateral tab, list receipts, or acknowledge external satisfaction as creditor')
+    tb.add_argument('words', nargs='+', metavar='ARG', help='HANDLE, or receipt HANDLE')
+    tb.add_argument('--receipts', action='store_true', help='list signed acknowledgments instead of the current tab')
+    tb.add_argument('--amount', type=int, help='receipt: positive whole amount in this network\'s unit')
+    tb.add_argument('--rail', help='receipt: test rail (' + ', '.join(vc.TAB_RAILS) + ')')
+    tb.add_argument('--preimage', help='receipt: 64 lowercase hex characters; requires --payment-hash')
+    tb.add_argument('--payment-hash', help='receipt: sha256 of --preimage, as 64 lowercase hex characters')
+    tb.add_argument('--bolt11', help='receipt: optional invoice text recorded as supplied')
+    tb.add_argument('--note', help='receipt: optional acknowledgment note')
+    tb.add_argument('--json', action='store_true', help='print the complete result as JSON')
+    tb.add_argument('--server')
     vk = sub.add_parser('verify-check', help="verify a check's receipt: signed by the reviewer's pinned key, naming its deal and the text it "
                                              "checked (and, with --work, that deal's delivery); read only")
     vk.add_argument('deal', nargs='?', help='the check deal id (vd_...); you must be a party to it')
@@ -4261,7 +4330,7 @@ def main(argv=None):
                 'cockpit': cmd_cockpit,
                 'config': cmd_config, 'tools': cmd_tools, 'call': cmd_call, 'mcp': cmd_mcp, 'clearing': cmd_clearing,
                 'policy': cmd_policy, 'attempts': cmd_attempts, 'sandbox': cmd_sandbox, 'profile': cmd_profile,
-                'card': cmd_card, 'backer': cmd_backer, 'sell': cmd_sell, 'ergo': cmd_ergo, 'verify-check': cmd_verify_check,
+                'card': cmd_card, 'backer': cmd_backer, 'tab': cmd_tab, 'sell': cmd_sell, 'ergo': cmd_ergo, 'verify-check': cmd_verify_check,
                 'verify-receipt': cmd_verify_receipt, 'audit': cmd_audit, 'evaluate-offer': cmd_evaluate_offer,
                 'match-payment': cmd_match_payment}[args.cmd](args)
     except ProfileUnreadable as e:      # doctor and status say it themselves; stderr: stdout carries `valun mcp`'s JSON

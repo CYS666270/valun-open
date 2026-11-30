@@ -144,6 +144,7 @@ class Net:
         self.force = []                         # [(code, fn)]: answer the next POST pay-by-transfer with 409 code after fn()
         self.pay_posts, self.consent_items, self.consent_posts, self.refusals = [], [], [], []
         self.consent_state, self.consent_rejected, self.page = {}, {}, 200
+        self.resolved_consents = []             # GET /consents lifecycle outcomes, including direct payer transfers
         self.directory_ids = [A_ID, B_ID, C_ID, E_ID]   # the participants GET /participants lists
         self.directory_extra = []               # more GET /participants rows (a lying or ambiguous directory)
         self.token, self.resolutions = None, []
@@ -229,7 +230,7 @@ class Net:
             if method == 'POST' and rest == ['counter']:
                 return {'id': did, 'status': 'open'}
         if parts == ['consents'] and method == 'GET':
-            return {'consents': copy.deepcopy(self.consent_items), 'recently_resolved': []}
+            return {'consents': copy.deepcopy(self.consent_items), 'recently_resolved': copy.deepcopy(self.resolved_consents)}
         if len(parts) == 2 and parts[0] == 'consents' and method == 'POST':
             return self.consent(parts[1], body)
         if len(parts) == 3 and parts[0] == 'consents' and parts[2] == 'refuse' and method == 'POST':
@@ -1797,17 +1798,19 @@ class SyncEdges(Base):
 
 
 class SyncEdgesFxPy(Base):
-    def test_an_applied_state_drops_its_signature_after_30_days(self):
+    def test_latest_applied_state_keeps_its_signature_after_30_days(self):
         old = NOW - 31 * DAY
         self.net.set_edge(B, C, 6, old)                       # B->C has not moved for 31 days
         out = self.client().sync_edges()
         s = self.store.state
-        self.assertEqual(records.get(s['records'], BC)['confirmed'], {'total': 6, 'timestamp': old})   # no signature
+        self.assertEqual(records.get(s['records'], BC)['confirmed']['total'], 6)
+        self.assertEqual(records.get(s['records'], BC)['confirmed']['timestamp'], old)
+        self.assertIn('signature', records.get(s['records'], BC)['confirmed'])  # monitor's retained state
         self.assertIn('signature', records.get(s['records'], AB)['confirmed'])                       # 15 min old: kept
-        self.assertEqual(out['pruned']['signatures'], 1)
+        self.assertEqual(out['pruned']['signatures'], 0)
         self.assertEqual(s['issued'], {BC: 6})
-        self.client(self.store).sync_edges()                  # again: confirmed again from the row, dropped again
-        self.assertNotIn('signature', records.get(s['records'], BC)['confirmed'])
+        self.client(self.store).sync_edges()
+        self.assertIn('signature', records.get(s['records'], BC)['confirmed'])
 
     def test_an_unlisted_edge_is_no_read_back_for_an_attempt_that_acknowledged_a_prior_above_0(self):
         EB = f"{E['pubkey']}>{B['pubkey']}"                  # an edge GET /edges does not list (a server may hide it)
@@ -2795,6 +2798,100 @@ class WhatARejectionLeaves(Base):
         out = ag.deal({'deal_id': DEAL})
         self.assertEqual(att(self.store.state)[0]['outcome'], 'not_applied')
         self.assertIn('Your Valun client counts it as not applied', out['owner_decisions'][0]['what_this_means'])
+
+class OwnEdgeMonitorFlow(Base):
+    def snapshot(self, height):
+        from valun.avl import digest
+        rows = []
+        for pair, note in self.net.tracker.items():
+            issuer, recipient = pair.split('>')
+            rows.append({'issuer_pubkey': issuer, 'recipient_pubkey': recipient,
+                         'denomination': DENOM, 'total': str(note['total'])})
+        return {'box_id': f'{height:064x}', 'height': height, 'rows': rows, 'digest': digest(rows)}
+
+    def test_direct_transfer_is_captured_synced_and_monitored_as_one_package(self):
+        c = self.client()
+        c.sync_edges()
+        self.assertTrue(c.monitor_anchors([self.snapshot(1)], now_ms=NOW)['ok'])
+        c.pay_by_transfer(DEAL, A_ID)
+        self.assertIn(TID, self.store.state['anchor_consents'])
+        c.sync_edges()
+        result = c.monitor_anchors([self.snapshot(2)], now_ms=NOW)
+        self.assertTrue(result['ok'], result)
+        self.assertEqual(self.store.state['records'][AB]['confirmed']['anchored']['height'], 2)
+        self.assertIn('signature', self.store.state['records'][AB]['history'][0])
+
+    def test_signed_setoff_is_captured_before_submit_and_detects_partial_anchor(self):
+        self.net.me_id = A_ID
+        c = self.client(profile(A_ID, consent_policy=dict(POLICY)))
+        c.sync_edges()
+        self.assertTrue(c.monitor_anchors([self.snapshot(1)], now_ms=NOW)['ok'])
+        timestamp = res(NOW - 1500, 998)
+        item = member_item(timestamp)
+        self.net.consent_items = [item]
+        self.assertEqual(len(c.process_consents()['signed']), 1)
+        self.assertIn(SID, self.store.state['anchor_consents'])
+        # Only A's incoming E->A side reaches this box; its outgoing A->B remains higher.
+        incoming = next(e for e in item['edges'] if e['edge'] == EA)
+        self.net.set_edge(E, A, incoming['new_total'], timestamp)
+        c.sync_edges()
+        result = c.monitor_anchors([self.snapshot(2)], now_ms=NOW)
+        self.assertIn('partial_setoff', [x['alarm'] for x in result['alarms']], result)
+
+    def test_refused_direct_transfer_does_not_authorize_a_later_matching_decrease(self):
+        c = self.client()
+        c.sync_edges()
+        self.assertTrue(c.monitor_anchors([self.snapshot(1)], now_ms=NOW)['ok'])
+        self.net.force = [('payment_not_accepted', None)]
+        with self.assertRaises(vc.ValunError) as caught:
+            c.pay_by_transfer(DEAL, A_ID)
+        self.assertEqual(caught.exception.code, 'payment_not_accepted')
+        self.assertEqual(self.store.state['anchor_consents'], {})
+        self.assertEqual(len(att(self.store.state)), 1)
+        timestamp = self.net.pay_posts[0]['timestamp']
+        self.net.set_edge(A, B, 7, timestamp, kind='transfer_out', ref=TID)
+        c.sync_edges()
+        result = c.monitor_anchors([self.snapshot(2)], now_ms=NOW)
+        self.assertIn('decrease_without_your_consent', [x['alarm'] for x in result['alarms']], result)
+
+    def test_cancelled_direct_transfer_forgets_package_but_preserves_payment_attempt(self):
+        self.net.transfer_mode = 'collect'
+        c = self.client()
+        c.pay_by_transfer(DEAL, A_ID)
+        self.assertEqual(list(self.store.state['anchor_consents']), [TID])
+        self.assertEqual(c.cancel_transfer(DEAL)['status'], 'payment_due')
+        self.assertEqual(self.store.state['anchor_consents'], {})
+        self.assertEqual(len(att(self.store.state)), 1)
+        self.assertEqual(self.net.transfers[TID]['state'], 'cancelled')
+
+    def test_payment_due_direct_transfer_forgets_its_never_applied_package(self):
+        self.net.transfer_mode = 'due'
+        c = self.client()
+        self.assertEqual(c.pay_by_transfer(DEAL, A_ID)['status'], 'payment_due')
+        self.assertEqual(self.store.state['anchor_consents'], {})
+        self.assertEqual(len(att(self.store.state)), 1)
+
+    def test_resolved_direct_transfer_is_removed_by_server_id_after_quote_mapping(self):
+        self.net.transfer_mode = 'collect'
+        c = self.client()
+        c.pay_by_transfer(DEAL, A_ID)
+        self.assertEqual(list(self.store.state['anchor_consents']), [TID])
+        self.net.resolved_consents = [{'id': TID, 'kind': 'transfer', 'state': 'expired'}]
+        c.process_consents()
+        self.assertEqual(self.store.state['anchor_consents'], {})
+        self.assertEqual(len(att(self.store.state)), 1)
+
+    def test_unknown_direct_transfer_keeps_its_locally_signed_package(self):
+        self.net.transfer_mode, self.net.lose_answer = 'collect', True
+        c = self.client()
+        with self.assertRaises(vc.ValunError) as caught:
+            c.pay_by_transfer(DEAL, A_ID)
+        self.assertEqual(caught.exception.code, 'unreachable')
+        package, = self.store.state['anchor_consents'].values()
+        self.assertTrue(package['id'].startswith('quote:'))
+        self.assertEqual(package['edges'][0]['timestamp'], self.net.pay_posts[0]['timestamp'])
+        self.assertEqual(len(att(self.store.state)), 1)
+
 
 if __name__ == '__main__':
     unittest.main()

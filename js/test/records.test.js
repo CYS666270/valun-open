@@ -650,7 +650,7 @@ test('one Client completing two deals at once records both (its changes run one 
   const [a, b] = await Promise.all([c.complete('vd_1'), c.complete('vd_2')]);
   assert.deepEqual([a.status, b.status], ['completion_awaiting_owner', 'completion_awaiting_owner']);
   assert.deepEqual(rec(s).pending.map(p => p.ref).sort(), ['vd_1', 'vd_2'], 'neither write lost the other');
-  assert.equal(updates, 2);
+  assert.equal(updates, 4, 'two write-ahead entries and two retained local note signatures');
   assert.equal(overlapped, false, 'the second change started only after the first one finished');
 });
 

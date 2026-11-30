@@ -16,12 +16,35 @@ import {sign, verifyHex, noteMessage, publicKey, generateSecret as defaultGenera
 import {bytesToHex, hexToBytes, utf8} from './bytes.js';
 import {SignatureError, ValunError} from './errors.js';
 import * as nv from './novation.js';
-import {CONSIDERATION, GUARANTEE_BACKING_LEVELS, GUARANTEE_PROTOCOL_V3, NETWORK, NETWORKS, PROTOCOL, UNIT, amountText, networkOf, reasonProblem, sha256Hex, statement,
+import {CONSIDERATION, GUARANTEE_BACKING_LEVELS, GUARANTEE_PROTOCOL_V3, NETWORK, NETWORKS, PROTOCOL, UNIT, amountText, canonical, networkOf, reasonProblem, sha256Hex, statement,
   statements, suretyFeeAmount, suretyProblems, termsHash} from './protocol.js';
 import {get as pyGet, isDict, or, pyEq, repr, str, strip, truthy, cpSlice, cpLength} from './py.js';
 import {randomBytes as defaultRandomBytes} from './random.js';
 import * as records from './records.js';
 import * as ergo from './ergo.js';
+import {monitor as monitorOwnAnchors} from './anchor_monitor.js';
+
+/** Phase-one tab receipts acknowledge external satisfaction; they never retire tracker notes. */
+export const TAB_PROTOCOL = 'valun-tab-statement/1';
+export const TAB_RECEIPT_PROTOCOL = 'valun-tab-receipt/1';
+export const TAB_RAILS = Object.freeze(['lightning-regtest', 'lightning-signet', 'ergo-testnet', 'testnet-ack']);
+export const TAB_RECEIPT_STATEMENT_PREFIX = 'valun-pilot/tab-receipt/1\n';
+export const tabReceiptStatement = hash => `${TAB_RECEIPT_STATEMENT_PREFIX}${hash}`;
+const TAB_HEX64 = /^[0-9a-f]{64}$/;
+function checkedTab(data) {
+  try {
+    if (!isDict(data) || !isDict(data.statement) || data.statement.protocol !== TAB_PROTOCOL
+        || typeof data.statement_hash !== 'string' || !TAB_HEX64.test(data.statement_hash)
+        || sha256Hex(canonical(data.statement)) !== data.statement_hash) throw new Error();
+    return data;
+  } catch {
+    throw new ValunError('invalid_statement', 'the canonical tab statement does not match its statement_hash', undefined, {local: true});
+  }
+}
+const tabWho = who => {
+  if (typeof who !== 'string' || !who.trim()) throw new ValunError('invalid_field', 'with: a counterparty id or handle is required', undefined, {local: true});
+  return encodeURIComponent(who.trim());
+};
 
 const HOUR = 3600_000;
 const NOTE_CLOCK_TOLERANCE_MS = 10 * 60_000;
@@ -46,7 +69,7 @@ const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d
  */
 export const CORE_STATE_KEYS = Object.freeze(['issued', 'records', 'signed', 'novated_edges', 'transfer_attempts', 'approved_payments',
   'consent_policy', 'consent_loop', 'consents_last_run_ms', 'consent_log', 'pins', 'journal_seq', 'consents_last_safe_run_ms',
-  'consent_roles_declared', 'guarantee_honors', 'sandbox_tour_done', 'subrogations']);
+  'consent_roles_declared', 'guarantee_honors', 'sandbox_tour_done', 'subrogations', 'anchor_consents']);
 /** Timestamp residues (ts mod 1000) the v3 tracker keeps for other operations: an ordinary note never uses them. */
 export const RESERVED_MS_FROM = 995;
 /** Guarantees (servers listing guarantees/1; fix inbox #18): the terms protocol and the one kind of cover it has. */
@@ -140,7 +163,7 @@ export const VALUE_SAFE_HEADER_ROLES = Object.freeze(['setoff', 'creditor']);
 export const CONSENT_LOG_MAX = 100;
 /** What did not apply is dropped after 7 days (design 11). */
 export const RECORDS_KEEP_MS = 7 * 24 * 3600 * 1000;
-/** A confirmed (applied) state keeps its signature 30 days (design 11). */
+/** Older unanchored state history may expire after 30 days; latest confirmed and anchored signatures remain. */
 export const SIGNATURES_KEEP_MS = 30 * 24 * 3600 * 1000;
 /** What the owner can decide about a payment attempt (decision D-2 d). */
 export const ATTEMPT_OUTCOMES = Object.freeze(['not_applied', 'applied']);
@@ -1728,6 +1751,77 @@ export class Client {
   }
   ledger() { return this.request('GET', '/pilot/v1/ledger', undefined, {auth: false}); }
 
+  /** The bilateral tab, after independently checking SHA-256 of its canonical statement. */
+  async tab(who) {
+    return checkedTab(await this.request('GET', `/pilot/v1/tabs?with=${tabWho(who)}`));
+  }
+
+  /** Signed receipt history; these acknowledgments do not change the tracker residual. */
+  tabReceipts(who) { return this.request('GET', `/pilot/v1/tabs/receipts?with=${tabWho(who)}`); }
+
+  /** Sign the creditor's external satisfaction acknowledgment locally and record it without a tracker mutation. */
+  async recordTabReceipt(who, amount, rail, {statement: supplied = null, proof = {}, timestamp = null} = {}) {
+    const fail = (code, message) => { throw new ValunError(code, message, undefined, {local: true}); };
+    if (rail === 'bitcoin-mainnet' || rail === 'lightning-mainnet') fail('mainnet_rail_disabled', 'mainnet tab receipts are disabled');
+    tabWho(who);
+    if (!TAB_RAILS.includes(rail)) fail('invalid_field', 'rail must be an allowed test rail');
+    if (!Number.isSafeInteger(amount) || amount < 1) fail('invalid_field', 'amount must be a positive safe integer');
+    let envelope;
+    try {
+      envelope = supplied === null ? await this.tab(who) : isDict(supplied) && Object.hasOwn(supplied, 'statement') ? checkedTab(supplied)
+        : checkedTab({statement: supplied, statement_hash: sha256Hex(canonical(supplied))});
+      envelope = structuredClone(envelope);
+    } catch (e) {
+      if (e instanceof ValunError) throw e;
+      fail('invalid_statement', 'include a readable canonical tab statement');
+    }
+    const st = envelope.statement, r = st.residual;
+    if (!isDict(r) || this.participantId !== r.creditor_id
+        || (envelope.settleable_residual && envelope.settleable_residual.direction !== 'they_owe')) {
+      fail('wrong_creditor', 'only the creditor of a tab they owe may acknowledge satisfaction');
+    }
+    if (r.creditor_pubkey !== this.pubkey) fail('key_changed', 'the tab creditor key is not your current enrolled signing key');
+    const pins = pinsOf(this.state);
+    if (st.network !== this.network || (pins && (st.tracker_nft_id !== pins.tracker_nft_id || st.denomination !== pins.denomination))) {
+      fail('invalid_statement', 'the tab statement is not on your network, tracker and denomination');
+    }
+    const parties = [st.party_a, st.party_b];
+    const other = parties.find(p => isDict(p) && p.id !== this.participantId);
+    const want = who.trim().toLowerCase();
+    if (!other || ![other.id, other.handle].some(x => typeof x === 'string' && x.toLowerCase() === want)
+        || other.id !== r.issuer_id || !parties.some(p => isDict(p) && p.id === this.participantId && p.pubkey === this.pubkey)) {
+      fail('invalid_statement', 'the statement does not name this counterparty and your enrolled key');
+    }
+    const available = envelope.settleable_residual?.amount ?? r.amount;
+    if (!Number.isSafeInteger(available) || available < amount || !Number.isSafeInteger(r.amount) || r.amount < amount) {
+      fail('exceeds_settleable_residual', 'amount exceeds the unheld, unreceipted residual');
+    }
+    if (envelope.receipt_reconciliation_required === true) fail('receipt_reconciliation_required', 'earlier receipts require reconciliation before another acknowledgment');
+    try {
+      if (!isDict(proof)) throw new Error();
+      canonical(proof);
+      proof = structuredClone(proof);
+    } catch { fail('invalid_proof', 'proof must be a canonical JSON object'); }
+    if (Object.hasOwn(proof, 'payment_hash') || Object.hasOwn(proof, 'preimage')) {
+      if (typeof proof.payment_hash !== 'string' || !TAB_HEX64.test(proof.payment_hash)
+          || typeof proof.preimage !== 'string' || !TAB_HEX64.test(proof.preimage)) {
+        fail('invalid_proof', 'payment_hash and preimage must both be 64 lowercase hex characters');
+      }
+      if (sha256Hex(hexToBytes(proof.preimage)) !== proof.payment_hash) fail('invalid_preimage', 'sha256(preimage) does not match payment_hash');
+    }
+    const now = this.#now();
+    timestamp ??= new Date(now).toISOString();
+    const at = Date.parse(timestamp), asOf = Date.parse(st.as_of);
+    if (typeof timestamp !== 'string' || !Number.isFinite(at) || new Date(at).toISOString() !== timestamp || at > now
+        || !Number.isFinite(asOf) || new Date(asOf).toISOString() !== st.as_of || asOf > at) {
+      fail('invalid_statement', 'statement and receipt need canonical UTC timestamps no later than your clock');
+    }
+    const receipt = {protocol: TAB_RECEIPT_PROTOCOL, statement_hash: envelope.statement_hash, issuer_id: r.issuer_id,
+      creditor_id: r.creditor_id, amount, rail, proof, timestamp};
+    const receiptHash = sha256Hex(canonical(receipt));
+    return this.request('POST', '/pilot/v1/tabs/receipts', {statement: st, receipt, signature: this.#sign(tabReceiptStatement(receiptHash))});
+  }
+
   /** Record limits and goals the owner gave this agent; the server keeps them within the owner's mandate. */
   setLimits(body) { return this.request('PUT', '/pilot/v1/limits', body); }
 
@@ -2995,6 +3089,7 @@ export class Client {
    * answer (unreachable, 5xx): it stays pending, since the outcome is not known.
    */
   async #sendNote(dealId, pair, body, note) {
+    await this.#settle(state => records.noteSignature(recordsIn(state), pair, note.total, note.timestamp, dealId, note.signature));
     const forget = state => { records.removePending(recordsIn(state), pair, note.total, note.timestamp, dealId); };
     let r;
     try {
@@ -3323,6 +3418,7 @@ export class Client {
           await this.#settle(forget);
           const ex = isDict(e.extra) ? e.extra : {};
           const recorded = nv.shownId(pyGet(ex, 'transfer_id')) || nv.shownId(pyGet(ex, 'regenerated_as'));
+          if (!recorded) await this.#settle(state => Client.#endAnchorTransfer(state, a, 'refused'));
           if (e.code === 'transfer_stale' && recorded) {
             // The server recorded this transfer and the edges changed before it applied: never retried here. A transfer
             // made again is signed as a consent, under the quote approved now (processConsents).
@@ -3348,7 +3444,7 @@ export class Client {
       if (status === 'paid_by_transfer') {
         await this.#settle(state => guarded(nv.markPaid, state, a.deal_id, 'transfer', a.edge, a.total, a.timestamp));
       } else if (status === 'payment_due') {
-        await this.#settle(forget);
+        await this.#settle(state => { forget(state); Client.#endAnchorTransfer(state, a, 'refused'); });
       }
       return view;
     }
@@ -3360,6 +3456,14 @@ export class Client {
    * holds it) on my record of it. An id it already has is kept.
    */
   static #noteAttemptId(state, attempt, attemptId, key = 'attempt_id') {
+    if (key === 'attempt_id' && isDict(state.anchor_consents)) {
+      const oldId = `quote:${attempt.quote_digest}:${attempt.timestamp}`, packageRecord = state.anchor_consents[oldId];
+      if (isDict(packageRecord)) {
+        delete state.anchor_consents[oldId];
+        packageRecord.id = attemptId;
+        state.anchor_consents[attemptId] = packageRecord;
+      }
+    }
     const att = state.transfer_attempts;
     const lst = isDict(att) ? or(pyGet(att, attempt.deal_id), []) : [];
     for (const x of Array.isArray(lst) ? lst : []) {
@@ -3437,6 +3541,7 @@ export class Client {
       await this.#update(state => {
         for (const [a, [st, aid, at]] of marks(state)) {
           a.outcome = 'not_applied';
+          Client.#endAnchorTransfer(state, a, 'refused');
           a.server_ended = {state: serverWord(st), approval_id: aid, at: isoToMs(at) !== null ? at : null};
           records.removePending(recordsIn(state), a.edge, a.total, a.timestamp, dealId);
           found.push({route: a.route, edge: a.edge, total: a.total, timestamp: a.timestamp, server_ended: {...a.server_ended}});
@@ -3504,6 +3609,13 @@ export class Client {
       completion_signature: this.#sign(statements.complete(deal.terms_hash, deal.deliverable_sha256)),
       pay_signature: this.#sign(nv.payStatement(deal.deal_id, q)), signatures: {}};
     for (const [slot, m] of Object.entries(msgs)) body.signatures[slot] = this.#signBytes(m);
+    await this.#update(state => {
+      this.#rememberAnchorConsent(state, {kind: 'transfer', id: `quote:${q}:${tpl.timestamp}`, tracker_nft_id: tpl.tracker_nft_id,
+        denomination: tpl.denomination, edges: [
+          {...tpl.from_edge, edge: nv.edgeKey(issuerPk, this.pubkey), timestamp: tpl.timestamp},
+          {...tpl.to_edge, edge: nv.edgeKey(issuerPk, payee), timestamp: tpl.timestamp},
+        ]}, r.to_sign, body.signatures);
+    });
     return [r, body];
   }
 
@@ -3554,6 +3666,11 @@ export class Client {
    */
   async cancelTransfer(dealId) {
     const r = await this.request('POST', `/pilot/v1/deals/${seg(dealId)}/cancel-transfer`, {});
+    await this.#settle(state => {
+      for (const a of Array.isArray(state.transfer_attempts?.[dealId]) ? state.transfer_attempts[dealId] : []) {
+        if (isDict(a) && a.route === 'transfer') Client.#endAnchorTransfer(state, a, 'cancelled');
+      }
+    });
     if (isDict(r) && ['payment_due', 'delivered'].includes(pyGet(r, 'status'))) {
       await this.#settle(state => Client.#forgetTransfers(state, dealId));
     }
@@ -3864,7 +3981,8 @@ export class Client {
           if (rec.prior < 0) continue;
           lst.push(rec);
         }
-        if (outcome === 'applied' || pyGet(rec, 'outcome') !== 'applied') rec.outcome = outcome;   // evidence that it applied is kept
+        if (outcome === 'applied' || pyGet(rec, 'outcome') !== 'applied') rec.outcome = outcome;
+        if (rec.outcome === 'not_applied') Client.#endAnchorTransfer(state, rec, 'refused');   // evidence that it applied is kept
         if (sid && rec.route === 'transfer' && !truthy(pyGet(rec, 'attempt_id'))) rec.attempt_id = sid;
         rec.resolved_at = signedAt;
         out.push({...rec});
@@ -4075,7 +4193,10 @@ export class Client {
     for (const e of it.edges) if (mine.has(e.edge)) revisions[e.edge] = e.revision;
     // fix inbox #86: the records keep, with each new state written ahead, the signature made over it (before it is sent,
     // as the write-ahead itself), so they show the after-state this client signed whatever the answer
-    await this.#settle(state => Client.#keepSignatures(state, r.write_ahead.pending, sigs));
+    await this.#update(state => {
+      Client.#keepSignatures(state, r.write_ahead.pending, sigs);
+      this.#rememberAnchorConsent(state, it, r.to_sign, sigs);
+    });
     let ans;
     try {
       ans = await this.submitConsent(it.id, sigs, revisions);
@@ -4085,13 +4206,17 @@ export class Client {
       // (already_signed: another consent run sent them), when the entries are the states they sign, and stay (fix inbox
       // #86, review: two runs at once lost the signatures --mine proves a netted edge by)
       if (typeof e.status === 'number' && e.status >= 400 && e.status < 500 && e.code !== 'already_signed') {
-        await this.#settle(state => Client.#forgetPending(state, r.write_ahead.pending));
+        await this.#settle(state => {
+          Client.#forgetPending(state, r.write_ahead.pending);
+          if (isDict(state.anchor_consents)) delete state.anchor_consents[it.id];
+        });
       }
       const code = serverWord(e.code);
       return ['waiting', Client.#consentEntry(it, r, {error: code,
         reason: `the server did not take the signatures${said(code)}; tried again on a later run`})];
     }
     const answer = isDict(ans) ? serverWord(pyGet(ans, 'state')) : null;
+    if (NEVER_APPLIED_TRANSFER.includes(answer)) await this.#settle(state => { if (isDict(state.anchor_consents)) delete state.anchor_consents[it.id]; });
     const rejectedRaw = isDict(ans) && Array.isArray(pyGet(ans, 'rejected')) ? ans.rejected : [];
     const rejected = rejectedRaw.filter(isDict).map(x => ({
       slot: typeof pyGet(x, 'slot') === 'string' && Object.hasOwn(sigs, x.slot) ? x.slot : null, code: serverWord(pyGet(x, 'code')),
@@ -4110,6 +4235,7 @@ export class Client {
       await this.#settle(st => guarded(nv.markSubrogated, st, sw.call_id, it.id));
     }
     if (rejected.length) {
+      await this.#settle(state => { if (isDict(state.anchor_consents)) delete state.anchor_consents[it.id]; });
       return ['waiting', Client.#consentEntry(it, r, {code: 'stale_revision', state: answer, rejected,
         reason: 'an edge was regenerated while you signed; it is signed again on a later run'})];
     }
@@ -4187,6 +4313,13 @@ export class Client {
    * server_ended). Written only when this profile records such an attempt and the answer names it.
    */
   async #subrogationsResolved(data) {
+    const resolutions = isDict(data) && Array.isArray(data.recently_resolved) ? data.recently_resolved : [];
+    if (isDict(this.state.anchor_consents) && resolutions.length) await this.#settle(state => {
+      for (const x of resolutions) for (const c of Object.values(state.anchor_consents ?? {})) {
+        if (isDict(x) && isDict(c) && c.kind === x.kind && c.id === x.id && NEVER_APPLIED_TRANSFER.includes(x.state)) delete state.anchor_consents[c.id];
+      }
+    });
+
     const subs = this.state[nv.SUBROGATIONS_KEY];
     const resolved = isDict(data) ? pyGet(data, 'recently_resolved') : null;
     if (!(isDict(subs) && Object.keys(subs).length && Array.isArray(resolved))) return;
@@ -4242,6 +4375,133 @@ export class Client {
   static #forgetPending(state, pending) {
     const recs = recordsIn(state);
     for (const p of pending) records.removePending(recs, p.pair, p.total, p.timestamp, p.ref);
+  }
+
+  static #endAnchorTransfer(state, attempt, status) {
+    for (const [key, c] of Object.entries(isDict(state.anchor_consents) ? state.anchor_consents : {})) {
+      if (isDict(c) && c.kind === 'transfer' && Array.isArray(c.edges) && c.edges.some(e =>
+        nv.edgeKey(e.issuer_pubkey, e.recipient_pubkey) === attempt.edge && e.total === attempt.total && e.timestamp === attempt.timestamp)) delete state.anchor_consents[key];
+    }
+  }
+
+  /** Retain the locally checked package and this key's signatures before submitting a consent. */
+  #rememberAnchorConsent(state, item, toSign, signatures) {
+    if (!Array.isArray(item.edges) || item.edges.length < 2) return;
+    const edges = item.edges.map(e => {
+      const [issuer_pubkey, recipient_pubkey] = nv.parseEdge(e.edge) ?? [];
+      return {issuer_pubkey, recipient_pubkey, denomination: item.denomination, before_total: e.before?.total ?? 0,
+        total: e.new_total, timestamp: e.timestamp};
+    });
+    const previous = isDict(state.anchor_consents?.[item.id]) ? state.anchor_consents[item.id] : {};
+    const prev = JSON.stringify(previous.edges) === JSON.stringify(edges) ? previous : {};
+    dictIn(state, 'anchor_consents')[item.id] = {kind: item.kind, id: item.id, edges, signer_pubkey: this.pubkey,
+      tracker_nft_id: item.tracker_nft_id, denomination: item.denomination,
+      before_states: item.edges.map(e => structuredClone(e.before ?? null)),
+      to_sign: [...new Map([...(prev.to_sign ?? []), ...structuredClone(toSign)].map(x => [x[0], x])).values()],
+      signatures: {...(prev.signatures ?? {}), ...signatures}};
+  }
+
+  /** Compare verified local records with independently supplied anchored snapshots; never fetch a snapshot. */
+  async monitorAnchors(snapshots, {nowMs = null, anchoring = null} = {}) {
+    const past = this.state.past_pubkeys === undefined ? [] : this.state.past_pubkeys;
+    const keyRecords = [this.pubkey, this.state.pubkey, ...(Array.isArray(past) ? past.map(k => typeof k === 'string' ? k : k?.pubkey) : [])];
+    const keys = keyRecords.filter(k => typeof k === 'string');
+    let pins = pinsOf(this.state);
+    if (pins && (typeof pins.tracker_nft_id !== 'string' || !/^[0-9a-f]{64}$/.test(pins.tracker_nft_id)
+        || typeof pins.denomination !== 'string' || !/^(erg|token:[0-9a-f]{64})$/.test(pins.denomination))) pins = null;
+    const mine = new Set(keys), states = [], consents = [], unreadable = [], incomingPending = [];
+    const bad = (cause, message, edge = undefined) => unreadable.push({alarm: 'unknown', cause, message, ...(edge ? {edge} : {})});
+    const take = (pair, state, kind = 'confirmed') => {
+      const parsed = nv.parseEdge(pair);
+      if (!parsed || !isDict(state)) { bad('record_unreadable', 'a local edge state could not be read'); return; }
+      const [issuer_pubkey, recipient_pubkey] = parsed;
+      if (!mine.has(issuer_pubkey) && !mine.has(recipient_pubkey)) return;
+      const edge = {issuer_pubkey, recipient_pubkey, denomination: pins?.denomination ?? 'erg'};
+      if (state.signature === undefined || state.signature === null || state.signature === '') {
+        if (kind === 'history') states.push({...edge, total: state.total, timestamp: state.timestamp, signature: null, ...(state.anchored ? {anchored: state.anchored} : {})});
+        else bad('signature_missing', 'a retained local state has no issuer signature', edge);
+        return;
+      }
+      if (!pins || !verifyNote(issuer_pubkey, recipient_pubkey, state.total, state.timestamp, state.signature, pins.tracker_nft_id, pins.denomination)) {
+        bad('record_unverified', 'a local edge state does not verify as its issuer signature on the pinned tracker and unit', edge);
+        return;
+      }
+      states.push({...edge, total: state.total, timestamp: state.timestamp, signature: state.signature, ...(state.anchored ? {anchored: state.anchored} : {})});
+    };
+    if (!Array.isArray(past) || keyRecords.some(k => !isPubkey(k))) bad('record_unreadable', 'a current or historical profile key cannot be read: some edges may be missing');
+    if (!pins) bad('pins_missing', 'there is no locally pinned tracker and denomination for verifying the records');
+    if (this.state.records !== undefined && !isDict(this.state.records)) bad('record_unreadable', 'local records must be an object');
+    for (const [pair, rec] of Object.entries(isDict(this.state.records) ? this.state.records : {})) {
+      if (pair === nv.PAID_DEALS_KEY) continue;
+      if (!nv.parseEdge(pair) || !isDict(rec)) { bad('record_unreadable', 'a local edge record must name a valid edge and be an object'); continue; }
+      if (rec.confirmed) take(pair, rec.confirmed);
+      if (rec.history !== undefined && !Array.isArray(rec.history)) bad('record_unreadable', 'edge history must be an array');
+      for (const st of Array.isArray(rec.history) ? rec.history : []) take(pair, st, 'history');
+      if (rec.pending !== undefined && !Array.isArray(rec.pending)) bad('record_unreadable', 'pending edge states must be an array');
+      for (const st of Array.isArray(rec.pending) ? rec.pending : []) {
+        if (!isDict(st)) { bad('record_unreadable', 'a pending edge state must be an object'); continue; }
+        // Incoming pending signatures are this creditor's consent, never evidence of the issuer's state.
+        if (pair.startsWith(`${this.pubkey}>`) || keys.some(k => pair.startsWith(`${k}>`))) {
+          take(pair, st);
+        } else if (isDict(st)) {
+          const parsed = nv.parseEdge(pair);
+          if (parsed && pins && verifyNote(parsed[0], parsed[1], st.total, st.timestamp, st.signature, pins.tracker_nft_id, pins.denomination)) take(pair, st);
+          else incomingPending.push({pair, state: st});
+        } else bad('record_unreadable', 'a pending edge state must be an object');
+      }
+    }
+    if (this.state.anchor_consents !== undefined && !isDict(this.state.anchor_consents)) bad('consent_unreadable', 'local anchor consents must be an object');
+    for (const c of Object.values(isDict(this.state.anchor_consents) ? this.state.anchor_consents : {})) {
+      if (isDict(c) && NEVER_APPLIED_TRANSFER.includes(c.status)) continue;
+      try {
+        if (!pins || !isDict(c) || !mine.has(c.signer_pubkey) || c.tracker_nft_id !== pins.tracker_nft_id || c.denomination !== pins.denomination
+            || !Array.isArray(c.edges) || !Array.isArray(c.to_sign) || !c.to_sign.length || !isDict(c.signatures)) throw new Error();
+        if (!Array.isArray(c.before_states) || c.before_states.length !== c.edges.length) throw new Error();
+        for (const x of c.to_sign) {
+          if (x[0] !== nv.slotKey(nv.edgeKey(x[1], x[2]), x.length === 6 ? 'prior' : 'new')) throw new Error();
+        }
+        const messages = nv.slotMessages(c.to_sign, pins.tracker_nft_id, pins.denomination);
+        if (!Object.entries(messages).every(([slot, msg]) => verifyHex(c.signatures[slot], msg, c.signer_pubkey))) throw new Error();
+        for (const [i, e] of c.edges.entries()) {
+          if (e.denomination !== pins.denomination) throw new Error();
+          const pair = nv.edgeKey(e.issuer_pubkey, e.recipient_pubkey), before = c.before_states[i];
+          if (before === null ? e.before_total !== 0 : !isDict(before) || before.total !== e.before_total
+              || !verifyNote(e.issuer_pubkey, e.recipient_pubkey, before.total, before.timestamp, before.signature, pins.tracker_nft_id, pins.denomination)) throw new Error();
+          {
+            if (!c.to_sign.some(x => x[0] === nv.slotKey(pair, 'new') && x[1] === e.issuer_pubkey && x[2] === e.recipient_pubkey
+                && x[3] === e.total && x[4] === e.timestamp)) throw new Error();
+          }
+        }
+        consents.push(c);
+      } catch { bad('consent_unverified', 'a retained consent package does not verify as a locally signed package'); }
+    }
+    for (const {pair, state} of incomingPending) {
+      if (!consents.some(c => c.edges.some(e => nv.edgeKey(e.issuer_pubkey, e.recipient_pubkey) === pair && e.denomination === pins?.denomination
+          && e.total === state.total && e.timestamp === state.timestamp))) bad('consent_unreadable', 'an incoming pending state has no verified local signed consent package');
+    }
+    const result = monitorOwnAnchors({keys: [...mine], snapshots, states, consents, now_ms: nowMs ?? this.#now(), anchoring});
+    result.alarms.push(...unreadable);
+    if (unreadable.length) result.ok = false;
+    if (result.snapshots.latest) {
+      const latest = result.snapshots.latest;
+      await this.#update(state => {
+        for (const e of result.edges) {
+          if (!['anchored', 'not_yet_anchored'].includes(e.status)) continue;
+          const pair = nv.edgeKey(e.edge.issuer_pubkey, e.edge.recipient_pubkey), rec = state.records?.[pair];
+          if (!isDict(rec)) continue;
+          const held = [rec.confirmed, ...(Array.isArray(rec.history) ? rec.history : []), ...(Array.isArray(rec.pending) ? rec.pending : [])].filter(isDict);
+          const floor = Math.max(-1, ...held.filter(st => st.anchored?.height <= latest.height).map(st => st.timestamp));
+          const match = states.filter(st => st.issuer_pubkey === e.edge.issuer_pubkey && st.recipient_pubkey === e.edge.recipient_pubkey
+            && String(st.total) === e.anchored_total && st.timestamp >= floor).sort((a, b) => a.timestamp - b.timestamp)[0];
+          if (!match) continue;
+          // Recheck identity after acquiring the store lock; another process may have advanced the record.
+          for (const st of held) if (st.total === match.total && st.timestamp === match.timestamp && st.signature === match.signature) {
+            if (!st.anchored || st.anchored.height <= latest.height) st.anchored = {...latest};
+          }
+        }
+      });
+    }
+    return result;
   }
 
   /**
@@ -4464,7 +4724,8 @@ export class Client {
   /**
    * Drop what can no longer matter (design 11), RECORDS_KEEP_MS after it: see syncEdges(). `current` holds the verified
    * current state of each edge just read; an edge it does not list, that is not in `doubtful` and that my records hold no
-   * state of does not exist. A confirmed state drops its signature SIGNATURES_KEEP_MS after its timestamp. Returns
+   * state of does not exist. Superseded unanchored history expires after SIGNATURES_KEEP_MS; latest confirmed and
+   * anchored state signatures are retained. Returns
    * {signed, pending, attempts, signatures}: how many entries (signatures) were dropped.
    */
   static #prune(state, nowMs, current, doubtful = new Set()) {
@@ -4496,16 +4757,16 @@ export class Client {
       if (pair === nv.PAID_DEALS_KEY || !isDict(e) || !Array.isArray(e.pending)) continue;
       const st = readBack(pair);
       if (st === null) continue;
-      const keep = e.pending.filter(p => !(isDict(p) && natural(pyGet(p, 'timestamp')) && EXPIRING_MS.includes(p.timestamp % 1000)
+      const keep = e.pending.filter(p => !(isDict(p) && !p.anchored && natural(pyGet(p, 'timestamp')) && EXPIRING_MS.includes(p.timestamp % 1000)
         && p.timestamp < horizon && p.timestamp > st.timestamp));
       n.pending += e.pending.length - keep.length;
       e.pending = keep;
     }
     const sigHorizon = nowMs - SIGNATURES_KEEP_MS;
     for (const [pair, e] of Object.entries(recs)) {
-      const conf = pair !== nv.PAID_DEALS_KEY && isDict(e) ? pyGet(e, 'confirmed') : null;
-      if (isDict(conf) && natural(pyGet(conf, 'timestamp')) && conf.timestamp < sigHorizon && Object.hasOwn(conf, 'signature')) {
-        delete conf.signature;                    // applied long ago: its total and timestamp are what is still used
+      if (pair === nv.PAID_DEALS_KEY || !isDict(e) || !Array.isArray(e.history)) continue;
+      for (const st of e.history) if (isDict(st) && natural(st.timestamp) && st.timestamp < sigHorizon && !st.anchored && Object.hasOwn(st, 'signature')) {
+        delete st.signature;
         n.signatures++;
       }
     }

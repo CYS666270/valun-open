@@ -17,10 +17,10 @@ const same = (got, want, what) => {
 };
 
 /**
- * The answers of the routes that show edge states (with their issuers' signatures), and only those: GET /edges, a bound
- * credit-note template (the prior state of my edge) and a transfer template (the state of the note I pay with).
+ * The answers that show retained issuer signatures: GET /edges; prior states in GET /consents; the note receipt in
+ * GET /deals/{id}; a bound credit-note template's prior state; and a transfer template's held note.
  */
-const EDGE_STATE_ROUTE = /^GET \/pilot\/v1\/(edges(\?|$)|deals\/[^/?]+\/(credit-note-template|transfer-template)(\?|$))/;
+const EDGE_STATE_ROUTE = /^GET \/pilot\/v1\/(edges(\?|$)|consents(\?|$)|deals\/[^/?]+($|\/(credit-note-template|transfer-template)(\?|$)))/;
 const edgeRoutes = routes => Object.entries(routes ?? {}).filter(([k]) => EDGE_STATE_ROUTE.test(k)).map(([, v]) => v);
 
 test(`agent tools: ${FIX.scenarios.length} scenarios give the Python reference's results, requests, signatures and approval texts`, async t => {
