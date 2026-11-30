@@ -55,8 +55,9 @@ from . import receipts as vr
 from . import records
 from . import schemas
 from .agent import ValunAgent, error_payload
-from .home import (APPROVAL_MODES, DEFAULT_SERVER, access_of, folder_denied, folder_fix, home_dir, new_file_refused,
-                   open_error, open_new_private, permission_problem, profile_path, take_back, take_back_folder, who_else)
+from .home import (APPROVAL_MODES, DEFAULT_SERVER, access_of, folder_denied, folder_fix, folder_problem, home_dir,
+                   new_file_refused, no_permissions_drive, open_error, open_new_private, permission_problem,
+                   profile_path, take_back, take_back_folder, to_ntfs_words, who_else)
 from .mcp_server import APPROVAL_TEXT, approval_cancelled, not_joined
 from .ai_seller import SERVICE_SPECS
 
@@ -192,12 +193,13 @@ def _unreadable_text(args, e):
                 'be read: an elevated run (Run as administrator) or another account made that folder, and only that one '
                 "can open it now. Nothing was signed, and the profiles in it, with their agents' keys, are not lost: "
                 'never join again for this (a join could not save its key there). From an elevated shell, give the '
-                f'folder and its files back to this user: {take_back_folder(folder)}; or go on running valun elevated.')
+                f'folder and its files back to this user: {_shown_commands(take_back_folder(folder))}; or go on '
+                'running valun elevated.')
     if os.name == 'nt' and access_of(e.path)['state'] == 'denied':
         return (f'The profile {e.path} cannot be read by this user ({e.why}): an elevated run (Run as administrator) or '
                 "another account made it, and only that one can open it now. Nothing was signed, and the agent's key in "
                 f'it is not lost: never join again for this. From an elevated shell, give it back to this user: '
-                f'{take_back(e.path)}; or go on running valun elevated.')
+                f'{_shown_commands(take_back(e.path))}; or go on running valun elevated.')
     return (f'The profile {e.path} cannot be read ({e.why}). Nothing was signed. Restore it from a backup, or move '
             f'it aside and join again in a new profile (`{_valun()} --profile NAME join --sandbox ...`): this profile '
             "held its agent's key, which only that file or a backup of it has.")
@@ -463,7 +465,9 @@ def _not_private_note(path):
     a = access_of(path)
     if a['state'] == 'ok' and not (a['others'] or a['owner']):
         return ''
-    who = (f'it can also be opened by {who_else(a)}' if a['state'] == 'ok' else 'this drive keeps no permissions for it'
+    drive = no_permissions_drive(path) if a['state'] == 'ok' else None
+    who = (f'it is on {drive}, where anyone who can use this computer can open it' if drive else
+           f'it can also be opened by {who_else(a)}' if a['state'] == 'ok' else 'this drive keeps no permissions for it'
            if a['state'] == 'no_acl' else 'its permissions could not be read')
     return f' Windows could not make that file private ({who}), so move it somewhere only you can open.'
 
@@ -2046,12 +2050,18 @@ def cmd_doctor(args):
     except ProfileUnreadable as e:
         store, unreadable = None, e
         problems.append(_unreadable_text(args, e))
-    perm = permission_problem(path)
+    perm = permission_problem(path, shown=_shown_commands)
     if perm and not (store is None and _access_denied(path)):     # an unreadable profile's own line says that already
         problems.append(perm)
     elif not perm and getattr(unreadable, 'kind', None) != 'folder_denied':     # its line names the folder already
         bad, words = _permissions_line(path)
         (problems if bad else ok).append(words)
+    # The profiles folder too, with a profile in it, private or not (fix inbox #159); a profile not there yet has its
+    # folder read by _permissions_line, and one whose folder this user may not open is named by its own line.
+    if getattr(unreadable, 'kind', None) != 'folder_denied':
+        shared = folder_problem(path, shown=_shown_commands)
+        if shared:
+            problems.append(shared)
     token_file = store.state.get(OWNER_TOKEN_FILE) if store is not None else None
     token_line = _token_file_line(token_file) if isinstance(token_file, str) and token_file else None
     if token_line:
@@ -2168,9 +2178,10 @@ def _access_denied(path):
 def _permissions_line(path):
     """doctor's line for the profile file's permissions where permission_problem names no problem: (a problem?, its
     words). A file that is not there yet is never called private (the RC's review, windows-acl W4, regressions
-    R2-OTHER-8): its folder is read instead, which may let others replace the file valun writes there. A drive that
-    keeps no permissions is not checked (WSL's share; FAT32 and exFAT let everyone in, and permission_problem names
-    them)."""
+    R2-OTHER-8): its folder is read instead, which may let others replace the file valun writes there; on a drive that
+    keeps no permissions (FAT32, exFAT) no command makes it private, and that is said instead (fix inbox #159). A file
+    on a drive that keeps no permissions is not checked here: WSL's share, which is as private as its own permissions
+    make it (FAT32 and exFAT let everyone in, and permission_problem names them)."""
     folder = os.path.dirname(os.path.abspath(path))
     if not os.path.exists(path):
         a = access_of(folder) if os.name == 'nt' else None
@@ -2180,9 +2191,14 @@ def _permissions_line(path):
         refused = _folder_refusal(path)
         if refused:                     # never "lets in only you" for a folder a join cannot save in (WINACL-R4-5)
             return (True, f'No profile file yet, and {refused}')
+        drive = no_permissions_drive(folder) if a is not None and a['state'] == 'ok' else None
+        if drive:
+            return (True, f'No profile file yet, and its folder {folder} is on {drive}, where anyone who can use this '
+                          "computer can open any file, so the profile valun writes there, with your agent's key, would "
+                          f'not be private, and no command can make it so there. Before you join, {to_ntfs_words()}.')
         if a is not None and a['state'] == 'ok' and (a['others'] or a['owner']):
             return (True, f'No profile file yet, and its folder {folder} also lets in {who_else(a)}, who could replace the '
-                          f'profile valun writes there. Fix: `{folder_fix(folder, a)}`.')
+                          f'profile valun writes there. Fix: {_shown_commands(folder_fix(folder, a))}.')
         return (False, 'Profile file permissions: no profile file yet' + (
             f' (its folder {folder} lets in only you, SYSTEM and Administrators)' if a is not None and a['state'] == 'ok'
             else ''))
@@ -2204,11 +2220,15 @@ def _folder_refusal(path):
     why = new_file_refused(folder) if os.path.isdir(folder) else None
     if why is None:
         return None
-    if os.name == 'nt':
-        a = access_of(folder)
-        fix = (f'Fix, from an elevated shell (another account owns it): {take_back_folder(folder)}'
+    a = access_of(folder) if os.name == 'nt' else None
+    drive = no_permissions_drive(folder) if a is not None and a['state'] == 'ok' else None
+    if drive:                           # no command makes it private there (fix inbox #159)
+        fix = (f'It is on {drive}, so a profile there would not be private either. Instead, {to_ntfs_words()} (one '
+               'you can write)')
+    elif a is not None:
+        fix = (f'Fix, from an elevated shell (another account owns it): {_shown_commands(take_back_folder(folder))}'
                if a['state'] == 'ok' and a['owner'] else
-               f'Fix: `{folder_fix(folder, a if a["state"] == "ok" else None)}`')
+               f'Fix: {_shown_commands(folder_fix(folder, a if a["state"] == "ok" else None))}')
         fix += (" (if Windows Security's Controlled folder access protects it, allow valun there instead, or point "
                 'VALUN_HOME at another folder)')
     else:
@@ -2231,11 +2251,13 @@ def _token_file_line(path):
     a = access_of(path)
     if a['state'] == 'denied':
         return (f'This user may not read the permissions of your owner token file {shown} (access denied): an elevated '
-                f'run made it. From an elevated shell: {take_back(path)}; or move the token into your password manager '
-                'and delete the file.')
+                f'run made it. From an elevated shell: {_shown_commands(take_back(path))}; or move the token into your '
+                'password manager and delete the file.')
     if a['state'] == 'ok' and (a['others'] or a['owner']):
-        return (f'Your owner token file {shown} can also be opened by {who_else(a)}: move the token into your password '
-                'manager and delete the file.')
+        drive = no_permissions_drive(path)
+        who = (f'is on {drive}, where anyone who can use this computer can open it' if drive else
+               f'can also be opened by {who_else(a)}')
+        return f'Your owner token file {shown} {who}: move the token into your password manager and delete the file.'
     return None
 
 
@@ -4185,6 +4207,23 @@ def _stdout_encodes(s):
     except LookupError:
         return True
     return True
+
+
+def _shown_commands(commands):
+    """The icacls and takeown commands doctor prints for a path (home's folder_fix, file_fix, take_back and
+    take_back_folder: each between backquotes) as they are where stdout can write every character of them
+    (_stdout_encodes, as join's printed commands are checked: _faithful), else words that say how to see them (fix
+    inbox #159). On a stdout that is not a console (a pipe, a file, an agent) Windows writes the ANSI code page, cp1252
+    say, and a path outside it would be printed with \\u escapes (_printable_streams), which name no file to icacls or
+    takeown. A console window shows every character, and PYTHONUTF8=1 makes that output UTF-8."""
+    if _stdout_encodes(commands):
+        return commands
+    one = commands.count('`') <= 2
+    enc = getattr(sys.stdout, 'encoding', None) or 'its encoding'
+    return (f"{'its command is' if one else 'its commands are'} not shown here: {'it names' if one else 'they name'} a "
+            f'path that this output ({enc}) can write only with escapes, which no shell reads back. Run this again in '
+            'a console window, with no pipe or redirection, or with UTF-8 output (`$env:PYTHONUTF8=1` in PowerShell, '
+            f"`set PYTHONUTF8=1` in cmd) to see {'it' if one else 'them'}")
 
 
 class _CommandParser(argparse.ArgumentParser):

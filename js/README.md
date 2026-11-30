@@ -45,8 +45,9 @@ That has not been checked for any deployment.
 import {Client} from '@fitzdoud/valun';
 import {FileStore} from '@fitzdoud/valun/file-store';
 
-// One private file per identity: settings, the agent's key, its agent token, its record of notes issued.
-// The layout is the Python client's, so either client can use the same file.
+// One file per identity: settings, the agent's key, its agent token, its record of notes issued. Owner-only on
+// POSIX; on Windows as private as its folder (see Stores). The layout is the Python client's, so either client can
+// use the same file.
 const client = new Client({store: new FileStore('.valun/agent.json'), server: 'https://your-valun-server'});
 
 // 1. The HUMAN owner joins with an invite. The response holds the owner token and the enrollment code. Both are
@@ -120,22 +121,33 @@ whatever they say later), a dispatcher an application set with `setGlobalDispatc
 on this machine directly as the Python client does. It judges from that dispatcher instead: where Node's environment
 proxy would carry a token over plain http, the request is refused, and naming the server in `NO_PROXY` as its URL does
 (`127.0.0.1`, `localhost`, or `[::1]` with its brackets) sends it directly (an entry that starts with `*` counts only
-as `*` alone or as `*.` and a domain); any other dispatcher than Node's own `Agent`, an `Agent` composed with
-interceptors (`compose()`) included, may proxy everything, so there a token goes over plain http only with
-`VALUN_ALLOW_PLAIN_HTTP=1`, or through a `fetch` of yours that reaches the server directly. Over https, while Node
-checks no certificate (`NODE_TLS_REJECT_UNAUTHORIZED=0`, or a global dispatcher made with
-`connect: {rejectUnauthorized: false}` or `tls: {rejectUnauthorized: false}`), nothing that carries a token, nor a
-join or an enrollment, is sent (`tls_unverified`): give Node the certificate authority it lacks with
-`NODE_EXTRA_CA_CERTS` instead. A dispatcher's other TLS settings (a `connect` function of its own, say, those of a
-dispatcher its interceptors send through, or of the one a `Dispatcher1Wrapper` set as the global dispatcher itself
-sends through) apply as they are. A `fetch` you pass in `options.fetch` keeps its own proxy and TLS settings, which
-this client cannot see: it sends through it as asked (Node's own fetch passed there is judged as above). A
-`globalThis.fetch` that is not Node's own, one an application or a library put in its place (a wrapper that passes a
-dispatcher of its own, say), or the fetch of Deno, Bun or a browser, is not judged by Node's dispatcher, which it need
-not use: a token goes over plain http to a server on this machine through it only with `VALUN_ALLOW_PLAIN_HTTP=1`, and
-since its own TLS settings are unknown to this client, over https only what holds for every fetch in the process is
-judged (`NODE_TLS_REJECT_UNAUTHORIZED=0`, a global dispatcher that checks no certificate). An application that routes
-fetch elsewhere should pass that fetch as `options.fetch`.
+as `*` alone or as `*.` and a domain). An `EnvHttpProxyAgent` made with a `noProxy` of its own reads that instead of
+`NO_PROXY`, and keeps it out of sight: this client asks such an agent which of its two agents it would hand the
+request to (a stand-in for each, for that one call, which sends nothing), and where `NO_PROXY` names the server but
+the agent would proxy it, nothing is sent; name the server in that agent's `noProxy` too. Any other dispatcher than
+Node's own `Agent` may proxy everything: an `Agent` composed with interceptors (`compose()`), an `Agent` made with
+interceptors that its undici runs (undici 5 and 6, Node 18 to 22; undici 7 and 8 keep that option but never run it)
+or with a factory of its own, and an `EnvHttpProxyAgent` whose direct `Agent` is made so, included. There a token goes
+over plain http only with `VALUN_ALLOW_PLAIN_HTTP=1`, or through a `fetch` of yours that reaches the server directly.
+Over https, while Node checks no certificate (`NODE_TLS_REJECT_UNAUTHORIZED=0`, or a global dispatcher made with
+`connect: {rejectUnauthorized: false}` or `tls: {rejectUnauthorized: false}`, or one that holds such an `Agent` where
+this client can read it: in a wrapper's own `dispatcher` or `agent` field, or composed with `compose()` on undici 7 and
+later), nothing that carries a token, nor a join or an enrollment, is sent (`tls_unverified`): give Node the
+certificate authority it lacks with `NODE_EXTRA_CA_CERTS` instead. Other TLS settings cannot be read, and apply as
+they are, unverified ones too: not a `Pool`, a `Client` or a `BalancedPool`'s, which undici keeps inside their connect
+function; nor those of the agent a `RetryAgent`, undici 6's `compose()` or a `Dispatcher1Wrapper` set as the global
+dispatcher itself holds (in a private field); nor those of the dispatchers an `Agent`'s own factory makes, of a
+`connect` function of its own, or of a dispatcher its interceptors send through. Do not give Node's fetch such a
+dispatcher made with `rejectUnauthorized: false`. A `fetch` you pass in `options.fetch` keeps its own proxy and TLS
+settings, which this client cannot see: it sends through it as asked (Node's own fetch passed there is judged as
+above). A `fetch` wrapper that sends through an `Agent` of its own, kept out of sight, cannot be inspected by this
+client, in `options.fetch` or in place of `globalThis.fetch`. A `globalThis.fetch` that is not Node's own, one an
+application or a library put in its place (a wrapper that passes a dispatcher of its own, say), or the fetch of Deno,
+Bun or a browser, is not judged by Node's dispatcher, which it need not use: a token goes over plain http to a server
+on this machine through it only with `VALUN_ALLOW_PLAIN_HTTP=1`, and since its own TLS settings are unknown to this
+client, over https only what holds for every fetch in the process is judged (`NODE_TLS_REJECT_UNAUTHORIZED=0`, a
+global dispatcher that checks no certificate). An application that routes fetch elsewhere should pass that fetch as
+`options.fetch`.
 
 Lower level: `canonical`, `termsHash`, `sha256Hex`, `statement`, `statements.*` (each act's exact statement text),
 `basis.sign / verify / verifyHex / publicKey / generateSecret / noteMessage / debtKey`, `blake2b`, `blake2b256`, `sha256`,
@@ -148,10 +160,15 @@ characters as `\u{XXXX}` markers, for display to a person or model; never sign i
 A store is `{state, secret(), token(), save(), saveCredentials(secretHex, token)}`. `state` is a plain non-secret
 object. `secret()` and `token()` are synchronous. `save()` and `saveCredentials()` may return a Promise.
 `MemoryStore` keeps the key and token in private class fields, which no enumeration, `JSON.stringify` or
-`util.inspect` reaches. `FileStore` (Node) reads and writes the Python client's file layout. Each write goes to a
-fresh temporary file opened with `O_EXCL` and mode `0600`, which is then renamed over the state file. A new folder is
-created `0700`. On load, a file that others can read is tightened to `0600` (POSIX). A corrupt file is refused
-without quoting it in the error.
+`util.inspect` reaches. `FileStore` (Node) reads and writes the Python client's file layout. On POSIX (Linux and
+macOS) each write goes to a fresh temporary file opened with `O_EXCL` and mode `0600`, which is then renamed over the
+state file; a new folder is created `0700`, and on load a file that others can read is tightened to `0600`. On
+Windows Node ignores a file's mode, so `FileStore`'s files, the profile with the agent's key and token among them, and
+the folders it makes take the permissions of the folder they are in: keep them in a folder only you can open (under
+your own `%APPDATA%`, say). Unlike this client, the Python client and CLI make each profile owner-only there (on
+NTFS): an access list that lets in only you, SYSTEM and Administrators, set as the file is made; and for a profile in
+a folder that lets others in, `valun doctor` names whoever else the folder lets in, with the command that closes it.
+A corrupt file is refused without quoting it in the error.
 
 A store may also have `update(fn)` (and `reload()`); the client then makes every change to its records through it.
 `FileStore.update(fn)` uses the Python FileStore's lock protocol on the same files: an `O_EXCL` lock file
