@@ -15,6 +15,9 @@ Writes next to this file:
                        and the exact messages it signed; since 0.4 also client_scenarios: Client methods of circulating
                        credit the tools do not reach (sync_edges, payment attempts and their resolution, cancel_transfer,
                        process_consents, pay_by_transfer retries), recorded the same way
+  mandate-parity-python.json  records.verify_mandate_offline's whole report (and verify_mandate_answer's) on several
+                       hundred mutated valun-mandate/1 envelopes, objects and JSON text, for verifyMandateOffline to match
+                       word for word (Bounty #3, Drop 1: the two clients used to word a failed check's detail differently)
 Each file records the SHA-256 (with LF line endings) of every valun.* module the generator imported (so mcp_server.py,
 records.py and any module the agent comes to depend on are covered); the JS tests compare them with python/src when it
 is present, so a change to the Python reference shows up until the fixtures are generated again.
@@ -68,9 +71,9 @@ def source_hashes():
     return out
 
 
-def write(name, data):
+def write(name, data, ensure_ascii=False):
     with open(os.path.join(HERE, name), 'w', encoding='utf-8', newline='\n') as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
+        json.dump(data, f, ensure_ascii=ensure_ascii, indent=1)
         f.write('\n')
     print('wrote', name)
 
@@ -4148,6 +4151,277 @@ def honor_receipt_cases():
     return {'no_honor': vr.NOTE_RECEIPT_NO_HONOR, 'cases': out}
 
 
+# ---------- valun-mandate/1: verify_mandate_offline's report, word for word (Bounty #3, Drop 1) ----------
+MANDATE_NOW_MS = 1796083200000                       # 2026-12-01T00:00:00.000Z: inside both mandates' validity
+MANDATE_VALUES = [None, True, 0, 1.5, 2 ** 53, '', 'x', [], {}]     # each replaces every field in turn
+
+
+def _mandate_paths(value, path=()):
+    """Every path below the root of a JSON value, depth first, in key order."""
+    items = value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ()
+    for k, v in items:
+        yield path + (k,)
+        yield from _mandate_paths(v, path + (k,))
+
+
+def _mandate_edited(base, edits):
+    """A copy of `base` with the edits applied in order (note_receipt_cases' form: {path, value} or {path, delete})."""
+    value = json.loads(json.dumps(base))
+    for edit in edits:
+        target = value
+        for step in edit['path'][:-1]:
+            target = target[step]
+        if edit.get('delete'):
+            del target[edit['path'][-1]]
+        else:
+            target[edit['path'][-1]] = json.loads(json.dumps(edit['value']))
+    return value
+
+
+def _mandate_pick(seed, n):
+    """A choice in range(n) that every Python makes alike (sha256 of the seed)."""
+    return int(hashlib.sha256(seed.encode('utf-8')).hexdigest(), 16) % n
+
+
+def _mandate_revoked():
+    """A second mandate, made here with test keys and revoked by its owner: no owner cover, listed counterparties. Its
+    nonces come from a sequence of its own, so the shared one the recorded scenarios draw from is left as it was."""
+    keys = {n: key(f'valun-open/mandate-parity/{n}') for n in ('owner', 'agent', 'server')}
+    count = [0]
+
+    def randbelow(n):
+        count[0] += 1
+        return int(hashlib.sha256(b'valun-open/mandate-parity/nonce/%d' % count[0]).hexdigest(), 16) % n
+
+    saved, vb.secrets = vb.secrets, types.SimpleNamespace(randbelow=randbelow)
+    try:
+        def sign(who, text):
+            return _real_sign(text.encode('utf-8'), bytes.fromhex(keys[who]['secret']), bytes.fromhex(keys[who]['pubkey'])).hex()
+        body = vr.build_mandate_body(
+            owner={'participant_id': 'vp_' + '5' * 12, 'pubkey': keys['owner']['pubkey']},
+            agent={'participant_id': 'vp_' + '6' * 12, 'pubkey': keys['agent']['pubkey']},
+            network='valun-testnet-1', tracker_nft_id='cd' * 32, unit='nanoERG', per_deal=500000, outstanding=1500000,
+            valid_from='2026-11-30T00:00:00.000Z', expires_at='2026-12-30T00:00:00.000Z',
+            counterparties=['vp_' + '8' * 12, 'vp_' + '7' * 12], nonce='5a' * 16)
+        recorded_at, revoked_at = '2026-11-30T01:00:00.000Z', '2026-12-01T12:00:00.000Z'
+        st = vr.mandate_statements(body, recorded_at=recorded_at, revoked_at=revoked_at)
+        envelope = {'mandate_id': vr.mandate_id_of(body), 'body': body,
+                    'signatures': {'grant': sign('owner', st['grant']), 'ack': sign('agent', st['ack']),
+                                   'record': {'recorded_at': recorded_at, 'server_pubkey': keys['server']['pubkey'],
+                                              'signature': sign('server', st['record'])}},
+                    'revocation': {'revoked_at': revoked_at, 'signature': sign('owner', st['revoke'])}}
+        agent_revoke = sign('agent', st['revoke'])
+    finally:
+        vb.secrets = saved
+    return envelope, keys['server']['pubkey'], agent_revoke
+
+
+def mandate_parity():
+    """records.verify_mandate_offline's (and verify_mandate_answer's) whole report on several hundred mutations of the
+    shared vector (python/tests/fixtures/mandate-v1.json) and of a revoked mandate: every field deleted or replaced,
+    several edits at once (both clients must refuse at the same first problem), JSON text, verification times, server
+    keys and saved answers. verifyMandateOffline must give the same report, check names, ok values and details alike."""
+    with open(os.path.join(TESTS, 'fixtures', 'mandate-v1.json'), 'rb') as fh:
+        vector = json.loads(fh.read())
+    revoked, revoked_pin, agent_revoke = _mandate_revoked()
+    bases = {'vector': vector, 'revoked': revoked}
+    pins = {'vector': vector['signatures']['record']['server_pubkey'], 'revoked': revoked_pin}
+    cases = []
+
+    def add(name, base='vector', edits=(), text=None, fn='offline', **options):
+        case = {'name': name, 'fn': fn}
+        if text is None:
+            case.update(base=base, edits=list(edits))
+            value = _mandate_edited(bases[base], edits)
+        else:
+            case['text'] = text
+            value = text
+        case.update(options)
+        verify = vr.verify_mandate_answer if fn == 'answer' else vr.verify_mandate_offline
+        case['report'] = verify(value, server_pubkey=options.get('server_pubkey', pins[base]),
+                                now=options.get('now', MANDATE_NOW_MS))
+        cases.append(case)
+
+    def put(path, value):
+        return {'path': list(path), 'value': value}
+
+    def drop(path):
+        return {'path': list(path), 'delete': True}
+
+    def where(path):
+        return '.'.join(str(p) for p in path)
+
+    add('the vector verifies')
+    add('the revoked mandate verifies, revoked', 'revoked')
+    # 1. every field of the vector, deleted (from an object) or replaced by each of MANDATE_VALUES
+    singles = []
+    for path in _mandate_paths(vector):
+        parent = vector
+        for step in path[:-1]:
+            parent = parent[step]
+        options = ([drop(path)] if isinstance(parent, dict) else []) + [put(path, v) for v in MANDATE_VALUES]
+        for edit in options:
+            singles.append(edit)
+            add(f"vector: {where(path)} {'deleted' if edit.get('delete') else '= ' + json.dumps(edit['value'])}", 'vector', [edit])
+    # 2. the revoked mandate's own shapes: its revocation, its null owner cover, its listed counterparties
+    for path in (('revocation',), ('revocation', 'revoked_at'), ('revocation', 'signature'), ('body', 'backing', 'owner_cover'),
+                 ('body', 'scope', 'counterparties'), ('body', 'scope', 'counterparties', 0)):
+        for edit in ([drop(path)] if path[-1] != 0 else []) + [put(path, v) for v in MANDATE_VALUES]:
+            add(f"revoked: {where(path)} {'deleted' if edit.get('delete') else '= ' + json.dumps(edit['value'])}", 'revoked', [edit])
+    # 3. values that mean something to one field
+    owner_pk, agent_pk = vector['body']['owner']['pubkey'], vector['body']['agent']['pubkey']
+    sig = vector['signatures']
+    for name, path, value in (
+            ('another mandate id', ('mandate_id',), 'vm_' + '0' * 64),
+            ('an uppercase mandate id', ('mandate_id',), vector['mandate_id'].upper()),
+            ('protocol valun-mandate/2', ('body', 'protocol'), 'valun-mandate/2'),
+            ('another network', ('body', 'network'), 'valun-testnet-2'),
+            ('a lone surrogate in the network', ('body', 'network'), '\ud800'),
+            ('a lone surrogate in the unit', ('body', 'unit'), 'nano\udc00ERG'),
+            ('a surrogate pair in the unit', ('body', 'unit'), 'nano\U0001F600ERG'),
+            ('U+2028 in the unit', ('body', 'unit'), 'nano ERG'),
+            ('an uppercase tracker', ('body', 'tracker_nft_id'), 'CD' * 32),
+            ('a short nonce', ('body', 'nonce'), vector['body']['nonce'][:-1]),
+            ('the owner holding the agent key', ('body', 'owner', 'pubkey'), agent_pk),
+            ('the owner holding the agent id', ('body', 'owner', 'participant_id'), vector['body']['agent']['participant_id']),
+            ('an owner key off the curve range', ('body', 'owner', 'pubkey'), '03' + 'ff' * 32),
+            ('an uncompressed-looking agent key', ('body', 'agent', 'pubkey'), '04' + agent_pk[2:]),
+            ('the largest safe per_deal', ('body', 'caps', 'per_deal'), 2 ** 53 - 1),
+            ('per_deal 1000000.0, the same number', ('body', 'caps', 'per_deal'), 1000000.0),
+            ('per_deal -1', ('body', 'caps', 'per_deal'), -1),
+            ('per_period null alone', ('body', 'caps', 'per_period'), None),
+            ('period_seconds null alone', ('body', 'caps', 'period_seconds'), None),
+            ('a lifetime', ('body', 'caps', 'lifetime'), 9000000),
+            ('categories out of order', ('body', 'scope', 'categories'), ['summaries', 'research']),
+            ('categories twice', ('body', 'scope', 'categories'), ['research', 'research']),
+            ('an uppercase category', ('body', 'scope', 'categories'), ['UPPER']),
+            ('categories any', ('body', 'scope', 'categories'), 'any'),
+            ('categories none', ('body', 'scope', 'categories'), []),
+            ('a counterparty id that is not one', ('body', 'scope', 'counterparties'), ['vp_' + 'g' * 12]),
+            ('only_own_proposals as text', ('body', 'scope', 'only_own_proposals'), 'true'),
+            ('only_own_proposals false', ('body', 'scope', 'only_own_proposals'), False),
+            ('no owner cover', ('body', 'backing', 'owner_cover'), None),
+            ('valid_from at expires_at', ('body', 'valid_from'), vector['body']['expires_at']),
+            ('valid_from on February 30', ('body', 'valid_from'), '2026-02-30T00:00:00.000Z'),
+            ('valid_from at hour 24', ('body', 'valid_from'), '2026-11-30T24:00:00.000Z'),
+            ('valid_from in year 0', ('body', 'valid_from'), '0000-11-30T00:00:00.000Z'),
+            ('valid_from without milliseconds', ('body', 'valid_from'), '2026-11-30T00:00:00Z'),
+            ('valid_from with an offset', ('body', 'valid_from'), '2026-11-30T00:00:00.000+00:00'),
+            ('valid_from in Arabic-Indic digits', ('body', 'valid_from'), '٢٠٢٦-11-30T00:00:00.000Z'),
+            ('expires_at in year 9999, after the cover', ('body', 'expires_at'), '9999-12-31T23:59:59.999Z'),
+            ('the cover ending before the mandate', ('body', 'backing', 'owner_cover', 'expires_at'), '2026-12-29T23:59:59.999Z'),
+            ('the cover ending with the mandate', ('body', 'backing', 'owner_cover', 'expires_at'), vector['body']['expires_at']),
+            ('the grant signature as the ack', ('signatures', 'ack'), sig['grant']),
+            ('the record signature as the grant', ('signatures', 'grant'), sig['record']['signature']),
+            ('a record by the owner key', ('signatures', 'record', 'server_pubkey'), owner_pk),
+            ('another record time', ('signatures', 'record', 'recorded_at'), '2026-11-30T02:00:00.000Z'),
+            ('a revocation signed with the grant', ('revocation',), {'revoked_at': '2026-12-01T00:00:00.000Z', 'signature': sig['grant']}),
+            ('a revocation with an extra key', ('revocation',), {'revoked_at': '2026-12-01T00:00:00.000Z', 'signature': sig['grant'], 'x': 1})):
+        add(f'vector: {name}', 'vector', [put(path, value)])
+    add('vector: no ack', 'vector', [drop(('signatures', 'ack'))])
+    add('vector: no record', 'vector', [drop(('signatures', 'record'))])
+    add('vector: no ack and no record', 'vector', [drop(('signatures', 'ack')), drop(('signatures', 'record'))])
+    add('vector: an extra signature', 'vector', [put(('signatures', 'revoke'), sig['grant'])])
+    for name, edits in (('revoked: revoked at another time', [put(('revocation', 'revoked_at'), '2026-12-02T00:00:00.000Z')]),
+                        ('revoked: the revocation signed by the agent', [put(('revocation', 'signature'), agent_revoke)]),
+                        ('revoked: the revocation removed', [put(('revocation',), None)]),
+                        ('revoked: revoked_at without milliseconds', [put(('revocation', 'revoked_at'), '2026-12-01T12:00:00Z')]),
+                        ('revoked: a malformed revocation signature', [put(('revocation', 'signature'), '04' + agent_revoke[2:])])):
+        add(name, 'revoked', edits)
+    for at in ('2026-11-29T00:00:00.000Z', '2027-01-01T00:00:00.000Z'):
+        add(f'revoked: judged at {at}', 'revoked', now=at)
+    # 4. several edits at once, at unrelated fields: the first problem in the shared order is the one reported
+    for i in range(120):
+        size, chosen, used, j = 2 + _mandate_pick(f'mandate-parity/size/{i}', 3), [], [], 0
+        while len(chosen) < size:
+            edit = singles[_mandate_pick(f'mandate-parity/{i}/{j}', len(singles))]
+            j += 1
+            path = tuple(edit['path'])
+            if any(path[:len(u)] == u or u[:len(path)] == path for u in used):
+                continue
+            used.append(path)
+            chosen.append(edit)
+        add(f'vector: {size} edits, set {i}', 'vector', chosen)
+    # 5. JSON text, read by each client's own strict reader
+    text, pretty = json.dumps(vector), json.dumps(vector, indent=1)
+    cut = lambda needle, extra=0: text[:text.index(needle) + len(needle) + extra]   # noqa: E731
+    for name, value in (
+            ('the vector', text), ('compact', json.dumps(vector, separators=(',', ':'))), ('indented', pretty),
+            ('CRLF line ends and tabs', pretty.replace('\n', '\r\n').replace(': ', ':\t')),
+            ('a UTF-8 BOM first', '﻿' + text), ('whitespace around it', ' \n\t' + text + '\r\n '),
+            ('trailing content', text + ' {}'), ('a trailing comma', text[:-1] + ', }'),
+            ('empty', ''), ('only whitespace', ' \n '), ('null', 'null'), ('a list', '[' + text + ']'),
+            ('the envelope as a JSON string', json.dumps(text)), ('an object as a key', '{{}: 1}'),
+            ('cut inside a string', cut('"valun-mandate/', -3)), ('cut after a key', cut('"protocol"')),
+            ('cut after a colon', cut('"protocol":')), ('cut after a value', cut('"valun-mandate/1"')),
+            ('cut after a backslash', text[:-1] + ', "\\'),
+            ('a missing colon', text.replace('"protocol": ', '"protocol" ', 1)),
+            ('a missing comma', text.replace(', "network"', ' "network"', 1)),
+            ('an unquoted key', text.replace('"protocol"', 'protocol', 1)),
+            ('single quotes', text.replace('"valun-mandate/1"', "'valun-mandate/1'", 1)),
+            ('a trailing comma in a list', text.replace('"summaries"]', '"summaries",]', 1)),
+            ('the mandate id twice', text.replace('"mandate_id": ', '"mandate_id": "vm_bad", "mandate_id": ', 1)),
+            ('the protocol twice', text.replace('"protocol": ', '"protocol": "bad", "protocol": ', 1)),
+            ('per_deal twice', text.replace('"per_deal": ', '"per_deal": 1, "per_deal": ', 1)),
+            ('the grant twice', text.replace('"grant": ', '"grant": "x", "grant": ', 1)),
+            ('the unit twice, once escaped', text.replace('"unit": ', '"un\\u0069t": "nanoERG", "unit": ', 1)),
+            ('NaN', text.replace('"per_deal": 1000000', '"per_deal": NaN')),
+            ('Infinity', text.replace('"per_deal": 1000000', '"per_deal": Infinity')),
+            ('-Infinity', text.replace('"per_deal": 1000000', '"per_deal": -Infinity')),
+            ('lifetime 1e400 where null is signed', text.replace('"lifetime": null', '"lifetime": 1e400')),
+            ('lifetime -1e400', text.replace('"lifetime": null', '"lifetime": -1e400')),
+            ('per_deal as 400 digits', text.replace('"per_deal": 1000000', '"per_deal": ' + '1' * 400)),
+            ('per_deal 1e-400', text.replace('"per_deal": 1000000', '"per_deal": 1e-400')),
+            ('per_deal 1000000.0, the same number', text.replace('"per_deal": 1000000', '"per_deal": 1000000.0')),
+            ('per_deal 1e6, the same number', text.replace('"per_deal": 1000000', '"per_deal": 1e6')),
+            ('per_deal 01', text.replace('"per_deal": 1000000', '"per_deal": 01')),
+            ('per_deal 1.', text.replace('"per_deal": 1000000', '"per_deal": 1.')),
+            ('per_deal .5', text.replace('"per_deal": 1000000', '"per_deal": .5')),
+            ('per_deal -0', text.replace('"per_deal": 1000000', '"per_deal": -0')),
+            ('per_deal +1', text.replace('"per_deal": 1000000', '"per_deal": +1')),
+            ('only_own_proposals tru', text.replace('"only_own_proposals": true', '"only_own_proposals": tru')),
+            ('a bad escape', text.replace('"nanoERG"', '"nano\\qERG"')),
+            ('a short \\u escape', text.replace('"nanoERG"', '"nano\\u12ERG"')),
+            ('a raw control character in a string', text.replace('"nanoERG"', '"nano\x01ERG"')),
+            ('a raw tab in a string', text.replace('"nanoERG"', '"nano\tERG"')),
+            ('an escaped quote and backslash in the unit', text.replace('"nanoERG"', '"nano\\"\\\\ERG"')),
+            ('a lone surrogate escape in the network', text.replace('"valun-testnet-1"', '"\\ud800"')),
+            ('an escaped surrogate pair in the unit', text.replace('"nanoERG"', '"\\ud83d\\ude00"')),
+            ('a raw astral character in the unit', text.replace('"nanoERG"', '"nano\U0001F600ERG"')),
+            ('a raw U+2028 in the unit', text.replace('"nanoERG"', '"nano ERG"')),
+            ('an astral character after the value', text + '\U0001F600'),
+            ('nesting 24 deep in an extra field', text[:-1] + ', "deep": ' + '[' * 23 + '0' + ']' * 23 + '}'),
+            ('nesting 25 deep in an extra field', text[:-1] + ', "deep": ' + '[' * 24 + '0' + ']' * 24 + '}')):
+        add(f'text: {name}', text=value)
+    # 6. when the dates are judged: canonical dates, epoch milliseconds, and what is neither
+    for now in (True, False, 0, -1, 1.5, 1e20, -1e20, 2 ** 60, 2 ** 53, MANDATE_NOW_MS + 0.5, 1795996799999, 1795996799999.5,
+                1795996800000, 1798588799999, 1798588800000, '2026-12-01T00:00:00.000Z', '2026-11-29T23:59:59.999Z',
+                '2026-11-30T00:00:00.000Z', '2026-12-29T23:59:59.999Z', '2026-12-30T00:00:00.000Z', '0001-01-01T00:00:00.000Z',
+                '9999-12-31T23:59:59.999Z', '2026-12-01T00:00:00Z', '2026-02-30T00:00:00.000Z', '0000-01-01T00:00:00.000Z',
+                '', 'now', [], {}, [MANDATE_NOW_MS]):
+        add(f'judged at {json.dumps(now)}', now=now)
+    add('an invalid envelope judged at true', 'vector', [put(('mandate_id',), 'x')], now=True)
+    # 7. the server key the caller supplies
+    for server in (None, '', pins['vector'].upper(), '02' + '11' * 32, pins['vector'] + ' ', 5, True, [pins['vector']], owner_pk):
+        add(f'server key {json.dumps(server)}', server_pubkey=server)
+    # 8. saved mandate answers (M-137): the envelope in their "mandate" field, as an object or as text
+    answer = {'mandate': vector, 'status': 'active', 'room': {'room_left': 1500000}}
+    tampered = _mandate_edited(answer, [put(('mandate', 'body', 'caps', 'per_deal'), 1000001)])
+    for name, value in (('answer: an object', answer), ('answer: a tampered envelope in an object', tampered)):
+        cases.append({'name': name, 'fn': 'answer', 'answer': value,
+                      'report': vr.verify_mandate_answer(value, server_pubkey=pins['vector'], now=MANDATE_NOW_MS)})
+    answer_text = json.dumps(answer)
+    for name, value in (('answer: its text', answer_text),
+                        ('answer: room_left 1e400', answer_text.replace('"room_left": 1500000', '"room_left": 1e400')),
+                        ('answer: the status twice', answer_text.replace('"status": ', '"status": "x", "status": ', 1)),
+                        ('answer: nested 24 deep', answer_text[:-1] + ', "deep": ' + '[' * 23 + '0' + ']' * 23 + '}'),
+                        ('answer: nested 25 deep', answer_text[:-1] + ', "deep": ' + '[' * 24 + '0' + ']' * 24 + '}'),
+                        ('answer: mandate null', json.dumps({'mandate': None, 'status': 'not_found'})),
+                        ('answer: in a list', '[' + answer_text + ']')):
+        add(name, text=value, fn='answer')
+    return {'now_ms': MANDATE_NOW_MS, 'server_pubkeys': pins, 'bases': bases, 'cases': cases}
+
+
 def main():
     P = parity()
     scen = run_scenarios()
@@ -4172,6 +4446,7 @@ def main():
     honor_receipts = honor_receipt_cases()           # M-124: they sign, after every scenario
     scen += run_scenarios(consent_scenarios)         # M-125: their world signs, so after every scenario and case above
     scen += run_scenarios(private_scenarios)         # valun-private/1: their deal views sign, so after every scenario above
+    mandates = mandate_parity()      # Bounty #3: its one mandate signs with nonces of its own (the shared ones are not drawn)
     hashes = source_hashes()                 # after everything ran: every module the reference imported is listed
     with open(os.path.join(TESTS, 'test_novation.py'), 'rb') as fh:     # the decision table novation_cases records
         tests_sha = {'test_novation.py': hashlib.sha256(fh.read().replace(b'\r\n', b'\n')).hexdigest()}
@@ -4194,6 +4469,10 @@ def main():
                                 'base_routes': base_routes(), 'dns': DNS, 'scenarios': scen, 'client_scenarios': client_scen})
     write('note-receipt-python.json', {'generated_by': 'js/test/fixtures/generate_python_fixtures.py',
                                        'python_sources_sha256': hashes, **note_receipts, 'honor': honor_receipts})
+    # ASCII: some cases hold lone surrogates, which only a \u escape can carry in a UTF-8 file
+    write('mandate-parity-python.json', {'generated_by': 'js/test/fixtures/generate_python_fixtures.py',
+                                         'python': sys.version.split()[0], 'python_sources_sha256': hashes, **mandates},
+          ensure_ascii=True)
 
 
 if __name__ == '__main__':

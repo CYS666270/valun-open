@@ -3,6 +3,7 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import re
 import time
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -255,6 +256,80 @@ class MandateFixtureTests(unittest.TestCase):
             self.assertTrue(vc._text_signed(KEYS[roles[kind]][1], text, signature))
             self.assertFalse(vc._text_signed(KEYS['attacker'][1], text, signature))
             self.assertFalse(vc._text_signed(KEYS[roles[kind]][1], text + '\n', signature))
+
+
+class MandateRefusalWordsTests(unittest.TestCase):
+    """Bounty #3 (Drop 1): verify_mandate_offline refuses in the JavaScript client's order and words (the whole corpus is
+    js/test/fixtures/mandate-parity-python.json, replayed by js/test/mandates.test.js); and three verdicts that differed in
+    0.8.15 no longer do."""
+
+    def failed(self, env=None, **options):
+        report = records.verify_mandate_offline(FIXTURE if env is None else env, server_pubkey=options.pop('server_pubkey', PIN),
+                                                now=options.pop('now', NOW))
+        return report, [c['detail'] for c in report['checks'] if not c['ok']]
+
+    def body_with(self, **fields):
+        env = copy.deepcopy(FIXTURE)
+        env['body'].update(fields)
+        return env
+
+    def test_any_finite_time_is_judged_and_other_times_are_refused_in_the_same_words(self):
+        for now, status in ((1e20, 'expired'), (-1e20, 'not_yet_valid'), (2 ** 60, 'expired'), (1795996799999.5, 'not_yet_valid'),
+                            (1795996800000, 'active'), (datetime(2026, 12, 1, tzinfo=timezone.utc), 'active')):
+            with self.subTest(now=now):
+                report, failed = self.failed(now=now)
+                self.assertEqual((report['ok'], report['status'], failed), (True, status, []))
+        for now, words in ((True, 'invalid verification time'), (float('nan'), 'invalid verification time'),
+                           (float('inf'), 'invalid verification time'), (10 ** 400, 'invalid verification time'),
+                           ([], 'invalid verification time'), ('2026-12-01T00:00:00Z', 'now must be a canonical date'),
+                           ('2026-11-30T24:00:00.000Z', 'now must be a canonical date'),
+                           (datetime(2026, 12, 1), 'now must have a timezone')):
+            with self.subTest(now=now):
+                report, failed = self.failed(now=now)
+                self.assertEqual((report['ok'], report['status'], failed), (False, 'invalid', [words]))
+
+    def test_dates_are_canonical_ascii_instants_on_every_python(self):
+        for value, words in (('2026-11-30T24:00:00.000Z', 'invalid mandate date'),        # CPython 3.14 reads it as midnight
+                             ('2026-02-30T00:00:00.000Z', 'invalid mandate date'),
+                             ('0000-11-30T00:00:00.000Z', 'invalid mandate date'),
+                             ('٢٠٢٦-11-30T00:00:00.000Z', 'mandate dates must be YYYY-MM-DDTHH:mm:ss.sssZ'),
+                             ('2026-11-30T00:00:00Z', 'mandate dates must be YYYY-MM-DDTHH:mm:ss.sssZ')):
+            with self.subTest(value=value):
+                self.assertEqual(self.failed(self.body_with(valid_from=value))[1], [words])
+                with self.assertRaisesRegex(ValueError, '^' + re.escape(words) + '$'):
+                    records.mandate_statements(records.mandate_hash(FIXTURE['body']), recorded_at=value)
+
+    def test_json_text_is_read_as_strictly_and_worded_as_the_javascript_client(self):
+        text = json.dumps(FIXTURE)
+        for name, given, words in (
+                ('1e400 where null is signed', text.replace('"lifetime": null', '"lifetime": 1e400'), 'JSON number out of range'),
+                ('400 digits', text.replace('"per_deal": 1000000', '"per_deal": ' + '9' * 400), 'JSON number out of range'),
+                ('NaN', text.replace('"per_deal": 1000000', '"per_deal": NaN'), 'invalid JSON value'),
+                ('a bad escape', text.replace('"nanoERG"', '"nano\\qERG"'), 'invalid JSON string'),
+                ('a raw control character', text.replace('"nanoERG"', '"nano\x01ERG"'), 'invalid JSON string'),
+                ('a BOM in text', '﻿' + text, 'invalid JSON value'),
+                ('a duplicate', text.replace('"unit": ', '"un\\u0069t": "x", "unit": ', 1), 'duplicate JSON key: unit'),
+                ('cut after a key', text[:text.index('"protocol"') + 10], 'expected JSON colon'),
+                ('trailing content', text + ' {}', 'trailing JSON content'),
+                ('25 deep', text[:-1] + ', "deep": ' + '[' * 24 + '0' + ']' * 24 + '}', 'mandate JSON is too deeply nested'),
+                ('a lone surrogate', text.replace('"valun-testnet-1"', '"\\ud800"'), 'a lone surrogate')):
+            with self.subTest(name):
+                report, failed = self.failed(given)
+                self.assertEqual((report['ok'], failed), (False, [words]))
+                with self.assertRaisesRegex(ValueError, '^' + re.escape(words) + '$'):
+                    records.parse_mandate_envelope(given)
+        for given in (text.replace('"per_deal": 1000000', '"per_deal": 1e6'), text.encode('utf-8-sig'), text.encode('utf-16')):
+            with self.subTest(given=given[:12]):
+                self.assertTrue(self.failed(given)[0]['ok'])
+
+    def test_the_first_problem_in_the_shared_order_is_the_one_reported(self):
+        env = self.body_with(network='', valid_from='bad', caps={**FIXTURE['body']['caps'], 'per_deal': None})
+        self.assertEqual(self.failed(env)[1], ['mandate network and unit must be nonempty text'])
+        env = self.body_with(valid_from='bad', backing={'owner_cover': None, 'x': 1})
+        self.assertEqual(self.failed(env)[1], ['backing must contain exactly: owner_cover'])
+        env = self.body_with(caps={**FIXTURE['body']['caps'], 'per_deal': None, 'outstanding': 0})
+        self.assertEqual(self.failed(env)[1], ['caps.per_deal must be a positive safe integer'])
+        self.assertEqual(self.failed(self.body_with(network='\ud800'))[1], ['a lone surrogate'])
 
 
 class MandateClientTests(unittest.TestCase):

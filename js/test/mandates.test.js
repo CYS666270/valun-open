@@ -124,3 +124,65 @@ test('M-137: the report words are the Python client\'s', () => {
     + 'not checked here.');
   assert.equal(records.verifyMandateAnswer, verifyMandateAnswer);
 });
+
+// Bounty #3 (Drop 1): a 3,000-mutation differential fuzz found the two clients agreeing on every check name, ok, status and
+// in_force of verifyMandateOffline, and wording a failed check's detail differently ("mandate envelope must contain
+// exactly: ..." against "... must have exactly ..."). Since 0.8.16 both refuse in the same order and in the same words.
+// fixtures/mandate-parity-python.json (written by fixtures/generate_python_fixtures.py) holds the Python client's whole
+// report on each of several hundred mutations: every field of the shared vector deleted or replaced, several edits at
+// once (the first problem in the shared order is the one reported), JSON text read by each client's strict reader,
+// verification times, server keys, a revoked mandate and saved answers. This client must give the same report.
+const PARITY = JSON.parse(readFileSync(new URL('./fixtures/mandate-parity-python.json', import.meta.url), 'utf8'));
+/** A copy of `base` with the generator's edits ({path, value} or {path, delete}) applied in order. */
+function edited(base, edits) {
+  const value = structuredClone(base);
+  for (const edit of edits) {
+    let target = value;
+    for (const step of edit.path.slice(0, -1)) target = target[step];
+    const last = edit.path.at(-1);
+    if (edit.delete) delete target[last];
+    else target[last] = structuredClone(edit.value);
+  }
+  return value;
+}
+/** The input of a case: JSON text, a saved answer object, or a base envelope with edits. */
+const parityInput = c => Object.hasOwn(c, 'text') ? c.text : Object.hasOwn(c, 'answer') ? c.answer : edited(PARITY.bases[c.base], c.edits);
+
+test('Bounty #3: each mutated mandate gets the Python client\'s report: check names, ok and details word for word', () => {
+  assert.ok(PARITY.cases.length >= 700, `the corpus holds ${PARITY.cases.length} cases`);
+  const details = new Set(), statuses = new Set();
+  for (const c of PARITY.cases) {
+    const server_pubkey = Object.hasOwn(c, 'server_pubkey') ? c.server_pubkey : PARITY.server_pubkeys[c.base ?? 'vector'];
+    const now = Object.hasOwn(c, 'now') ? c.now : PARITY.now_ms;
+    const out = (c.fn === 'answer' ? verifyMandateAnswer : verifyMandateOffline)(parityInput(c), {server_pubkey, now});
+    assert.deepEqual(out.checks.map(x => [x.name, x.ok]), c.report.checks.map(x => [x.name, x.ok]), `${c.name}: check names and ok`);
+    assert.deepEqual(out.checks.map(x => x.detail), c.report.checks.map(x => x.detail), `${c.name}: details`);
+    assert.deepEqual(out, c.report, c.name);
+    for (const x of c.report.checks) if (!x.ok) details.add(x.detail);
+    if (c.report.ok) statuses.add(c.report.status);
+  }
+  assert.ok(details.size >= 60, `${details.size} distinct failed-check details`);
+  assert.deepEqual([...statuses].sort(), ['active', 'expired', 'not_yet_valid', 'revoked']);
+});
+
+test('Bounty #3: the corpus reaches the refusals that used to differ, and the verdicts that used to differ', () => {
+  const report = name => {
+    const c = PARITY.cases.find(x => x.name === name);
+    assert.ok(c, name);
+    return c.report;
+  };
+  const failed = r => r.checks.filter(x => !x.ok).map(x => x.detail);
+  assert.deepEqual(failed(report('vector: body deleted')), ['mandate envelope must contain exactly: mandate_id body signatures revocation']);
+  assert.deepEqual(failed(report('vector: body.caps.per_deal = null')), ['caps.per_deal must be a positive safe integer']);
+  assert.deepEqual(failed(report('vector: valid_from on February 30')), ['invalid mandate date']);
+  assert.deepEqual(failed(report('vector: a lone surrogate in the network')), ['a lone surrogate']);
+  assert.deepEqual(failed(report('text: a bad escape')), ['invalid JSON string']);
+  assert.deepEqual(failed(report('judged at "2026-12-01T00:00:00Z"')), ['now must be a canonical date']);
+  assert.deepEqual(failed(report('judged at true')), ['invalid verification time']);
+  // 0.8.15: JavaScript read 1e400 as Infinity, then null (so this verified, active), and Python refused it
+  assert.deepEqual([report('text: lifetime 1e400 where null is signed').ok, failed(report('text: lifetime 1e400 where null is signed'))],
+    [false, ['JSON number out of range']]);
+  // 0.8.15: Python turned 1e20 ms into a datetime and failed with the platform's error; any finite time is now judged
+  assert.deepEqual([report('judged at 1e+20').ok, report('judged at 1e+20').status], [true, 'expired']);
+  assert.deepEqual([report('judged at -1e+20').ok, report('judged at -1e+20').status], [true, 'not_yet_valid']);
+});

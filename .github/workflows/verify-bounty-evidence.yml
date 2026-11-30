@@ -1,0 +1,33 @@
+name: verify-bounty-evidence
+
+on:
+  pull_request:
+    paths:
+      - 'evidence/stranger-challenge/**'
+      - 'scripts/verify_bounty_evidence.py'
+      - 'python/tests/test_verify_bounty_evidence.py'
+      - '.github/workflows/verify-bounty-evidence.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'evidence/stranger-challenge/**'
+      - 'scripts/verify_bounty_evidence.py'
+      - 'python/tests/test_verify_bounty_evidence.py'
+
+permissions:
+  contents: read
+
+jobs:
+  verify-evidence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run unit tests for bounty evidence verifier
+        env:
+          PYTHONPATH: python/src
+        run: python -m unittest python/tests/test_verify_bounty_evidence.py -v
+      - name: Verify submitted outsider-evidence JSON files (secret & schema gate)
+        run: python scripts/verify_bounty_evidence.py
