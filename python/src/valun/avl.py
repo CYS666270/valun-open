@@ -241,24 +241,82 @@ def _query_key(key):
     return key
 
 
+def _proof_labels(root):
+    """Validate the mutable node graph before using labels, including descendants behind cached siblings."""
+    labels, heights, active = {}, {}, set()
+    pending = [(root, 0, False)]
+    while pending:
+        node, depth, expanded = pending.pop()
+        if type(node) not in (_Leaf, _Internal):
+            raise AvlError('proof tree nodes must be AVL leaves or internal nodes')
+        if depth > 255:
+            raise AvlError('proof tree paths must contain at most 255 steps')
+        identity = id(node)
+        if expanded:
+            active.remove(identity)
+            if type(node) is _Leaf:
+                label, height = _blake2b256(_LEAF_PREFIX, node.key, node.value, node.next), 0
+            else:
+                label = _blake2b256(_INTERNAL_PREFIX, bytes((node.balance & 0xff,)),
+                                    labels[id(node.left)], labels[id(node.right)])
+                height = 1 + max(heights[id(node.left)], heights[id(node.right)])
+            if depth + height > 255:
+                raise AvlError('proof tree paths must contain at most 255 steps')
+            if node.label is not None and node.label != label:
+                raise AvlError('proof tree cached label does not match its node')
+            labels[identity], heights[identity] = label, height
+            continue
+        if identity in active:
+            raise AvlError('proof tree must not contain cycles')
+        if identity in labels:
+            if depth + heights[identity] > 255:
+                raise AvlError('proof tree paths must contain at most 255 steps')
+            continue
+        node_key, cached = getattr(node, 'key', None), getattr(node, 'label', _MISSING)
+        if type(node_key) is not bytes or len(node_key) != KEY_LENGTH:
+            raise AvlError('proof tree node key must be 32 bytes')
+        if cached is not None and (type(cached) is not bytes or len(cached) != KEY_LENGTH):
+            raise AvlError('proof tree cached label must be 32 bytes or None')
+        if type(node) is _Leaf:
+            value, next_key = getattr(node, 'value', None), getattr(node, 'next', None)
+            if type(next_key) is not bytes or len(next_key) != KEY_LENGTH or node_key >= next_key:
+                raise AvlError('proof tree leaf next key must be 32 bytes greater than its key')
+            if type(value) is not bytes or len(value) != (0 if node_key == _NEGATIVE_INFINITY else 8):
+                raise AvlError('proof leaf value must be an eight-byte tracker total (empty for the sentinel)')
+        else:
+            balance = getattr(node, 'balance', None)
+            if not _NEGATIVE_INFINITY < node_key < _POSITIVE_INFINITY:
+                raise AvlError('proof tree internal key must exclude the sentinel keys')
+            if type(balance) is not int or balance not in (-1, 0, 1):
+                raise AvlError('proof tree balance must be an integer from -1 to 1')
+            if any(type(getattr(node, field, None)) not in (_Leaf, _Internal) for field in ('left', 'right')):
+                raise AvlError('proof tree children must be AVL leaves or internal nodes')
+        active.add(identity)
+        pending.append((node, depth, True))
+        if type(node) is _Internal:
+            pending.extend(((node.right, depth + 1, False), (node.left, depth + 1, False)))
+    return labels
+
+
 def prove_key(tree, key):
     """Produce a valun-avl-proof/1 membership or absence proof for a tracker debt key. Steps run leaf to root.
 
     tree is a result of build_tree() or insert_tree(); tracker values must be u64s (eight bytes). A present zero total
     has found=True, while an absent key has found=False and total='0'. The caller supplies the trusted digest to the
     verifier separately; a proof does not establish which tracker or chain state committed it.
+    Nodes are mutable, so proving validates the full graph and recomputes labels in linear time, without changing
+    caches. Malformed nodes, stale labels, cycles and paths longer than 255 steps raise AvlError.
     """
     key = _query_key(key)
-    if not isinstance(tree, dict) or not isinstance(tree.get('root'), (_Leaf, _Internal)):
+    if type(tree) is not dict or type(tree.get('root')) not in (_Leaf, _Internal):
         raise AvlError('tree must be a result of build_tree() or insert_tree()')
+    labels = _proof_labels(tree['root'])
     node, state, steps = tree['root'], [False], []
-    while not node.leaf:
+    while type(node) is _Internal:
         left = _next_is_left(key, node, state)
         steps.append({'dir': 'L' if left else 'R', 'balance': node.balance,
-                      'sibling': _label(node.right if left else node.left).hex()})
+                      'sibling': labels[id(node.right if left else node.left)].hex()})
         node = node.left if left else node.right
-    if (node.key == _NEGATIVE_INFINITY and node.value) or (node.key != _NEGATIVE_INFINITY and len(node.value) != 8):
-        raise AvlError('proof leaf value must be an eight-byte tracker total (empty for the sentinel)')
     return {'protocol': PROOF_PROTOCOL, 'query_key': key.hex(), 'found': state[0],
             'total': str(int.from_bytes(node.value, 'big')) if state[0] else '0',
             'leaf': {'key': node.key.hex(), 'value': node.value.hex(), 'next': node.next.hex()},

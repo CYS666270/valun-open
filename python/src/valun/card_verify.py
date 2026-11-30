@@ -1,7 +1,8 @@
 """Offline checks of supplied card edges, and a read-only check against a pinned tracker on Ergo.
 
-A packet proves only the edges the server includes. Its hash binds the mandate's text, not its authenticity;
-redemptions, outstanding balances and solvency require other evidence. No helper signs or saves anything.
+A packet proves only the edges the server includes. Its hashes bind the mandate's text and any committed public
+state claims, not their authenticity; redemptions, balances and solvency require other evidence. No helper signs
+or saves anything.
 """
 import re
 import time
@@ -10,6 +11,7 @@ from . import audit, avl
 from .client import ValunError, canonical, sha256_hex
 
 CARD_PROOF_PROTOCOL = 'valun-card-proof/1'
+CARD_COMMITMENT_PROTOCOL = 'valun-card-commitment/1'
 DEFAULT_EXPLORER = 'https://api-testnet.ergoplatform.com'
 DOES_NOT_PROVE = (
     'that unlisted edges are absent',
@@ -29,11 +31,49 @@ def _failure(code, reason):
     return {'valid': False, 'code': code, 'reason': reason, **_honesty()}
 
 
-def verify_card_packet(card, expected_r5_or_digest=None, expected_tracker_nft=None):
-    """Verify a card's hash and each supplied AVL+ edge, without I/O. Malformed packets return valid=False.
+def _verify_card_commitment(card, card_hash):
+    """Check the supplied state commitment against the public card projection, without trusting either hash."""
+    try:
+        commitment = card['card_commitment']
+        if (type(commitment) is not dict or type(commitment.get('protocol')) is not str
+                or commitment['protocol'] != CARD_COMMITMENT_PROTOCOL
+                or type(commitment.get('covers')) is not list
+                or any(type(part) is not str for part in commitment['covers'])
+                or commitment['covers'] != ['mandate', 'room', 'backing']
+                or type(commitment.get('card_hash')) is not str or not _HEX64.fullmatch(commitment['card_hash'])
+                or commitment['card_hash'] != card_hash
+                or type(commitment.get('state_hash')) is not str or not _HEX64.fullmatch(commitment['state_hash'])
+                or not isinstance(card.get('unit'), str)
+                or type(card.get('room')) is not dict or type(card.get('backing')) is not dict
+                or type(card['backing'].get('public')) is not list):
+            return False
+        room = {key: card['room'][key] for key in ('outstanding', 'room_left')}
+        backing = {key: card['backing'][key] for key in ('active', 'total_cap', 'remaining')}
+        backing['public_guarantees'] = []
+        for guarantee in card['backing']['public']:
+            if type(guarantee) is not dict or type(guarantee.get('backer')) is not dict:
+                return False
+            backing['public_guarantees'].append({
+                'guarantee_id': guarantee['guarantee_id'], 'backer_id': guarantee['backer']['id'],
+                'cap': guarantee['cap'], 'remaining': guarantee['remaining'], 'expires_at': guarantee['expires_at'],
+            })
+        # Canonical comparisons distinguish JSON booleans from numbers, unlike Python's container equality.
+        if canonical(commitment['room']) != canonical(room) or canonical(commitment['backing']) != canonical(backing):
+            return False
+        state = {'protocol': CARD_COMMITMENT_PROTOCOL, 'card': 1, 'network': card['network'], 'unit': card['unit'],
+                 'agent_id': card['agent']['id'], 'card_hash': card_hash, 'mandate': card['mandate'],
+                 'room': commitment['room'], 'backing': commitment['backing']}
+        return commitment['state_hash'] == sha256_hex(canonical(state))
+    except Exception:  # noqa: BLE001 - all malformed commitments, including unsupported canonical values
+        return False
 
-    Without an independently obtained expected digest, a valid packet is internally consistent only. An empty
-    edges list establishes no facts about the tree; neither an empty nor a nonempty list establishes coverage.
+
+def verify_card_packet(card, expected_r5_or_digest=None, expected_tracker_nft=None):
+    """Verify a card's hash, optional public state commitment and supplied AVL+ edges, without I/O.
+
+    Malformed packets return valid=False. Without an independently obtained expected digest, a valid packet is
+    internally consistent only. The optional commitment binds display claims without authenticating balances.
+    An empty edges list establishes no facts about the tree; no supplied list establishes coverage.
     """
     try:
         return _verify_card_packet(card, expected_r5_or_digest, expected_tracker_nft)
@@ -43,7 +83,7 @@ def verify_card_packet(card, expected_r5_or_digest=None, expected_tracker_nft=No
 
 def _verify_card_packet(card, expected, expected_tracker):
     if (type(card) is not dict or type(card.get('agent')) is not dict or type(card.get('mandate')) is not dict
-            or type(card.get('card')) is not int or abs(card['card']) > avl.MAX_SAFE_INTEGER
+            or type(card.get('card')) is not int or card['card'] != 1
             or not isinstance(card.get('network'), str) or not isinstance(card['agent'].get('id'), str)):
         return _failure('invalid_card', 'the card and its agent must be objects')
     try:
@@ -51,6 +91,9 @@ def _verify_card_packet(card, expected, expected_tracker):
                                          'agent': card['agent']['id'], 'mandate': card['mandate']}))
     except Exception:  # noqa: BLE001 - canonical input is untrusted
         return _failure('invalid_card', 'the card hash fields are malformed')
+    commitment_verified = 'card_commitment' in card
+    if commitment_verified and not _verify_card_commitment(card, card_hash):
+        return _failure('card_commitment_mismatch', 'card_commitment_mismatch')
     if card.get('card_hash') != card_hash:
         return _failure('card_hash_mismatch', 'the card hash does not match its mandate')
     anchor = card.get('anchor_proof')
@@ -90,8 +133,10 @@ def _verify_card_packet(card, expected, expected_tracker):
         if edge.get('debt_key') != key or key in seen:
             return _failure('invalid_edge', f'edges[{i}] has a wrong or duplicate debt key')
         seen.add(key)
-        if edge['issuer_pubkey'] not in keys and edge['recipient_pubkey'] not in keys:
-            return _failure('invalid_edge', f'edges[{i}] does not touch an agent public key')
+        direction = ('owes' if edge['issuer_pubkey'] in keys
+                     else 'holds' if edge['recipient_pubkey'] in keys else None)
+        if direction is None or type(edge.get('direction')) is not str or edge['direction'] != direction:
+            return _failure('edge_direction_invalid', 'edge_direction_invalid')
         proof = avl.verify_key_proof(edge.get('avl_proof'), expected if expected is not None else r5, expected_key=key)
         if not proof['valid']:
             return _failure('invalid_proof', f'edges[{i}]: {proof["reason"]}')
@@ -99,7 +144,7 @@ def _verify_card_packet(card, expected, expected_tracker):
             return _failure('recorded_total_mismatch', f'edges[{i}] recorded total does not match its proof')
         verified.append({'debt_key': key, **proof})
     return {'valid': True, 'card_hash': card_hash, 'tracker_nft_id': nft, 'digest': anchor['tree_digest'],
-            'edge_count': len(verified), 'edges': verified, **_honesty()}
+            'edge_count': len(verified), 'edges': verified, 'commitment_verified': commitment_verified, **_honesty()}
 
 
 def verify_card_on_chain(client, who, *, explorer=DEFAULT_EXPLORER, node=None, tracker_nft=None):
