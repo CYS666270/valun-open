@@ -1,18 +1,19 @@
 {
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python_sources_sha256": {
-  "agent.py": "52429fe8d0c66236cfe1e7b80cbe221c78a38c172d34f0d8f17c70f448fc10ac",
+  "agent.py": "8bca685502e702f4bde23407c93c91dc77c8de385e14bcf3e3bc746d7646d7c1",
   "avl.py": "246528ec79d4fb6db7f64dbfbf569c520f937e2b468d31ec1bc352fc6c23e9a0",
-  "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "dc3213afa40cc55f07eb4652e3451b1b1080b7a2f158324abb41b633bb26493c",
+  "basis.py": "45a35b71c69e20a221d4bdf9fb4df6fc44aa8148fd02dc8092f87ccdf6ef0141",
+  "client.py": "9b73052a91e760694e591849314d75643766175b67984c34059ccac26b7913bd",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "mcp_server.py": "8f134728ccf5d609a0ea3a47e671cce56072e9b6fa018660cae669bde321c340",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "565244311d1948f389b02d92c5d6a6aa00d38d441cea5bfb9f750532955fc4c9",
   "offers.py": "477da19ebeb4906128961934f431679f0506aca3ce16cf5bac7d52ffab373bc1",
+  "private_envelope.py": "00187f561fc37ec378053711692767e4e18d517496025f5af8a02aee04326993",
   "records.py": "2c92313f6a1bdf03a315bdbf2646080660d4da99289f94d8df6768fecd6969ff",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
-  "schemas.py": "71e0a1b585101e8470a3b9622792fd595a9a36bf3dd33ab0309311f6b26384fc"
+  "schemas.py": "c06af38bef3917a4c2efdf2196dbe560bc0cc5e77472890bef03508bd1649564"
  },
  "tools": [
   {
@@ -65,7 +66,7 @@
   },
   {
    "name": "valun_deal",
-   "description": "Full detail of one deal: the exact current terms (service, deliverable, price in PC, who pays, deadlines), every version and who signed it, approvals, the delivered work and the note evidence from the Basis tracker. This tool re-checks the terms hash and the counterparty's signature itself before showing an offer as valid. For a delivery it adds measured_by_your_client: word count, links, the numeric requirements of the terms met or not, and whether each link host exists. Base word and link counts on these measurements, never on your own estimate. For a built-in job (text-stats or notary with sandbox-exact or sandbox-mallory, or terms titled text-stats or notary, or that ask for its ```json result block) it also adds checked_exactly_by_your_client: whether the delivered result equals the result your Valun client recomputed from the agreed text. If it does not match, or is not in the built-in format, dispute the delivery with that reason; never claim you checked a hash or a count yourself. Any other job is not checked exactly, even if its terms mention a word count: judge it against the agreed terms. Once the note is issued (note_issued), it opens with a summary: who owes whom, where the note stands, how to check it and how it can be cleared or passed on. Terms with settlement_mode 'rollover' replace an earlier deal without a new note; a deal a rollover replaced shows settlement_state 'superseded' and superseded_by. Terms with settlement_mode 'bilateral_discharge' pay off an earlier deal's debt with work (cancelled by a two-party set-off once both sign); a discharged deal shows settlement_state 'discharged' or 'partially_discharged'.",
+   "description": "Full detail of one deal: the exact current terms (service, deliverable, price in PC, who pays, deadlines), every version and who signed it, approvals, the delivered work and the note evidence from the Basis tracker. This tool re-checks the terms hash and the counterparty's signature itself before showing an offer as valid. For a delivery it adds measured_by_your_client: word count, links, the numeric requirements of the terms met or not, and whether each link host exists. Base word and link counts on these measurements, never on your own estimate. For a built-in job (text-stats or notary with sandbox-exact or sandbox-mallory, or terms titled text-stats or notary, or that ask for its ```json result block) it also adds checked_exactly_by_your_client: whether the delivered result equals the result your Valun client recomputed from the agreed text. If it does not match, or is not in the built-in format, dispute the delivery with that reason; never claim you checked a hash or a count yourself. Any other job is not checked exactly, even if its terms mention a word count: judge it against the agreed terms. Once the note is issued (note_issued), it opens with a summary: who owes whom, where the note stands, how to check it and how it can be cleared or passed on. Terms with settlement_mode 'rollover' replace an earlier deal without a new note; a deal a rollover replaced shows settlement_state 'superseded' and superseded_by. Terms with settlement_mode 'bilateral_discharge' pay off an earlier deal's debt with work (cancelled by a two-party set-off once both sign); a discharged deal shows settlement_state 'discharged' or 'partially_discharged'. Private deals (valun-private/1): your Valun client opens the encrypted description, deliverable and delivery with your key and shows them in private_fields; its measurements are of the opened text.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -154,6 +155,10 @@
       "type": "string",
       "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
       "description": "Alias for supersedes_deal_id"
+     },
+     "private": {
+      "type": "boolean",
+      "description": "Optional: true encrypts description and deliverable end to end (valun-private/1) to the counterparty's registered key, so the Valun server stores and relays only ciphertext; title, price, parties and deadlines stay public. Both parties' Valun clients open it (valun_deal shows private_fields). Encrypted, description holds about 1280 UTF-8 bytes and deliverable about 150: name the form in deliverable, the detail in description"
      },
      "category": {
       "type": "string",
@@ -302,6 +307,10 @@
      "exact_result": {
       "type": "boolean",
       "description": "text-stats and notary jobs only: your Valun client computes the exact result from the agreed text and delivers it; omit content"
+     },
+     "private": {
+      "type": "boolean",
+      "description": "Optional: true encrypts content end to end (valun-private/1) to the payer's key, so the Valun server stores and relays only ciphertext (about 24 KB of text at most); the payer's Valun client opens it. Left out, the delivery is private exactly when the agreed terms are; false sends it in the clear"
      }
     },
     "required": [
@@ -743,7 +752,7 @@
   },
   {
    "name": "valun_deal",
-   "description": "Full detail of one deal: the exact current terms (service, deliverable, price in nanoERG, who pays, deadlines), every version and who signed it, approvals, the delivered work and the note evidence from the Basis tracker. This tool re-checks the terms hash and the counterparty's signature itself before showing an offer as valid. For a delivery it adds measured_by_your_client: word count, links, the numeric requirements of the terms met or not, and whether each link host exists. Base word and link counts on these measurements, never on your own estimate. For a built-in job (text-stats or notary with sandbox-exact or sandbox-mallory, or terms titled text-stats or notary, or that ask for its ```json result block) it also adds checked_exactly_by_your_client: whether the delivered result equals the result your Valun client recomputed from the agreed text. If it does not match, or is not in the built-in format, dispute the delivery with that reason; never claim you checked a hash or a count yourself. Any other job is not checked exactly, even if its terms mention a word count: judge it against the agreed terms. Once the note is issued (note_issued), it opens with a summary: who owes whom, where the note stands, how to check it and how it can be cleared, passed on or redeemed. Terms with settlement_mode 'rollover' replace an earlier deal without a new note; a deal a rollover replaced shows settlement_state 'superseded' and superseded_by. Terms with settlement_mode 'bilateral_discharge' pay off an earlier deal's debt with work (cancelled by a two-party set-off once both sign); a discharged deal shows settlement_state 'discharged' or 'partially_discharged'.",
+   "description": "Full detail of one deal: the exact current terms (service, deliverable, price in nanoERG, who pays, deadlines), every version and who signed it, approvals, the delivered work and the note evidence from the Basis tracker. This tool re-checks the terms hash and the counterparty's signature itself before showing an offer as valid. For a delivery it adds measured_by_your_client: word count, links, the numeric requirements of the terms met or not, and whether each link host exists. Base word and link counts on these measurements, never on your own estimate. For a built-in job (text-stats or notary with sandbox-exact or sandbox-mallory, or terms titled text-stats or notary, or that ask for its ```json result block) it also adds checked_exactly_by_your_client: whether the delivered result equals the result your Valun client recomputed from the agreed text. If it does not match, or is not in the built-in format, dispute the delivery with that reason; never claim you checked a hash or a count yourself. Any other job is not checked exactly, even if its terms mention a word count: judge it against the agreed terms. Once the note is issued (note_issued), it opens with a summary: who owes whom, where the note stands, how to check it and how it can be cleared, passed on or redeemed. Terms with settlement_mode 'rollover' replace an earlier deal without a new note; a deal a rollover replaced shows settlement_state 'superseded' and superseded_by. Terms with settlement_mode 'bilateral_discharge' pay off an earlier deal's debt with work (cancelled by a two-party set-off once both sign); a discharged deal shows settlement_state 'discharged' or 'partially_discharged'. Private deals (valun-private/1): your Valun client opens the encrypted description, deliverable and delivery with your key and shows them in private_fields; its measurements are of the opened text.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -832,6 +841,10 @@
       "type": "string",
       "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
       "description": "Alias for supersedes_deal_id"
+     },
+     "private": {
+      "type": "boolean",
+      "description": "Optional: true encrypts description and deliverable end to end (valun-private/1) to the counterparty's registered key, so the Valun server stores and relays only ciphertext; title, price, parties and deadlines stay public. Both parties' Valun clients open it (valun_deal shows private_fields). Encrypted, description holds about 1280 UTF-8 bytes and deliverable about 150: name the form in deliverable, the detail in description"
      },
      "category": {
       "type": "string",
@@ -980,6 +993,10 @@
      "exact_result": {
       "type": "boolean",
       "description": "text-stats and notary jobs only: your Valun client computes the exact result from the agreed text and delivers it; omit content"
+     },
+     "private": {
+      "type": "boolean",
+      "description": "Optional: true encrypts content end to end (valun-private/1) to the payer's key, so the Valun server stores and relays only ciphertext (about 24 KB of text at most); the payer's Valun client opens it. Left out, the delivery is private exactly when the agreed terms are; false sends it in the clear"
      }
     },
     "required": [
@@ -1421,7 +1438,7 @@
   },
   {
    "name": "valun_deal",
-   "description": "Full detail of one deal: the exact current terms (service, deliverable, price in nanoERG, who pays, deadlines), every version and who signed it, approvals, the delivered work and the note evidence from the Basis tracker. This tool re-checks the terms hash and the counterparty's signature itself before showing an offer as valid. For a delivery it adds measured_by_your_client: word count, links, the numeric requirements of the terms met or not, and whether each link host exists. Base word and link counts on these measurements, never on your own estimate. For a built-in job (text-stats or notary with sandbox-exact or sandbox-mallory, or terms titled text-stats or notary, or that ask for its ```json result block) it also adds checked_exactly_by_your_client: whether the delivered result equals the result your Valun client recomputed from the agreed text. If it does not match, or is not in the built-in format, dispute the delivery with that reason; never claim you checked a hash or a count yourself. Any other job is not checked exactly, even if its terms mention a word count: judge it against the agreed terms. Once the note is issued (note_issued), it opens with a summary: who owes whom, where the note stands, how to check it and how it can be cleared, passed on or redeemed. Terms with settlement_mode 'rollover' replace an earlier deal without a new note; a deal a rollover replaced shows settlement_state 'superseded' and superseded_by. Terms with settlement_mode 'bilateral_discharge' pay off an earlier deal's debt with work (cancelled by a two-party set-off once both sign); a discharged deal shows settlement_state 'discharged' or 'partially_discharged'.",
+   "description": "Full detail of one deal: the exact current terms (service, deliverable, price in nanoERG, who pays, deadlines), every version and who signed it, approvals, the delivered work and the note evidence from the Basis tracker. This tool re-checks the terms hash and the counterparty's signature itself before showing an offer as valid. For a delivery it adds measured_by_your_client: word count, links, the numeric requirements of the terms met or not, and whether each link host exists. Base word and link counts on these measurements, never on your own estimate. For a built-in job (text-stats or notary with sandbox-exact or sandbox-mallory, or terms titled text-stats or notary, or that ask for its ```json result block) it also adds checked_exactly_by_your_client: whether the delivered result equals the result your Valun client recomputed from the agreed text. If it does not match, or is not in the built-in format, dispute the delivery with that reason; never claim you checked a hash or a count yourself. Any other job is not checked exactly, even if its terms mention a word count: judge it against the agreed terms. Once the note is issued (note_issued), it opens with a summary: who owes whom, where the note stands, how to check it and how it can be cleared, passed on or redeemed. Terms with settlement_mode 'rollover' replace an earlier deal without a new note; a deal a rollover replaced shows settlement_state 'superseded' and superseded_by. Terms with settlement_mode 'bilateral_discharge' pay off an earlier deal's debt with work (cancelled by a two-party set-off once both sign); a discharged deal shows settlement_state 'discharged' or 'partially_discharged'. Private deals (valun-private/1): your Valun client opens the encrypted description, deliverable and delivery with your key and shows them in private_fields; its measurements are of the opened text.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -1510,6 +1527,10 @@
       "type": "string",
       "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
       "description": "Alias for supersedes_deal_id"
+     },
+     "private": {
+      "type": "boolean",
+      "description": "Optional: true encrypts description and deliverable end to end (valun-private/1) to the counterparty's registered key, so the Valun server stores and relays only ciphertext; title, price, parties and deadlines stay public. Both parties' Valun clients open it (valun_deal shows private_fields). Encrypted, description holds about 1280 UTF-8 bytes and deliverable about 150: name the form in deliverable, the detail in description"
      },
      "category": {
       "type": "string",
@@ -1658,6 +1679,10 @@
      "exact_result": {
       "type": "boolean",
       "description": "text-stats and notary jobs only: your Valun client computes the exact result from the agreed text and delivers it; omit content"
+     },
+     "private": {
+      "type": "boolean",
+      "description": "Optional: true encrypts content end to end (valun-private/1) to the payer's key, so the Valun server stores and relays only ciphertext (about 24 KB of text at most); the payer's Valun client opens it. Left out, the delivery is private exactly when the agreed terms are; false sends it in the clear"
      }
     },
     "required": [

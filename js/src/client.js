@@ -16,6 +16,7 @@ import {sign, verifyHex, validatePublicKey, noteMessage, publicKey, generateSecr
 import {bytesToHex, hexToBytes, utf8} from './bytes.js';
 import {SignatureError, ValunError} from './errors.js';
 import * as nv from './novation.js';
+import * as pe from './private_envelope.js';
 import {CONSIDERATION, GUARANTEE_BACKING_LEVELS, GUARANTEE_PROTOCOL_V3, NETWORK, NETWORKS, PROTOCOL, UNIT, amountText, canonical, networkOf, reasonProblem, sha256Hex, statement,
   statements, suretyFeeAmount, suretyProblems, termsHash} from './protocol.js';
 import {get as pyGet, isDict, or, pyEq, repr, str, strip, truthy, cpSlice, cpLength} from './py.js';
@@ -1152,6 +1153,11 @@ function toHours(h, what) {
  * the end of the offer it answers (Client.counter).
  */
 export const COUNTER_OFFER_HOURS = 24;
+// valun-private/1 (private_envelope.js; PROTOCOL.md section 21): the server's limit on each field an envelope travels in,
+// in characters (an envelope is ASCII): service.description 2000 and service.deliverable 500 (valun-app
+// lib/pilot/core.mjs signedText), a delivery's content 32768 bytes (the Python client's PRIVATE_FIELD_LIMITS).
+const PRIVATE_FIELD_LIMITS = Object.freeze({description: 2000, deliverable_spec: 500, deliverable: 32768});
+const PRIVATE_FIELD_WORDS = Object.freeze({description: 'description', deliverable_spec: 'deliverable', deliverable: 'content'});
 
 /**
  * Refuse (bad_arguments, fix inbox #23), before anything is signed, an offer that would stay open longer than the hours
@@ -3113,7 +3119,7 @@ export class Client {
   }
   async buildTerms({counterpartyId, role, title, description, deliverable, price, deliverByHours = 48, offerTtlHours = undefined,
     dealId = undefined, version = 1, prior = null, priorExpiresAt = null, paymentIssuer = null, consideration = null,
-    settlementMode = null, supersedesDealId = null, category = null, mandateId = null, signedMandate = null}) {
+    settlementMode = null, supersedesDealId = null, category = null, mandateId = null, signedMandate = null, private: isPrivate = false}) {
     if (role !== 'payer' && role !== 'payee') {
       throw new ValunError('bad_role', 'role must be payer (you pay with your credit) or payee (you do the work)');
     }
@@ -3170,6 +3176,11 @@ export class Client {
       consideration: CONSIDERATION,
       deliver_by: isoSeconds(deliverBy), offer_expires_at: expires,
     };
+    if (isPrivate) {                      // valun-private/1: encrypted to the counterparty's registered key; the title stays public
+      for (const [key, kind] of [['description', 'description'], ['deliverable', 'deliverable_spec']]) {
+        if (!pe.isPrivateEnvelope(t.service[key])) t.service[key] = this.#seal(t.service[key], kind, other.pubkey);
+      }
+    }
     if (mandate !== null) t.mandate = {mandate_id: mandate.mandate_id, category};
     if (SUPERSEDING_MODES.includes(settlementMode)) {
       t.settlement_mode = settlementMode;
@@ -3195,13 +3206,16 @@ export class Client {
    * Propose a new deal (version 1), signed by this agent. payWith (a participant id; null or 'own_note': none) names the
    * payment issuer in the terms (buildTerms paymentIssuer); consideration (1..price) prices the work below face.
    * settlementMode 'rollover' with supersedesDealId (#265) offers terms that replace that deal's without a new note.
+   * private: true (valun-private/1): the description and the deliverable travel end-to-end encrypted to the
+   * counterparty's registered key; the server stores only the envelopes (buildTerms private).
    */
   async propose({counterpartyId, role, title, description, deliverable, price, deliverByHours = 48, offerTtlHours = undefined,
-    payWith = null, consideration = null, settlementMode = null, supersedesDealId = null, category = null, mandateId = null, signedMandate = null}) {
+    payWith = null, consideration = null, settlementMode = null, supersedesDealId = null, category = null, mandateId = null, signedMandate = null,
+    private: isPrivate = false}) {
     checkOfferSettlement({settlementMode, supersedesDealId, payWith, consideration});
     const t = await this.buildTerms({counterpartyId, role, title, description, deliverable, price, deliverByHours, offerTtlHours,
       paymentIssuer: payWith === null || payWith === undefined || payWith === 'own_note' ? null : payWith, consideration,
-      settlementMode, supersedesDealId, category, mandateId, signedMandate});
+      settlementMode, supersedesDealId, category, mandateId, signedMandate, private: isPrivate});
     const h = termsHash(t);
     return this.request('POST', '/pilot/v1/deals', {terms: t, terms_hash: h, signature: this.#sign(statements.propose(h))});
   }
@@ -3215,12 +3229,14 @@ export class Client {
    * price-only counter to an offer due within a day is valid terms too. payWith: null keeps the payment issuer of the
    * current offer (none when it names none), 'own_note' names none, and a participant id names that participant
    * (buildTerms paymentIssuer). settlementMode and supersedesDealId (#265): left out, they keep the current offer's
-   * (counterSettlement), so a counter to a rollover stays one unless it says 'additional'.
+   * (counterSettlement), so a counter to a rollover stays one unless it says 'additional'. private (valun-private/1): null
+   * follows the current offer (a new description or deliverable in a counter to private terms is encrypted too; the
+   * envelopes it keeps are copied as they are); true or false says it.
    */
   async counter(dealId, {price = undefined, title = undefined, description = undefined, deliverable = undefined,
     deliverByHours = undefined, offerTtlHours = undefined, expectedTermsHash = undefined, payWith = null,
     consideration = null, beforeSign = null, settlementMode = null, supersedesDealId = null,
-    category = null, mandateId = null, signedMandate = null} = {}) {
+    category = null, mandateId = null, signedMandate = null, private: isPrivate = null} = {}) {
     checkOfferSettlement({settlementMode, supersedesDealId, payWith, consideration, requireTarget: false});
     const d = await this.deal(dealId);
     const chk = await this.verifyOffer(d);
@@ -3252,6 +3268,7 @@ export class Client {
       supersedesDealId: target,
       category: role === 'payer' ? (category ?? t0.mandate?.category ?? null) : null,
       mandateId: role === 'payer' ? (mandateId ?? t0.mandate?.mandate_id ?? null) : null, signedMandate,
+      private: isPrivate ?? pe.termsArePrivate(t0),
     });
     const h = termsHash(t);
     return this.request('POST', `/pilot/v1/deals/${seg(dealId)}/counter`,
@@ -3328,15 +3345,75 @@ export class Client {
     return offer.terms_hash;
   }
 
-  /** Deliver the work (payee): verifies the agreement first, then signs sha256(content) exactly as sent. */
-  async deliver(dealId, content, {title = ''} = {}) {
+  /**
+   * Deliver the work (payee): verifies the agreement first, then signs sha256(content) exactly as sent. private
+   * (valun-private/1): null delivers privately when the current terms are private, true or false says it. A private
+   * delivery is the envelope of `content` from this agent to the payer key of the agreed terms (wrong_key when this
+   * agent's key is not the payee key they name); its sha256, the hash the payee signs and the payer accepts, is the
+   * envelope's. content_too_large when the envelope would not fit the server's 32768 bytes; nothing is sent then.
+   */
+  async deliver(dealId, content, {title = '', private: isPrivate = null} = {}) {
     if (typeof content !== 'string') throw new ValunError('bad_content', 'content must be a string');
     const d = await this.deal(dealId);
     if (!isObject(d?.agreement)) throw new ValunError('not_agreed', 'there is no agreement to deliver against');
-    const h = termsHash(this.verifiedAgreement(d));
-    const dh = sha256Hex(content);
+    const terms = this.verifiedAgreement(d);
+    const h = termsHash(terms);
+    let body = content;
+    if (isPrivate ?? pe.termsArePrivate(isObject(d.current) ? d.current.terms : null)) {
+      if (terms.payee.id !== this.participantId || terms.payee.pubkey !== this.pubkey) {
+        throw new ValunError('wrong_key', "a private delivery is encrypted from the payee key the agreed terms name, and "
+          + "this agent's key is not it; nothing was sent");
+      }
+      body = this.#seal(content, 'deliverable', terms.payer.pubkey);
+    }
+    const dh = sha256Hex(body);
     return this.request('POST', `/pilot/v1/deals/${seg(dealId)}/deliver`,
-      {terms_hash: h, content, title, sha256: dh, signature: this.#sign(statements.deliver(h, content))});
+      {terms_hash: h, content: body, title, sha256: dh, signature: this.#sign(statements.deliver(h, body))});
+  }
+
+  // ---------- valun-private/1: end-to-end encrypted deal fields (private_envelope.js; PROTOCOL.md section 21) ----------
+  /**
+   * The valun-private/1 envelope of `text` from this agent's key to peerPubkey, for fieldKind on this profile's network
+   * (Python _seal). Refused before a nonce is drawn or anything is signed: text that is not valid Unicode
+   * (bad_arguments), and text whose envelope would not fit the server's field: private_text_too_long, or for a delivery
+   * content_too_large. The nonce is 24 bytes of this client's randomBytes.
+   */
+  #seal(text, fieldKind, peerPubkey) {
+    const what = PRIVATE_FIELD_WORDS[fieldKind];
+    const tail = fieldKind === 'deliverable' ? 'nothing was sent' : 'nothing was signed';
+    let size;
+    try {
+      size = pe.utf8Length(text);
+    } catch (e) {
+      if (e instanceof pe.PrivateEnvelopeError) throw new ValunError('bad_arguments', `${what}: ${e.message}; ${tail}`);
+      throw e;
+    }
+    const room = pe.maxPlaintextBytes(PRIVATE_FIELD_LIMITS[fieldKind], this.network, fieldKind);
+    if (size > room) {
+      const detail = fieldKind === 'deliverable_spec' ? '; put the detail in the description' : '';
+      throw new ValunError(fieldKind === 'deliverable' ? 'content_too_large' : 'private_text_too_long',
+        `${what} is ${size} UTF-8 bytes; a private ${what} holds at most ${room} (the server takes `
+        + `${PRIVATE_FIELD_LIMITS[fieldKind]} characters, and the valun-private/1 envelope adds its header and `
+        + `base64)${detail}; ${tail}`);
+    }
+    const secret = this.#secretBytes();
+    try {
+      return pe.encrypt(text, secret, peerPubkey, this.network, fieldKind, {nonce: this.#randomBytes(pe.NONCE_BYTES)});
+    } catch (e) {
+      if (e instanceof pe.PrivateEnvelopeError) throw new ValunError(e.code, `${what} could not be encrypted: ${e.message}; ${tail}`);
+      throw e;
+    } finally {
+      secret.fill(0);
+    }
+  }
+
+  /**
+   * The valun-private/1 fields of a deal view, opened with this agent's key (privateEnvelope.decryptDealFields; Python
+   * decrypt_deal_view): null when it holds none, else {encrypted, decrypted, protocol, description, deliverable_spec,
+   * deliverable, errors}. Reads nothing and changes nothing: the signed terms and the delivery stay as they are.
+   */
+  decryptDealView(d) {
+    return pe.decryptDealFields(d, this.#store.secret() || null, this.pubkey, this.network);
   }
 
   /**

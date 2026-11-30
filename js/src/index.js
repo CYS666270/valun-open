@@ -20,6 +20,8 @@ export {
   profileNetwork, retiredPilot, PILOT_RETIRED_ON,
 } from './protocol.js';
 export * as basis from './basis.js';
+// valun-private/1 (port of the Python private_envelope.py; spec/PROTOCOL.md section 21): end-to-end encrypted deal fields.
+export * as privateEnvelope from './private_envelope.js';
 // A participant's own records of its credit edges (port of the Python records.py).
 export * as records from './records.js';
 // Offline verification of a note receipt (valun-note-receipt/1; port of the Python records.verify_note_receipt).

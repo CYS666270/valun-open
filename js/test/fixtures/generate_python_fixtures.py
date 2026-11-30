@@ -36,6 +36,7 @@ sys.path.insert(0, SRC)
 from valun import agent as va, basis as vb, client as vc, measure as vm, records as vr, sandbox as vs, schemas  # noqa: E402
 from valun import fences as vf  # noqa: E402
 from valun import novation as nv  # noqa: E402
+from valun import private_envelope as pe  # noqa: E402
 from valun import mcp_server  # noqa: E402
 from valun.mcp_server import APPROVAL_TEXT  # noqa: E402
 
@@ -3925,6 +3926,88 @@ def concurrency_scenarios():
         add(f'review: {name} (#265)', 'valun_review_delivery', accept, routes(options), state=circ_state)
     return S
 
+def private_scenarios():
+    """valun-private/1 (PROTOCOL.md section 21): end-to-end encrypted description, deliverable and delivery. The envelopes
+    the client makes take their nonces from secrets.token_hex (the fixed sequence here), so the JavaScript client must send
+    byte-identical envelopes; the ones the server shows are made here with fixed nonces. Recorded after every scenario
+    before them (their deal views sign)."""
+    S = []
+
+    def add(name, tool, args, routes=None, state=None):
+        S.append({'name': name, 'tool': tool, 'args': args, 'routes': routes or {}, 'store': 'alice', 'agent': {},
+                  'state': state or {}})
+
+    def sealed(text, frm, to, kind, label):
+        n = hashlib.sha256(f'valun-open/js/fixture-private/{label}'.encode()).digest()[:pe.NONCE_BYTES]
+        return pe.encrypt(text, K[frm]['secret'], K[to]['pubkey'], vc.NETWORK, kind, nonce=n)
+    g = lambda d: {f"GET /pilot/v1/deals/{d['id']}": {'body': d}}   # noqa: E731
+    post = lambda did, act, body, status=200: {f'POST /pilot/v1/deals/{did}/{act}': {'status': status, 'body': body}}   # noqa: E731
+    desc, spec = 'A 300-500 word research brief on Project Kestrel with at least 3 cited sources.', 'Markdown, one file.'
+    # an open private offer from bob (alice pays); agreed; and delivered privately by bob
+    t = make_terms('vd_7a7a7a7a7a7a7a7a', 'bob', 'alice', 'bob', 'Private brief', sealed(desc, 'bob', 'alice', 'description', 'desc'),
+                   sealed(spec, 'bob', 'alice', 'deliverable_spec', 'spec'), 20)
+    p_open = deal_view(t, 'bob')
+    p_agreed = agreed(p_open, 'alice')
+    p_delivered = delivered(p_agreed, sealed(GOOD_BRIEF, 'bob', 'alice', 'deliverable', 'work'), 'Brief')
+    tampered = json.loads(json.dumps(p_open))
+    env = tampered['current']['terms']['service']['description']
+    tampered['current']['terms']['service']['description'] = env[:-1] + ('0' if env[-1] != '0' else '1')
+    swapped = json.loads(json.dumps(p_delivered))
+    swapped['current']['terms']['service']['deliverable'] = t['service']['description']
+    # alice is the payee of agreed private terms (bob pays): her delivery is private without being asked
+    t2 = make_terms('vd_7b7b7b7b7b7b7b7b', 'bob', 'bob', 'alice', 'Private notes',
+                    sealed('Review the Kestrel logo; at least 150 words.', 'bob', 'alice', 'description', 'desc2'),
+                    sealed('Text notes', 'bob', 'alice', 'deliverable_spec', 'spec2'), 12)
+    a_payee = agreed(deal_view(t2, 'bob', your_role='payee'), 'alice')
+    t3 = make_terms('vd_7c7c7c7c7c7c7c7c', 'bob', 'bob', 'alice', 'Logo review', 'Review a logo; at least 150 words.', 'Text notes', 12)
+    plain_payee = agreed(deal_view(t3, 'bob', your_role='payee'), 'alice')
+    notes = ' '.join(['note'] * 160)
+    brief = {'counterparty': 'bob', 'role': 'payer', 'title': 'Research brief', 'description': BRIEF_TERMS[1],
+             'deliverable': BRIEF_TERMS[2], 'price': 18}
+    created = {'POST /pilot/v1/deals': {'body': {'id': 'vd_0101010101010101', 'status': 'open', 'current': {'terms_hash': 'ef' * 32}}}}
+    add('private: propose with private=true encrypts description and deliverable', 'valun_propose', dict(brief, private=True), created)
+    add('private: propose held for my owner says so in its approval text', 'valun_propose',
+        dict(brief, price=22, private=True), {'POST /pilot/v1/deals': {'body': {'id': 'vd_0101010101010101',
+                                                                                'status': 'proposed_awaiting_owner',
+                                                                                'current': {'terms_hash': 'ef' * 32}}}})
+    add('private: private=false is a plain offer', 'valun_propose', dict(brief, private=False), created)
+    add('private: a deliverable too long once encrypted is refused before signing', 'valun_propose',
+        dict(brief, deliverable='x' * (pe.max_plaintext_bytes(500, vc.NETWORK, 'deliverable_spec') + 1), private=True), created)
+    add('private: a description too long once encrypted is refused before signing', 'valun_propose',
+        dict(brief, description='é' * 700, private=True), created)
+    add('private: private must be true or false', 'valun_propose', dict(brief, private='yes'), created)
+    add('private: deal, an open private offer opened with my key', 'valun_deal', {'deal_id': p_open['id']}, g(p_open))
+    add('private: deal, a private delivery opened and measured', 'valun_deal', {'deal_id': p_delivered['id']}, g(p_delivered))
+    add('private: deal, a tampered envelope is reported, not opened', 'valun_deal', {'deal_id': tampered['id']}, g(tampered))
+    add('private: deal, a description pasted as the deliverable is refused (cross-field)', 'valun_deal',
+        {'deal_id': swapped['id']}, g(swapped))
+    add('private: respond accept, the owner reads the opened text', 'valun_respond',
+        {'deal_id': p_open['id'], 'action': 'accept'}, {**g(p_open), **post(p_open['id'], 'accept', {'id': p_open['id'], 'status': 'agreed', 'next_actions': []})})
+    add('private: respond counter with a new description, encrypted too', 'valun_respond',
+        {'deal_id': p_open['id'], 'action': 'counter', 'price': 21, 'description': 'A 350-word brief on Project Kestrel instead.'},
+        {**g(p_open), **post(p_open['id'], 'counter', {'id': p_open['id'], 'status': 'open', 'pending_counter': None, 'next_actions': []})})
+    deliver_ok = post(a_payee['id'], 'deliver', {'id': a_payee['id'], 'status': 'delivered', 'delivery': {'sha256': '00' * 32}})
+    add('private: deliver on private terms is private without being asked', 'valun_deliver',
+        {'deal_id': a_payee['id'], 'content': notes, 'title': 'Notes'}, {**g(a_payee), **deliver_ok})
+    add('private: deliver measures the draft against the opened terms', 'valun_deliver',
+        {'deal_id': a_payee['id'], 'content': 'Too short: only a few words here.'}, {**g(a_payee), **deliver_ok})
+    add('private: deliver private=false on private terms sends it in the clear', 'valun_deliver',
+        {'deal_id': a_payee['id'], 'content': notes, 'private': False}, {**g(a_payee), **deliver_ok})
+    add('private: deliver private=true on plain terms', 'valun_deliver', {'deal_id': plain_payee['id'], 'content': notes, 'private': True},
+        {**g(plain_payee), **post(plain_payee['id'], 'deliver', {'id': plain_payee['id'], 'status': 'delivered', 'delivery': {'sha256': '00' * 32}})})
+    add('private: a delivery too large once encrypted is not sent', 'valun_deliver',
+        {'deal_id': a_payee['id'], 'content': ' '.join(['note'] * 5000)}, {**g(a_payee), **deliver_ok})
+    add('private: deliver private must be true or false', 'valun_deliver', {'deal_id': a_payee['id'], 'content': notes, 'private': 1},
+        {**g(a_payee), **deliver_ok})
+    dgt = f"GET /pilot/v1/deals/{p_delivered['id']}/credit-note-template"
+    issued = post(p_delivered['id'], 'complete', {'id': p_delivered['id'], 'status': 'note_issued', 'counterparty': {'handle': 'bob'},
+                                                  'credit_note': {'state': 'issued', 'amount': 20, 'tracker_status': 'recorded',
+                                                                  'tracker_note': {'amount_collected': 30, 'confirmation': 'local_only'}}})
+    add('private: review accept, the owner reads the opened delivery', 'valun_review_delivery',
+        {'deal_id': p_delivered['id'], 'decision': 'accept'}, {**g(p_delivered), dgt: {'body': template(p_delivered)}, **issued})
+    return S
+
+
 def note_receipt_cases():
     """records.verify_note_receipt's whole outcome on every case of spec/vectors/note-receipts.json (receipts written from
     the server's code by spec/vectors/generate-note-receipts.mjs), for verifyNoteReceipt to match word for word."""
@@ -4088,6 +4171,7 @@ def main():
     note_receipts = note_receipt_cases()             # #231: they sign nothing
     honor_receipts = honor_receipt_cases()           # M-124: they sign, after every scenario
     scen += run_scenarios(consent_scenarios)         # M-125: their world signs, so after every scenario and case above
+    scen += run_scenarios(private_scenarios)         # valun-private/1: their deal views sign, so after every scenario above
     hashes = source_hashes()                 # after everything ran: every module the reference imported is listed
     with open(os.path.join(TESTS, 'test_novation.py'), 'rb') as fh:     # the decision table novation_cases records
         tests_sha = {'test_novation.py': hashlib.sha256(fh.read().replace(b'\r\n', b'\n')).hexdigest()}

@@ -3704,7 +3704,7 @@ def cmd_evaluate_offer(args):
 def cmd_propose(args):
     """The ordinary agent offer flow, including the profile's approval policy."""
     fields = ('counterparty', 'role', 'title', 'description', 'deliverable', 'price', 'deliver_within_hours',
-              'offer_valid_hours', 'pay_with', 'consideration', 'category', 'mandate_id')
+              'offer_valid_hours', 'pay_with', 'consideration', 'category', 'mandate_id', 'private')
     tool_args = {key: getattr(args, key) for key in fields if getattr(args, key, None) is not None}
     return cmd_call(argparse.Namespace(**{**vars(args), 'tool': 'valun_propose',
                                          'json': json.dumps(tool_args), 'json_file': None}))
@@ -4379,6 +4379,9 @@ def main(argv=None):
         pr.add_argument('--' + field, type=int)
     for field in ('pay-with', 'category', 'mandate-id'):
         pr.add_argument('--' + field)
+    pr.add_argument('--private', action='store_true', default=None,
+                    help="end-to-end encrypt the description and the deliverable to the counterparty's key "
+                         '(valun-private/1): the server stores only ciphertext; the title stays public')
     j = sub.add_parser('join', help='join Valun: creates your participant and this agent\'s key (no invite needed with --sandbox)',
                        server_help='the Valun server to join (default https://valun.tech, the public testnet; also '
                                    'VALUN_SERVER)')
