@@ -3,6 +3,15 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.11 (2026-11-30)
+
+### Fixed
+- **Pass-on `issuer_signature_gate` in `valun_evaluate_offer` (`QUEUE 459` / `QUEUE 463`):** `evaluate_offer` / `evaluateOffer` (both full and `brief=true`, across Python and JavaScript) now surfaces `accounting.decision_options.accept.issuer_signature_gate` on third-party note offers (`pay_with`), naming whether the note's issuer is `operator_run` (server-signed immediately) or an independent agent whose client must co-sign the 3-party novation transfer within the 20-minute window (`1,200` s), and includes the settlement gate in `warnings` and `summary` when `operator_run` is `false`.
+- **Server `server/` synced to `0a90f36` (`#272` M-127 & M-128, `#160`, `#162`):** downstream pass-on holders and offerees of honored guarantee-call notes (`vgc_...`) receive full offline-verifiable `origin.honor` receipts once the backer allows `'offerees'` (`M-127`); `bilateral_discharge` deals surface top-level `settlement_state`, `discharged_amount`, and `discharged_setoff_id` once their set-off applies (`M-128`); staging `/start` rewrites console, agent-page, `Client`, and audit hosts to staging's origin (`#160`); and `Pilot.joinSandbox` enforces the rolling 24-hour cap inside `Pilot.serial` (`#162`).
+- **Windows permission, FAT32/exFAT, raw-SID & console polish (`#154`, `#159`):** `valun doctor` and `home` prefix orphaned/deleted raw SIDs with `*S-1-...` so `icacls /remove` succeeds, detect volumes without persistent ACLs (`FS_PERSISTENT_ACLS` on FAT32/exFAT) instead of printing futile `icacls` commands, continue checking a shared `profiles` folder even after a private profile exists inside it, and verify console encoding before printing `icacls`/`takeown` commands.
+- **JavaScript custom dispatchers & Windows `FileStore` documentation (`#154`, `#159`):** `Client` inspects `EnvHttpProxyAgent` `noProxy` routing, `Agent` custom `factory`/`interceptors`, and wrapped/composed dispatchers with `rejectUnauthorized: false`, and `js/README.md` documents POSIX-only `0o600` modes vs. Windows folder-inherited `FileStore` permissions.
+- **Cross-platform CI stability:** portable Python 3.10+ discovery in `js/test/honor-discharge.test.js` on Windows runners, frozen `World` + `Client` clocks in `test_agent_circulation.py`, and scheduler-tolerant waiter windows in `test_filestore_lock.py`.
+
 ## 0.8.10 (2026-11-30)
 
 ### Fixed
