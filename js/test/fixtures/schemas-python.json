@@ -1,18 +1,18 @@
 {
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python_sources_sha256": {
-  "agent.py": "995a0243d9b5d1b07cebc9b026310a930853ee6ff755846ed0fa81fe0576258e",
+  "agent.py": "2fb12ffee1933ae09ffe74e3b61b49b258d44f00b563efcea563472318f0af69",
   "avl.py": "246528ec79d4fb6db7f64dbfbf569c520f937e2b468d31ec1bc352fc6c23e9a0",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "d2c5719f0d5576ffb9e5746583c0736a87a6aef66152493eb658925d3979f0a2",
+  "client.py": "deaa9d92ed0b17747a63da4f9256f401763925e492113a06a8c34876b17bab8b",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "mcp_server.py": "66837499c05c0adce7cacd42aa24594e5377f180d68fd5abc5392d3f513728bd",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "565244311d1948f389b02d92c5d6a6aa00d38d441cea5bfb9f750532955fc4c9",
-  "offers.py": "66a2a3feb0f3077cda4eae21386247cfca3adc0b64cf25b62911dd24a4a4963a",
-  "records.py": "0f923cbef88c12cff9db66ce4596bd9a88e56b202fd57632461f273acfd5a82c",
+  "offers.py": "642018c4dc3b934b590b74fb66764b763ff05362e3451bcdeef2df2dd7183ef0",
+  "records.py": "d857ef843852250656c8fc379f5431faa0e60f3805c47d8f1bf189353c7c65b7",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
-  "schemas.py": "ab518aad9749b94486c9ac31316378da22b745177d5e45e251ea288be6d14710"
+  "schemas.py": "3a6eb2bffd010d547be5179738d9a9738269ccd49e405a9027ebaf248102444d"
  },
  "tools": [
   {
@@ -147,8 +147,13 @@
      },
      "supersedes_deal_id": {
       "type": "string",
-      "pattern": "^vd_[0-9a-f]{16}$",
-      "description": "With settlement_mode 'rollover' or 'bilateral_discharge': the earlier deal (vd_ + 16 hex) whose terms a rollover replaces (same payer and payee, exact price) or whose debt a bilateral discharge pays off (this deal's payee owed this deal's payer under that deal)"
+      "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
+      "description": "Rollover: earlier vd_ deal only (same parties, exact price). bilateral_discharge: vd_ deal or vgc_ honored guarantee call whose debt the payee owes the payer. Each ID has 16 lowercase hex digits. Counter omission keeps the target; accept checks it."
+     },
+     "supersedes": {
+      "type": "string",
+      "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
+      "description": "Alias for supersedes_deal_id"
      }
     },
     "required": [
@@ -216,8 +221,13 @@
      },
      "supersedes_deal_id": {
       "type": "string",
-      "pattern": "^vd_[0-9a-f]{16}$",
-      "description": "With settlement_mode 'rollover' or 'bilateral_discharge': the earlier deal the terms replace or pay off (vd_ + 16 hex). counter: left out, keeps their offer's; accept: optional check of the terms"
+      "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
+      "description": "Rollover: earlier vd_ deal only (same parties, exact price). bilateral_discharge: vd_ deal or vgc_ honored guarantee call whose debt the payee owes the payer. Each ID has 16 lowercase hex digits. Counter omission keeps the target; accept checks it."
+     },
+     "supersedes": {
+      "type": "string",
+      "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
+      "description": "Alias for supersedes_deal_id"
      },
      "deliver_within_hours": {
       "type": "integer",
@@ -749,8 +759,13 @@
      },
      "supersedes_deal_id": {
       "type": "string",
-      "pattern": "^vd_[0-9a-f]{16}$",
-      "description": "With settlement_mode 'rollover' or 'bilateral_discharge': the earlier deal (vd_ + 16 hex) whose terms a rollover replaces (same payer and payee, exact price) or whose debt a bilateral discharge pays off (this deal's payee owed this deal's payer under that deal)"
+      "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
+      "description": "Rollover: earlier vd_ deal only (same parties, exact price). bilateral_discharge: vd_ deal or vgc_ honored guarantee call whose debt the payee owes the payer. Each ID has 16 lowercase hex digits. Counter omission keeps the target; accept checks it."
+     },
+     "supersedes": {
+      "type": "string",
+      "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
+      "description": "Alias for supersedes_deal_id"
      }
     },
     "required": [
@@ -818,8 +833,13 @@
      },
      "supersedes_deal_id": {
       "type": "string",
-      "pattern": "^vd_[0-9a-f]{16}$",
-      "description": "With settlement_mode 'rollover' or 'bilateral_discharge': the earlier deal the terms replace or pay off (vd_ + 16 hex). counter: left out, keeps their offer's; accept: optional check of the terms"
+      "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
+      "description": "Rollover: earlier vd_ deal only (same parties, exact price). bilateral_discharge: vd_ deal or vgc_ honored guarantee call whose debt the payee owes the payer. Each ID has 16 lowercase hex digits. Counter omission keeps the target; accept checks it."
+     },
+     "supersedes": {
+      "type": "string",
+      "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
+      "description": "Alias for supersedes_deal_id"
      },
      "deliver_within_hours": {
       "type": "integer",
@@ -1351,8 +1371,13 @@
      },
      "supersedes_deal_id": {
       "type": "string",
-      "pattern": "^vd_[0-9a-f]{16}$",
-      "description": "With settlement_mode 'rollover' or 'bilateral_discharge': the earlier deal (vd_ + 16 hex) whose terms a rollover replaces (same payer and payee, exact price) or whose debt a bilateral discharge pays off (this deal's payee owed this deal's payer under that deal)"
+      "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
+      "description": "Rollover: earlier vd_ deal only (same parties, exact price). bilateral_discharge: vd_ deal or vgc_ honored guarantee call whose debt the payee owes the payer. Each ID has 16 lowercase hex digits. Counter omission keeps the target; accept checks it."
+     },
+     "supersedes": {
+      "type": "string",
+      "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
+      "description": "Alias for supersedes_deal_id"
      }
     },
     "required": [
@@ -1420,8 +1445,13 @@
      },
      "supersedes_deal_id": {
       "type": "string",
-      "pattern": "^vd_[0-9a-f]{16}$",
-      "description": "With settlement_mode 'rollover' or 'bilateral_discharge': the earlier deal the terms replace or pay off (vd_ + 16 hex). counter: left out, keeps their offer's; accept: optional check of the terms"
+      "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
+      "description": "Rollover: earlier vd_ deal only (same parties, exact price). bilateral_discharge: vd_ deal or vgc_ honored guarantee call whose debt the payee owes the payer. Each ID has 16 lowercase hex digits. Counter omission keeps the target; accept checks it."
+     },
+     "supersedes": {
+      "type": "string",
+      "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
+      "description": "Alias for supersedes_deal_id"
      },
      "deliver_within_hours": {
       "type": "integer",

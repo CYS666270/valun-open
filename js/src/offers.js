@@ -61,6 +61,10 @@ const PROOF_MEANS = 'Checked by your own client, offline: the signatures and has
 // M-115: a passed-on note's receipt whose only gap is the origin agreement (its two parties' private terms).
 const agreementPrivate = (origin, portable) => `receipt ${origin}: origin.agreement is not disclosed by the original deal parties (private deal terms); `
   + `the Basis note signature${portable ? ' and the portable guarantee signatures were' : ' was'} verified offline`;
+// M-124 (QUEUE 457): a passed-on honor note's receipt whose only gap is its guarantee call's honor record, which the
+// guarantee's parties keep private.
+const honorPrivate = (origin, portable) => `receipt ${origin}: origin.honor is not disclosed by the guarantee parties; the Basis note signature`
+  + `${portable ? ' and the portable guarantee signatures were' : ' was'} verified offline`;
 // M-114: an ended deal's offer is no longer live, so the server attaches no receipt pointers to it.
 const endedNoReceipts = status => `this deal has already ended (status ${status}), so the server no longer attaches live offer receipt `
   + "pointers; use valun_deal or valun verify-receipt on the holder's current slice";
@@ -92,6 +96,19 @@ const MATCH_MEANS = 'Ranked by the reason each note gives the payee to accept it
   + 'published); the payee decides. Nothing was signed: add the service fields (you_add) to a candidate\'s '
   + 'propose_args and call valun_propose. A note whose units are held for the backers who paid you for its '
   + 'issuer is listed too, with why_not held_for_backers.';
+// #271 (M-122): guarantee calls froze the payer's units of the offered note (the server's deal view: payment_issuer or
+// movability note_freeze; an older server only names the reason in movability.why_not).
+const FREEZE_REASONS = ['held_for_backers', 'held_for_open_call'];
+const FREEZE_CALL_STATES = ['open', 'failed', 'issuing', 'honored'];
+const SUBROGATION_STATES = ['waiting', 'signing', 'applying', 'unresolved'];
+const FREEZE_CALLS_MAX = 8;
+const CALL_ID_RE = /^vgc_[0-9a-f]{16}$/;
+const FREEZE_REASON_WORDS = {
+  held_for_backers: 'a backer already paid the holder for it, so it stays held until a subrogation moves it to the backer',
+  held_for_open_call: 'the holder called the guarantee that covers it, so it stays with the holder until the backer honors the '
+    + 'call or it lapses'};
+const FREEZE_TAIL = {held_for_backers: 'Covered, called and honored: not a note that was never covered.',
+  held_for_open_call: 'Covered and called, the call still open: not a note that was never covered.'};
 
 // ---------- small helpers (the Python module's) ----------
 const d_ = v => (isDict(v) ? v : {});
@@ -103,6 +120,7 @@ const s_ = v => (typeof v === 'string' && v ? v : null);
 const pid = v => (typeof v === 'string' && PARTICIPANT_ID_RE.test(v) ? v : null);
 const gidOf = v => (typeof v === 'string' && GUARANTEE_ID_RE.test(v) ? v : null);
 const dealIdOf = v => (typeof v === 'string' && DEAL_ID_RE.test(v) ? v : null);
+const callIdOf = v => (typeof v === 'string' && CALL_ID_RE.test(v) ? v : null);
 const when = v => (typeof v === 'string' ? isoUtcMs(v) : null);
 const nameOf = (handle, id) => shown(or(handle, id));
 // What a suggested tool call names a participant by: its handle when it is one the server could have given, else its id.
@@ -116,6 +134,70 @@ const leftOf = g => Math.min(n_(g_(g, 'remaining_cap')) ?? 0, signedCap(g_(g, 't
 /** The guarantees of a listing that name an id, each once. */
 const guaranteeRows = listed => [...new Map(l_(listed).filter(g => isDict(g) && gidOf(g_(g, 'guarantee_id')))
   .map(g => [g.guarantee_id, g])).values()];
+
+/**
+ * One call of a server's note_freeze, read strictly (null when it names no state, hold or units): a portable one with
+ * its guarantee, origin deal, backer and call id, a creditor-bound one only by kind.
+ */
+function freezeCall(raw) {
+  const x = d_(raw);
+  const state = g_(x, 'call_state'), heldAs = g_(x, 'frozen_as'), units = n_(g_(x, 'frozen_units'));
+  if (!FREEZE_CALL_STATES.includes(state) || !FREEZE_REASONS.includes(heldAs) || !units) return null;
+  const portable = g_(x, 'scope') === 'current_holder_of_deal';
+  const out = {scope: portable ? 'current_holder_of_deal' : 'creditor'};
+  if (portable) {
+    const backer = d_(g_(x, 'backer')), cid = g_(x, 'call_id');
+    Object.assign(out, {guarantee_id: gidOf(g_(x, 'guarantee_id')), origin_deal_id: dealIdOf(g_(x, 'origin_deal_id')),
+      backer: {id: pid(g_(backer, 'id')), handle: s_(g_(backer, 'handle'))},
+      call_id: typeof cid === 'string' && CALL_ID_RE.test(cid) ? cid : null});
+  }
+  Object.assign(out, {call_state: state, amount: n_(g_(x, 'amount')), frozen_as: heldAs, frozen_units: units});
+  if (SUBROGATION_STATES.includes(g_(x, 'subrogation_state'))) out.subrogation_state = x.subrogation_state;
+  return out;
+}
+
+/**
+ * What froze the payer's units of the offered note (#271): the server's note_freeze (payment_issuer, else movability),
+ * read strictly; else what an older server says of it (movability.why_not, payer_holds_enough's holds), with no calls.
+ * null when nothing says the note is frozen.
+ */
+function noteFreeze(d, piView) {
+  const move = d_(g_(d, 'movability'));
+  const raw = [g_(piView, 'note_freeze'), g_(move, 'note_freeze')].find(x => isDict(x) && FREEZE_REASONS.includes(g_(x, 'reason'))) ?? null;
+  let hb, pc, frozen, calls, reason, holds, spendable, source;
+  if (raw !== null) {
+    hb = n_(g_(raw, 'held_for_backers')); pc = n_(g_(raw, 'held_for_open_call'));
+    frozen = n_(g_(raw, 'frozen_units'));
+    calls = l_(g_(raw, 'calls')).slice(0, FREEZE_CALLS_MAX).map(freezeCall).filter(c => c !== null);
+    reason = raw.reason; holds = n_(g_(raw, 'payer_holds')); spendable = n_(g_(raw, 'spendable_by_payer')); source = 'server';
+  } else {
+    const hold = d_(g_(piView, 'payer_holds_enough'));
+    hb = n_(g_(hold, 'held_for_backers')); pc = n_(g_(hold, 'held_for_open_call'));
+    const why = g_(move, 'why_not');
+    if (!FREEZE_REASONS.includes(why) && !(g_(hold, 'enough') === false && (hb || pc))) return null;
+    reason = FREEZE_REASONS.includes(why) ? why : hb ? 'held_for_backers' : 'held_for_open_call';
+    holds = n_(g_(move, 'payer_holds'));
+    spendable = n_(g_(hold, 'spendable'));
+    if (spendable === null) spendable = n_(g_(move, 'spendable_by_payer'));
+    frozen = hb || pc ? null : holds !== null && spendable !== null && holds > spendable ? holds - spendable : null;
+    calls = []; source = 'client_from_movability';
+  }
+  if (frozen === null && (hb || pc)) frozen = (hb ?? 0) + (pc ?? 0);
+  return {reason, frozen_units: frozen, held_for_backers: hb, held_for_open_call: pc, payer_holds: holds,
+    spendable_by_payer: spendable, calls, source};
+}
+
+/** A call of a note_freeze, in words: a portable one by its call, guarantee and backer; a creditor-bound one by kind. */
+function freezeCallWords(x) {
+  const sub = Object.hasOwn(x, 'subrogation_state') ? `subrogation ${x.subrogation_state}` : '';
+  const portable = x.scope === 'current_holder_of_deal';
+  if (!(portable && x.call_id && x.guarantee_id)) {
+    return `a ${portable ? 'portable' : 'creditor-bound'} guarantee's ${x.call_state} call` + (sub ? ` (${sub})` : '');
+  }
+  const backer = x.backer.handle || x.backer.id;
+  return `call ${x.call_id} (${x.call_state}${sub ? `, ${sub}` : ''}) on portable guarantee ${x.guarantee_id}`
+    + (backer ? ` (backer ${shown(backer)})` : '');
+}
 const isValunError =e => e instanceof ValunError || (e instanceof Error && e.name === 'ValunError' && typeof e.code === 'string');
 
 /** The reads of one call that may fail: listed in unavailable_reads, and counted for nothing. */
@@ -431,6 +513,46 @@ class Offer {
     this.payerHandle = s_(g_(cp, 'handle')) ?? s_(g_(this.payerRecord, 'handle'));
     this.issuerHandle = this.issuerId === this.payerId ? this.payerHandle
       : s_(g_(this.piView, 'handle')) ?? s_(g_(this.issuerRecord, 'handle'));
+    // #271 (M-122): guarantee calls froze the payer's units of the offered note.
+    const f = this.kind === 'second_hand_note' && this.phase !== 'ended' ? noteFreeze(this.d, this.piView) : null;
+    this.freeze = f === null ? null : {...f, means: this.freezeMeans(f)};
+  }
+
+  // ----- a frozen note (#271) -----
+  freezeAmount(f, unknown) {
+    return f.frozen_units === null ? unknown : amountText(f.frozen_units, this.unit);
+  }
+
+  freezeNamed(calls) {
+    return calls.map(freezeCallWords).join(', ') || 'guarantee calls the server does not name';
+  }
+
+  freezeMeans(f) {
+    const payer = nameOf(this.payerHandle, this.payerId), issuer = nameOf(this.issuerHandle, this.issuerId);
+    const named = Object.fromEntries(FREEZE_REASONS.map(r => [r, f.calls.filter(x => x.frozen_as === r)]));
+    const why = [];
+    if (f.held_for_backers) {
+      why.push(`the backer already paid ${payer} for ${amountText(f.held_for_backers, this.unit)} of it under `
+        + `${this.freezeNamed(named.held_for_backers)}, so that much stays held until a subrogation moves it to `
+        + 'the backer');
+    }
+    if (f.held_for_open_call) {
+      why.push(`${amountText(f.held_for_open_call, this.unit)} of it stays with ${payer} for `
+        + `${this.freezeNamed(named.held_for_open_call)}, until the backer honors the call or it lapses`);
+    }
+    const face = amountText(this.face, this.unit);
+    const spend = f.spendable_by_payer !== null
+      ? `${payer} can spend ${amountText(f.spendable_by_payer, this.unit)} of it now, less than the ${face} price`
+      : `${payer} cannot spend the ${face} price of it now`;
+    return `${this.freezeAmount(f, 'Part')} of ${issuer}'s note that ${payer} holds is frozen (${f.reason}): `
+      + `${why.join('; ') || FREEZE_REASON_WORDS[f.reason]}. ${spend}, so this payment cannot move to you until `
+      + `that changes. ${FREEZE_TAIL[f.reason]}`;
+  }
+
+  freezeProblem(noReceipt = false) {
+    const f = this.freeze;
+    return `the offered note is frozen (${f.reason}): ${this.freezeAmount(f, 'part')} of it is frozen by `
+      + `${this.freezeNamed(f.calls)}` + (noReceipt ? ', so the server names no note receipt for the offered units' : '');
   }
 
   async readGuarantees() {
@@ -440,7 +562,9 @@ class Offer {
 
   /**
    * For a note passed on to you: each offered origin lot's receipt, checked offline, and its origin deal. receiptsWhole:
-   * every offered unit is in a receipt read here.
+   * every offered unit is in a receipt read here. M-124 (QUEUE 457): the lot of a note a backer issued honoring a
+   * guarantee call names that call (origin_deal_id null, origin_call_id vgc_...): its receipt is read by the call id, and
+   * it has no deal to read.
    */
   async readReceipts() {
     this.receipts = []; this.origins = new Map(); this.without = 0; this.offeredUnits = null; this.limitations = [];
@@ -453,7 +577,8 @@ class Offer {
         this.problems.push(endedNoReceipts(shown(this.status)));
         return;
       }
-      this.problems.push('the server names no note receipt for the offered units');
+      // #271 (M-122): units guarantee calls froze cannot move, so they have no receipt: said, not left as a bare gap.
+      this.problems.push(this.freeze ? this.freezeProblem(true) : 'the server names no note receipt for the offered units');
       this.without = this.face;
       return;
     }
@@ -466,7 +591,9 @@ class Offer {
     }
     for (const raw of entries.slice(0, RECEIPTS_READ_MAX)) {
       const entry = d_(raw);
-      const origin = dealIdOf(g_(entry, 'origin_deal_id')), units = n_(g_(entry, 'units'));
+      const dealOrigin = dealIdOf(g_(entry, 'origin_deal_id'));
+      const callOrigin = g_(entry, 'origin_deal_id') === null ? callIdOf(g_(entry, 'origin_call_id')) : null;
+      const origin = dealOrigin || callOrigin, units = n_(g_(entry, 'units'));
       if (!(origin && units)) {
         whole = false;
         this.problems.push('a note receipt pointer names no deal or units');
@@ -478,16 +605,18 @@ class Offer {
         continue;
       }
       this.receipts.push(await this.readReceipt(origin, units));
-      this.origins.set(origin, d_(await this.reads.attempt(`deal ${origin}`, () => this.c.deal(origin))));
+      this.origins.set(origin, dealOrigin ? d_(await this.reads.attempt(`deal ${origin}`, () => this.c.deal(origin))) : {});
     }
     if (this.without) this.problems.push(`${amountText(this.without, this.unit)} of the offered units have no note receipt`);
     const listedUnits = sum(this.receipts.map(x => x.units));
     if (listedUnits + this.without < this.face) this.problems.push('the note receipts name fewer units than the price');
     this.receiptsWhole = whole && !this.without && listedUnits >= this.face;
+    if (this.freeze) this.problems.push(this.freezeProblem());
   }
 
   async readReceipt(origin, units) {
-    const item = {origin_deal_id: origin, units_offered: units};
+    const isCall = origin.startsWith('vgc_');     // M-124: the note a backer issued honoring this guarantee call
+    const item = isCall ? {origin_deal_id: null, origin_call_id: origin, units_offered: units} : {origin_deal_id: origin, units_offered: units};
     const entry = {origin, units, receipt: null, v: null, failed: false};
     let r;
     try {
@@ -509,8 +638,9 @@ class Offer {
     }
     const failed = v.status === 'invalid' || other.length > 0;
     const missing = v.signature_checks.filter(x => x.ok === null).map(x => x.check);
-    // M-115: the origin deal's two parties keep their terms private, and everything else of the note verified.
-    const isPrivate = !failed && v.instrument_verified === true && missing.length === 1 && missing[0] === 'origin.agreement';
+    // M-115: the origin deal's two parties keep their terms private, and everything else of the note verified. M-124: for
+    // an honor note, the guarantee's parties keep the call's honor record private.
+    const isPrivate = !failed && v.instrument_verified === true && missing.length === 1 && missing[0] === (isCall ? 'origin.honor' : 'origin.agreement');
     if (failed) {
       this.failed = true;
       this.problems.push(...[...v.errors, ...other].map(x => `receipt ${origin}: ${x}`));
@@ -518,10 +648,11 @@ class Offer {
       this.problems.push(`receipt ${origin}: not disclosed: ${missing.join(', ')}`);
     }
     for (const x of v.limitations) if (!this.limitations.includes(x)) this.limitations.push(x);
-    if (isPrivate) this.limitations.push(agreementPrivate(origin, PORTABLE.includes(g_(d_(g_(d_(r), 'backing')), 'type'))));
+    if (isPrivate) this.limitations.push((isCall ? honorPrivate : agreementPrivate)(origin, PORTABLE.includes(g_(d_(g_(d_(r), 'backing')), 'type'))));
     const passed = v.signature_checks.filter(x => x.ok === true).length + (claims && !other.length ? 1 : 0);
+    // For an honor note, origin_agreement_disclosed says whether its call's honor record was shown (M-124).
     const full = {...noteReceiptItem(v, item, other), checks_passed: passed, checks_total: v.signature_checks.length + 1,
-      instrument_verified: v.instrument_verified, origin_agreement_disclosed: g_(d_(g_(d_(r), 'origin')), 'agreement') !== null};
+      instrument_verified: v.instrument_verified, origin_agreement_disclosed: g_(d_(g_(d_(r), 'origin')), isCall ? 'honor' : 'agreement') !== null};
     return {...entry, item: full, receipt: isDict(r) ? r : null, v, failed};
   }
 
@@ -571,8 +702,8 @@ class Offer {
   }
 
   skip(reason, gid = null, origin = null, units = null) {
-    this.notCounted.push({...(gid ? {guarantee_id: gid} : {}), ...(origin ? {origin_deal_id: origin} : {}),
-      ...(units !== null ? {units} : {}), reason});
+    const named = origin ? {[origin.startsWith('vgc_') ? 'origin_call_id' : 'origin_deal_id']: origin} : {};
+    this.notCounted.push({...(gid ? {guarantee_id: gid} : {}), ...named, ...(units !== null ? {units} : {}), reason});
   }
 
   /** The units of one offered lot that portable cover would take with them, its signed terms verified. */
@@ -638,6 +769,12 @@ class Offer {
     this.sources = []; this.notCounted = []; this.offeredToMe = [];
     this.covered = 0;
     if (this.notEvaluated) return;       // an ended deal: no live receipts to count cover from (accounting says so)
+    // #271: the portable cover of the payer's units that the payer's own calls claimed, frozen with them.
+    for (const x of this.freeze ? this.freeze.calls : []) {
+      if (x.scope === 'current_holder_of_deal' && x.guarantee_id) {
+        this.skip(`called_by_the_payer_units_${x.frozen_as}`, x.guarantee_id, x.origin_deal_id, x.frozen_units);
+      }
+    }
     let portable = 0;
     for (const x of this.receipts) portable += await this.coverOfReceipt(x);
     // Other live offers of this payer to you share the lots the server counts: assume they take covered units first.
@@ -867,6 +1004,11 @@ class Offer {
     if (this.failed || this.checks.failed) return 'a check failed (cryptographic_proof.problems): do not sign these terms';
     if (this.offerCheck.expired) return 'the offer has expired';
     if (this.offerCheck.ok !== true) return 'your client could not check the offer';
+    if (!counter && this.freeze) {      // #271: whatever you consent to, the payer cannot pass a frozen note on
+      return `the offered note is frozen (${this.freeze.reason}): ${this.freezeAmount(this.freeze, 'part')} of it is `
+        + `frozen by ${this.freezeNamed(this.freeze.calls)}, so ${nameOf(this.payerHandle, this.payerId)} `
+        + 'cannot pass it on to you now';
+    }
     const acts = g_(this.d, 'next_actions');
     if (Array.isArray(acts) && !acts.includes(counter ? 'counter' : 'accept')) {
       const why = s_(g_(d_(g_(this.d, 'movability')), 'why_not'));
@@ -1026,6 +1168,7 @@ class Offer {
       out.push(`Covered for you: ${amountText(this.covered, this.unit)} (${this.backingLevel()}); not covered: `
         + `${amountText(this.face - this.covered, this.unit)}.`);
     }
+    if (this.freeze) out.push(this.freeze.means);
     if (loop.closes_loop === true) {
       out.push(`Holding it would close a loop of ${loop.hop_count} notes that could clear `
         + `${amountText(loop.clears_your_debt_up_to || 0, this.unit)} of what you owe.`);
@@ -1035,13 +1178,24 @@ class Offer {
     out.push(`Proof: ${proof.checks_passed} of ${proof.checks_total} checks passed offline`
       + (proof.failed ? '; A CHECK FAILED: do not sign these terms.'
         : proof.verified_offline && proof.origin_agreement_disclosed ? '.'
-          : proof.verified_offline ? "; the origin deal's agreement was not disclosed by its parties, and every other check passed."
+          : proof.verified_offline ? `; ${this.withheldWords(proof)}, and every other check passed.`
             : '; not everything could be verified.'));
     out.push(fit.fits === true ? 'Your limits: fit.' : fit.fits === false ? `Your limits refuse it (${fit.blocking.join(', ')}).`
       : 'Your limits: not fully checked by your client.');
     out.push(this.phase === 'offer_to_you' ? 'Nothing was signed: you decide (accounting.decision_options).'
       : `Status: ${shown(this.status)}. Nothing was signed.`);
     return out.join(' ');
+  }
+
+  /**
+   * What the parties of the passed-on notes' origins kept private: a deal's agreement (M-115), a guarantee call's honor
+   * record (M-124), or both.
+   */
+  withheldWords(proof) {
+    const hidden = proof.receipts.filter(x => x.origin_agreement_disclosed === false);
+    const honor = hidden.some(x => Object.hasOwn(x, 'origin_call_id')), deal = hidden.some(x => !Object.hasOwn(x, 'origin_call_id'));
+    if (honor && deal) return "the origin deal's agreement and the guarantee call's honor record were not disclosed by their parties";
+    return honor ? "the guarantee call's honor record was not disclosed by its parties" : "the origin deal's agreement was not disclosed by its parties";
   }
 
   backingLevel() {
@@ -1081,7 +1235,8 @@ class Offer {
       offer_open: this.phase === 'offer_to_you', evaluated_terms_source: termsSource,
       your_role: 'payee', payment_kind: this.kind,
       ...(this.settlement ? {settlement_mode: this.settlement} : {}),
-      offer, cryptographic_proof: proof, accounting, counterparty};
+      offer, ...(this.freeze ? {note_freeze: this.freeze} : {}),
+      cryptographic_proof: proof, accounting, counterparty};
     if (this.issuerId !== this.payerId) {
       const position = d_(g_(this.issuerRecord, 'public_position'));
       out.note_issuer_record = {id: this.issuerId, handle: this.issuerHandle,
@@ -1170,6 +1325,9 @@ export function briefEvaluation(out) {
     ...(Object.hasOwn(out, 'settlement_mode') ? {settlement_mode: out.settlement_mode} : {}),
     offer: {from: g_(of, 'from'), note_issuer: {id: g_(ni, 'id'), handle: g_(ni, 'handle')},
       deliver_by: g_(of, 'deliver_by'), offer_expires_at: g_(of, 'offer_expires_at'), terms_hash: g_(of, 'terms_hash')},
+    // #271 (M-122): the freeze, its figures, the calls behind it and its plain words.
+    ...(Object.hasOwn(out, 'note_freeze') ? {note_freeze: Object.fromEntries(['reason', 'frozen_units', 'held_for_backers',
+      'held_for_open_call', 'spendable_by_payer', 'calls', 'means'].map(k => [k, g_(d_(out.note_freeze), k)]))} : {}),
     cryptographic_proof: proof, accounting,
     counterparty: {id: g_(cp, 'id'), handle: g_(cp, 'handle'), operator_run: g_(cp, 'operator_run')},
     ...(Object.hasOwn(out, 'note_issuer_record') ? {note_issuer_record: Object.fromEntries(

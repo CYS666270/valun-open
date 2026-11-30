@@ -6,6 +6,10 @@ frank's note on (deal D2: payment_issuer frank, consideration below face). alice
 frank's note closes a loop of three. Shared by test_evaluate_offer.py and the JavaScript fixtures generator
 (js/test/fixtures/generate_python_fixtures.py), which records the Python client's answers for the JavaScript one.
 
+M-124 (Muse QUEUE 455-457): bob called PG (CALL) and erin honored the call with its own note to bob, a note with no deal.
+Its receipt is GET /deals/CALL/receipt (the slice names origin_call_id, origin.honor holds the call's honor record), and
+bob offers alice work paid by passing that honor note on (deal D6: payment_issuer erin).
+
 Roles are names in `keys` ({name: {secret: hex, pubkey: hex}}) and `ids` ({name: participant id})."""
 import json
 from datetime import datetime, timezone
@@ -20,6 +24,11 @@ D1 = 'vd_d1d1d1d1d1d1d1d1'          # frank paid bob with its own note: the orig
 D2 = 'vd_d2d2d2d2d2d2d2d2'          # bob offers alice work paid with frank's note
 D3 = 'vd_d3d3d3d3d3d3d3d3'          # bob offers alice work paid with bob's own note
 D4 = 'vd_d4d4d4d4d4d4d4d4'          # alice offers bob work for bob's note
+D5 = 'vd_d5d5d5d5d5d5d5d5'          # bob offers alice work paid with frank's note that bob's call of PG froze (#271)
+D6 = 'vd_d6d6d6d6d6d6d6d6'          # bob offers alice work paid with erin's honor note of CALL (M-124, QUEUE 457)
+CALL = 'vgc_6666666666666666'       # bob's call of PG for the units it covers (#271); erin honored it with its own note
+BG = 'vg_4444444444444444'          # erin's creditor-bound guarantee of what frank owes bob (M-124: the other kind)
+BCALL = 'vgc_4444444444444444'      # bob's call of BG, honored by erin with its own note (M-124)
 PG = 'vg_9999999999999999'          # erin's portable guarantee of D1's note
 FG = 'vg_7777777777777777'          # erin's guarantee naming alice, of what frank owes alice
 SG = 'vg_5555555555555555'          # erin's /3 shared-reserve guarantee naming alice, of what bob owes alice
@@ -29,6 +38,9 @@ FACE1, PRICE, CONSIDERATION, PORTABLE_CAP = 30_000_000, 25_000_000, 20_000_000, 
 ALICE_OWES, CAROL_OWES = 10_000_000, 8_000_000
 FRANK_RESERVE, ERIN_RESERVE = 50_000_000, 25_000_000
 SMALL = 500_000                     # below the 1,000,000 nanoERG on-chain redemption minimum (QUEUE 410)
+FROZEN = PORTABLE_CAP               # what bob holds of frank's note, all of it covered by PG and called (#271)
+HONORED = FROZEN                    # what erin honored CALL with: its own note to bob (M-124)
+HONOR_PRICE = 15_000_000            # what bob offers to pay alice by passing on erin's honor note (QUEUE 457)
 HOUR_MS = 3_600_000
 
 
@@ -257,6 +269,103 @@ class Queue388:
                                movability={'movable': True, 'payer_holds': FACE1, 'spendable_by_payer': FACE1, 'enough': True,
                                            'why_not': None})
 
+    def frozen_offer(self, honored=True, server=True):
+        """#271 (M-122, QUEUE 432): bob holds FROZEN of frank's note (the rest of D1's he passed on), all of it covered by
+        erin's portable guarantee PG, and called PG for all of it (CALL): erin honored the call (held_for_backers) or has not
+        yet (held_for_open_call). He offers alice work paid with all of it (D5): nothing of it can move, so the server
+        names no note receipt and offers no accept. `server` False: what an older server shows, the reason only."""
+        reason = 'held_for_backers' if honored else 'held_for_open_call'
+        call = {'guarantee_id': PG, 'scope': 'current_holder_of_deal', 'origin_deal_id': D1,
+                'backer': self.who(BACKER), 'call_id': CALL, 'call_state': 'honored' if honored else 'open', 'amount': FROZEN,
+                'frozen_as': reason, 'frozen_units': FROZEN, **({'subrogation_state': 'waiting'} if honored else {})}
+        means = (f"{FROZEN} nanoERG (0.02 tERG) of frank's note held by bob is frozen ({reason}). The server's words for it; "
+                 'bob can spend 0 nanoERG (0 tERG) of it now: this payment cannot move, whatever the payee consents to.')
+        freeze = {'reason': reason, 'unit': 'nanoERG', 'price': FROZEN, 'payer_holds': FROZEN, 'spendable_by_payer': 0,
+                  'frozen_units': FROZEN, 'held_for_backers': FROZEN if honored else 0, 'held_for_open_call': 0 if honored else FROZEN,
+                  'calls': [call], 'means': means}
+        hold = {'enough': False, 'spendable': 0, 'committed_elsewhere': 0, **({reason: FROZEN} if server else {}), 'as_of': self.iso()}
+        pi = {'id': self.ids[ISSUER], 'handle': ISSUER, 'pubkey': self.pk(ISSUER),
+              'words': f'bob will pay by passing alice a note issued by frank ({self.ids[ISSUER]}), not a note of its own.',
+              'payer_holds_enough': hold, **({'note_freeze': freeze} if server else {}),
+              'ergo_reserve': self.reserve(ISSUER, FRANK_RESERVE, FACE1)}
+        move = {'movable': False, 'payer_holds': FROZEN, 'spendable_by_payer': 0, 'enough': False, 'issuer_consents': 'auto',
+                'payee_consents': 'auto', 'why_not': reason, **({'note_freeze': freeze} if server else {})}
+        return self.offer_view(D5, self.terms(D5, HOLDER, HOLDER, PAYEE, FROZEN, payment_issuer=ISSUER), HOLDER, payment_issuer=pi,
+                               movability=move, next_actions=['decline', 'counter'], **({'warnings': [means]} if server else {}))
+
+    def frozen_routes(self, honored=True, server=True):
+        """alice's reads of the frozen offer D5 (#271)."""
+        return self.payee_routes(**{f'GET /pilot/v1/deals/{D5}': self.frozen_offer(honored=honored, server=server),
+                                    self.check_key(D5, FROZEN): self.check(D5)})
+
+    # ---------- M-124 (QUEUE 455-457): the note erin issued bob when it honored his call ----------
+    def bound_terms(self, protocol='valun-guarantee/1', **more):
+        """BG: erin's creditor-bound guarantee of what frank owes bob, whose call bob makes and erin honors too."""
+        return self.guarantee_terms(BG, BACKER, ISSUER, HOLDER, PORTABLE_CAP, protocol=protocol, **more)
+
+    def honor_record(self, terms=None, call_id=CALL, amount=HONORED, caller=HOLDER):
+        """origin.honor: the guarantee's signed terms (offered by its backer, accepted by its creditor), the caller's call
+        and the backer's honor of it, each signed over the terms hash, call id and amount. Default: bob's CALL of PG."""
+        t = self.pg_terms if terms is None else terms
+        h = vc.terms_hash(t)
+        names = {self.ids[n]: n for n in ROLES}
+        backer, creditor = names[t['backer']['id']], names[t['creditor']['id']]
+        return {'guarantee': {'terms': t, 'terms_hash': h, 'offer_signature': self.sig(backer, vc.statement('guarantee-offer', h)),
+                              'accept_signature': self.sig(creditor, vc.statement('guarantee-accept', h))},
+                'call_id': call_id, 'amount': amount, 'caller': self.party(caller),
+                'call_signature': self.sig(caller, vc.statement('guarantee-call', h, call_id, str(amount))),
+                'honor_signature': self.sig(backer, vc.statement('guarantee-honor', h, call_id, str(amount)))}
+
+    def honor_receipt(self, units=HONORED, disclose=None, honor=None, call_id=CALL):
+        """GET /deals/{call_id}/receipt?holder=bob: bob's slice of the note erin issued him when it honored his call. The
+        server shows the note (its issuance) to the holder and an offeree; the honor record only when the guarantee's
+        parties opted in (disclose True); an older server's default (False) shows neither. `honor`: the record to show."""
+        disclose = self.disclose if disclose is None else disclose
+        proofs, everything = disclose in (True, 'parties'), disclose is True
+        return {'protocol': 'valun-note-receipt/1', 'network': TESTNET, 'complete': everything,
+                'issuer': {**self.who(BACKER), 'pubkey': self.pk(BACKER)}, 'holder': {**self.who(HOLDER), 'pubkey': self.pk(HOLDER)},
+                'slice': {'lot_id': call_id, 'origin_deal_id': None, 'origin_call_id': call_id, 'amount': units, 'unit': 'nanoERG'},
+                'origin': {'agreement': None,
+                           'honor': (self.honor_record(call_id=call_id) if honor is None else honor) if everything else None,
+                           'issuance': self.issuance(BACKER, HOLDER, HONORED, self.now - 6 * HOUR_MS) if proofs else None},
+                'transfer_chain': [], 'backing': {'type': 'none'},
+                'server_attestation': {'signed': False, 'means': 'An unsigned statement.', 'as_of': self.iso(), 'journal_seq': 5,
+                                       'tracker_state': 'ergo-box:' + 'ef' * 32, 'movable_units': units, 'covered_units': 0,
+                                       'guarantee_state': None, 'holder_is_original_creditor': True, 'access': 'offeree',
+                                       'undisclosed': [] if everything else ['origin.honor'] if proofs
+                                       else ['origin.honor', 'origin.issuance']}}
+
+    def honor_pointer(self, units=HONOR_PRICE, offered=HONOR_PRICE, without=0, call_id=CALL):
+        """The note_receipt pointer of an offer paid with erin's honor note: its lot names the call, not a deal."""
+        return {'protocol': 'valun-note-receipt/1', 'holder': self.who(HOLDER), 'issuer': self.who(BACKER),
+                'offered_units': offered, 'units_without_receipt': without,
+                'receipts': [{'origin_deal_id': None, 'origin_call_id': call_id, 'units': units,
+                              'receipt_url': f'/pilot/v1/deals/{call_id}/receipt?holder={self.ids[HOLDER]}'}]}
+
+    def honor_offer(self, **extra):
+        """D6: bob offers alice work paid by passing on HONOR_PRICE of erin's honor note (payment_issuer erin, QUEUE 457)."""
+        t = self.terms(D6, HOLDER, HOLDER, PAYEE, HONOR_PRICE, payment_issuer=BACKER)
+        pi = {'id': self.ids[BACKER], 'handle': BACKER, 'pubkey': self.pk(BACKER),
+              'words': f'bob will pay by passing alice a note issued by erin ({self.ids[BACKER]}), not a note of its own.',
+              'payer_holds_enough': {'enough': True, 'spendable': HONORED, 'committed_elsewhere': 0, 'as_of': self.iso()},
+              'note_receipt': self.honor_pointer(), 'ergo_reserve': self.reserve(BACKER, ERIN_RESERVE, HONORED)}
+        return self.offer_view(D6, t, HOLDER, payment_issuer=pi,
+                               movability={'movable': True, 'payer_holds': HONORED, 'spendable_by_payer': HONORED, 'enough': True,
+                                           'why_not': None}, **extra)
+
+    def honor_routes(self, disclose=None, **override):
+        """alice's reads of bob's offer D6, paid with erin's honor note (M-124, QUEUE 457): the receipt read by the call id
+        and the ledger with erin's note to bob. Nothing names a deal of that note: there is none."""
+        erin = self.participant(BACKER)
+        erin['public_position']['owes'] = HONORED
+        r = {f'GET /pilot/v1/deals/{D6}': self.honor_offer(),
+             f'GET /pilot/v1/deals/{CALL}/receipt?holder={self.ids[HOLDER]}': self.honor_receipt(disclose=disclose),
+             self.check_key(D6, HONOR_PRICE): self.check(D6, amount=HONOR_PRICE),
+             'GET /pilot/v1/ledger': self.ledger(extra=[(BACKER, HOLDER, HONORED)]),
+             f'GET /pilot/v1/participants/{self.ids[BACKER]}': erin}
+        r.update(override)
+        return self.payee_routes(**r)
+
     def held_for_backers_me(self, held=FACE1):
         """bob's own position when backers paid him `held` of what frank owes him: that much of frank's note is held for
         them (QUEUE 410), and the rest spends."""
@@ -309,11 +418,11 @@ class Queue388:
                 'agent_limits': {}, 'effective_limits': mandate(), 'credit_policy': dict(POLICY), 'position': pos,
                 'room': {'outstanding': pos['owes'], 'room_left': 2_000_000_000 - pos['owes']}}
 
-    def check(self, deal_id, verdict='accept', rule=None):
+    def check(self, deal_id, verdict='accept', rule=None, amount=PRICE):
         """The payee's own budget check of the offer under review (payer_side null: the card is not published)."""
         return {'verdict': 'unknown' if verdict == 'accept' else verdict, 'rule': rule,
                 'reasons': ['Its side was not checked; your side allows it.'], 'payer': self.who(HOLDER),
-                'payee': self.who(PAYEE), 'amount': PRICE, 'approval_needed': False,
+                'payee': self.who(PAYEE), 'amount': amount, 'approval_needed': False,
                 'cover': {'covered': None, 'for_other_deals': None, 'guarantees': []}, 'deal_id': deal_id, 'payer_side': None,
                 'payee_side': {'verdict': verdict, 'rule': rule, 'reasons': ['Your own limits allow it.' if verdict == 'accept'
                                                                              else 'Your own limits refuse it.']},
