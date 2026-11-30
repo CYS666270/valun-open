@@ -230,3 +230,25 @@ test('#271: an offer nothing froze has no note_freeze; valun_deal passes payment
   assert.deepEqual(out.payment_issuer.payer_holds_enough, shown.payer_holds_enough);
   assert.equal(out.payment_issuer.payer_holds_enough.held_for_backers, FROZEN);
 });
+
+test('M-132 (QUEUE 472): stale offer after subrogation names missing holding on both cold and warm reads, full and brief', async () => {
+  for (const whyNot of ['payment_not_accepted:creditor_consent', 'insufficient_claim']) {
+    for (const brief of [false, true]) {
+      const {out} = await run(OLDER, r => {
+        const body = r[DEAL].body;
+        body.movability = {movable: false, payer_holds: 0, spendable_by_payer: 0, enough: false,
+          issuer_consents: 'auto', payee_consents: whyNot.includes('creditor') ? 'unavailable' : 'auto', why_not: whyNot};
+        body.payment_issuer.payer_holds_enough = {enough: false, spendable: 0, committed_elsewhere: 0, as_of: '2026-11-30T12:07:10.000Z'};
+      }, brief ? {brief: true} : {});
+      assert.equal(Object.hasOwn(out, 'note_freeze'), false);
+      assert.equal(Object.hasOwn(out, 'note_shortfall'), true);
+      assert.deepEqual([out.note_shortfall.reason, out.note_shortfall.payer_holds, out.note_shortfall.spendable_by_payer],
+        ['insufficient_claim', 0, 0]);
+      assert.match(out.summary, /bob no longer holds any of frank's note.*this offer is stale/);
+      assert.equal(out.accounting.decision_options.accept.available, false);
+      assert.match(out.accounting.decision_options.accept.why_not, /bob no longer holds any of frank's note/);
+      assert.match(out.cryptographic_proof.problems[0], /the offeror \(bob\) no longer holds any of frank's note/);
+      assert.ok(!out.summary.includes('frozen'));
+    }
+  }
+});

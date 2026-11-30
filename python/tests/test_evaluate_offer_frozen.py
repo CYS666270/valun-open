@@ -193,6 +193,34 @@ class FrozenOffer(Case):
         self.assertEqual(brief['note_freeze']['calls'], full['note_freeze']['calls'])
         self.assertNotIn('source', brief['note_freeze'])
 
+    def test_m132_stale_offer_after_subrogation_names_missing_holding_cold_and_warm(self):
+        """M-132 (QUEUE 472): once subrogation moved the note away (payer_holds=0, no freeze), both cold
+        (payment_not_accepted:creditor_consent) and warm (insufficient_claim) reads, full and brief, name the missing holding."""
+        for why_not in ('payment_not_accepted:creditor_consent', 'insufficient_claim'):
+            for brief in (False, True):
+                with self.subTest(why_not=why_not, brief=brief):
+                    routes = world().frozen_routes(server=False)
+                    body = routes[DEAL]['body']
+                    body['movability'] = {'movable': False, 'payer_holds': 0, 'spendable_by_payer': 0, 'enough': False,
+                                          'issuer_consents': 'auto', 'payee_consents': 'unavailable' if 'creditor' in why_not else 'auto',
+                                          'why_not': why_not}
+                    body['payment_issuer']['payer_holds_enough'] = {'enough': False, 'spendable': 0, 'committed_elsewhere': 0,
+                                                                    'as_of': '2026-11-30T12:07:10.000Z'}
+                    out, _ = self.frozen(brief=brief, routes=routes)
+                    self.assertNotIn('note_freeze', out)
+                    self.assertIn('note_shortfall', out)
+                    self.assertEqual(out['note_shortfall']['reason'], 'insufficient_claim')
+                    self.assertEqual(out['note_shortfall']['payer_holds'], 0)
+                    self.assertEqual(out['note_shortfall']['spendable_by_payer'], 0)
+                    self.assertIn("bob no longer holds any of frank's note", out['summary'])
+                    self.assertIn('this offer is stale', out['summary'])
+                    self.assertFalse(out['accounting']['decision_options']['accept']['available'])
+                    self.assertIn("bob no longer holds any of frank's note",
+                                  out['accounting']['decision_options']['accept']['why_not'])
+                    self.assertIn("the offeror (bob) no longer holds any of frank's note",
+                                  out['cryptographic_proof']['problems'][0])
+                    self.assertNotIn('frozen', out['summary'])
+
 
 if __name__ == '__main__':
     unittest.main()

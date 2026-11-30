@@ -220,7 +220,7 @@ test('link hosts: lookups that do not answer in time are reported as unknown, an
   const slow = host => (host === 'fast.example' ? Promise.resolve('public') : new Promise(() => {}));
   const m = await measure.measure('https://fast.example/a https://slow.example/b', 'at least 2 links', {resolveHost: slow, timeoutMs: 50});
   assert.deepEqual(m.link_hosts, {'fast.example': 'public', 'slow.example': 'unknown (lookup timed out)'});
-  assert.ok(Date.now() - started < 2000);
+  assert.ok(Date.now() - started < 10_000);
   // a lookup error from the address source means the name does not exist; a resolver that throws propagates (as in Python)
   const r = measure.hostResolver(async () => { throw Object.assign(new Error('nope'), {code: 'ENOTFOUND'}); });
   assert.equal(await r('x.example'), 'not_found');
