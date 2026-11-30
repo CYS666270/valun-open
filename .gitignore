@@ -6,3 +6,5 @@ dist/
 build/
 .private/
 node_modules/
+
+outsider-evidence-*.json
