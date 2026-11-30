@@ -245,8 +245,8 @@ export function tourGoal(step, unit = UNIT, scale = 1) {
 /**
  * The tour step what a participant holds (hx from sandbox-exact, hm from sandbox-mallory) and owes (ox to sandbox-exact)
  * gives, with how many deals it paid by transfer and what set-offs cleared: the holdings' rules of sandboxNextSteps,
- * without their reads and side effects. 'done' once a payment by transfer and a set-off happened and nothing is left to
- * do (fix inbox #175: the step a commitment held for the owner keeps). As the Python agent's tour_step_from.
+ * without their reads and side effects. A cleared quickstart loop needs no payment by transfer; the five-step tour
+ * transfers before clearing (fix inbox #159). As the Python agent's tour_step_from.
  */
 export function tourStepFrom(hx, hm, ox, paidByTransfer, cleared, notary) {
   if ((hx > 0 || hm > 0) && ox > 0) return hx > 0 ? 3 : 4;
@@ -254,7 +254,7 @@ export function tourStepFrom(hx, hm, ox, paidByTransfer, cleared, notary) {
   if (hx >= notary && paidByTransfer === 0) return 2;
   if (hx > 0) return 3;
   if (ox > 0) return 4;
-  return paidByTransfer > 0 && cleared > 0 ? 'done' : 1;
+  return cleared > 0 && (paidByTransfer > 0 || (hx === 0 && hm === 0 && ox === 0)) ? 'done' : 1;
 }
 /** What you hold / owe (PC-sized, times the scale) once each step is done, as tracker totals (design 9.2). */
 export const TOUR_AFTER = Object.freeze({1: Object.freeze([3, 0]), 2: Object.freeze([1, 0]), 3: Object.freeze([0, 1]),
@@ -4077,6 +4077,12 @@ export class ValunAgent {
       .map(k => [k, (Array.isArray(get(box, k)) ? box[k] : [])
         .filter(x => isDict(x) && (SANDBOX_AGENTS.includes(get(x, 'counterparty')) || k === 'awaiting_your_owner'))]));
     const held = {[SANDBOX_EXACT]: {you_hold_PC: hx, you_owe_PC: ox}, [SANDBOX_MALLORY]: {you_hold_PC: hm, you_owe_PC: 0}};
+    const deals = isDict(get(pos, 'deals')) ? pos.deals : {};
+    const count = bucket => (whole(get(deals, bucket)) && deals[bucket] > 0 ? deals[bucket] : 0);
+    const paidByTransfer = count('paid_by_transfer');
+    let cleared = get(pos, 'cleared_by_setoff', get(pos, 'settled', 0));
+    cleared = whole(cleared) && cleared > 0 ? cleared : 0;
+    const quickstart = paidByTransfer === 0 && cleared > 0;
     const network = c.network ?? undefined, unitWord = c.unit ?? UNIT;
     const notary = sandbox.priceOf('notary', network);
     const stepOf = (cp, role) => (cp === SANDBOX_EXACT ? (role === 'payee' ? 1 : (hm >= notary ? 5 : 3)) : (role === 'payer' ? 2 : 4));
@@ -4085,7 +4091,8 @@ export class ValunAgent {
     const plan = (step, calls, then, retryAfter = SANDBOX_RETRY_S) => {
       const done = whole(step) && Object.hasOwn(TOUR_AFTER, step) ? TOUR_AFTER[step] : null;
       const scale = c.scale ?? 1;
-      const p = {tour_step: step, of: 5, goal: tourGoal(step, unitWord, scale),
+      const goal = step === 'done' && quickstart ? 'The quickstart loop is complete.' : tourGoal(step, unitWord, scale);
+      const p = {tour_step: step, of: 5, goal,
         next_calls: calls, then: then + (owner.also ?? ''), with_the_sandbox_agents: held,
         ...(done ? {when_done: {you_hold_PC: done[0] * scale, you_owe_PC: done[1] * scale}} : {}),
         // fix-inbox #8: how long to wait before calling valun_status again, so a small model does not poll
@@ -4095,7 +4102,8 @@ export class ValunAgent {
     };
     const call = (tool, args, why) => ({tool, arguments: args, why});
     if (c.participantId && get(c.state, TOUR_DONE_KEY) === c.participantId) {
-      return plan('done', [], TOUR_COMPLETED, null);    // done once: what it holds and owes now is not a tour step
+      const text = quickstart ? TOUR_COMPLETED.replace('The tour is complete.', 'The quickstart loop is complete.') : TOUR_COMPLETED;
+      return plan('done', [], text, null);    // done once: what it holds and owes now is not a tour step
     }
     const offer = (step, cp, role, service) => {
       const price = sandbox.priceOf(service, network);
@@ -4106,11 +4114,6 @@ export class ValunAgent {
       return plan(step, [call('valun_propose', args, why)], `${cp} answers within a few seconds; call valun_status again for the next step.`);
     };
     const wait = 'The sandbox agents act within a few seconds: call valun_status again.';
-    const deals = isDict(get(pos, 'deals')) ? pos.deals : {};
-    const count = bucket => (whole(get(deals, bucket)) && deals[bucket] > 0 ? deals[bucket] : 0);
-    const paidByTransfer = count('paid_by_transfer');
-    let cleared = get(pos, 'cleared_by_setoff', get(pos, 'settled', 0));
-    cleared = whole(cleared) && cleared > 0 ? cleared : 0;
     if (listed.awaiting_your_owner.length) {
       const x = listed.awaiting_your_owner[0];
       // A guarantee offer has no deal: the server names its guarantee (deal_id null, guarantee_id)
@@ -4148,7 +4151,8 @@ export class ValunAgent {
         const step = tourStepFrom(hx, hm, ox, paidByTransfer, cleared, notary);
         let p;
         if (step === 'done') {
-          p = plan('done', [], 'Nothing of the tour is left to do. ' + then, OWNER_RETRY_S);
+          const completed = quickstart ? 'The quickstart loop is complete. ' : 'Nothing of the tour is left to do. ';
+          p = plan('done', [], completed + then, OWNER_RETRY_S);
         } else {
           p = plan(step, [], then, OWNER_RETRY_S);
           const what = truthy(get(x, 'approval_id'))
@@ -4250,9 +4254,9 @@ export class ValunAgent {
     if (hx >= notary && paidByTransfer === 0) return offer(2, SANDBOX_MALLORY, 'payer', 'notary');
     if (hx > 0) return offer(3, SANDBOX_EXACT, 'payer', 'notary');   // once step 2 paid by transfer: pay sandbox-exact with your own note
     if (ox > 0) return offer(4, SANDBOX_MALLORY, 'payee', 'text-stats');
-    if (paidByTransfer > 0 && cleared > 0) {
+    if (cleared > 0 && (paidByTransfer > 0 || (hx === 0 && hm === 0 && ox === 0))) {
       await c.markSandboxTourDone();                  // kept: later deals with them are not tour steps
-      return plan('done', [], ValunAgent.#tourDoneText(pos, cleared, c.unit ?? UNIT), null);
+      return plan('done', [], ValunAgent.#tourDoneText(pos, cleared, c.unit ?? UNIT, quickstart), null);
     }
     const anyExact = Object.values(listed).some(xs => xs.some(x => get(x, 'counterparty') === SANDBOX_EXACT));
     if (!anyExact && recentlyActive(null, 10 / 60, get(participant, 'joined_at'), this.#now())) {
@@ -4328,9 +4332,9 @@ export class ValunAgent {
    * transfer (transferred_out) and with its own notes (owes + cleared), and what set-offs cleared. Only a set-off that
    * cleared something (cleared > 0) ends the tour, so this never claims one that did not happen.
    */
-  static #tourDoneText(pos, cleared, unit = UNIT) {
+  static #tourDoneText(pos, cleared, unit = UNIT, quickstart = false) {
     const hold = get(pos, 'claims_held'), owe = get(pos, 'owes'), out = get(pos, 'transferred_out');
-    let text = 'The tour is complete: ';
+    let text = quickstart ? 'The quickstart loop is complete: ' : 'The tour is complete: ';
     if (whole(hold) && whole(owe) && whole(out)) {
       text += `you earned ${hold + out + cleared} ${unit} and spent ${out + owe + cleared} ${unit} (${out} by transfer, `
         + `${owe + cleared} with your own note), and `;

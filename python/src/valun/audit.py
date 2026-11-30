@@ -82,22 +82,23 @@ GET /ledger names as this participant's (current or past; the server's word, sin
 derived keys exist yet), and every key this profile's records show it signed with (a pending entry's direction: out,
 the edge's issuer; in, its recipient); and every edge this profile's records confirm, on any key, at the total the
 rows hold for that edge (an edge's key the audit cannot place still has its anchored total). Each edge's
-anchored total is compared with the state this profile's records confirm for it (records.py: {total, timestamp,
+anchored total is compared with the latest applied state this profile's records retain for it (records.py: {total, timestamp,
 signature}, the issuer's signature on that state, verified when it was recorded and verified again here on this
 profile's pinned tracker and unit). The records are read as they are: the audit does not sync them. Status (MINE_STATUS):
   signed               the total is the recorded one and its issuer's signature verifies: at height H the chain commits a
                        total its issuer signed (a proven status). netted_by names the set-off this client signed that
-                       state in, when its R4 record (state['signed']) shows one
+                       state in, when its R4 record (state['signed']) shows one. A pending issuer-signed transfer is
+                       also proven when both recorded transfer edges reached their after-states (novation_by names it)
   netted               fix inbox #86: the total is the after-state of a set-off this client signed (a pending entry of
                        kind setoff in its records, newer than any confirmed state), and its own signature on it, kept
                        with that entry, verifies under the key of its side: on an edge it issues, the issuer's; on one it
                        is the creditor of, the recipient's (a proven status: netted_by, the set-off; netted_state). A
                        set-off applies only with every member's signature, so the chain commits a state this client signed
-  signature_not_held   the total is the recorded one, but the records hold no signature for it (a confirmed state drops
-                       its signature 30 days after its timestamp)
+  signature_not_held   the total is the recorded one, but the records hold no signature for it
   bad_signature        the total is the recorded one, and the signature held for it does not verify
-  differs              the total is not the recorded one (an anchor behind the records, records not synced since, or a
-                       change this client did not sign: the own-edge monitor, a later step, tells these apart)
+  differs              the total is not the recorded one. reason stale_before_netting identifies an older signed higher
+                       total superseded by a newer verified applied state (confirmed history or retained anchor evidence);
+                       latest_applied_state names that state. A merely pending signature does not supersede a note
   not_in_records       published, and the records hold no state of the edge
   not_anchored         the records confirm a state of the edge, and the published rows have none
 A profile without a pinned tracker and denomination (pins, set at its first read of the server's GET /info) has records
@@ -1208,46 +1209,92 @@ class _Mine:
         self.keys, self.verify, self.signed = keys, verify, signed
         self.recs, self.anchored = recs if isinstance(recs, dict) else {}, anchored if isinstance(anchored, dict) else {}
 
-    def members(self, sid):
-        """The edges this client signed in set-off `sid`, each with the after-state it signed there: {pair: (total,
-        timestamp)}, from its pending entries (kind 'setoff', ref sid) and its R4 records (op 'setoff:<sid>', the slot
+    def members(self, sid, kind='setoff'):
+        """The edges this client signed in a set-off or issuer transfer, each with its after-state: {pair: (total,
+        timestamp)}, from its pending entries (kind, ref sid) and its R4 records (op '<kind>:<sid>', the slot
         '<pair>:new')."""
         out = {}
         for pair in self.recs:
             if pair == 'paid_deals' or not isinstance(pair, str) or '>' not in pair:
                 continue
             for p in records.get(self.recs, pair)['pending']:
-                if isinstance(p, dict) and p.get('kind') == 'setoff' and p.get('ref') == sid and records._nat(p.get('total')) \
+                if isinstance(p, dict) and p.get('kind') == kind and p.get('ref') == sid and records._nat(p.get('total')) \
                         and records._nat(p.get('timestamp')):
                     out[pair] = (p['total'], p['timestamp'])
         for pair, per in self.signed.items():
             for ts, g in (per.items() if isinstance(per, dict) else ()):
                 slots = g.get('slots') if isinstance(g, dict) and isinstance(g.get('slots'), dict) else {}
                 total = slots.get(f'{pair}:new')
-                if g.get('op') == f'setoff:{sid}' and records._nat(total) and isinstance(ts, str) and ts.isdigit():
+                if isinstance(g, dict) and g.get('op') == f'{kind}:{sid}' and records._nat(total) and isinstance(ts, str) and ts.isdigit():
                     out.setdefault(pair, (total, int(ts)))
         return out
 
-    def applied(self, sid):
-        """Did set-off `sid` reach the box on every edge this client signed in it (members)? Each must be anchored at the
-        total this client signed there, or confirmed in its records at that timestamp or later and anchored at that
+    def applied(self, sid, kind='setoff'):
+        """Did a set-off or issuer transfer reach the box on every edge this client signed in it (members)? Each must
+        be anchored at the total this client signed there, or confirmed at that timestamp or later and anchored at that
         confirmed total (the edge moved on since). Fails closed: a set-off nets a cycle, so each of its members is on an
         edge it owes and one it is owed, and one of which this client's records know fewer than two edges (pruned, or
         never written) has not. A set-off the tracker refused, that expired or that moved only some of its edges never
         makes an edge netted, even where an edge's anchored total happens to be the one this client signed (fix inbox #86
         review: the server's own rule, every edge of a set-off moved, or none)."""
-        members = self.members(sid)
+        members = self.members(sid, kind)
         if len(members) < 2:
             return False
         for pair, (total, ts) in members.items():
             at = self.anchored.get(pair)
             if at == total:
                 continue
-            conf = records.get(self.recs, pair)['confirmed'] if pair in self.recs else None
+            issuer, recipient = _pair_keys(pair)
+            conf = self.confirmed(pair, records.get(self.recs, pair), issuer, recipient)
             if not (conf and records._nat(conf.get('timestamp')) and conf['timestamp'] >= ts and records._nat(conf.get('total'))
-                    and conf['total'] == at):
+                    and conf['total'] == at and self.verify(issuer, issuer, recipient, conf['total'], conf['timestamp'],
+                                                         conf.get('signature'))):
                 return False
         return True
+
+    def confirmed(self, pair, rec, issuer, recipient):
+        """The latest confirmed issuer state, including retained history after a profile restore.
+
+        Historical entries were confirmed before they were archived. Reverify them before allowing one to
+        supersede the current record; an old matching signature must not hide a newer applied decrease.
+        """
+        conf = rec['confirmed'] if rec else None
+        after = conf.get('timestamp') if conf and records._nat(conf.get('timestamp')) else -1
+        raw = self.recs.get(pair)
+        history = raw.get('history') if isinstance(raw, dict) else None
+        for st in history if isinstance(history, list) else []:
+            if (isinstance(st, dict) and records._nat(st.get('total')) and records._nat(st.get('timestamp'))
+                    and st['timestamp'] > after
+                    and self.verify(issuer, issuer, recipient, st['total'], st['timestamp'], st.get('signature'))):
+                conf, after = st, st['timestamp']
+        return conf
+
+    def pending_states(self, rec, issuer, recipient):
+        """Verified local novations, newest first. A transfer proof needs the issuer's signature;
+        a creditor's transfer consent alone is not an issuer note. Set-offs retain their own-side proof.
+        """
+        out = []
+        for p in rec['pending'] if rec else []:
+            if not (isinstance(p, dict) and p.get('kind') in ('setoff', 'transfer')
+                    and isinstance(p.get('ref'), str) and records._nat(p.get('total')) and records._nat(p.get('timestamp'))):
+                continue
+            if p['kind'] == 'setoff' and not _SETOFF_ID.fullmatch(p['ref']):
+                continue
+            if p['kind'] == 'transfer' and not re.fullmatch(r'vt_[0-9a-f]{16}', p['ref']):
+                continue
+            side, key = (('issuer', issuer) if p.get('direction') == 'out' else
+                         ('creditor', recipient) if p.get('direction') == 'in' else (None, None))
+            if p['kind'] == 'transfer' and side != 'issuer':
+                continue
+            if key in self.keys and self.verify(key, issuer, recipient, p['total'], p['timestamp'], p.get('signature')):
+                out.append((p, side))
+        return sorted(out, key=lambda x: x[0]['timestamp'], reverse=True)
+
+    @staticmethod
+    def was_anchored(st):
+        mark = st.get('anchored')
+        return (isinstance(mark, dict) and isinstance(mark.get('box_id'), str)
+                and _HEX64.fullmatch(mark['box_id']) is not None and records._nat(mark.get('height')))
 
     def setoff_at(self, pair, total, timestamp):
         """The set-off this client signed this edge's state (total, timestamp) in, by its R4 record (op 'setoff:<id>',
@@ -1259,22 +1306,17 @@ class _Mine:
         return sid if sid and _SETOFF_ID.fullmatch(sid) and slots.get(f'{pair}:new') == total else None
 
     def netted(self, rec, issuer, recipient, anchored):
-        """Fix inbox #86: the after-state of a set-off this client signed, pending in its records (kind 'setoff', ref the
-        set-off's id), whose total is the anchored one, newer than the confirmed state, with this client's own signature
+        """The after-state of a set-off or issuer transfer, pending in this client's records, whose total is the
+        anchored one, newer than the confirmed state, with this client's own signature
         on it (records.note_signature) verifying under the key of its side of the edge, one of its keys: on an edge it
         issues the issuer's, on one it is the creditor of the recipient's; and the set-off reached the box on every edge
-        this client signed in it (applied). (entry, side) or None. The set-off can apply only with the signatures of all
+        this client signed in it (applied), or the state has retained independent anchor evidence. (entry, side) or None.
+        The set-off can apply only with the signatures of all
         its members, so the chain committing its after-states commits states this client signed itself."""
         conf = rec['confirmed'] if rec else None
         after = conf.get('timestamp') if conf and records._nat(conf.get('timestamp')) else -1
-        for p in reversed(rec['pending'] if rec else []):
-            if not (isinstance(p, dict) and p.get('kind') == 'setoff' and isinstance(p.get('ref'), str) and _SETOFF_ID.fullmatch(p['ref'])
-                    and records._nat(p.get('total')) and p['total'] == anchored and records._nat(p.get('timestamp'))
-                    and p['timestamp'] > after and isinstance(p.get('signature'), str) and p['signature']):
-                continue
-            side, key = ('issuer', issuer) if p.get('direction') == 'out' else ('creditor', recipient) if p.get('direction') == 'in' else (None, None)
-            if key in self.keys and self.verify(key, issuer, recipient, p['total'], p['timestamp'], p['signature']) \
-                    and self.applied(p['ref']):
+        for p, side in self.pending_states(rec, issuer, recipient):
+            if p['timestamp'] > after and p['total'] == anchored and (self.was_anchored(p) or self.applied(p['ref'], p['kind'])):
                 return p, side
         return None
 
@@ -1283,17 +1325,39 @@ def _edge(pair, issuer, recipient, denomination, anchored, rec, verify, keys, ow
     role = ('issuer_and_recipient' if issuer in keys and recipient in keys else 'issuer' if issuer in keys
             else 'recipient' if recipient in keys else None)
     other = recipient if role == 'issuer' else issuer if role == 'recipient' else None
-    conf = rec['confirmed'] if rec else None
+    conf = mine.confirmed(pair, rec, issuer, recipient) if rec else None
+    rec = dict(rec, confirmed=conf) if rec else None
     sig = conf.get('signature') if conf else None
     held = isinstance(sig, str) and bool(sig)
     verified, netted, netted_by = None, None, None
     matches = conf is not None and records._nat(conf.get('total')) and conf['total'] == anchored
+    # A pending state can already have independent anchor evidence (the own-edge monitor retains it).
+    # Merely signing a pending decrease is insufficient: an unapplied consent leaves the old note valid.
+    applied = [p for p, _side in mine.pending_states(rec, issuer, recipient) if mine.was_anchored(p)]
+    confirmed_valid = (conf and records._nat(conf.get('total')) and records._nat(conf.get('timestamp'))
+                       and mine.verify(issuer, issuer, recipient, conf['total'], conf['timestamp'], sig))
+    latest = max(([conf] if confirmed_valid else []) + applied,
+                 key=lambda p: p['timestamp'], default=None)
     if anchored is not None and not matches:
         netted = mine.netted(rec, issuer, recipient, anchored)
+    proof_ts = (netted[0]['timestamp'] if netted else
+                conf['timestamp'] if matches and records._nat(conf.get('timestamp')) else -1)
+    raw = mine.recs.get(pair) if rec else None
+    history = raw.get('history') if isinstance(raw, dict) else None
+    old_states = ([raw.get('confirmed')] if isinstance(raw, dict) else []) + (history if isinstance(history, list) else [])
+    for st in old_states:
+        if (isinstance(st, dict) and records._nat(st.get('total')) and st['total'] == anchored and records._nat(st.get('timestamp'))
+                and mine.verify(issuer, issuer, recipient, st['total'], st['timestamp'], st.get('signature'))):
+            proof_ts = max(proof_ts, st['timestamp'])
+    stale = (latest is not None and records._nat(latest.get('total')) and anchored is not None
+             and anchored > latest['total'] and records._nat(proof_ts) and latest['timestamp'] > proof_ts)
     if anchored is None:
         status = 'not_anchored'
+    elif stale:
+        status = 'differs'
     elif netted is not None:
-        status, verified, netted_by = 'netted', True, netted[0]['ref']
+        status, verified = ('signed' if netted[0]['kind'] == 'transfer' else 'netted'), True
+        netted_by = netted[0]['ref'] if netted[0]['kind'] == 'setoff' else None
     elif conf is None:
         status = 'not_in_records'
     elif not matches:
@@ -1317,6 +1381,15 @@ def _edge(pair, issuer, recipient, denomination, anchored, rec, verify, keys, ow
         out['netted_by'] = netted_by
     if netted is not None:
         out['netted_state'] = {'total': netted[0]['total'], 'timestamp': netted[0]['timestamp'], 'signed_by': 'you', 'as': netted[1]}
+        if netted[0]['kind'] == 'transfer':
+            out['novation_by'] = netted[0]['ref']
+    if stale:
+        out['reason'] = 'stale_before_netting'
+        out['latest_applied_state'] = {'total': latest['total'], 'timestamp': latest['timestamp']}
+        out['recorded'] = {**out['latest_applied_state'], 'signature': 'held'}
+        out.pop('netted_state', None)
+        out.pop('netted_by', None)
+        out.pop('novation_by', None)
     pending = [p.get('total') for p in (rec['pending'] if rec else []) if isinstance(p, dict) and records._nat(p.get('total'))]
     if pending:
         out['pending_totals'] = pending
