@@ -1149,6 +1149,11 @@ JOIN_NOT_DONE = {
                  '`{valun} --profile {name} config consents.setoff off`'),
     'report': 'nothing that join sets (only the rest of its report)',
 }
+MANDATE_RETRY_WAITS = (0.5, 1.5)
+
+
+def _transient_mandate_error(e):
+    return isinstance(e, vc.ValunError) and (e.code == 'unreachable' or getattr(e, 'status', None) in (502, 503, 504))
 
 
 def _failure(e):
@@ -1287,7 +1292,16 @@ def _join_steps(args, store, c, j, server, handle, owner, step, key=None):
         body = _approval_mandate(args.approvals, cap)
         if circulating:
             body['auto_clear'] = clearing == 'auto'
-        c.request('PUT', '/pilot/v1/owner/mandate', body, token=owner)
+        # This PUT is idempotent: retry the same mandate after a transient failure.
+        for attempt, wait in enumerate((0.0, *MANDATE_RETRY_WAITS)):
+            if wait:
+                vc._systime.sleep(wait)
+            try:
+                c.request('PUT', '/pilot/v1/owner/mandate', body, token=owner)
+                break
+            except vc.ValunError as e:
+                if not _transient_mandate_error(e) or attempt == len(MANDATE_RETRY_WAITS):
+                    raise
     except vc.ValunError as e:
         step[0] = 'clearing'
         _mandate_not_set(args, store, e, server, circulating or unread is not None, clearing)
@@ -1485,15 +1499,18 @@ def _mandate_not_set(args, store, e, server, circulating, clearing):
     credit, or whether it does could not be read)."""
     name = _profile(args)
     print(f'Your owner mandate could not be set ({e.code}): {_terminal_text(e)}')
+    written = getattr(args, 'owner_token_written', None)
+    token = (_faithful(written, 300) if written else None)
     if args.approvals == 'console':
-        written = getattr(args, 'owner_token_written', None)
-        token = (_faithful(written, 300) if written else None)
         print('  Approvals: not yet held in the owner console, so this profile asks before each commitment (approvals '
               f'ask) until you run `{_valun()} --profile {name} config approvals console --owner-token-file '
               f"{token or 'FILE'}`" + ('' if token else ' (FILE: the file holding your owner token)') + '.')
     else:
         print(f'  Approvals: {args.approvals}; approve_above in your owner mandate was not set, so the owner console may '
-              f'hold some commitments for you until you set it there ({server}/pilot#owner).')
+              f'hold some commitments for you until you run `{_valun()} --profile {name} config approvals {args.approvals} '
+              f"--owner-token-file {token or 'FILE'}`"
+              + ('' if token else ' (FILE: the file holding your owner token)')
+              + f' or set it in the owner console ({server}/pilot#owner).')
     if circulating and clearing == 'off':
         store.update(_no_setoff)
         print('  Clearing: auto_clear was not turned off, so your client signs no set-off by itself (consents.setoff '
@@ -2293,7 +2310,13 @@ def _doctor_agent(store, server, name, ok, problems):
     """doctor's check of a joined agent against its server (GET /me)."""
     try:
         cl = vc.Client(store, server)
-        me = cl.me()
+        try:
+            me = cl.me()
+        except vc.ValunError as e:
+            if e.code != 'tracker_unavailable':
+                raise
+            vc._systime.sleep(0.5)
+            me = cl.me()
         m = me['mandate']
         ok.append(f"Agent accepted by the server as {me['participant']['handle']}; limits: at most "
                   f"{vc.amount_text(m['max_issue_per_deal'], cl.unit)} per deal, "
@@ -2482,10 +2505,11 @@ def cmd_config(args):
             print(f"approvals must be one of: {', '.join(APPROVAL_MODES)}")
             return 1
         old = store.state.get('approvals', 'ask')
-        if (val == 'console') != (old == 'console'):
+        if (val == 'console') != (old == 'console') or args.owner_token_file:
             # Holding commitments in the console is a server-side setting of the owner's mandate (approve_above). The
             # owner token is read once from --owner-token-file, else asked here, not shown (#136 item 1: the site tells
             # owners to move that file out of their agent's reach once console is set), and never stored.
+            # An explicit token file also repairs a failed join's mandate when its local mode is already set (#273).
             if not args.owner_token_file and not _at_terminal():
                 print('Switching to or from console approvals changes your owner mandate on the server, which takes your '
                       'owner token: run again with --owner-token-file FILE (the file holding it; read once, not stored), '
@@ -2523,7 +2547,7 @@ def cmd_config(args):
                          f'Review deliveries in the owner console ({server}/pilot#owner) if you no longer want it.'
                          if m.get('review_deliveries') else ''))
         changes = {'approvals': val}
-        if (val == 'console') != (old == 'console') and args.owner_token_file:
+        if args.owner_token_file:
             # Where the owner keeps the owner token, for `valun console` (the path only, never the token).
             changes[OWNER_TOKEN_FILE] = os.path.abspath(args.owner_token_file)
     elif key == 'server':
