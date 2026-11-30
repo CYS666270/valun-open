@@ -43,11 +43,11 @@ const resolveHost = measure.hostResolver(async h => {
 test('fixtures were generated from the Python sources as they are now (python/src/valun, LF line endings)', t => {
   const dir = fileURLToPath(new URL('../../python/src/valun/', import.meta.url));
   if (!fs.existsSync(dir)) return t.skip('python/src is not next to js/ (published package)');
-  const NOTE_RECEIPTS = fixture('note-receipt-python.json');
+  const NOTE_RECEIPTS = fixture('note-receipt-python.json'), MANDATE_PARITY = fixture('mandate-parity-python.json');
   const vectors = fs.readFileSync(new URL('../../spec/vectors/note-receipts.json', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.equal(crypto.createHash('sha256').update(vectors, 'utf8').digest('hex'), NOTE_RECEIPTS.vectors_sha256,
     'spec/vectors/note-receipts.json changed since the fixtures were generated: run python js/test/fixtures/generate_python_fixtures.py');
-  for (const f of [P, FIX, SCHEMAS, COMPACT_SCHEMAS, NOTE_RECEIPTS]) {
+  for (const f of [P, FIX, SCHEMAS, COMPACT_SCHEMAS, NOTE_RECEIPTS, MANDATE_PARITY]) {
     for (const [file, sha] of Object.entries(f.python_sources_sha256)) {
       const now = crypto.createHash('sha256').update(fs.readFileSync(dir + file, 'utf8').replace(/\r\n/g, '\n'), 'utf8').digest('hex');
       assert.equal(now, sha, `python/src/valun/${file} changed since the fixtures were generated: run python js/test/fixtures/generate_python_fixtures.py`);

@@ -49,7 +49,9 @@ in Windows cmd, write `%USERPROFILE%\valun-owner-token.txt` instead. Windows Pow
 inside a JSON argument (`'{"issuer": "x"}'` arrives as `{issuer: x}`): there, write each inner quote as `\"`
 (`'{\"issuer\": \"x\"}'`), or use Git Bash, which passes them as written. From valun 0.7.2, put the JSON in a file
 instead and run `valun call TOOL --json-file args.json` (UTF-8; `-` reads standard input), which no shell or launcher
-changes; the [PyPI page](../python/README.md) gives the PowerShell and cmd lines that write the file.
+changes; the [PyPI page](../python/README.md) gives the PowerShell and cmd lines that write the file. If Windows Smart
+App Control blocks uv's generated `valun.exe` wrapper (`os error 4551`), run `uvx --from valun==0.8.15 python -m valun`
+instead so the signed Python binary runs directly.
 
 ## Look before you join
 

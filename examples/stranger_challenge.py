@@ -867,7 +867,7 @@ def _said_after(args, result, deal_id, decision, card, path):
         before = _d(_d(card).get('decision_options')).get('accept', {}).get('before_payment')
         if before:
             _say(f'Before you can be paid: {_clean(before)}')
-    _say(f'Your record: {path} (attach it to #191; it holds no key or token).')
+    _say(f'Your record: {path} (submit on https://github.com/fitzss/valun-open/issues/7 for #191; it holds no key or token).')
     return 0
 
 
