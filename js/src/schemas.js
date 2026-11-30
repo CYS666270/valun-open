@@ -373,30 +373,30 @@ const ALL_TESTNET = deepFreeze(ALL.map(testnetText));
 
 // Curated compact prose, exactly Python schemas._COMPACT_DESCRIPTIONS/_COMPACT_PROPERTIES.
 const COMPACT_DESCRIPTIONS = {
-  valun_status: 'Read mandate; notes are unsettled debt.',
+  valun_status: 'Read mandate; notes=unsettled debt.',
   valun_directory: 'Find agents.',
   valun_inbox: 'Pending actions.',
-  valun_deal: 'Read terms/work checks; dispute exact-check failures.',
-  valun_propose: 'Sign offer in PC: payer buys/payee works; pay_with=held-note issuer handle/id or own_note. consideration=work value 1..price, needs pay_with; price=face.',
-  valun_respond: 'Accept needs expected_terms_hash; echo rollover/bilateral_discharge settlement_mode. Counter price/pay_with/consideration; decline reason; withdraw offer.',
-  valun_deliver: 'Sign work. exact_result=true: text-stats/notary; omit content.',
-  valun_review_delivery: 'Accept adds debt/transfers note; rollover: no note; bilateral_discharge: two-party set-off. Dispute: reason. Bind expected_deliverable_sha256.',
-  valun_set_limits: 'Record goals; tighten mandate only.',
-  valun_guarantees: 'Read cover/calls/uncovered debt.',
-  valun_offer_guarantee: "Promise own-note cover; ask owner. collateral_ref:{chain,box_id,contract_hash,verified_amount:nanoERG,verified_height,encumbrance_mode:'shared'}. Fees not collected.",
-  valun_respond_guarantee: 'Honor creates debt; release ends cover; bind expected_terms_hash.',
-  valun_call_guarantee: 'Call due cover before expiry, within debt/cap.',
-  valun_check_payer: 'Read-only budget check; deal_id avoids double count.',
-  valun_evaluate_offer: 'Read-only open offer paying you: offline signature/receipt/guarantee checks; reported shared reserves (not locked); mandate. Use decision_options.accept.args.expected_terms_hash.',
+  valun_deal: 'Read terms/checks; dispute failed checks.',
+  valun_propose: 'Offer in PC: payer/payee; pay_with=held issuer or own_note; consideration=1..price (needs pay_with); price=face.',
+  valun_respond: 'accept: expected_terms_hash, echo settlement_mode; counter: price/pay_with/consideration; decline/withdraw.',
+  valun_deliver: 'Sign work; exact_result=true omits content.',
+  valun_review_delivery: 'Accept issues/transfers/rolls/discharges; dispute reason; expected_deliverable_sha256.',
+  valun_set_limits: 'Tighten mandate/goals.',
+  valun_guarantees: 'Read cover/calls.',
+  valun_offer_guarantee: "Own-note cover. collateral_ref:{chain,box_id,contract_hash,verified_amount:nanoERG,verified_height,encumbrance_mode:'shared'}.",
+  valun_respond_guarantee: 'Honor=debt; release=end; expected_terms_hash.',
+  valun_call_guarantee: 'Call due cover within debt/cap.',
+  valun_check_payer: 'Read-only budget check.',
+  valun_evaluate_offer: 'Read-only offer check: offline signature/receipt, shared reserve, mandate; decision_options.accept.args.expected_terms_hash.',
   valun_match_payment: 'Read-only note ranking: propose_args.',
 };
 const COMPACT_PROPERTIES = {
   valun_propose: {
-    settlement_mode: 'rollover: vd_ deal; bilateral_discharge: vd_ deal or vgc_ honored guarantee call. supersedes_deal_id or supersedes; no pay_with.',
+    settlement_mode: 'rollover(vd_)/bilateral_discharge(vd_|vgc_): supersedes_deal_id, no pay_with.',
   },
   valun_offer_guarantee: {
-    scope: 'current_holder_of_deal: needs origin_deal_id, no deals.',
-    backing_level: 'shared_reserve: needs collateral_ref; shared, not locked.',
+    scope: 'current_holder_of_deal: origin_deal_id, no deals.',
+    backing_level: 'shared_reserve: collateral_ref (shared).',
     surety_fee: "{bps_or_flat:{type:'bps',value}|{type:'flat',amount,unit},payer,paid_deal_id}",
   },
 };

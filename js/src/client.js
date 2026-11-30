@@ -1074,7 +1074,9 @@ export function checkOfferHours(offerHours, deliverHours) {
 // against what the payee owes under that earlier deal. 'discharge' is not available on any server.
 export const SETTLEMENT_MODES = Object.freeze(['additional', 'rollover', 'bilateral_discharge', 'discharge']);
 const SUPERSEDING_MODES = Object.freeze(['rollover', 'bilateral_discharge']);
-const DISCHARGE_TARGET_RE = /^(?:vd|vgc)_[0-9a-f]{16}$/;
+// A deal (vd_) or an honored guarantee call (vgc_): what a bilateral discharge pays off, and the origin of a note receipt
+// (M-124: the note a backer issued when it honored that call).
+const SETTLEMENT_TARGET_ID_RE = /^(?:vd|vgc)_[0-9a-f]{16}$/;
 const NO_ROLLOVER_TARGET = 'a rollover names the earlier deal it replaces: give supersedes_deal_id (vd_ + 16 hex); nothing was signed';
 const NO_DISCHARGE_TARGET = 'a bilateral discharge names the earlier deal or honored guarantee call whose debt it pays off: give supersedes_deal_id (vd_ or vgc_ + 16 hex); nothing was signed';
 const given = v => v !== null && v !== undefined;
@@ -1144,7 +1146,7 @@ export function checkOfferSettlement({settlementMode = null, supersedesDealId = 
   }
   if (!given(supersedesDealId)) {
     if (requireTarget) throw new ValunError('bad_arguments', settlementMode === 'rollover' ? NO_ROLLOVER_TARGET : NO_DISCHARGE_TARGET);
-  } else if (!(typeof supersedesDealId === 'string' && (settlementMode === 'rollover' ? DEAL_ID_RE : DISCHARGE_TARGET_RE).exec(supersedesDealId)?.[0] === supersedesDealId)) {
+  } else if (!(typeof supersedesDealId === 'string' && (settlementMode === 'rollover' ? DEAL_ID_RE : SETTLEMENT_TARGET_ID_RE).exec(supersedesDealId)?.[0] === supersedesDealId)) {
     const what = settlementMode === 'rollover' ? 'the deal id (vd_ + 16 hex) of the earlier deal the rollover replaces'
       : 'the deal or honored guarantee call id (vd_ or vgc_ + 16 hex) whose debt the bilateral discharge pays off';
     throw new ValunError('bad_arguments', `supersedes_deal_id is ${what}; nothing was signed`);
@@ -1182,7 +1184,7 @@ export function settlementOf(terms) {
   if (!SUPERSEDING_MODES.includes(mode)) throw bad('the terms name a settlement_mode this client does not know');
   const label = mode === 'rollover' ? 'a rollover' : 'a bilateral discharge';
   const target = terms.supersedes_deal_id;
-  if (!(typeof target === 'string' && (mode === 'rollover' ? DEAL_ID_RE : DISCHARGE_TARGET_RE).exec(target)?.[0] === target) || target === terms.deal_id) {
+  if (!(typeof target === 'string' && (mode === 'rollover' ? DEAL_ID_RE : SETTLEMENT_TARGET_ID_RE).exec(target)?.[0] === target) || target === terms.deal_id) {
     const what = mode === 'rollover' ? 'earlier deal' : 'earlier deal or honored guarantee call';
     throw bad(`the terms are ${label} that names no ${what} in supersedes_deal_id`);
   }
@@ -2022,14 +2024,15 @@ export class Client {
 
   // ---------- note receipts (#231, valun-note-receipt/1; verifyNoteReceipt checks one offline) ----------
   /**
-   * GET /deals/{dealId}/receipt?holder=…: the receipt of one holder's slice of the note of deal `dealId`, the holder this
-   * agent unless given (a participant id or handle). Sent with this profile's token when it has one: the server gives it
-   * to the holder, to the payee the holder offers that note to, and to anyone when the holder's owner made it public;
-   * not_found otherwise. Unchecked: verifyNoteReceipt checks it offline.
+   * GET /deals/{dealId}/receipt?holder=…: the receipt of one holder's slice of the note of deal `dealId` (vd_), or (M-124)
+   * of the note a backer issued when it honored guarantee call `dealId` (vgc_), the holder this agent unless given (a
+   * participant id or handle). Sent with this profile's token when it has one: the server gives it to the holder, to the
+   * payee the holder offers that note to, and to anyone when the holder's owner made it public; not_found otherwise.
+   * Unchecked: verifyNoteReceipt checks it offline.
    */
   async dealReceipt(dealId, {holder = null} = {}) {
-    if (!(typeof dealId === 'string' && DEAL_ID_RE.test(dealId))) {
-      throw new ValunError('bad_arguments', 'deal_id is a deal id (vd_ + 16 hex); nothing was read');
+    if (!(typeof dealId === 'string' && SETTLEMENT_TARGET_ID_RE.test(dealId))) {
+      throw new ValunError('bad_arguments', 'deal_id is a deal id (vd_ + 16 hex) or call id (vgc_ + 16 hex); nothing was read');
     }
     let who = holder;
     if (who === null || who === undefined) {

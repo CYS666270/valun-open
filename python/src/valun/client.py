@@ -432,7 +432,9 @@ def check_offer_hours(offer_hours, deliver_hours):
 # what the payee owes under that earlier deal. 'discharge' is not available on any server.
 SETTLEMENT_MODES = ('additional', 'rollover', 'bilateral_discharge', 'discharge')
 _SUPERSEDING_MODES = ('rollover', 'bilateral_discharge')
-_DISCHARGE_TARGET_RE = re.compile(r'(?:vd|vgc)_[0-9a-f]{16}')
+# A deal (vd_) or an honored guarantee call (vgc_): what a bilateral discharge pays off, and the origin of a note receipt
+# (M-124: the note a backer issued when it honored that call).
+_SETTLEMENT_TARGET_ID_RE = re.compile(r'(?:vd|vgc)_[0-9a-f]{16}')
 _NO_ROLLOVER_TARGET = ('a rollover names the earlier deal it replaces: give supersedes_deal_id (vd_ + 16 hex); nothing was '
                        'signed')
 _NO_DISCHARGE_TARGET = ('a bilateral discharge names the earlier deal or honored guarantee call whose debt it pays off: '
@@ -509,7 +511,7 @@ def check_offer_settlement(settlement_mode, supersedes_deal_id=None, pay_with=No
         if require_target:
             raise ValunError('bad_arguments', _NO_ROLLOVER_TARGET if settlement_mode == 'rollover' else _NO_DISCHARGE_TARGET)
     elif not (isinstance(supersedes_deal_id, str) and
-              (_DEAL_ID_RE if settlement_mode == 'rollover' else _DISCHARGE_TARGET_RE).fullmatch(supersedes_deal_id)):
+              (_DEAL_ID_RE if settlement_mode == 'rollover' else _SETTLEMENT_TARGET_ID_RE).fullmatch(supersedes_deal_id)):
         what = ('the deal id (vd_ + 16 hex) of the earlier deal the rollover replaces' if settlement_mode == 'rollover' else
                 'the deal or honored guarantee call id (vd_ or vgc_ + 16 hex) whose debt the bilateral discharge pays off')
         raise ValunError('bad_arguments', f'supersedes_deal_id is {what}; nothing was signed')
@@ -546,7 +548,7 @@ def settlement_of(terms):
         raise bad('the terms name a settlement_mode this client does not know')
     label = 'a rollover' if mode == 'rollover' else 'a bilateral discharge'
     target = terms.get('supersedes_deal_id')
-    if not (isinstance(target, str) and (_DEAL_ID_RE if mode == 'rollover' else _DISCHARGE_TARGET_RE).fullmatch(target)) or target == terms.get('deal_id'):
+    if not (isinstance(target, str) and (_DEAL_ID_RE if mode == 'rollover' else _SETTLEMENT_TARGET_ID_RE).fullmatch(target)) or target == terms.get('deal_id'):
         what = 'earlier deal' if mode == 'rollover' else 'earlier deal or honored guarantee call'
         raise bad(f'the terms are {label} that names no {what} in supersedes_deal_id')
     price = terms.get('price')
@@ -2883,12 +2885,13 @@ class Client:
 
     # ---------- note receipts (#231, valun-note-receipt/1; records.verify_note_receipt checks one offline) ----------
     def deal_receipt(self, deal_id, holder=None):
-        """GET /deals/{deal_id}/receipt?holder=…: the receipt of one holder's slice of the note of deal `deal_id`, the
-        holder this agent unless given (a participant id or handle). Sent with this profile's token when it has one: the
-        server gives it to the holder, to the payee the holder offers that note to, and to anyone when the holder's owner
-        made it public; not_found otherwise. Unchecked: valun.verify_note_receipt checks it offline."""
-        if not (isinstance(deal_id, str) and _DEAL_ID_RE.fullmatch(deal_id)):
-            raise ValunError('bad_arguments', 'deal_id is a deal id (vd_ + 16 hex); nothing was read')
+        """GET /deals/{deal_id}/receipt?holder=…: the receipt of one holder's slice of the note of deal `deal_id` (vd_), or
+        (M-124) of the note a backer issued when it honored guarantee call `deal_id` (vgc_), the holder this agent unless
+        given (a participant id or handle). Sent with this profile's token when it has one: the server gives it to the
+        holder, to the payee the holder offers that note to, and to anyone when the holder's owner made it public;
+        not_found otherwise. Unchecked: valun.verify_note_receipt checks it offline."""
+        if not (isinstance(deal_id, str) and _SETTLEMENT_TARGET_ID_RE.fullmatch(deal_id)):
+            raise ValunError('bad_arguments', 'deal_id is a deal id (vd_ + 16 hex) or call id (vgc_ + 16 hex); nothing was read')
         if holder is None:
             holder = self.participant_id
             if not holder:

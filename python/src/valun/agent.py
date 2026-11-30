@@ -415,9 +415,10 @@ def guarantee_brief(g):
                 out[k] = obs[k]
     _copy_surety(g, out)
     _copy_guarantee_meta(g, out)
+    # M-124: an honored call's honor_receipt_url, the receipt route of the note its backer issued (valun verify-receipt).
     out['calls'] = [{k: c.get(k) for k in ('call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error',
                                            'keys_as_agreed', 'warning', 'holder', 'caller', 'subrogated_amount', 'subrogation', 'subrogation_note',
-                                           'settlement_state', 'discharged_amount', 'discharged_setoff_id')
+                                           'settlement_state', 'discharged_amount', 'discharged_setoff_id', 'honor_receipt_url')
                      if c.get(k) is not None} for c in (g.get('calls') or []) if isinstance(c, dict)]
     return out
 
@@ -1824,16 +1825,19 @@ def note_receipt_pointer(d):
 
 
 def receipt_offer_problems(r, claims, origin, terms, issuer_id):
-    """Why the receipt `r` (claims: verify_note_receipt's server_claims) of deal `origin` is not one of the payment these
-    terms name, of the note issuer `issuer_id`: one line each, [] when it is one (or nothing could be read from it, which
-    its own errors say)."""
+    """Why the receipt `r` (claims: verify_note_receipt's server_claims) of deal `origin` (M-124: or of the honored guarantee
+    call `origin`, vgc_...) is not one of the payment these terms name, of the note issuer `issuer_id`: one line each, []
+    when it is one (or nothing could be read from it, which its own errors say)."""
     if not claims:
         return []
     payer = terms.get('payer') if isinstance(terms.get('payer'), dict) else {}
     price = terms.get('price') if isinstance(terms.get('price'), dict) else {}
     pi = terms.get('payment_issuer') if isinstance(terms.get('payment_issuer'), dict) else None
     other = []
-    if claims['slice']['origin_deal_id'] != origin:
+    if isinstance(origin, str) and origin.startswith('vgc_'):
+        if claims['slice'].get('origin_call_id') != origin:
+            other.append('it is the receipt of another guarantee call')
+    elif claims['slice']['origin_deal_id'] != origin:
         other.append('it is the receipt of another deal')
     if claims['holder']['id'] != payer.get('id'):
         other.append('its holder is not the payer of this deal')
@@ -1848,6 +1852,11 @@ def receipt_offer_problems(r, claims, origin, terms, issuer_id):
     origin = r.get('origin') if isinstance(r.get('origin'), dict) else {}
     agreement, issuance = origin.get('agreement'), origin.get('issuance')
     origin_terms = agreement.get('terms') if isinstance(agreement, dict) else None
+    # M-124: an honor note's guarantee names its tracker and unit (read only from a receipt verified as an honor note's).
+    if not isinstance(origin_terms, dict) and claims['slice'].get('origin_call_id') is not None:
+        honor = origin.get('honor') if isinstance(origin.get('honor'), dict) else {}
+        guarantee = honor.get('guarantee') if isinstance(honor.get('guarantee'), dict) else {}
+        origin_terms = guarantee.get('terms')
     # M-115: without the agreement, the tracker and unit the note names (the verifier checks the note over them).
     if not isinstance(origin_terms, dict) and isinstance(issuance, dict) and 'tracker_nft_id' in issuance:
         origin_terms = issuance
@@ -1857,8 +1866,9 @@ def receipt_offer_problems(r, claims, origin, terms, issuer_id):
 
 
 def note_receipt_item(v, item, other):
-    """One receipt's entry of receipt_verification: `item` ({origin_deal_id, units_offered}) with verify_note_receipt's
-    outcome `v` and why it does not match the offer (`other`, receipt_offer_problems)."""
+    """One receipt's entry of receipt_verification: `item` ({origin_deal_id, units_offered}; M-124: an honor note's also
+    names origin_call_id) with verify_note_receipt's outcome `v` and why it does not match the offer (`other`,
+    receipt_offer_problems)."""
     claims = v['server_claims']
     return {**item, 'status': v['status'], 'matches_this_offer': claims is not None and not other,
             'problems': [*v['errors'], *other],
@@ -1873,9 +1883,10 @@ def note_receipt_item(v, item, other):
 
 
 def note_receipt_verification(c, d, pointer, now_ms):
-    """Read each receipt `pointer` names (GET /deals/{origin}/receipt?holder=<the payer>, built from the ids alone), check it
-    offline, and compare it with this offer: the payer and its key, the note issuer (and the key the terms name), unit,
-    network and tracker. Signs nothing; a receipt that cannot be read is reported."""
+    """Read each receipt `pointer` names (GET /deals/{origin}/receipt?holder=<the payer>, built from the ids alone; M-124:
+    an honor note's origin is its guarantee call, origin_deal_id null and origin_call_id vgc_...), check it offline, and
+    compare it with this offer: the payer and its key, the note issuer (and the key the terms name), unit, network and
+    tracker. Signs nothing; a receipt that cannot be read is reported."""
     cur = d.get('current') if isinstance(d.get('current'), dict) else {}
     terms = cur.get('terms') if isinstance(cur.get('terms'), dict) else {}
     payer = terms.get('payer') if isinstance(terms.get('payer'), dict) else {}
@@ -1890,18 +1901,20 @@ def note_receipt_verification(c, d, pointer, now_ms):
         out['receipts_not_read'] = len(entries) - RECEIPTS_READ_MAX
     for entry in entries[:RECEIPTS_READ_MAX]:
         entry = entry if isinstance(entry, dict) else {}
-        origin, units = entry.get('origin_deal_id'), entry.get('units')
-        item = {'origin_deal_id': origin, 'units_offered': units if _whole(units) else None}
+        deal_id, call_id, units = entry.get('origin_deal_id'), entry.get('origin_call_id'), entry.get('units')
+        target = call_id if deal_id is None and isinstance(call_id, str) else deal_id
+        item = {'origin_deal_id': deal_id, **({'origin_call_id': call_id} if call_id is not None else {}),
+                'units_offered': units if _whole(units) else None}
         if not isinstance(payer.get('id'), str):
             out['receipts'].append({**item, 'error': 'no_payer', 'message': 'the terms name no payer'})
             continue
         try:
-            r = c.deal_receipt(origin, holder=payer['id'])
+            r = c.deal_receipt(target, holder=payer['id'])
         except vc.ValunError as e:
             out['receipts'].append({**item, 'error': e.code, 'message': str(e)})
             continue
         v = records.verify_note_receipt(r, now_ms=now_ms)
-        out['receipts'].append(note_receipt_item(v, item, receipt_offer_problems(r, v['server_claims'], origin, terms, issuer_id)))
+        out['receipts'].append(note_receipt_item(v, item, receipt_offer_problems(r, v['server_claims'], target, terms, issuer_id)))
         out['limitations'] += [x for x in v['limitations'] if x not in out['limitations']]
     return out
 

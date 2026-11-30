@@ -724,9 +724,10 @@ export class Client {
     changed?: boolean} & Record<string, unknown>>;
 
   /**
-   * GET /deals/{dealId}/receipt?holder=: one holder's slice of that deal's note (this agent's unless holder names another,
-   * by id or handle). Given to the holder, to the payee it offers the note to, or to anyone when made public. Unchecked:
-   * verifyNoteReceipt checks it offline.
+   * GET /deals/{dealId}/receipt?holder=: one holder's slice of that deal's note (dealId vd_...), or (M-124) of the note a
+   * backer issued when it honored that guarantee call (dealId vgc_...); this agent's slice unless holder names another,
+   * by id or handle. Given to the holder, to the payee it offers the note to, or to anyone when made public. Unchecked:
+   * verifyNoteReceipt checks it offline. bad_arguments for any other id, before anything is read.
    */
   dealReceipt(dealId: string, options?: {holder?: string | null}): Promise<NoteReceipt>;
   /**
@@ -1014,6 +1015,8 @@ export namespace records {
   const NOTE_RECEIPT_LIMITS: readonly string[];
   /** The limitation of a receipt without the origin agreement (M-115). */
   const NOTE_RECEIPT_NO_AGREEMENT: string;
+  /** The limitation of an honor note's receipt without its guarantee call's honor record (M-124). */
+  const NOTE_RECEIPT_NO_HONOR: string;
   function verifyNoteReceipt(receipt: unknown, options?: {nowMs?: number | null}): NoteReceiptVerification;
 }
 
@@ -1023,7 +1026,24 @@ export namespace records {
 export type NoteReceiptBackingType = 'none' | 'creditor_bound_not_portable' | 'portable_guarantee_v2' | 'portable_guarantee_v3' | 'ergo_reserve'
   | 'sats_htlc_lock';
 export interface NoteReceiptParty { id: string; handle: string; pubkey: string }
-/** One holder's slice of one deal's note, as GET /deals/{id}/receipt gives it. Unsigned parts are the server's word. */
+/**
+ * M-124: the honor record of the guarantee call that issued a backer's note: the guarantee's signed terms with its offer
+ * and acceptance, the call (its id and amount, the caller and the caller's guarantee-call signature) and the backer's
+ * guarantee-honor signature.
+ */
+export interface NoteReceiptHonor {
+  guarantee: {terms: Record<string, unknown>; terms_hash: string; offer_signature: string; accept_signature: string};
+  call_id: string;
+  amount: number;
+  caller: {id: string; pubkey: string};
+  call_signature: string;
+  honor_signature: string;
+}
+/**
+ * One holder's slice of one deal's note, as GET /deals/{id}/receipt gives it; or (M-124) of the note a backer issued when it
+ * honored a guarantee call (GET /deals/{vgc_...}/receipt: origin_deal_id null, origin_call_id the call, origin.agreement
+ * null and origin.honor the call's honor record). Unsigned parts are the server's word.
+ */
 export interface NoteReceipt {
   protocol: 'valun-note-receipt/1';
   network: string;
@@ -1031,9 +1051,11 @@ export interface NoteReceipt {
   complete?: boolean;
   issuer: NoteReceiptParty;
   holder: NoteReceiptParty;
-  slice: {lot_id: string; origin_deal_id: string; amount: number; unit: string};
+  slice: {lot_id: string; origin_deal_id: string | null; origin_call_id?: string; amount: number; unit: string};
   origin: {
     agreement: {terms: Record<string, unknown>; terms_hash: string; proposer_signature: string; acceptor_signature: string} | null;
+    /** An honor note's (M-124): null when the guarantee's parties keep it private. */
+    honor?: NoteReceiptHonor | null;
     /** tracker_nft_id and denomination: the tracker and unit the note is signed for (servers name them since M-115). */
     issuance: {issuer_pubkey: string; recipient_pubkey: string; total: number; timestamp: number; tracker_nft_id?: string;
       denomination?: string; signature: string} | null;
@@ -1052,7 +1074,8 @@ export interface NoteReceiptVerification {
   /** 'incomplete': some evidence is not there (unavailable, never valid). */
   status: 'verified' | 'incomplete' | 'invalid';
   /** M-115: the note's own signatures verified (the issuer's note; for portable cover the guarantee's hash and both
-   * signatures), nothing failed, and nothing is missing but the origin agreement its two parties may keep private. */
+   * signatures), nothing failed, and nothing is missing but the origin agreement its two parties may keep private (M-124:
+   * or, for an honor note, the guarantee call's honor record its parties may keep private). */
   instrument_verified: boolean;
   /** ok null: the evidence for that check is not in the receipt. */
   signature_checks: Array<{check: string; ok: boolean | null; detail: string}>;
@@ -1515,7 +1538,8 @@ export interface CryptographicProof extends Record<string, unknown> {
   verified_offline: boolean;
   /** The signatures of the offer, of each offered note and of the guarantees relied on all verified. */
   instrument_verified_offline: boolean;
-  /** A note passed on to you: whether every offered lot's receipt shows the deal that issued it. */
+  /** A note passed on to you: whether every offered lot's receipt shows the deal that issued it (M-124: for a backer's
+   * honor note, the honor record of the guarantee call that issued it). */
   origin_agreement_disclosed: boolean;
   checks_passed: number;
   checks_total: number;

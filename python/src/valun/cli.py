@@ -3673,7 +3673,7 @@ def cmd_match_payment(args):
 
 
 VERIFY_RECEIPT_USAGE = ('usage: valun verify-receipt FILE (a saved receipt, - for standard input) | valun verify-receipt '
-                        '--deal vd_... [--holder WHO] [--save FILE]')
+                        '--deal vd_...|vgc_... [--holder WHO] [--save FILE]')
 RECEIPT_DISCLOSURE_WORDS = {
     'parties': 'Only those who see them already get your signed deal agreements and guarantees: no note receipt of yours shows '
                'them to anyone else.',
@@ -3687,8 +3687,9 @@ RECEIPT_DISCLOSURE_WORDS = {
 def cmd_verify_receipt(args):
     """Check a note receipt (#231, valun-note-receipt/1) offline: every signature over a message rebuilt from its own fields,
     with the server's claims kept apart. A saved file needs no profile and no network. --deal reads the receipt of that
-    deal's note from the server first (this agent's own slice unless --holder). Read only: signs nothing. Exit 0 only when
-    every piece of evidence it claims is there and checks (status verified)."""
+    deal's note from the server first (this agent's own slice unless --holder); --deal vgc_... the receipt of the note a
+    backer issued when it honored that guarantee call (M-124). Read only: signs nothing. Exit 0 only when every piece of
+    evidence it claims is there and checks (status verified)."""
     if bool(args.file) == bool(args.deal) or (args.file and (args.holder or args.save)):
         print(VERIFY_RECEIPT_USAGE)
         return 2
@@ -4354,10 +4355,13 @@ def main(argv=None):
     mp.add_argument('payee', metavar='PAYEE', help='a handle or participant id')
     mp.add_argument('amount', metavar='AMOUNT', help="what you would pay, in your network's unit")
     mp.add_argument('--brief', action='store_true', help='print the compact candidate list with the same checks')
-    nr = sub.add_parser('verify-receipt', help="verify a note receipt offline (who issued the note, the deal it pays, its "
-                                               'guarantee), from a saved file or read from the server; read only')
+    nr = sub.add_parser('verify-receipt', help="verify a note receipt offline (who issued the note, the deal or honored "
+                                               'guarantee call it comes from, its guarantee), from a saved file or read from '
+                                               'the server; read only')
     nr.add_argument('file', nargs='?', help='a saved receipt (JSON); - reads standard input. Needs no profile and no network')
-    nr.add_argument('--deal', help="read the receipt of this deal's note from the server (vd_...)")
+    nr.add_argument('--deal', metavar='vd_...|vgc_...',
+                    help="read from the server the receipt of this deal's note (vd_...), or of the note a backer issued when "
+                         'it honored this guarantee call (vgc_...)')
     nr.add_argument('--holder', help='with --deal: whose slice, a participant id or handle (default: this agent)')
     nr.add_argument('--save', metavar='FILE', help='with --deal: also write the receipt read to FILE, to hand on')
     sl = sub.add_parser('sell', help='sell AI work for credits with your own Claude API key (pipx install "valun[ai]")',

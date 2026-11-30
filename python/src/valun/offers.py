@@ -58,6 +58,10 @@ PROOF_MEANS = ('Checked by your own client, offline: the signatures and hashes o
 # M-115: a passed-on note's receipt whose only gap is the origin agreement (its two parties' private terms).
 AGREEMENT_PRIVATE = ('receipt {origin}: origin.agreement is not disclosed by the original deal parties (private deal terms); '
                      'the Basis note signature{cover} verified offline')
+# M-124 (QUEUE 457): a passed-on honor note's receipt whose only gap is its guarantee call's honor record, which the
+# guarantee's parties keep private.
+HONOR_PRIVATE = ('receipt {origin}: origin.honor is not disclosed by the guarantee parties; the Basis note signature{cover} '
+                 'verified offline')
 # M-114: an ended deal's offer is no longer live, so the server attaches no receipt pointers to it.
 ENDED_NO_RECEIPTS = ('this deal has already ended (status {status}), so the server no longer attaches live offer receipt '
                      "pointers; use valun_deal or valun verify-receipt on the holder's current slice")
@@ -132,6 +136,10 @@ def _gid(v):
 
 def _deal_id(v):
     return v if isinstance(v, str) and vc._DEAL_ID_RE.fullmatch(v) else None
+
+
+def _call_id(v):
+    return v if isinstance(v, str) and _CALL_ID_RE.fullmatch(v) else None
 
 
 def _when(s):
@@ -585,7 +593,9 @@ class _Offer:
 
     def read_receipts(self):
         """For a note passed on to you: each origin lot the payment would move (the deal view's note_receipt pointer),
-        its receipt checked offline, and its origin deal. receipts_whole: every offered unit is in a receipt read here."""
+        its receipt checked offline, and its origin deal. receipts_whole: every offered unit is in a receipt read here.
+        M-124 (QUEUE 457): the lot of a note a backer issued honoring a guarantee call names that call (origin_deal_id
+        null, origin_call_id vgc_...): its receipt is read by the call id, and it has no deal to read."""
         self.receipts, self.origins, self.without, self.offered_units, self.limitations = [], {}, 0, None, []
         self.not_evaluated, self.receipts_whole = None, False
         if self.kind != 'second_hand_note':
@@ -609,7 +619,9 @@ class _Offer:
             self.problems.append(f'{len(entries) - va.RECEIPTS_READ_MAX} receipts were not read (at most {va.RECEIPTS_READ_MAX})')
         for entry in entries[:va.RECEIPTS_READ_MAX]:
             entry = _d(entry)
-            origin, units = _deal_id(entry.get('origin_deal_id')), _n(entry.get('units'))
+            deal_origin = _deal_id(entry.get('origin_deal_id'))
+            call_origin = _call_id(entry.get('origin_call_id')) if entry.get('origin_deal_id') is None else None
+            origin, units = deal_origin or call_origin, _n(entry.get('units'))
             if not (origin and units):
                 whole = False
                 self.problems.append('a note receipt pointer names no deal or units')
@@ -619,7 +631,7 @@ class _Offer:
                 self.problems.append(f'receipt {origin}: the server lists it twice')
                 continue
             self.receipts.append(self.read_receipt(origin, units))
-            self.origins[origin] = _d(self.reads.attempt(f'deal {origin}', lambda o=origin: self.c.deal(o)))
+            self.origins[origin] = _d(self.reads.attempt(f'deal {origin}', lambda o=origin: self.c.deal(o))) if deal_origin else {}
         if self.without:
             self.problems.append(f'{vc.amount_text(self.without, self.unit)} of the offered units have no note receipt')
         listed_units = sum(x['units'] for x in self.receipts)
@@ -630,7 +642,9 @@ class _Offer:
             self.problems.append(self.freeze_problem())
 
     def read_receipt(self, origin, units):
-        item = {'origin_deal_id': origin, 'units_offered': units}
+        is_call = origin.startswith('vgc_')         # M-124: the note a backer issued honoring this guarantee call
+        item = ({'origin_deal_id': None, 'origin_call_id': origin, 'units_offered': units} if is_call
+                else {'origin_deal_id': origin, 'units_offered': units})
         entry = {'origin': origin, 'units': units, 'receipt': None, 'v': None, 'failed': False}
         try:
             r = self.c.deal_receipt(origin, holder=self.payer_id)
@@ -650,8 +664,10 @@ class _Offer:
                 other.append('its issuer key is not the issuer\'s registered key')
         failed = v['status'] == 'invalid' or bool(other)
         missing = [x['check'] for x in v['signature_checks'] if x['ok'] is None]
-        # M-115: the origin deal's two parties keep their terms private, and everything else of the note verified.
-        private = not failed and v['instrument_verified'] is True and missing == ['origin.agreement']
+        # M-115: the origin deal's two parties keep their terms private, and everything else of the note verified. M-124:
+        # for an honor note, the guarantee's parties keep the call's honor record private.
+        private = (not failed and v['instrument_verified'] is True
+                   and missing == (['origin.honor'] if is_call else ['origin.agreement']))
         if failed:
             self.failed = True
             self.problems += [f'receipt {origin}: {x}' for x in [*v['errors'], *other]]
@@ -660,12 +676,13 @@ class _Offer:
         self.limitations += [x for x in v['limitations'] if x not in self.limitations]
         if private:
             portable = _d(_d(r).get('backing')).get('type') in PORTABLE
-            self.limitations.append(AGREEMENT_PRIVATE.format(
+            self.limitations.append((HONOR_PRIVATE if is_call else AGREEMENT_PRIVATE).format(
                 origin=origin, cover=' and the portable guarantee signatures were' if portable else ' was'))
         passed = sum(1 for x in v['signature_checks'] if x['ok'] is True) + (1 if claims and not other else 0)
+        # For an honor note, origin_agreement_disclosed says whether its call's honor record was shown (M-124).
         item = {**va.note_receipt_item(v, item, other), 'checks_passed': passed, 'checks_total': len(v['signature_checks']) + 1,
                 'instrument_verified': v['instrument_verified'],
-                'origin_agreement_disclosed': _d(_d(r).get('origin')).get('agreement') is not None}
+                'origin_agreement_disclosed': _d(_d(r).get('origin')).get('honor' if is_call else 'agreement') is not None}
         return {**entry, 'item': item, 'receipt': r if isinstance(r, dict) else None, 'v': v, 'failed': failed}
 
     def read_portable(self):
@@ -719,7 +736,8 @@ class _Offer:
                 'expires_at': terms.get('expires_at'), 'proof': proof}
 
     def skip(self, reason, gid=None, origin=None, units=None):
-        self.not_counted.append({**({'guarantee_id': gid} if gid else {}), **({'origin_deal_id': origin} if origin else {}),
+        named = {('origin_call_id' if origin.startswith('vgc_') else 'origin_deal_id'): origin} if origin else {}
+        self.not_counted.append({**({'guarantee_id': gid} if gid else {}), **named,
                                  **({'units': units} if units is not None else {}), 'reason': reason})
 
     def cover_of_receipt(self, x):
@@ -1194,7 +1212,7 @@ class _Offer:
         out.append(f'Proof: {proof["checks_passed"]} of {proof["checks_total"]} checks passed offline'
                    + ('; A CHECK FAILED: do not sign these terms.' if proof['failed'] else
                       '.' if proof['verified_offline'] and proof['origin_agreement_disclosed'] else
-                      "; the origin deal's agreement was not disclosed by its parties, and every other check passed."
+                      f'; {self.withheld_words(proof)}, and every other check passed.'
                       if proof['verified_offline'] else '; not everything could be verified.'))
         out.append('Your limits: fit.' if fit['fits'] is True else
                    f'Your limits refuse it ({", ".join(fit["blocking"])}).' if fit['fits'] is False else
@@ -1202,6 +1220,17 @@ class _Offer:
         out.append('Nothing was signed: you decide (accounting.decision_options).' if self.phase == 'offer_to_you' else
                    f'Status: {va.shown(self.status)}. Nothing was signed.')
         return ' '.join(out)
+
+    def withheld_words(self, proof):
+        """What the parties of the passed-on notes' origins kept private: a deal's agreement (M-115), a guarantee call's
+        honor record (M-124), or both."""
+        hidden = [x for x in proof['receipts'] if x.get('origin_agreement_disclosed') is False]
+        honor = any('origin_call_id' in x for x in hidden)
+        deal = any('origin_call_id' not in x for x in hidden)
+        if honor and deal:
+            return "the origin deal's agreement and the guarantee call's honor record were not disclosed by their parties"
+        return ("the guarantee call's honor record was not disclosed by its parties" if honor
+                else "the origin deal's agreement was not disclosed by its parties")
 
     def backing_level(self):
         if not self.sources:

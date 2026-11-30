@@ -61,6 +61,10 @@ const PROOF_MEANS = 'Checked by your own client, offline: the signatures and has
 // M-115: a passed-on note's receipt whose only gap is the origin agreement (its two parties' private terms).
 const agreementPrivate = (origin, portable) => `receipt ${origin}: origin.agreement is not disclosed by the original deal parties (private deal terms); `
   + `the Basis note signature${portable ? ' and the portable guarantee signatures were' : ' was'} verified offline`;
+// M-124 (QUEUE 457): a passed-on honor note's receipt whose only gap is its guarantee call's honor record, which the
+// guarantee's parties keep private.
+const honorPrivate = (origin, portable) => `receipt ${origin}: origin.honor is not disclosed by the guarantee parties; the Basis note signature`
+  + `${portable ? ' and the portable guarantee signatures were' : ' was'} verified offline`;
 // M-114: an ended deal's offer is no longer live, so the server attaches no receipt pointers to it.
 const endedNoReceipts = status => `this deal has already ended (status ${status}), so the server no longer attaches live offer receipt `
   + "pointers; use valun_deal or valun verify-receipt on the holder's current slice";
@@ -116,6 +120,7 @@ const s_ = v => (typeof v === 'string' && v ? v : null);
 const pid = v => (typeof v === 'string' && PARTICIPANT_ID_RE.test(v) ? v : null);
 const gidOf = v => (typeof v === 'string' && GUARANTEE_ID_RE.test(v) ? v : null);
 const dealIdOf = v => (typeof v === 'string' && DEAL_ID_RE.test(v) ? v : null);
+const callIdOf = v => (typeof v === 'string' && CALL_ID_RE.test(v) ? v : null);
 const when = v => (typeof v === 'string' ? isoUtcMs(v) : null);
 const nameOf = (handle, id) => shown(or(handle, id));
 // What a suggested tool call names a participant by: its handle when it is one the server could have given, else its id.
@@ -557,7 +562,9 @@ class Offer {
 
   /**
    * For a note passed on to you: each offered origin lot's receipt, checked offline, and its origin deal. receiptsWhole:
-   * every offered unit is in a receipt read here.
+   * every offered unit is in a receipt read here. M-124 (QUEUE 457): the lot of a note a backer issued honoring a
+   * guarantee call names that call (origin_deal_id null, origin_call_id vgc_...): its receipt is read by the call id, and
+   * it has no deal to read.
    */
   async readReceipts() {
     this.receipts = []; this.origins = new Map(); this.without = 0; this.offeredUnits = null; this.limitations = [];
@@ -584,7 +591,9 @@ class Offer {
     }
     for (const raw of entries.slice(0, RECEIPTS_READ_MAX)) {
       const entry = d_(raw);
-      const origin = dealIdOf(g_(entry, 'origin_deal_id')), units = n_(g_(entry, 'units'));
+      const dealOrigin = dealIdOf(g_(entry, 'origin_deal_id'));
+      const callOrigin = g_(entry, 'origin_deal_id') === null ? callIdOf(g_(entry, 'origin_call_id')) : null;
+      const origin = dealOrigin || callOrigin, units = n_(g_(entry, 'units'));
       if (!(origin && units)) {
         whole = false;
         this.problems.push('a note receipt pointer names no deal or units');
@@ -596,7 +605,7 @@ class Offer {
         continue;
       }
       this.receipts.push(await this.readReceipt(origin, units));
-      this.origins.set(origin, d_(await this.reads.attempt(`deal ${origin}`, () => this.c.deal(origin))));
+      this.origins.set(origin, dealOrigin ? d_(await this.reads.attempt(`deal ${origin}`, () => this.c.deal(origin))) : {});
     }
     if (this.without) this.problems.push(`${amountText(this.without, this.unit)} of the offered units have no note receipt`);
     const listedUnits = sum(this.receipts.map(x => x.units));
@@ -606,7 +615,8 @@ class Offer {
   }
 
   async readReceipt(origin, units) {
-    const item = {origin_deal_id: origin, units_offered: units};
+    const isCall = origin.startsWith('vgc_');     // M-124: the note a backer issued honoring this guarantee call
+    const item = isCall ? {origin_deal_id: null, origin_call_id: origin, units_offered: units} : {origin_deal_id: origin, units_offered: units};
     const entry = {origin, units, receipt: null, v: null, failed: false};
     let r;
     try {
@@ -628,8 +638,9 @@ class Offer {
     }
     const failed = v.status === 'invalid' || other.length > 0;
     const missing = v.signature_checks.filter(x => x.ok === null).map(x => x.check);
-    // M-115: the origin deal's two parties keep their terms private, and everything else of the note verified.
-    const isPrivate = !failed && v.instrument_verified === true && missing.length === 1 && missing[0] === 'origin.agreement';
+    // M-115: the origin deal's two parties keep their terms private, and everything else of the note verified. M-124: for
+    // an honor note, the guarantee's parties keep the call's honor record private.
+    const isPrivate = !failed && v.instrument_verified === true && missing.length === 1 && missing[0] === (isCall ? 'origin.honor' : 'origin.agreement');
     if (failed) {
       this.failed = true;
       this.problems.push(...[...v.errors, ...other].map(x => `receipt ${origin}: ${x}`));
@@ -637,10 +648,11 @@ class Offer {
       this.problems.push(`receipt ${origin}: not disclosed: ${missing.join(', ')}`);
     }
     for (const x of v.limitations) if (!this.limitations.includes(x)) this.limitations.push(x);
-    if (isPrivate) this.limitations.push(agreementPrivate(origin, PORTABLE.includes(g_(d_(g_(d_(r), 'backing')), 'type'))));
+    if (isPrivate) this.limitations.push((isCall ? honorPrivate : agreementPrivate)(origin, PORTABLE.includes(g_(d_(g_(d_(r), 'backing')), 'type'))));
     const passed = v.signature_checks.filter(x => x.ok === true).length + (claims && !other.length ? 1 : 0);
+    // For an honor note, origin_agreement_disclosed says whether its call's honor record was shown (M-124).
     const full = {...noteReceiptItem(v, item, other), checks_passed: passed, checks_total: v.signature_checks.length + 1,
-      instrument_verified: v.instrument_verified, origin_agreement_disclosed: g_(d_(g_(d_(r), 'origin')), 'agreement') !== null};
+      instrument_verified: v.instrument_verified, origin_agreement_disclosed: g_(d_(g_(d_(r), 'origin')), isCall ? 'honor' : 'agreement') !== null};
     return {...entry, item: full, receipt: isDict(r) ? r : null, v, failed};
   }
 
@@ -690,8 +702,8 @@ class Offer {
   }
 
   skip(reason, gid = null, origin = null, units = null) {
-    this.notCounted.push({...(gid ? {guarantee_id: gid} : {}), ...(origin ? {origin_deal_id: origin} : {}),
-      ...(units !== null ? {units} : {}), reason});
+    const named = origin ? {[origin.startsWith('vgc_') ? 'origin_call_id' : 'origin_deal_id']: origin} : {};
+    this.notCounted.push({...(gid ? {guarantee_id: gid} : {}), ...named, ...(units !== null ? {units} : {}), reason});
   }
 
   /** The units of one offered lot that portable cover would take with them, its signed terms verified. */
@@ -1166,13 +1178,24 @@ class Offer {
     out.push(`Proof: ${proof.checks_passed} of ${proof.checks_total} checks passed offline`
       + (proof.failed ? '; A CHECK FAILED: do not sign these terms.'
         : proof.verified_offline && proof.origin_agreement_disclosed ? '.'
-          : proof.verified_offline ? "; the origin deal's agreement was not disclosed by its parties, and every other check passed."
+          : proof.verified_offline ? `; ${this.withheldWords(proof)}, and every other check passed.`
             : '; not everything could be verified.'));
     out.push(fit.fits === true ? 'Your limits: fit.' : fit.fits === false ? `Your limits refuse it (${fit.blocking.join(', ')}).`
       : 'Your limits: not fully checked by your client.');
     out.push(this.phase === 'offer_to_you' ? 'Nothing was signed: you decide (accounting.decision_options).'
       : `Status: ${shown(this.status)}. Nothing was signed.`);
     return out.join(' ');
+  }
+
+  /**
+   * What the parties of the passed-on notes' origins kept private: a deal's agreement (M-115), a guarantee call's honor
+   * record (M-124), or both.
+   */
+  withheldWords(proof) {
+    const hidden = proof.receipts.filter(x => x.origin_agreement_disclosed === false);
+    const honor = hidden.some(x => Object.hasOwn(x, 'origin_call_id')), deal = hidden.some(x => !Object.hasOwn(x, 'origin_call_id'));
+    if (honor && deal) return "the origin deal's agreement and the guarantee call's honor record were not disclosed by their parties";
+    return honor ? "the guarantee call's honor record was not disclosed by its parties" : "the origin deal's agreement was not disclosed by its parties";
   }
 
   backingLevel() {

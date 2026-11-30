@@ -269,7 +269,7 @@ test('deal_id, guarantee_id and call_id are of the shapes the server\'s routes t
   }
   assert.deepEqual(w.fetch.calls, []);
   assert.deepEqual(Object.fromEntries(Object.entries(ID_SHAPES).map(([k, re]) => [k, re.source])),
-    {deal_id: '^vd_[0-9a-f]{16}$', guarantee_id: '^vg_[0-9a-f]{16}$', call_id: '^vgc_[0-9a-f]{16}$'});
+    {deal_id: '^vd_[0-9a-f]{16}$', guarantee_id: '^vg_[0-9a-f]{16}$', call_id: '^vgc_[0-9a-f]{16}$', supersedes_deal_id: '^(?:vd|vgc)_[0-9a-f]{16}$'});
 });
 
 test('the refusals the tools gave before are kept word for word; the new ones name a whole number, true or false', async () => {

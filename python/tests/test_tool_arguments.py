@@ -341,7 +341,8 @@ class TypeSweep(FakeServer):
                              {'error': 'bad_arguments', 'message': 'call_id is malformed (vgc_ + 16 hex)'}, bad)
         self.assertEqual(self.log, [])
         self.assertEqual({k: p.pattern for k, p in va.ID_SHAPES.items()},
-                         {'deal_id': 'vd_[0-9a-f]{16}', 'guarantee_id': 'vg_[0-9a-f]{16}', 'call_id': 'vgc_[0-9a-f]{16}'})
+                         {'deal_id': 'vd_[0-9a-f]{16}', 'guarantee_id': 'vg_[0-9a-f]{16}', 'call_id': 'vgc_[0-9a-f]{16}',
+                          'supersedes_deal_id': '(?:vd|vgc)_[0-9a-f]{16}'})
 
     def test_the_refusals_the_tools_gave_before_are_kept_word_for_word(self):
         a = self.agent()

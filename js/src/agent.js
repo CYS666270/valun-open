@@ -381,9 +381,10 @@ export function guaranteeBrief(g) {
   }
   copySurety(g, out);
   copyGuaranteeMeta(g, out);
+  // M-124: an honored call's honor_receipt_url, the receipt route of the note its backer issued (valun verify-receipt).
   out.calls = iterate(or(get(g, 'calls'), [])).filter(isDict).map(c => Object.fromEntries(
     ['call_id', 'amount', 'state', 'called_at', 'honor_by', 'overdue', 'honored_at', 'late', 'error', 'keys_as_agreed', 'warning', 'holder', 'caller',
-      'subrogated_amount', 'subrogation', 'subrogation_note', 'settlement_state', 'discharged_amount', 'discharged_setoff_id']
+      'subrogated_amount', 'subrogation', 'subrogation_note', 'settlement_state', 'discharged_amount', 'discharged_setoff_id', 'honor_receipt_url']
       .filter(k => get(c, k) !== null).map(k => [k, c[k]])));
   return out;
 }
@@ -646,16 +647,20 @@ export function noteReceiptPointer(d) {
 }
 
 /**
- * Why the receipt r (claims: verifyNoteReceipt's server_claims) of deal `origin` is not one of the payment these terms
- * name, of the note issuer `issuerId`: one line each, [] when it is one (or nothing could be read from it, which its own
- * errors say). The Python core's receipt_offer_problems.
+ * Why the receipt r (claims: verifyNoteReceipt's server_claims) of deal `origin` (M-124: or of the honored guarantee call
+ * `origin`, vgc_...) is not one of the payment these terms name, of the note issuer `issuerId`: one line each, [] when
+ * it is one (or nothing could be read from it, which its own errors say). The Python core's receipt_offer_problems.
  */
 export function receiptOfferProblems(r, claims, origin, terms, issuerId) {
   if (!claims) return [];
   const payer = dictAt(terms, 'payer'), price = dictAt(terms, 'price');
   const pi = isDict(get(terms, 'payment_issuer')) ? terms.payment_issuer : null;
   const other = [];
-  if (claims.slice.origin_deal_id !== origin) other.push('it is the receipt of another deal');
+  if (typeof origin === 'string' && origin.startsWith('vgc_')) {
+    if (get(claims.slice, 'origin_call_id') !== origin) other.push('it is the receipt of another guarantee call');
+  } else if (claims.slice.origin_deal_id !== origin) {
+    other.push('it is the receipt of another deal');
+  }
   if (claims.holder.id !== get(payer, 'id')) other.push('its holder is not the payer of this deal');
   else if (claims.holder.pubkey !== get(payer, 'pubkey')) {
     other.push('its holder key is not the payer\'s key in these terms (units under a replaced key cannot be passed on)');
@@ -665,6 +670,10 @@ export function receiptOfferProblems(r, claims, origin, terms, issuerId) {
   if (claims.slice.unit !== get(price, 'unit') || get(r, 'network') !== get(terms, 'network')) other.push('it is of another network or unit than this deal');
   const issuance = get(dictAt(r, 'origin'), 'issuance');
   let originTerms = get(dictAt(dictAt(r, 'origin'), 'agreement'), 'terms');
+  // M-124: an honor note's guarantee names its tracker and unit (read only from a receipt verified as an honor note's).
+  if (!isDict(originTerms) && get(claims.slice, 'origin_call_id') !== null) {
+    originTerms = get(dictAt(dictAt(dictAt(r, 'origin'), 'honor'), 'guarantee'), 'terms');
+  }
   // M-115: without the agreement, the tracker and unit the note names (the verifier checks the note over them).
   if (!isDict(originTerms) && isDict(issuance) && Object.hasOwn(issuance, 'tracker_nft_id')) originTerms = issuance;
   if (isDict(originTerms) && ['tracker_nft_id', 'denomination'].some(k => get(originTerms, k) !== get(terms, k))) {
@@ -674,8 +683,9 @@ export function receiptOfferProblems(r, claims, origin, terms, issuerId) {
 }
 
 /**
- * One receipt's entry of receipt_verification: `it` ({origin_deal_id, units_offered}) with verifyNoteReceipt's outcome v
- * and why it does not match the offer (receiptOfferProblems). The Python core's note_receipt_item.
+ * One receipt's entry of receipt_verification: `it` ({origin_deal_id, units_offered}; M-124: an honor note's also names
+ * origin_call_id) with verifyNoteReceipt's outcome v and why it does not match the offer (receiptOfferProblems). The
+ * Python core's note_receipt_item.
  */
 export function noteReceiptItem(v, it, other) {
   const claims = v.server_claims;
@@ -700,22 +710,24 @@ async function noteReceiptVerification(c, d, pointer, nowMs) {
   if (entries.length > RECEIPTS_READ_MAX) out.receipts_not_read = entries.length - RECEIPTS_READ_MAX;
   for (const raw of entries.slice(0, RECEIPTS_READ_MAX)) {
     const entry = isDict(raw) ? raw : {};
-    const origin = get(entry, 'origin_deal_id'), units = get(entry, 'units');
-    const it = {origin_deal_id: origin, units_offered: whole(units) ? units : null};
+    // M-124: an honor note's origin is its guarantee call (origin_deal_id null, origin_call_id vgc_...).
+    const dealId = get(entry, 'origin_deal_id'), callId = get(entry, 'origin_call_id'), units = get(entry, 'units');
+    const target = dealId === null && typeof callId === 'string' ? callId : dealId;
+    const it = {origin_deal_id: dealId, ...(callId !== null ? {origin_call_id: callId} : {}), units_offered: whole(units) ? units : null};
     if (typeof get(payer, 'id') !== 'string') {
       out.receipts.push({...it, error: 'no_payer', message: 'the terms name no payer'});
       continue;
     }
     let r;
     try {
-      r = await c.dealReceipt(origin, {holder: payer.id});
+      r = await c.dealReceipt(target, {holder: payer.id});
     } catch (e) {
       if (!isValunError(e)) throw e;
       out.receipts.push({...it, error: e.code, message: e.message});
       continue;
     }
     const v = verifyNoteReceipt(r, {nowMs});
-    out.receipts.push(noteReceiptItem(v, it, receiptOfferProblems(r, v.server_claims, origin, terms, issuerId)));
+    out.receipts.push(noteReceiptItem(v, it, receiptOfferProblems(r, v.server_claims, target, terms, issuerId)));
     for (const x of v.limitations) if (!out.limitations.includes(x)) out.limitations.push(x);
   }
   return out;
