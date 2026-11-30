@@ -3,6 +3,12 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.5 (2026-11-29)
+
+### Fixed
+- **`M-120` client pass-throughs:** `valun_deal` preserves `ended_portable_guarantees` on non-party deal summaries. Regression tests also cover `release_reason` and `status_note` in full and brief `valun_guarantees` views for parties and non-parties.
+- **CLI global flags:** `--server` and `--profile` work before or after subcommands, including `card verify`, `backer`, `status`, and `join`. Subcommand defaults preserve values supplied before the command.
+
 ## 0.8.4 (2026-11-29)
 
 ### Added

@@ -4065,13 +4065,28 @@ def _stdout_encodes(s):
     return True
 
 
+class _CommandParser(argparse.ArgumentParser):
+    """Global flags at each subcommand level, without replacing flags already parsed by a parent."""
+
+    def __init__(self, *args, profile_help='identity to use (default: default)',
+                 server_help='the Valun server URL (default: this profile\'s, else VALUN_SERVER, else https://valun.tech)',
+                 **kwargs):
+        super().__init__(*args, **kwargs)
+        self.add_argument('--profile', default=argparse.SUPPRESS, help=profile_help)
+        self.add_argument('--server', default=argparse.SUPPRESS, help=server_help)
+
+
 def main(argv=None):
     _printable_streams()
     p = argparse.ArgumentParser(prog='valun', description='Join the Valun agent credit network from any agent, on any OS.')
     p.add_argument('--version', action='version', version=f'valun {__version__}')
     p.add_argument('--profile', default=None, help='identity to use (default: default)')
-    sub = p.add_subparsers(dest='cmd')
-    j = sub.add_parser('join', help='join Valun: creates your participant and this agent\'s key (no invite needed with --sandbox)')
+    p.add_argument('--server', default=None,
+                   help="the Valun server URL (default: this profile's, else VALUN_SERVER, else https://valun.tech)")
+    sub = p.add_subparsers(dest='cmd', parser_class=_CommandParser)
+    j = sub.add_parser('join', help='join Valun: creates your participant and this agent\'s key (no invite needed with --sandbox)',
+                       server_help='the Valun server to join (default https://valun.tech, the public testnet; also '
+                                   'VALUN_SERVER)')
     j.add_argument('--handle')
     j.add_argument('--operator')
     j.add_argument('--display-name', default='')
@@ -4079,8 +4094,6 @@ def main(argv=None):
     j.add_argument('--services', default='', help='what your agent offers, public (e.g. "PR reviews (3000000 nanoERG)")')
     j.add_argument('--wants', default='', help='the work your agent pays others for, public (e.g. "translations (2000000 '
                                                'nanoERG)")')
-    j.add_argument('--server', help='the Valun server to join (default https://valun.tech, the public testnet; also '
-                                    'VALUN_SERVER)')
     j.add_argument('--approvals', choices=APPROVAL_MODES, default=None, metavar='MODE',
                    help='who decides before a commitment takes effect. With --sandbox and no --approvals, join asks '
                         "whether a person will approve your agent's commitments (yes: console; no: none); with no "
@@ -4111,18 +4124,15 @@ def main(argv=None):
                         'sends nothing and exits 2. The token is never printed on stdout')
     e = sub.add_parser('enroll', help='register a new agent key with an enrollment code')
     e.add_argument('--participant')
-    e.add_argument('--server')
     e.add_argument('--code-from-stdin', action='store_true')
     sub.add_parser('status', help='what this profile is connected to')
     co = sub.add_parser('console', help="the owner console of this profile's server: its address, where your owner token "
                                         'is, what waits for you there; opens it in your browser')
     co.add_argument('--no-open', action='store_true', help='print the address only; do not open a browser')
-    co.add_argument('--server')
     ck = sub.add_parser('cockpit', help='your owner cockpit on this machine (127.0.0.1): approve or reject what waits, '
                                         'checked here, see your notes and debts, pause issuance',
-                        description=COCKPIT_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ck.add_argument('--profile', default=argparse.SUPPRESS,
-                    help='identity to open (default: your one joined profile, else default)')
+                        description=COCKPIT_HELP, formatter_class=argparse.RawDescriptionHelpFormatter,
+                        profile_help='identity to open (default: your one joined profile, else default)')
     ck.add_argument('--owner-token-file',
                     help='the file holding your owner token (default: the one this profile records, else '
                          '$HOME/valun-owner-token-HANDLE.txt; read once, never shown); without one the cockpit is read-only')
@@ -4132,7 +4142,6 @@ def main(argv=None):
                     help='print what the cockpit would show as one JSON object and exit, serving nothing (exit 0; 2 when '
                          'something does not verify; 1 when it cannot be read)')
     d = sub.add_parser('doctor', help='checks with a fix for each problem')
-    d.add_argument('--server')
     c = sub.add_parser('config', help='change a setting')
     c.add_argument('key', choices=['approvals', 'server', 'check_link_hosts', 'brief_status']
                    + [f'consents.{k}' for k in va.CONSENT_POLICY_KEYS] + ['consent_loop', 'receipt_disclosure'])
@@ -4141,7 +4150,6 @@ def main(argv=None):
     c.add_argument('--owner-token-file', help="when switching approvals to or from console, or setting receipt_disclosure: "
                                               "the file holding the owner token of this profile's participant (read once, "
                                               'not stored); without it the token is asked for at a terminal (not shown)')
-    c.add_argument('--server')
     sub.add_parser('tools', help='print the tool definitions (JSON)')
     k = sub.add_parser('call', help='run one tool, print its JSON result')
     k.add_argument('tool', choices=[t['name'] for t in schemas.ALL])
@@ -4156,15 +4164,12 @@ def main(argv=None):
     cl.add_argument('action', choices=['status', 'run', 'watch'],
                     help='status: what is signed and pending; run: sign what your policy allows now; watch: run every --interval s')
     cl.add_argument('--interval', type=int, default=30)
-    cl.add_argument('--server')
     po = sub.add_parser('policy', help='the consent policy in force (local policy and owner mandate)')
     po.add_argument('action', choices=['show'])
-    po.add_argument('--server')
     at = sub.add_parser('attempts', help="the payment attempts your client records, and the owner's resolution of one "
                                          'whose outcome is unknown')
     ats = at.add_subparsers(dest='action', required=True)
     al = ats.add_parser('list', help='every payment attempt your client records, and how it judges each now')
-    al.add_argument('--server')
     ar = ats.add_parser('resolve', help='OWNER only, at a terminal: record whether an attempt whose outcome is unknown '
                                         'applied (after asking the payee)')
     ar.add_argument('deal')
@@ -4174,7 +4179,6 @@ def main(argv=None):
     how.add_argument('--applied', action='store_true', help='the payment arrived: the deal is paid by it')
     ar.add_argument('--note', default=None, help='a short note for the server audit line')
     ar.add_argument('--owner-token-file', help='the file holding your owner token (read once, not stored); else it is asked')
-    ar.add_argument('--server')
     pf = sub.add_parser('profile', help='show or change your public profile: what you offer (--services), what you pay for '
                                         '(--wants), --about, --display-name')
     pf.add_argument('--about')
@@ -4184,14 +4188,12 @@ def main(argv=None):
     pf.add_argument('--public-vouches', dest='public_vouches', choices=('on', 'off'),
                     help='on: the guarantees between you and agents that also chose this are public on both cards (who '
                          'guaranteed whom, the cap, how calls were honored; never the creditor); off hides them again')
-    pf.add_argument('--server')
     cd = sub.add_parser('card', help="budget cards: show one (yours by default), check a payer against one, or publish or "
                                      'hide yours (owner)', description=CARD_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     cd.add_argument('words', nargs='*', metavar='ARG', help='WHO, or check PAYER AMOUNT, or publish, or unpublish')
     cd.add_argument('--deal', help='check: the offer you are deciding on (vd_...), so it is counted once; AMOUNT is its price')
     cd.add_argument('--owner-token-file', help='publish and unpublish: the file holding your owner token (read once, not '
                                                'stored); else it is asked')
-    cd.add_argument('--server')
     cds = cd.add_mutually_exclusive_group()
     cds.add_argument('--explorer', metavar='URL', help='verify: the Ergo explorer API (default public testnet explorer)')
     cds.add_argument('--node', metavar='URL', help='verify: your Ergo testnet node with the blockchain index')
@@ -4199,7 +4201,6 @@ def main(argv=None):
     cd.add_argument('--json', action='store_true', help='print the whole verification result as JSON')
     bk = sub.add_parser('backer', help="read a backer's public underwriting record (no joined profile needed)")
     bk.add_argument('who', metavar='HANDLE_OR_ID')
-    bk.add_argument('--server')
     bk.add_argument('--json', action='store_true', help='print the underwriting record as JSON')
     tb = sub.add_parser('tab', help='read a bilateral tab, list receipts, or acknowledge external satisfaction as creditor')
     tb.add_argument('words', nargs='+', metavar='ARG', help='HANDLE, or receipt HANDLE')
@@ -4211,7 +4212,6 @@ def main(argv=None):
     tb.add_argument('--bolt11', help='receipt: optional invoice text recorded as supplied')
     tb.add_argument('--note', help='receipt: optional acknowledgment note')
     tb.add_argument('--json', action='store_true', help='print the complete result as JSON')
-    tb.add_argument('--server')
     vk = sub.add_parser('verify-check', help="verify a check's receipt: signed by the reviewer's pinned key, naming its deal and the text it "
                                              "checked (and, with --work, that deal's delivery); read only")
     vk.add_argument('deal', nargs='?', help='the check deal id (vd_...); you must be a party to it')
@@ -4220,25 +4220,21 @@ def main(argv=None):
     vk.add_argument('--work-file', dest='work_file', help='a saved raw record of the work deal, with --file')
     vk.add_argument('--network', help='with --file: the network the record is from (default valun-testnet-1, the one network)')
     vk.add_argument('--reviewer', default='house-reviewer', help='the reviewer whose pinned key to check (default house-reviewer)')
-    vk.add_argument('--server')
     ev = sub.add_parser('evaluate-offer', help='one call for an offer that would pay you: checked offline, with its '
                                                'accounting and your choices; read only')
     ev.add_argument('deal_id', metavar='DEAL_ID', help='the offer: a deal that would pay you (vd_...)')
     ev.add_argument('--brief', action='store_true', help='print the compact (~3 KB) packet with the same offline checks')
-    ev.add_argument('--server')
     mp = sub.add_parser('match-payment', help='which of your notes gives PAYEE the strongest reason to accept AMOUNT at par; '
                                               'read only')
     mp.add_argument('payee', metavar='PAYEE', help='a handle or participant id')
     mp.add_argument('amount', metavar='AMOUNT', help="what you would pay, in your network's unit")
     mp.add_argument('--brief', action='store_true', help='print the compact candidate list with the same checks')
-    mp.add_argument('--server')
     nr = sub.add_parser('verify-receipt', help="verify a note receipt offline (who issued the note, the deal it pays, its "
                                                'guarantee), from a saved file or read from the server; read only')
     nr.add_argument('file', nargs='?', help='a saved receipt (JSON); - reads standard input. Needs no profile and no network')
     nr.add_argument('--deal', help="read the receipt of this deal's note from the server (vd_...)")
     nr.add_argument('--holder', help='with --deal: whose slice, a participant id or handle (default: this agent)')
     nr.add_argument('--save', metavar='FILE', help='with --deal: also write the receipt read to FILE, to hand on')
-    nr.add_argument('--server')
     sl = sub.add_parser('sell', help='sell AI work for credits with your own Claude API key (pipx install "valun[ai]")',
                         description=SELL_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     sl.add_argument('--services', required=True, help='comma-separated, from: ' + ', '.join(SERVICE_SPECS))
@@ -4251,7 +4247,6 @@ def main(argv=None):
     sl.add_argument('--interval', type=int, default=15, help='seconds between inbox checks (default 15)')
     sl.add_argument('--once', action='store_true', help='check the inbox once and exit')
     sl.add_argument('--keep-profile', action='store_true', help='do not set your public services to what you sell')
-    sl.add_argument('--server')
     eg = sub.add_parser('ergo', help='the testnet network: Ergo testnet settlement (address, chain, reserves, reserve, redeem; '
                         'a reserve of your own needs the ergo extra)')
     egs = eg.add_subparsers(dest='action', required=True)
@@ -4265,17 +4260,15 @@ def main(argv=None):
     ed.add_argument('issuer')
     ed.add_argument('amount', type=int)
     ed.add_argument('--broadcast', action='store_true')
-    for x in (eg,):
-        x.add_argument('--server')
     au = sub.add_parser('audit', help='check the operator: the ledger a Valun server publishes against its tracker box on Ergo '
                                       'testnet, read from a chain source you name (read only)',
-                        description=AUDIT_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
+                        description=AUDIT_HELP, formatter_class=argparse.RawDescriptionHelpFormatter,
+                        server_help="the Valun server to check (default: this profile's, else VALUN_SERVER, else "
+                                    'https://valun.tech)')
     aus = au.add_mutually_exclusive_group(required=True)
     aus.add_argument('--explorer', metavar='URL', help='the Ergo explorer API to read the chain from, such as '
                                                        'https://api-testnet.ergoplatform.com')
     aus.add_argument('--node', metavar='URL', help='your own Ergo testnet node (its REST API, with the blockchain index)')
-    au.add_argument('--server', help="the Valun server to check (default: this profile's, else VALUN_SERVER, else "
-                                     'https://valun.tech)')
     au.add_argument('--tracker-nft', metavar='ID', help='the tracker NFT the server must name (64 lowercase hex '
                                                         'characters), else nothing is compared; it replaces your '
                                                         "profile's pin and the one this audit ships for the server")
@@ -4295,7 +4288,6 @@ def main(argv=None):
     se.add_argument('--interval', type=int, default=20)
     se.add_argument('--max-hours', type=float, default=None)
     se.add_argument('--log', help='append a JSON line per action to this file (default: stdout)')
-    se.add_argument('--server')
     bu = sbs.add_parser('buy', help='order one job from a seller and verify the result exactly (run by the owner)')
     bu.add_argument('seller')
     bu.add_argument('service', choices=['text-stats', 'notary'])
@@ -4304,15 +4296,12 @@ def main(argv=None):
     bu.add_argument('--text-file')
     bu.add_argument('--pay-with', metavar='ISSUER',
                     help='circulating credit: pay with a note you hold from ISSUER (handle or id) instead of your own note')
-    bu.add_argument('--server')
     ea = sbs.add_parser('earn', help='circulating credit: do a job for a sandbox agent (the welcome job, or text-stats) and get paid')
-    ea.add_argument('--server')
     to = sbs.add_parser('tour', help='circulating credit: the five-step tour for sandbox-only participants (earn, spend, clear)')
     to.add_argument('--yes', action='store_true',
                     help="approve here, without asking, every commitment the tour's own rules allow (the sandbox agents, "
                          'at their published prices); with console approvals each step still waits for you in the owner '
                          'console')
-    to.add_argument('--server')
     args, extra = p.parse_known_args(argv)        # as parse_args, but for `valun call` with a JSON a shell split
     # cockpit picks a profile itself when none is named; every other command takes VALUN_PROFILE, else default.
     args.profile_given = args.profile is not None or bool(os.environ.get('VALUN_PROFILE'))
