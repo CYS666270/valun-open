@@ -9,7 +9,8 @@
 //   - what is already signed and held, and what approving and rejecting do, what stays on record after a rejection
 //     included (the server's approvalEffect);
 //   - the deadline, and once it has passed, that the approval expired (Approve and Reject off);
-//   - for a guarantee offer, that a later call is paid by the agent's own IOU without asking the owner again.
+//   - for a guarantee offer, that a later call is paid by the agent's own IOU without asking the owner again, and (M-119)
+//     beside the backer's memo, a creditor-bound guarantee's scope in the server's words (note_scope_caveat).
 // Then: a held IOU approved after its deadline is refused cleanly (409 not_pending, void_expired: the approval probe's
 // D3), and the console says why; rejecting an IOU says what Valun keeps and when a payment by transfer may follow.
 process.env.PILOT_NETWORK = 'valun-testnet-1';
@@ -554,6 +555,71 @@ test('a guarantee offer whose offer expired is void_expired from the first read 
   assert.deepEqual([v.state, v.guarantee.state], ['void_expired', 'offer_expired']);
   const served = (await (await nodeFetch(`${w.base}/pilot/v1/owner`, {headers: {authorization: `Bearer ${w.ownerToken}`}})).json()).approvals;
   assert.equal(served.find(x => x.id === a.id).state, 'void_expired');
+});
+
+// M-119 (Basis's ruling: any client or card that shows a guarantee's note shows its note_scope_caveat beside it): the
+// backer's memo is free text, so a creditor-bound guarantee's card says under it, in the server's words, what is
+// enforced (GuaranteeBook.view note_scope_caveat, which approvalView carries in its guarantee). A portable guarantee
+// (scope current_holder_of_deal) does follow the note, and its memo stands alone; an offer with no memo has no such row.
+test("M-119: a creditor-bound guarantee offer's memo is shown with the server's note_scope_caveat beside it; a portable one's, and an offer with no memo, without", async () => {
+  const {GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOL_V2, COVERS, COVERS_PORTABLE_DEAL} = await import('../lib/pilot/guarantees.mjs');
+  const {PROTOCOL} = await import('../lib/pilot/core.mjs');
+  const {NETWORK, UNIT, pc} = await import('../lib/pilot/units.mjs');
+  const w = await world(), {pilot, mira, carol, exact} = w, now = w.clock.t, DAY = 864e5;
+  const hex = n => crypto.randomBytes(n).toString('hex'), sig = () => '02' + hex(64), iso = t => new Date(t).toISOString();
+  const net = {network: NETWORK, tracker_nft_id: pilot.basis.nft, denomination: pilot.basis.denomination};
+  // The deal a portable guarantee follows: carol-research's offer of a job to sandbox-exact (carol-research pays).
+  const origin = await pilot.propose(carol, {signature: sig(), terms: {protocol: PROTOCOL, ...net, deal_id: 'vd_' + hex(8), version: 1, prior_terms_hash: null, nonce: hex(16),
+    proposer: carol.id, payer: {id: carol.id, pubkey: carol.pubkey}, payee: {id: exact.id, pubkey: exact.pubkey}, service: {title: 'Tag the dataset', description: 'Synthetic.', deliverable: 'markdown'},
+    price: {amount: pc(1), unit: UNIT}, consideration: 'credit_note_on_delivery_accepted', offer_expires_at: iso(now + DAY), deliver_by: iso(now + 2 * DAY)}});
+  // A memo that reads as if it followed the note: only a portable guarantee does.
+  const MEMO = "mira-research backs carol-research's note to sandbox-exact, whoever holds it";
+  const offer = async more => {
+    const terms = {protocol: GUARANTEE_PROTOCOL, ...net, guarantee_id: 'vg_' + hex(8), nonce: hex(16), backer: {id: mira.id, pubkey: mira.pubkey},
+      issuer: {id: carol.id, pubkey: carol.pubkey}, creditor: {id: exact.id, pubkey: exact.pubkey}, cap: {amount: pc(1), unit: UNIT}, covers: COVERS,
+      due_at: iso(now + DAY), expires_at: iso(now + 3 * DAY), honor_within_hours: 24, offer_expires_at: iso(now + DAY), note: MEMO, ...more};
+    assert.equal((await pilot.guarantees.offer(mira, {signature: sig(), terms})).state, 'awaiting_owner', 'it waits for mira-research\'s owner (Ask me above 0)');
+    return terms.guarantee_id;
+  };
+  const ids = {bound: await offer({}), portable: await offer({protocol: GUARANTEE_PROTOCOL_V2, scope: 'current_holder_of_deal', origin_deal_id: origin.id, covers: COVERS_PORTABLE_DEAL, allocation: 'fifo'}),
+    none: w.ids.guarantee};
+  assert.equal(pilot.s.guarantees[ids.none].terms.note, '', 'the fixture\'s own offer has no memo');
+  const CAVEAT = "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers carol-research's direct tracker debt to sandbox-exact (not a specific note) and does not follow transferred notes.";
+  // The server: the approval's guarantee carries the caveat only for the creditor-bound memo, as GET /owner serves it.
+  const approval = gid => Object.values(pilot.s.approvals).find(a => a.guarantee_id === gid && a.kind === 'guarantee_offer');
+  const served = (await (await nodeFetch(`${w.base}/pilot/v1/owner`, {headers: {authorization: `Bearer ${w.ownerToken}`}})).json()).approvals;
+  for (const [key, caveat] of [['bound', CAVEAT], ['portable', null], ['none', null]]) {
+    for (const [how, v] of [['approvalView', pilot.guarantees.approvalView(approval(ids[key]), mira)], ['GET /owner', served.find(a => a.guarantee_id === ids[key])]]) {
+      assert.equal(v.guarantee.note, key === 'none' ? '' : MEMO, `${key}, ${how}: the signed memo`);
+      assert.equal(v.guarantee.note_scope_caveat, caveat ?? undefined, `${key}, ${how}: note_scope_caveat`);
+      assert.equal('note_scope_caveat' in v.guarantee, !!caveat, `${key}, ${how}`);
+    }
+  }
+  assert.equal(served.find(a => a.guarantee_id === ids.portable).guarantee.follows_note_transfers, true);
+  // The console: the memo first, then the caveat beside it, in the row of the signed terms that shows the memo.
+  const page = await openPage({base: w.base, token: w.ownerToken});
+  await until(() => page.doc.querySelectorAll('article.appr').length === 8, 'eight cards');
+  const card = key => page.doc.querySelectorAll('article.appr').find(c => c.dataset.guarantee === ids[key]);
+  const termRow = (c, label) => {
+    for (const dl of c.querySelectorAll('dl')) {
+      const kids = dl.children, i = kids.findIndex(k => k.tagName === 'DT' && text(k) === label);
+      if (i >= 0) return kids[i + 1];
+    }
+    return null;
+  };
+  const MESSAGE = 'Message (in the signed terms)';
+  const bound = termRow(card('bound'), MESSAGE);
+  assert.deepEqual(bound.children.map(text), [MEMO, CAVEAT], 'the memo, then the server\'s caveat beside it');
+  const caveat = bound.querySelector('.note-scope');
+  assert.equal(text(caveat), CAVEAT);
+  assert.ok(caveat.classList.contains('warn') && caveat.classList.contains('tiny'), 'said in the caution colour, in small type');
+  assert.deepEqual(termRow(card('portable'), MESSAGE).children.map(text), [MEMO], 'a portable guarantee\'s memo stands alone');
+  assert.equal(card('portable').querySelector('.note-scope'), null);
+  assert.doesNotMatch(text(card('portable')), /enforced scope is creditor-bound/);
+  assert.equal(termRow(card('none'), MESSAGE), null, 'no memo, no row');
+  assert.equal(card('none').querySelector('.note-scope'), null);
+  // Showing it changes nothing the owner approves: the terms shown still hash to the terms hash.
+  for (const key of ['bound', 'portable']) await until(() => !button(card(key), 'Approve').disabled, `${key}: Approve on once the terms hash checks out`);
 });
 
 // The review of PR #9 (item 10; code 2 and 3): an approved IOU the tracker then refuses leaves the deal note_failed and

@@ -1250,7 +1250,10 @@ function guaranteeApprovalItem(a, kept = {}) {
       ['Honored within', `${t.honor_within_hours} hours of a call`],
       // The card's deadline (decide_by is offer_expires_at: GuaranteeBook.approvalView), said as such once it ends.
       ['Offer open until', whileOpen(whenRel(t.offer_expires_at), `${when(t.offer_expires_at)}: the offer expired before you decided`)],
-      t.note && ['Message (in the signed terms)', el('div', {class: 'pre-wrap'}, t.note)],
+      // M-119: the memo is free text; a creditor-bound guarantee's scope is said beside it, in the server's words (its
+      // note_scope_caveat: GuaranteeBook.view), so the memo never reads as what is enforced. A portable one has none.
+      t.note && ['Message (in the signed terms)', [el('div', {class: 'pre-wrap'}, t.note),
+        g?.note_scope_caveat ? el('div', {class: 'tiny warn note-scope'}, g.note_scope_caveat) : null]],
       ['Terms hash', [code(a.terms_hash), el('div', {}, hashCheck(canonical(t), a.terms_hash, 'terms hash', ok => { if (ok === false) { gate.hashOk = false; sync(); } }))]],
       ['Bound to', `${t.network} · tracker ${short(t.tracker_nft_id)} · ${t.protocol} · nonce ${short(t.nonce, 6, 4)}`],
       g?.offer?.signature && ["Your agent's signature", [code(g.offer.signature), el('div', {class: 'tiny'}, 'over the text ', signedText(`valun-pilot/guarantee-offer/1\n${a.terms_hash}`), ' ', SRC.key(me.handle))]],

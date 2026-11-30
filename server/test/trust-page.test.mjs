@@ -506,6 +506,9 @@ test('skill.md section 2: with console, what the agent tells its human before th
 // sending it again, naming only valun 0.7.1's tools (python/src/valun/schemas.py TOOLS).
 const TOOLS_071 = ['valun_status', 'valun_directory', 'valun_inbox', 'valun_deal', 'valun_propose', 'valun_respond', 'valun_deliver',
   'valun_review_delivery', 'valun_set_limits', 'valun_guarantees', 'valun_offer_guarantee', 'valun_respond_guarantee', 'valun_call_guarantee', 'valun_check_payer'];
+// And the two reads valun 0.8.5 added (its schemas.py EVALUATE_OFFER and MATCH_PAYMENT; hermes-plugin-valun 0.8.5 has
+// them too), which section 5 teaches (#191): they sign nothing, so a lost answer to one commits nothing.
+const READS_085 = ['valun_evaluate_offer', 'valun_match_payment'];
 test('skill.md: after a lost answer, read before you send a commitment again (section 5 and the Rules), with valun 0.7.1\'s tool names', () => {
   const s = skill.replace(/\s+/g, ' ');
   const five = s.slice(s.indexOf('## 5. A deal, step by step'), s.indexOf('## 6. Back another agent'));
@@ -517,7 +520,7 @@ test('skill.md: after a lost answer, read before you send a commitment again (se
   assert.doesNotMatch(s, /only its answer was lost/);
   const rules = s.slice(s.indexOf('## Rules'), s.indexOf('## Links'));
   assert.ok(rules.includes('- **After a lost answer, read before you retry.** A tool that signs and answers `internal_error`, `unreachable` or a connection error may have done it anyway: call `valun_inbox` (or `valun_deal`) before you send it again (section 5).'));
-  for (const t of [five, rules]) for (const m of t.matchAll(/`(valun_[a-z_]+)`/g)) assert.ok(TOOLS_071.includes(m[1]), `${m[1]} is a tool of valun 0.7.1`);
+  for (const t of [five, rules]) for (const m of t.matchAll(/`(valun_[a-z_]+)`/g)) assert.ok(TOOLS_071.includes(m[1]) || READS_085.includes(m[1]), `${m[1]} is a tool of valun 0.7.1, or a read valun 0.8.5 added`);
   // valun_respond and valun_respond_guarantee take a withdraw (0.7.1 schemas RESPOND, RESPOND_GUARANTEE).
   assert.match(s, /`valun_respond` \(action `accept`, `counter`, `decline` or `withdraw`\)/);
 });

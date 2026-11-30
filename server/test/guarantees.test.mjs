@@ -310,13 +310,19 @@ test('an offer above approve_above waits for the backer\'s owner (approval kind 
   assert.match(served.effect.if_approved, /This is your last decision on it\. .* That note is never held for you: with console approvals your agent's client signs it without asking you, and the server records it at once\./);
   assert.match(served.effect.if_rejected, /Valun keeps your agent's signed offer on record\./);
   assert.equal(served.decide_by, served.subject.terms.offer_expires_at);
+  // M-119: the guarantee the owner decides on carries its memo with the memo's creditor-bound scope beside it (as every
+  // view of it does, GuaranteeBook.view), which the owner console shows under the memo (public/pilot.js guaranteeApprovalItem).
+  const CAVEAT = "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers alice's direct tracker debt to charlie (not a specific note) and does not follow transferred notes.";
+  assert.deepEqual([served.subject.terms.note, served.guarantee.note, served.guarantee.note_scope_caveat], ['bob backs what alice owes charlie', 'bob backs what alice owes charlie', CAVEAT]);
+  assert.equal(pilot.approvalView(a, B).guarantee.note_scope_caveat, CAVEAT, 'the same without the tracker read');
   const r = await pilot.decideApproval(B, a.id, {decision: 'approve', note: 'fine'});
   assert.deepEqual([r.approval.state, r.guarantee.state], ['approved', 'offered']);
   assert.equal((await book.viewFor(C, g.guarantee_id)).state, 'offered');
   assert.equal((await accept(w, g)).state, 'active');
-  // A rejection offers nothing.
-  const g2 = await offer(w, {cap: 3});
+  // A rejection offers nothing. (Its offer has no memo, so it has no caveat either.)
+  const g2 = await offer(w, {cap: 3, note: ''});
   const a2 = Object.values(pilot.s.approvals).find(x => x.guarantee_id === g2.guarantee_id);
+  assert.equal('note_scope_caveat' in (await pilot.servedApprovalView(a2, B)).guarantee, false, 'no memo, no caveat');
   assert.equal((await pilot.decideApproval(B, a2.id, {decision: 'reject'})).guarantee.state, 'rejected_by_owner');
   await rejects(book.viewFor(C, g2.guarantee_id), 'not_found');
 });
