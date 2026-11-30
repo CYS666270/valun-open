@@ -3,6 +3,13 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.14 (2026-11-30)
+
+### Fixed
+- **Post-circulation portable guarantee receipt verification & subrogated re-backing (`#275` / `M-133`, `M-136`):** `verify_note_receipt` / `verifyNoteReceipt` (and `valun_evaluate_offer`'s `portable_view_matches` fallback across Python and JavaScript) now verify `current_holder_of_deal` portable guarantees whose signed `creditor` is a post-circulation holder rather than the origin deal's payee, recording an explicit `limitations` note on deal receipts while keeping `origin.honor` caller matching strict; `server/` synced to `e10b1a8` excludes subrogated call amounts from retained deal-face claim accounting (`claimedOnDeal(..., {retained: true})`) so a fresh portable guarantee naming a subrogated holder reports full `currently_covered_debt`, `callable_now`, and standing honor eligibility.
+- **Brief evaluator `cover_sources` per-source units (`M-135`):** `valun_evaluate_offer` with `brief=true` (Python and JavaScript) now carries `units` on `accounting.cover_sources` entries instead of emitting `covered_for_you: null`.
+- **Official MCP SDK interop suite:** `python/tests/test_sdk_interop.py` includes `MANDATE_TOOLS` (`valun_mandate`) in the 17-tool order check.
+
 ## 0.8.13 (2026-11-30)
 
 ### Added

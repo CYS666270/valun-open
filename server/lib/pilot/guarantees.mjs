@@ -377,15 +377,20 @@ export class GuaranteeBook {
   dealsFace(g) { return (g.terms.deals || []).reduce((a, id) => a + this.dealFace(id), 0); }
   // What claiming calls took of deal `dealId`: portable calls on it, and deal-mode calls naming it (what each recorded on
   // it; all of one that recorded nothing). By `holderId` (what it still holds of them: a subrogated call left with its
-  // units, fix inbox #139), or anyone (every claim on the deal's face, subrogated or not: those units were paid for).
-  claimedOnDeal(dealId, {holderId = null} = {}) {
+  // units, fix inbox #139), `retained` (only what has not moved by subrogation: units subrogated onto the honoring backer
+  // remain unpaid debt of the issuer on that lot, M-133/M-136), or anyone (every claim on the deal's face, subrogated or not).
+  claimedOnDeal(dealId, {holderId = null, retained = false} = {}) {
     let total = 0;
     for (const g of this.list()) {
       const portable = this.isPortable(g);
       if (portable ? g.terms.origin_deal_id !== dealId : !(g.terms.covers === COVERS_DEALS && (g.terms.deals || []).includes(dealId))) continue;
       for (const c of g.calls) {
         if (!CLAIMING.has(c.state) || (holderId !== null && (this.callHolder(g, c) !== holderId || unsubrogated(c) === 0))) continue;
-        total += !portable && c.deal_units ? c.deal_units[dealId] ?? 0 : c.amount;
+        const units = !portable && c.deal_units ? c.deal_units[dealId] ?? 0 : c.amount;
+        const sub = !portable && Array.isArray(c.subrogated_lot_units)
+          ? c.subrogated_lot_units.filter(p => p.lot_id === dealId).reduce((a, p) => a + p.units, 0)
+          : Math.min(units, subrogatedOf(c));
+        total += retained ? Math.max(0, units - sub) : units;
       }
     }
     return total;
@@ -449,7 +454,7 @@ export class GuaranteeBook {
     // The holder's units of the deal less what it claimed of them, portable or deal-mode (G4, G5); and no more than what is
     // left of the deal's face after every claim on it.
     const lotAvailable = Math.max(0, holderLotUnits(this.P, dealId, holderId) - lotClaimedUnitsForHolder(this.P, lot, holderId));
-    const dealAvailable = Math.max(0, lot.face - this.claimedOnDeal(dealId));
+    const dealAvailable = Math.max(0, lot.face - this.claimedOnDeal(dealId, {retained: true}));
     const pairAvailable = Math.max(0, this.owedBetween(g.issuer, holderId, ledger) - this.debtClaimedBetween(g.issuer, holderId));
     return Math.min(lotAvailable, dealAvailable, pairAvailable);
   }
@@ -494,7 +499,7 @@ export class GuaranteeBook {
       // moved from under must lapse itself, not the held portable call.
       const there = holderLotUnits(this.P, dealId, holderId) >= lotClaimedUnitsForHolder(this.P, lot, holderId)
         && this.owedBetween(g.issuer, holderId, ledger) >= this.P.heldForBackers(g.issuer, holderId) + this.P.portableCallHold(g.issuer, holderId)
-        && this.claimedOnDeal(dealId) <= lot.face;
+        && this.claimedOnDeal(dealId, {retained: true}) <= lot.face;
       return there ? 'standing' : 'repaid';
     }
     owed ??= this.owed(g, ledger);

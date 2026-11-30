@@ -20,7 +20,7 @@ import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 
 const core = await import('../lib/pilot/core.mjs');
-const {GUARANTEE_PROTOCOL, COVERS, COVERS_DEALS, GUARANTEE_INFO} = await import('../lib/pilot/guarantees.mjs');
+const {GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOL_V2, COVERS, COVERS_DEALS, COVERS_PORTABLE_DEAL, GUARANTEE_INFO} = await import('../lib/pilot/guarantees.mjs');
 const {createPilotRoutes} = await import('../lib/pilot/http.mjs');
 const {createHandler} = await import('../lib/http.mjs');
 
@@ -259,4 +259,34 @@ test('QUEUE 428: subrogation_note explains how to unblock waiting (your_client /
   const cvDone = (await w.get(`/guarantees/${g.id}`, C)).calls.find(x => x.call_id === cid);
   assert.equal(cvDone.subrogation.state, 'done');
   assert.equal('subrogation_note' in cvDone, false, 'no note once done');
+});
+
+test('M-136 (QUEUE 481): after subrogation moves a portable-guaranteed deal note onto backer G, fresh backer H re-backing G reports full currently_covered_debt and callable_now', async () => {
+  const w = await world();
+  const [I, B, G, H] = ['q481-i', 'q481-b', 'q481-g', 'q481-h'].map(h => w.person(h, NEW));
+  const d1 = await w.payOwn(I, B, 250);
+  const g1 = await w.guarantee(G, I, B, 250, {
+    protocol: GUARANTEE_PROTOCOL_V2, scope: 'current_holder_of_deal', origin_deal_id: d1.id, covers: COVERS_PORTABLE_DEAL, allocation: 'fifo',
+  });
+  const cid1 = await w.callAndHonor(G, B, g1, 250);
+  const sub = Object.values(w.pilot.s.transfers).find(t => t.subrogation?.call_id === cid1);
+  assert.ok(sub);
+  for (const p of [G, I, B]) {
+    const it = (await consents(w, p)).find(x => x.id === sub.id);
+    await w.signAll(p, it);
+  }
+  assert.equal(sub.state, 'applied');
+  assert.deepEqual([w.edge(I, B), w.edge(I, G)], [0, 250]);
+
+  const g2 = await w.guarantee(H, I, G, 250, {
+    protocol: GUARANTEE_PROTOCOL_V2, scope: 'current_holder_of_deal', origin_deal_id: d1.id, covers: COVERS_PORTABLE_DEAL, allocation: 'fifo',
+  });
+  const gv2 = await w.get(`/guarantees/${g2.id}`, G);
+  assert.equal(gv2.your_covered_units, 250);
+  assert.equal(gv2.currently_covered_debt, 250);
+  assert.equal(gv2.callable_now, 250);
+  assert.equal('status_note' in gv2, false);
+
+  const cid2 = await w.callAndHonor(H, G, g2, 250);
+  assert.equal(g2.calls.find(c => c.id === cid2).state, 'honored');
 });
