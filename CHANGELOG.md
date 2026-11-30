@@ -3,6 +3,11 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.10 (2026-11-30)
+
+### Fixed
+- **Full and brief `valun_evaluate_offer` agree on movability and declare consent roles before the first read (fix inbox `#271`, M-125 & M-126):** `evaluate_offer` / `evaluateOffer` now reads `GET /pilot/v1/info` before reading the deal so `X-Valun-Features` (`consents/1;roles=...`) is sent on the very first read of a cold-start or changed profile instead of flickering between the first and second read (`QUEUE 457` / `QUEUE 459`). When `movability.movable` is genuinely `false` for `payment_not_accepted:creditor_consent` (the accept route allows agreeing, while the transfer at payment time needs the payee's `creditor` consent role), both full and `brief=true` carry `decision_options.accept.before_payment` plus identical `warnings` and `summary` text naming whose consent role is needed and how to declare it (`valun config consents.as_new_creditor on`, `valun mcp`, `valun clearing watch`, or `valun call valun_inbox`), deduplicating the server's `movability.means` line.
+
 ## 0.8.9 (2026-11-30)
 
 ### Fixed

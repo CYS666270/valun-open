@@ -147,7 +147,9 @@ export async function startPilot({dir = serverDir(), participants, network = 'va
   // On chain, with no node: nothing is read from an Ergo node (the views then carry no node_box_url).
   if (testnet) pilot.chain = {name: 'ergo-testnet', on_chain: true, tracker_nft_id: NFT, reserve_contract: 'P2Stest',
     explorer: 'https://testnet.ergoplatform.com'};
-  const out = participants.map(({handle, pubkey, mandate = {}}) => {
+  // `features`: the consent roles the participant's client declared (X-Valun-Features); null for one that never declared
+  // any (M-125: a newly joined stranger), left out for issuer, creditor and setoff.
+  const out = participants.map(({handle, pubkey, mandate = {}, features}) => {
     const id = 'vp_' + crypto.randomBytes(6).toString('hex'), token = 'vpa_' + crypto.randomBytes(16).toString('hex');
     const at = new Date().toISOString();
     pilot.s.participants[id] = {id, handle, display_name: handle, operator: 'test', about: '', services: '', pubkey,
@@ -157,7 +159,7 @@ export async function startPilot({dir = serverDir(), participants, network = 'va
         auto_clear: true, novate_own_debt: true, accept_transfers: true, accept_notes_from: 'any', refuse_notes_from: [],
         pay_with_held_notes: 'when_asked', ...mandate},
       mandate_version: 1, past_pubkeys: [], last_seen_agent: at, last_seen_owner: null,
-      client_features: {consents: true, roles: ['issuer', 'creditor', 'setoff'], at}};
+      ...(features === null ? {} : {client_features: {consents: true, roles: features ?? ['issuer', 'creditor', 'setoff'], at}})};
     return {handle, id, token};
   });
   pilot.save();

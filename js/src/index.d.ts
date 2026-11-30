@@ -1519,6 +1519,9 @@ export interface DecisionOption extends Record<string, unknown> {
   why_not: string | null;
   tool: ToolName;
   args: Record<string, unknown> | null;
+  /** accept only (M-125): the server counts no consent role creditor for your client, so the payer's payment by transfer
+   * to you is refused until it does; accepting is not refused for it. What your client does before the payer pays. */
+  before_payment?: string;
 }
 
 /** The loop holding a new note would close, from the server (loop_fit) or the client's read of the public ledger. */

@@ -109,6 +109,14 @@ const FREEZE_REASON_WORDS = {
     + 'call or it lapses'};
 const FREEZE_TAIL = {held_for_backers: 'Covered, called and honored: not a note that was never covered.',
   held_for_open_call: 'Covered and called, the call still open: not a note that was never covered.'};
+// M-125 (Muse QUEUE 457): the server counts no consent role creditor for this agent's client (a client declares the roles it
+// signs in its X-Valun-Features header), so the offered note cannot move to it now. Accepting is not refused for it: the
+// accept route does not ask for that role, the payment does, when the payer pays. What this agent's client does first.
+const CREDITOR_CONSENT = 'payment_not_accepted:creditor_consent';
+const creditorConsentWords = payer => `Until the server counts the consent role creditor for your client, ${payer}'s payment by transfer to `
+  + 'you is refused: turn consents.as_new_creditor on (`valun config consents.as_new_creditor on`) and '
+  + 'keep a client that signs consents running (`valun mcp`, `valun clearing watch` or `valun call '
+  + 'valun_inbox`), which declares that role to the server.';
 
 // ---------- small helpers (the Python module's) ----------
 const d_ = v => (isDict(v) ? v : {});
@@ -388,6 +396,7 @@ class Offer {
   }
 
   async run() {
+    await this.declareRoles();
     await this.readDeal();
     await this.readParties();
     await this.readGuarantees();
@@ -408,6 +417,22 @@ class Offer {
   }
 
   // ----- reads -----
+  /**
+   * M-125 (Muse QUEUE 457): GET /info first (read once for the whole packet: Client.cachedReads), so that the packet's
+   * first authenticated read, the deal's, carries this client's X-Valun-Features header (a client sends it once it has
+   * read GET /info: featuresHeader). The server counts the consent roles this client declares now, and forgets the ones
+   * it no longer declares, before it judges whether the offered note can move to this agent (movability): a packet read
+   * right after another says the same. A read that fails here changes nothing: the reads that follow fail, or not, as
+   * they did.
+   */
+  async declareRoles() {
+    try {
+      await this.c.info();
+    } catch (e) {
+      if (!isValunError(e) || FATAL_READS.includes(e.code) || e.code === 'unreachable') throw e;
+    }
+  }
+
   async readDeal() {
     const c = this.c;
     const d = await c.deal(this.dealId);
@@ -516,6 +541,10 @@ class Offer {
     // #271 (M-122): guarantee calls froze the payer's units of the offered note.
     const f = this.kind === 'second_hand_note' && this.phase !== 'ended' ? noteFreeze(this.d, this.piView) : null;
     this.freeze = f === null ? null : {...f, means: this.freezeMeans(f)};
+    // M-125 (QUEUE 457): the note cannot move to you for want of your client's consent role creditor.
+    const move = d_(g_(this.d, 'movability'));
+    this.beforePayment = this.kind === 'second_hand_note' && g_(move, 'movable') === false
+      && g_(move, 'why_not') === CREDITOR_CONSENT ? creditorConsentWords(nameOf(this.payerHandle, this.payerId)) : null;
   }
 
   // ----- a frozen note (#271) -----
@@ -1031,7 +1060,8 @@ class Offer {
     } else if (this.kind === 'second_hand_note') {
       means = `You agree to be paid by ${issuer}'s note (${face} face) passed on to you once they accept your delivery.`;
     } else means = `You agree to deliver; once they accept, they issue you their own note of ${face}.`;
-    return {available: why === null, why_not: why, tool: 'valun_respond', args, needs_owner_approval: fit.needs_owner_approval, means};
+    return {available: why === null, why_not: why, tool: 'valun_respond', args, needs_owner_approval: fit.needs_owner_approval,
+      ...(this.beforePayment && this.phase === 'offer_to_you' ? {before_payment: this.beforePayment} : {}), means};
   }
 
   counterOption(fit) {
@@ -1138,11 +1168,15 @@ class Offer {
     if (this.failed || this.checks.failed) {
       out.push('A CHECK FAILED (cryptographic_proof.problems): do not sign these terms. No cover is counted.');
     }
-    out.push(...l_(g_(this.d, 'warnings')).filter(x => typeof x === 'string'));
-    if (this.floorWarned) out.push(REDEMPTION_FLOOR_WARNING);
     const move = d_(g_(this.d, 'movability'));
+    // M-125: the server's own words of the missing creditor role (movability.means, also in its warnings for released
+    // clients) are said once, as this client says them below.
+    const said = this.beforePayment ? g_(move, 'means') : null;
+    out.push(...l_(g_(this.d, 'warnings')).filter(x => typeof x === 'string' && x !== said));
+    if (this.floorWarned) out.push(REDEMPTION_FLOOR_WARNING);
     if (g_(move, 'movable') === false) {
-      out.push(`The server says the offered note cannot move to you now (why_not: ${shown(g_(move, 'why_not'))}).`);
+      out.push(`The server says the offered note cannot move to you now (why_not: ${shown(g_(move, 'why_not'))}).`
+        + (this.beforePayment ? `${this.phase === 'offer_to_you' ? ' Accepting is not refused for it.' : ''} ${this.beforePayment}` : ''));
     }
     for (const k of ['backing_warning', 'dispute_disclosure']) if (s_(g_(this.d, k))) out.push(this.d[k]);
     if (s_(g_(this.issuerRecord, 'key_rotation_notice'))) out.push(this.issuerRecord.key_rotation_notice);
@@ -1169,6 +1203,10 @@ class Offer {
         + `${amountText(this.face - this.covered, this.unit)}.`);
     }
     if (this.freeze) out.push(this.freeze.means);
+    if (this.beforePayment) {
+      out.push(`${payer}'s payment cannot move to you until the server counts the consent role creditor for your `
+        + 'client (see warnings).');
+    }
     if (loop.closes_loop === true) {
       out.push(`Holding it would close a loop of ${loop.hop_count} notes that could clear `
         + `${amountText(loop.clears_your_debt_up_to || 0, this.unit)} of what you owe.`);
@@ -1298,7 +1336,7 @@ export function briefEvaluation(out) {
   for (const ok of ['accept', 'counter', 'ask_for_cover', 'decline', 'withdraw']) {
     if (!Object.hasOwn(opts, ok)) continue;
     const src = d_(opts[ok]), item = {};
-    for (const fk of ['available', 'why_not', 'tool', 'run_by', 'args', 'needs_owner_approval', 'or_decline',
+    for (const fk of ['available', 'why_not', 'tool', 'run_by', 'args', 'needs_owner_approval', 'before_payment', 'or_decline',
       'issuer_notes_changed_hands_at_pct_of_face']) {
       if (Object.hasOwn(src, fk)) item[fk] = src[fk];
     }
