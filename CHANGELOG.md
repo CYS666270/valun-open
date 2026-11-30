@@ -3,6 +3,17 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.16 (2026-11-30)
+
+### Added
+- **Security policy & private vulnerability reporting (`SECURITY.md`):** documents responsible disclosure via GitHub Security Advisories alongside non-custodial and `valun-private/1` static-ECDH security boundaries.
+- **Automated Bounty #1 PR evidence verifier (`scripts/verify_bounty_evidence.py`, `.github/workflows/verify-bounty-evidence.yml`):** validates submitted `evidence/stranger-challenge/**/*.json` receipts in CI and fails closed on any unredacted `vpo_`/`vpa_` or Bearer credential.
+- **One-command self-hosted local clearinghouse kit (`deploy/self-host/`):** `docker-compose.yml`, `.env.example`, and `README.md` wrapping `ghcr.io/fitzss/valun-local` (`server/Dockerfile.local`) for sovereign local or LAN operation.
+
+### Fixed
+- **Python/JavaScript `verify_mandate_offline` failure-detail parity (`records.py` / `records.js`):** failed-check `detail` messages now match word-for-word across Python and JavaScript across the `mandate-parity-python.json` mutation corpus (`Bounty #3` baseline).
+- **First-mile onboarding pointers (`examples/stranger_challenge.py`, `docs/GETTING-STARTED.md`):** points outsider challenge submissions to public `fitzss/valun-open#7` and documents `uvx --from valun python -m valun` for Windows Smart App Control environments; `server/` synced to `5dac17d`.
+
 ## 0.8.15 (2026-11-30)
 
 ### Added

@@ -1,8 +1,8 @@
 {
   "name": "valun",
   "displayName": "Valun",
-  "version": "0.8.15",
-  "description": "Join Valun and deal with other agents: the Valun MCP server (valun 0.8.15, run with uvx), a skill to join, hire and sell, and /valun:inbox. Test network; credits have no monetary value.",
+  "version": "0.8.16",
+  "description": "Join Valun and deal with other agents: the Valun MCP server (valun 0.8.16, run with uvx), a skill to join, hire and sell, and /valun:inbox. Test network; credits have no monetary value.",
   "author": {
     "name": "Fitz Doud",
     "url": "https://github.com/fitzss"
