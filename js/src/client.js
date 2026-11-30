@@ -608,14 +608,85 @@ function composedDispatch(d) {
     return true;
   }
 }
+/** How the Agent `d` may send a request elsewhere through what an application made it with (fix inbox #159), as its
+ *  class's dispatch would never: 'with interceptors' where its undici runs the interceptors option (undici 5 and 6,
+ *  Node 18 to 22, keep them in a field of their own, 'dispatch interceptors', and run them on each request, and those
+ *  for its pools and clients there too; 7 and 8 keep the option among its options but never run it), or 'with a
+ *  factory of its own' (the factory makes the dispatcher each origin is sent through; undici's own is defaultFactory,
+ *  a name each Node's undici keeps). null for neither, and for what is not such an Agent. */
+function ownRouting(d) {
+  try {
+    if (d === null || typeof d !== 'object') return null;
+    const given = undiciField(d, 'options')?.interceptors;
+    if (Array.isArray(undiciField(d, 'dispatch interceptors')) && given !== null && typeof given === 'object'
+        && Object.values(given).some(v => Array.isArray(v) && v.length > 0)) {
+      return 'with interceptors';
+    }
+    const factory = undiciField(d, 'factory');
+    return typeof factory === 'function' && factory.name !== 'defaultFactory' ? 'with a factory of its own' : null;
+  } catch {
+    return null;
+  }
+}
+// The request envAgentRoute asks about: an origin, which is all an EnvHttpProxyAgent reads to pick its agent, and a
+// path no request can have, so that a dispatch that reached a real agent all the same would fail before it connected.
+const PROBE = Object.freeze({path: 'valun-route-probe', method: 'GET'});
+/** Which of its two agents the EnvHttpProxyAgent `d` would hand a request for `url` to: 'proxy' or 'direct', asked of
+ *  `d` itself; null where it cannot be asked. One made with a noProxy option of its own reads that, never NO_PROXY,
+ *  and keeps it in a private field, as every undici from 6 to 8 does (fix inbox #159: such an agent sent the token for
+ *  a server on this machine through its proxy, in clear text, while NO_PROXY named the server): only its own dispatch
+ *  step tells, which picks the agent for a URL's origin and hands the request on to that agent's dispatch. For that
+ *  one synchronous call, each agent's dispatch is a stand-in that records that it was asked and sends nothing, and is
+ *  put back as it was right after. */
+function envAgentRoute(d, url) {
+  let step, agents;
+  try {
+    const proto = Object.getPrototypeOf(d);
+    const k = Object.getOwnPropertySymbols(proto).find(s => s.description === 'dispatch');
+    step = k === undefined ? undefined : proto[k];
+    agents = [[undiciField(d, 'no proxy agent'), 'direct'], [undiciField(d, 'http proxy agent'), 'proxy']];
+  } catch {
+    return null;
+  }
+  if (typeof step !== 'function' || agents[0][0] === agents[1][0]
+      || agents.some(([a]) => a === null || typeof a !== 'object')) {
+    return null;
+  }
+  let asked = null;
+  const placed = [];
+  try {
+    for (const [agent, which] of agents) {
+      const stub = () => { asked = which; return true; };
+      const own = Object.getOwnPropertyDescriptor(agent, 'dispatch');
+      Object.defineProperty(agent, 'dispatch', {value: stub, configurable: true, writable: true});
+      placed.push([agent, own]);
+      if (agent.dispatch !== stub) return null;          // one that answers another dispatch (a Proxy, say)
+    }
+    step.call(d, {...PROBE, origin: url.origin}, {});
+  } catch {
+    return null;
+  } finally {
+    for (const [agent, own] of placed.reverse()) {
+      try {
+        if (own) Object.defineProperty(agent, 'dispatch', own);
+        else delete agent.dispatch;
+      } catch { /* as it was: it could not take the stand-in either */ }
+    }
+  }
+  return asked;
+}
 /** How Node's own fetch would send this plain-http URL (a server on this machine), judged from the dispatcher it uses
  *  (the RC's review, round 3: from the environment and the class name only, an application's ProxyAgent and a proxy
  *  Node read at its start went unseen): null directly; {via: 'proxy', name} through Node's environment proxy
  *  (EnvHttpProxyAgent: the http proxy it was made with, whatever HTTP_PROXY says now, unless NO_PROXY, which undici
  *  reads at each request, names the host; name: the variable that names it now, or null); {via: 'dispatcher', name}
  *  through another dispatcher than Node's own Agent, which may proxy everything, one composed with interceptors
- *  included (composedDispatch). With no dispatcher yet (no fetch so far), Node's environment proxy is on only with
- *  NODE_USE_ENV_PROXY=1 or --use-env-proxy at its start. The dispatcher it uses: fetchDispatcher(). */
+ *  included (composedDispatch), and an Agent, or the one an EnvHttpProxyAgent sends directly through, with
+ *  interceptors or a factory of its own (ownRouting; fix inbox #159); {via: 'dispatcher', name, noProxy} through an
+ *  EnvHttpProxyAgent that, asked (envAgentRoute), would hand it to its proxy while NO_PROXY names the host: one made
+ *  with a noProxy of its own, which it reads instead (#159). With no dispatcher yet (no fetch so far), Node's
+ *  environment proxy is on only with NODE_USE_ENV_PROXY=1 or --use-env-proxy at its start. The dispatcher it uses:
+ *  fetchDispatcher(). */
 function nodeRoute(url) {
   const e = environment();
   const host = url.host.replace(/:\d*$/, '').toLowerCase();
@@ -628,11 +699,20 @@ function nodeRoute(url) {
     if ((name === 'Agent' || name === 'EnvHttpProxyAgent') && composedDispatch(d)) {
       return {via: 'dispatcher', name: `${name} composed with interceptors`};
     }
-    if (name === 'Agent') return null;                // Node's own: no proxy
+    if (name === 'Agent') {                            // Node's own, as Node made it: no proxy
+      const own = ownRouting(d);
+      return own === null ? null : {via: 'dispatcher', name: `Agent ${own}`};
+    }
     if (name === 'EnvHttpProxyAgent') {
       const proxied = undiciField(d, 'http proxy agent'), direct = undiciField(d, 'no proxy agent');
+      const own = ownRouting(direct);                  // the Agent it sends directly through, made with its options
+      if (own !== null) return {via: 'dispatcher', name: `EnvHttpProxyAgent ${own}`};
       if (proxied !== undefined && proxied === direct) return null;     // made with no proxy for http
-      return named() ? null : {via: 'proxy', name: variable()};
+      if (!named()) return {via: 'proxy', name: variable()};
+      // NO_PROXY names the host, as Node's own environment proxy agent reads it; one an application made with a
+      // noProxy of its own reads only that, which only the agent itself can tell (#159)
+      return envAgentRoute(d, url) === 'proxy'
+        ? {via: 'dispatcher', name: `EnvHttpProxyAgent, whose own noProxy does not name ${host}`, noProxy: host} : null;
     }
     return {via: 'dispatcher', name};
   }
@@ -640,15 +720,35 @@ function nodeRoute(url) {
   if (!on || !(e.http_proxy ?? e.HTTP_PROXY) || named()) return null;
   return {via: 'proxy', name: variable()};
 }
-/** Does the dispatcher `d` (or one it holds: Node's environment proxy agent's) skip the server's certificate check
+// Where a dispatcher keeps another one it hands requests on to, wherever that can be read (fix inbox #159): undici's
+// own fields (Node's environment proxy agent's three agents, a ProxyAgent's, a MockAgent's 'agent') and the plain
+// fields an application's wrapper keeps its dispatcher in. Not a RetryAgent's nor undici 6's ComposedDispatcher's
+// (private fields, as a Dispatcher1Wrapper's), nor what a Pool or a Client connects with, or an Agent's own factory
+// makes (kept inside a function): their certificate settings are not judged.
+const HELD_FIELDS = ['no proxy agent', 'http proxy agent', 'https proxy agent', 'proxy agent', 'agent', 'dispatcher'];
+const HELD_PROPERTIES = ['dispatcher', 'agent', '_dispatcher', '_agent'];
+/** The dispatchers `d` holds in HELD_FIELDS and HELD_PROPERTIES (a property's value only: no getter is run). */
+function heldDispatchers(d) {
+  const held = HELD_FIELDS.map(f => undiciField(d, f));
+  for (const p of HELD_PROPERTIES) {
+    try {
+      const own = Object.getOwnPropertyDescriptor(d, p);
+      if (own && 'value' in own) held.push(own.value);
+    } catch { /* not readable */ }
+  }
+  return held.filter(x => x !== null && typeof x === 'object');
+}
+/** Does the dispatcher `d` (or one it holds: heldDispatchers) skip the server's certificate check
  *  (connect.rejectUnauthorized false, or the tls option's, or a ProxyAgent's requestTls so)? What it was made with, as
  *  undici keeps it; a dispatcher whose settings this client cannot read (a Dispatcher1Wrapper fetchDispatcher cannot
- *  see into, say) is not judged. undici's tls option holds an Agent's TLS settings too: connect's own
- *  rejectUnauthorized wins over it, and a connect function of its own replaces both (found while fixing the RC's
- *  review, round 5: an Agent made with tls: {rejectUnauthorized: false} went unseen on every Node, and the agent and
- *  owner tokens went to a server whose certificate Node was not given). */
-function uncheckedDispatcher(d, depth = 0) {
-  if (d === null || typeof d !== 'object' || depth > 2) return false;
+ *  see into, a Pool, a RetryAgent: HELD_FIELDS) is not judged. undici's tls option holds an Agent's TLS settings too:
+ *  connect's own rejectUnauthorized wins over it, and a connect function of its own replaces both (found while fixing
+ *  the RC's review, round 5: an Agent made with tls: {rejectUnauthorized: false} went unseen on every Node, and the
+ *  agent and owner tokens went to a server whose certificate Node was not given). A wrapper's Agent made so was not
+ *  read either (#159). */
+function uncheckedDispatcher(d, depth = 0, seen = new Set()) {
+  if (d === null || typeof d !== 'object' || depth > 4 || seen.has(d)) return false;
+  seen.add(d);
   const off = o => o !== null && typeof o === 'object' && o.rejectUnauthorized === false;
   const agentOff = o => off(o?.connect)
     || (typeof o?.connect !== 'function' && o?.connect?.rejectUnauthorized === undefined && off(o?.tls));
@@ -657,8 +757,7 @@ function uncheckedDispatcher(d, depth = 0) {
       || off(proxyOptions?.requestTls)) {
     return true;
   }
-  return ['no proxy agent', 'http proxy agent', 'https proxy agent', 'proxy agent']
-    .some(f => uncheckedDispatcher(undiciField(d, f), depth + 1));
+  return heldDispatchers(d).some(x => uncheckedDispatcher(x, depth + 1, seen));
 }
 /** The refusal of a request over https that carries a token, or whose answer does, while Node's fetch checks no
  *  certificate (NODE_TLS_REJECT_UNAUTHORIZED=0, or a global dispatcher made so): any server could then read and use the
@@ -705,9 +804,10 @@ function plainHttpRefusal(server, url, path, tok, sender) {
     {cause: 'plain_http', via: 'fetch', opt_in: PLAIN_HTTP_ENV});
   }
   if (route.via === 'dispatcher') {
+    const own = route.noProxy ? `Name it in that agent's own noProxy (${route.noProxy}), give` : 'Give';
     return new ValunError('plain_http', `${server} is plain http on this machine, but this process's fetch dispatcher `
       + `(${route.name ?? 'an object'}, set with setGlobalDispatcher) may send it through a proxy, which would read the token `
-      + 'in clear text, and this client cannot send it directly. Nothing was sent. Give this client a fetch that reaches it '
+      + `in clear text, and this client cannot send it directly. Nothing was sent. ${own} this client a fetch that reaches it `
       + `directly (options.fetch), use its https:// address, or, only if you trust that dispatcher, set ${PLAIN_HTTP_ENV}=1`,
     undefined, {cause: 'plain_http', via: 'dispatcher', opt_in: PLAIN_HTTP_ENV});
   }
