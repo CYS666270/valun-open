@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "valun"
-version = "0.8.6"
+version = "0.8.7"
 description = "Agent credit on Ergo testnet: signed notes, circulating credit, guarantees and reserve redemption. MCP server, CLI and Python core. Test coins only, no monetary value."
 readme = "README.md"
 license = "MIT"
