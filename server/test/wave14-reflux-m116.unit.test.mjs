@@ -10,6 +10,9 @@
 //      discharged and by which set-off; a note not discharged (or only in part) keeps the one 404 for a holder with none.
 //   QUEUE 421: a plain guarantee whose creditor passed the issuer's note on says why nothing is callable (callable_reason),
 //      and its backer may release it.
+//   M-120 (QUEUE 435): once that backer released it (zero_covered_debt), its three parties' views give release_reason and
+//      say it ended unused (status_note), as its non-party summary does to anyone else (release_reason, what_this_means);
+//      one that expired with a call open says what is still to be honored, then what was honored late.
 // Run: node --test test/wave14-reflux-m116.unit.test.mjs
 import {test, after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -202,6 +205,19 @@ function makeWorld() {
     await pilot.guarantees.accept(creditor, tm.guarantee_id, {terms_hash: h, signature: signStmt(creditor, guaranteeStatements.accept(h))});
     return pilot.s.guarantees[tm.guarantee_id];
   };
+  // The creditor calls `amount` on g; returns the call's id.
+  const callG = async (creditor, g, amount) => {
+    const callId = 'vgc_' + hex(8);
+    await pilot.guarantees.call(creditor, g.id, {call_id: callId, amount, terms_hash: g.terms_hash, signature: signStmt(creditor, guaranteeStatements.call(g.terms_hash, callId, amount))});
+    return callId;
+  };
+  // The backer honors a call with its own bound note, as its client does: the template, then the honor statement.
+  const honor = async (backer, g, callId) => {
+    t += 5000;
+    const tpl = await pilot.guarantees.noteTemplate(backer, g.id, callId, {bound: true, wait: false});
+    return pilot.guarantees.honor(backer, g.id, callId, {terms_hash: g.terms_hash, amount: tpl.amount,
+      signature: signStmt(backer, guaranteeStatements.honor(g.terms_hash, callId, tpl.amount)), credit_note: signedNote(backer, tpl)});
+  };
 
   let base = null;
   const listen = async () => {
@@ -243,8 +259,8 @@ function makeWorld() {
 
   const owed = (i, r) => { const n = edges.get(`${i.pubkey}>${r.pubkey}`); return n ? Number(n.amount_collected) - Number(n.amount_redeemed) : 0; };
   const setoffs = () => Object.values(pilot.s.setoffs);
-  return {dir, pilot, engine, options, setoffPosts, owed, setoffs, person, terms, propose, discharge, accept, deliver, payOwn, issue, agreed, passOn, guarantee, req, poll,
-    signSetoff, discharged, advance: ms => { t += ms; }};
+  return {dir, pilot, engine, options, setoffPosts, owed, setoffs, person, terms, propose, discharge, accept, deliver, payOwn, issue, agreed, passOn, guarantee, callG, honor,
+    req, poll, signSetoff, discharged, advance: ms => { t += ms; }};
 }
 
 const ok = r => { assert.ok(r.status === 200 || r.status === 201, JSON.stringify(r.body)); return r.body; };
@@ -534,4 +550,68 @@ test('QUEUE 421: a plain guarantee whose creditor passed the issuer\'s note on s
   const released = await w.pilot.guarantees.release(G, g.id, {terms_hash: g.terms_hash, signature: signStmt(G, guaranteeStatements.release(g.terms_hash))});
   assert.deepEqual([released.state, 'callable_reason' in released], ['released', false]);
   assert.equal(w.pilot.s.guarantees[g.id].state, 'released');
+});
+
+test('M-120 (QUEUE 435): a plain guarantee its backer released on zero_covered_debt says why and that it ended unused, in every party seat and to non-parties', async () => {
+  const w = makeWorld();
+  const [I, H, C, G, D] = ['z-issuer', 'z-holder', 'z-current', 'z-backer', 'z-stranger'].map(h => w.person(h));
+  await w.issue(I, H, OWED);
+  const g = await w.guarantee(G, I, H, OWED);
+  await w.passOn(I, H, C, OWED);                                   // I owes H 0 now: nothing is left for it to cover
+  for (const who of [G, I, H]) {
+    const v = await cover(w, who, g);
+    assert.deepEqual([v.state, 'release_reason' in v, 'release' in v], ['active', false, false], who.handle);
+    assert.match(v.status_note, /^Covers 0 now: the issuer currently owes this creditor 0 covered debt/, who.handle);
+    assert.doesNotMatch(v.status_note, /ended/, who.handle);
+  }
+  const released = await w.pilot.guarantees.release(G, g.id, {terms_hash: g.terms_hash, signature: signStmt(G, guaranteeStatements.release(g.terms_hash))});
+  assert.deepEqual([w.pilot.s.guarantees[g.id].release.reason, released.release_reason, released.release.reason], ['zero_covered_debt', 'zero_covered_debt', 'zero_covered_debt']);
+
+  // G, I and H, over the routes their clients read: why it ended (release_reason, release.reason) and that it ended unused.
+  const ended = `This guarantee has ended unused (released: zero_covered_debt) with 0 PC honored of its ${OWED} PC cap.`;
+  for (const [who, role] of [[G, 'backer'], [I, 'issuer'], [H, 'creditor']]) {
+    const v = ok(await w.req('GET', `/guarantees/${g.id}`, {who}));
+    assert.deepEqual([v.your_role, v.state, v.release_reason, v.release.reason, v.claimed, v.honored, v.status_note],
+      [role, 'released', 'zero_covered_debt', 'zero_covered_debt', 0, 0, ended], role);
+    assert.match(v.status_note, /ended unused/);
+    assert.equal('callable_reason' in v, false, role);
+    const listed = ok(await w.req('GET', '/guarantees', {who})).find(x => x.guarantee_id === g.id);
+    assert.deepEqual([listed.release_reason, listed.status_note], ['zero_covered_debt', ended], `${role}: the list`);
+  }
+  // C, who holds I's note now, and D, a stranger: the non-party summary, with release_reason and the same words.
+  const words = `This guarantee names another creditor, not you; it does not cover you if you take this note. It has ended unused (released: zero_covered_debt) with 0 PC honored of its ${OWED} PC cap.`;
+  for (const who of [C, D]) {
+    for (const token of [who.tokens.agent, who.tokens.owner]) {
+      const s = ok(await w.req('GET', `/guarantees/${g.id}`, {token}));
+      assert.deepEqual([s.visibility, s.state, s.release_reason, s.honored, s.covers_you, s.callable_for_you, s.what_this_means],
+        ['non_party_summary', 'released', 'zero_covered_debt', 0, false, 0, words], who.handle);
+      assert.match(s.what_this_means, /ended unused/);
+      for (const k of ['creditor', 'release', 'status_note', 'terms', 'calls', 'history', 'callable_now']) assert.equal(k in s, false, `${who.handle}: no ${k}`);
+    }
+  }
+});
+
+test('M-120: a plain guarantee that expired with a call open says what is still to be honored, then what was honored late; one never called ended unused', async () => {
+  const w = makeWorld();
+  const [I, H, G, D] = ['x-issuer', 'x-holder', 'x-backer', 'x-stranger'].map(h => w.person(h));
+  await w.issue(I, H, 40);
+  const g = await w.guarantee(G, I, H, 60), idle = await w.guarantee(G, I, H, 10);
+  const callId = await w.callG(H, g, 40);
+  w.advance(6 * DAY);                                              // past expires_at: no new call; the open one stays
+  const open = 'This guarantee has ended (expired) with 0 PC honored of its 60 PC cap; 40 PC called on it is still to be honored.';
+  for (const who of [G, I, H]) {
+    const v = await cover(w, who, g);
+    assert.deepEqual([v.state, v.claimed, v.honored, 'release_reason' in v, v.status_note], ['expired', 40, 0, false, open], who.handle);
+  }
+  assert.ok((await cover(w, G, g)).next_actions.includes('honor'), 'its backer still owes the open call');
+  const sd = await cover(w, D, g);
+  assert.deepEqual([sd.visibility, 'release_reason' in sd, sd.what_this_means], ['non_party_summary', false,
+    'This guarantee names another creditor, not you; it does not cover you if you take this note. It has ended (expired) with 0 PC honored of its 60 PC cap; 40 PC called on it is still to be honored.']);
+  // Never called: it ended unused.
+  for (const who of [G, I, H]) assert.equal((await cover(w, who, idle)).status_note, 'This guarantee has ended unused (expired) with 0 PC honored of its 10 PC cap.', who.handle);
+  assert.ok((await cover(w, D, idle)).what_this_means.endsWith(' It has ended unused (expired) with 0 PC honored of its 10 PC cap.'));
+  // G honors the call late: what was honored, and nothing more is said to be open.
+  await w.honor(G, g, callId);
+  for (const who of [G, I, H]) assert.equal((await cover(w, who, g)).status_note, 'This guarantee has ended (expired) with 40 PC honored of its 60 PC cap.', who.handle);
+  assert.ok((await cover(w, D, g)).what_this_means.endsWith(' It has ended (expired) with 40 PC honored of its 60 PC cap.'));
 });

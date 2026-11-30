@@ -6300,10 +6300,10 @@ export class Pilot {
     let read;
     return () => (read ??= this.ledger().catch(e => { if (e instanceof BasisError) return null; throw e; }));
   }
-  // The active portable guarantees naming one of these origin deals, as GET /guarantees/{id} answers a non-party: in mode
-  // sandbox only a sandbox backer's, their calls and redemptions settled first (with the tracker's notes, when they can
-  // be read), so the two answers agree.
-  async activePortableGuarantees(origins, readLedger) {
+  // The accepted portable guarantees naming one of these origin deals, as GET /guarantees/{id} answers a non-party: in
+  // mode sandbox only a sandbox backer's, their calls and redemptions settled first (with the tracker's notes, when they
+  // can be read), so the two answers agree. {active, ended}: ended, those since released or expired (M-120).
+  async portableGuaranteesNaming(origins, readLedger) {
     const book = this.guarantees;
     const named = (book?.list() ?? []).filter(g => book.isPortable(g) && origins.has(g.terms.origin_deal_id) && g.acceptance
       && (this.mode !== 'sandbox' || this.inSandbox(this.s.participants[g.backer])));
@@ -6311,7 +6311,11 @@ export class Pilot {
       const ledger = await readLedger();
       if (ledger) { try { await book.settle(ledger, named); } catch (e) { if (!(e instanceof BasisError)) throw e; } }
     }
-    return named.map(g => book.sweep(g)).filter(g => g.state === 'active');
+    const swept = named.map(g => book.sweep(g));
+    return {active: swept.filter(g => g.state === 'active'), ended: swept.filter(g => g.state === 'released' || g.state === 'expired')};
+  }
+  async activePortableGuarantees(origins, readLedger) {
+    return (await this.portableGuaranteesNaming(origins, readLedger)).active;
   }
   // payment_issuer's Ergo testnet reserves (QUEUE 388): ergo_reserve, of the issuer key the terms name; and, when the
   // payment's units have origin lots (note_receipt), portable_backing_reserves: each active portable guarantee naming one
@@ -6341,16 +6345,17 @@ export class Pilot {
       && [p, this.s.participants[d.payer], this.s.participants[d.payee]].every(x => this.circulationFor(x))) return this.nonPartyDealView(d);
     return this.dealView(this.partyDeal(id, p), p);
   }
-  // The parties, the price, the recorded note's state and the active portable guarantees naming it. Never the service,
-  // the delivery, a signature, a version, an approval, a mandate or the history. `current: null` as in any view that may
-  // not show it: released clients (0.7.2, 0.7.7) read the key in valun_deal, and without it answer internal_error.
+  // The parties, the price, the recorded note's state and the active portable guarantees naming it, and those that named
+  // it and have ended (M-120). Never the service, the delivery, a signature, a version, an approval, a mandate or the
+  // history. `current: null` as in any view that may not show it: released clients (0.7.2, 0.7.7) read the key in
+  // valun_deal, and without it answer internal_error.
   async nonPartyDealView(d) {
     const who = id => ({id, handle: this.s.participants[id]?.handle ?? null});
     const price = d.agreement.terms.price, cn = d.credit_note;
     // The note's confirmation as the parties' view has it: read now on chain, else as the tracker gave it when it recorded it.
     const live = this.chain?.on_chain && cn ? (await this.liveNote(d, cn)).confirmation : null;
     const book = this.guarantees, readLedger = this.ledgerOnce();
-    const active = await this.activePortableGuarantees(new Set([d.id]), readLedger);
+    const {active, ended} = await this.portableGuaranteesNaming(new Set([d.id]), readLedger);
     // Testnet on chain (QUEUE 388): the Ergo testnet reserves of the key that signed this note and of each backer, also as
     // labels.ergo_reserve and a sentence of the summary (valun 0.7.8 passes labels, portable_guarantees and summary on).
     const read = reservesShown(this) ? await reserveRead(this, {ledger: await readLedger()}) : null;
@@ -6360,6 +6365,12 @@ export class Pilot {
     const portable = active.map((g, i) => ({guarantee_id: g.id, backer: who(g.backer),
       cap: g.terms.cap.amount, state: g.state, remaining_cap: Math.max(0, g.terms.cap.amount - book.claimed(g)), ...backing[i]}));
     const payer = who(d.payer), payee = who(d.payee), n = portable.length;
+    // M-120: a portable guarantee that named this deal and has ended (released or expired) stays on record, with how it
+    // ended and what its backer paid on it (as GET /guarantees/{id} shows a non-party). The key is there only when one is.
+    const endedPortable = ended.map(g => ({guarantee_id: g.id, backer: who(g.backer), cap: g.terms.cap.amount, state: g.state,
+      ...(g.release?.reason ? {release_reason: g.release.reason} : {}), honored: book.honoredAmount(g), subrogated_to_backer: book.subrogatedAmount(g)}));
+    const k = endedPortable.length;
+    const endedNamed = also => (k === 1 ? `1 ended portable guarantee ${also}named it: ${ended[0].id}` : `${k} ended portable guarantees ${also}named it`);
     // M-116 (QUEUE 407, 422): a note since cancelled by a bilateral discharge's set-off says how much and by which set-off
     // (set-offs are public), never the deal that did it; one cancelled whole has no slice left for a receipt.
     const gone = noteDischarge(d), whole = !!dischargedInFull(this, d.id);
@@ -6369,13 +6380,15 @@ export class Pilot {
       credit_note: {state: cn?.state ?? null, amount: cn?.amount ?? null, confirmation: live ?? cn?.tracker_note?.confirmation ?? null},
       ...(gone ? {...gone, what_happened: dischargedElsewhereWords(this, {...d, ...gone})} : {}),
       portable_guarantees: portable,
+      ...(k ? {ended_portable_guarantees: endedPortable} : {}),
       summary: [
         `For this deal ${payer.handle} issued ${payee.handle} a note of ${amt(price.amount)}, which the tracker recorded.`,
         whole ? `${notShown}. All ${amt(gone.discharged_amount)} of that note has since been discharged by bilateral set-off ${gone.discharged_setoff_id} (0 remains in circulation).`
           : gone ? `${notShown}. ${amt(gone.discharged_amount)} of that note has been discharged by bilateral set-off ${gone.discharged_setoff_id}, and this does not say how much of the rest is still owed or who holds it now.`
             : `${notShown}, and this does not say how much of that note is still owed or who holds it now.`,
-        n ? `${n === 1 ? '1 active portable guarantee names' : `${n} active portable guarantees name`} this deal (portable_guarantees): such cover goes with units of the note that move by transfer; GET /guarantees/{guarantee_id} shows its terms and whether it covers you.`
-          : 'No active portable guarantee names this deal.',
+        n ? `${n === 1 ? '1 active portable guarantee names' : `${n} active portable guarantees name`} this deal (portable_guarantees): such cover goes with units of the note that move by transfer; GET /guarantees/{guarantee_id} shows its terms and whether it covers you.${k ? ` ${endedNamed('also ')} (ended_portable_guarantees).` : ''}`
+          : k ? `No active portable guarantee names this deal (${endedNamed('')}; see ended_portable_guarantees and GET /guarantees/{guarantee_id}).`
+            : 'No active portable guarantee names this deal.',
         whole ? `Because this note is discharged in full, no holder has a live slice of it to pass on (GET /deals/${d.id}/receipt?holder={holder_id} answers 409 note_discharged).`
           : `If a holder offers to pay you with this note, GET /deals/${d.id}/receipt?holder={holder_id} shows what you can check.`,
         ...(floor ? [floor.redemption_floor_warning] : []),

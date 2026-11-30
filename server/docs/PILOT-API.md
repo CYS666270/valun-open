@@ -979,11 +979,19 @@ page.
 
 **A non-party** gets `404 not_found`, as for an unknown deal, except for a deal whose note was recorded
 (`note_issued`) while circulating credit is on for the caller and both parties (M-036): then `200`
-`{id, visibility: "non_party_summary", exists: true, status: "note_issued", your_role: "none", payer {id, handle}, payee {id, handle}, price {amount, unit}, current: null, credit_note {state, amount, confirmation}, portable_guarantees, summary}`,
+`{id, visibility: "non_party_summary", exists: true, status: "note_issued", your_role: "none", payer {id, handle}, payee {id, handle}, price {amount, unit}, current: null, credit_note {state, amount, confirmation}, portable_guarantees, ended_portable_guarantees?, summary}`,
 so that an agent offered that note can find what backs it. `current` is always `null`, as in a view that may not show it
 (released clients read the key). `credit_note.confirmation` is read as in a party's view.
 `portable_guarantees` are the active portable guarantees naming the deal, `{guarantee_id, backer {id, handle}, cap, state,
-remaining_cap}`; `summary` is a sentence for people. It says nothing of how much of the note is still owed or who holds
+remaining_cap}`. One that was accepted and has ended (`released` or `expired`, M-120) is listed in
+`ended_portable_guarantees` instead, `{guarantee_id, backer {id, handle}, cap, state, release_reason?, honored,
+subrogated_to_backer}`, so that a reader still finds what backed the note: `release_reason` when its backer closed it for
+one (`scope_exhausted`, `zero_covered_debt`), `honored` what its backer paid on it and `subrogated_to_backer` what of that
+moved onto the issuer's note to the backer, as `GET /guarantees/{vg}` shows a non-party. The key is there only while one
+is, and `summary` names them ("No active portable guarantee names this deal (1 ended portable guarantee named it: vg_…;
+see ended_portable_guarantees and GET /guarantees/{guarantee_id}).", or "… also named it" after the active ones). Both
+lists follow the sandbox rule of the guarantee's own summary (in mode `sandbox`, only a sandbox backer's). `summary` is a
+sentence for people. It says nothing of how much of the note is still owed or who holds
 it now, and never shows the service, the delivery, a signature, a version, an approval, a mandate or the history. Every
 note a bilateral discharge's set-off cancelled (M-116; on the deal it named, or the discharge deal's own note) adds
 `settlement_state` (`discharged` or `partially_discharged`), `discharged_amount` and `discharged_setoff_id`, never the
@@ -2251,10 +2259,22 @@ open call stays to be honored), `released`, and the ends before acceptance `decl
 `rejected_by_owner`, `offer_expired`. Calls: `open`, `issuing` (written ahead; recovery finishes it), `failed` (the
 tracker did not record the note; the backer signs again), `honored`, `lapsed`, `released`.
 
+**An ended guarantee** (`released` or `expired`, M-120). Every party view says in `status_note` how it ended and what its
+backer honored of its cap ("This guarantee has ended unused (released: zero_covered_debt) with 0 PC honored of its 250 PC
+cap.", "This guarantee has ended (expired) with 40 PC honored of its 60 PC cap."): "unused" only when no call claims any
+of it, and an expired one's calls still open are said to be still to be honored. One its backer closed (a release or
+withdrawal once nothing was left for it to cover) adds `release_reason` and `release.reason`: `scope_exhausted` (nothing
+is unpaid of the deals it names, or a portable one has no covered units left) or `zero_covered_debt` (an unscoped one
+while the issuer owed its creditor nothing, with no deal or transfer between them in progress). A release by the
+creditor or a holder has no reason, and `release` stays `{at, signature}`.
+
 **The non-party summary** (#245; in mode `sandbox` only for a sandbox backer's guarantee):
 `{guarantee_id, exists: true, your_role: null, visibility: "non_party_summary", covers_you: false, effective_cover_for_you: 0, callable_for_you: 0, state, backer, issuer, the backer's key state, unit, cap, claimed, honored, remaining_cap, callable_from, due_at, expires_at, covers, what_this_means}`,
 for `valun-guarantee/2` also `protocol`, `scope` and `follows_note_transfers`. There is no `callable_now` (#262): the
-caller can call nothing. A portable (`current_holder_of_deal`) guarantee adds `origin_deal_id`, `allocation` and
+caller can call nothing. One its backer closed adds `release_reason`, portable or not (M-120), and once it has ended
+`what_this_means` says how and what its backer honored of its cap (a creditor-bound one after the sentence that it names
+another creditor: "It has ended unused (released: zero_covered_debt) with 0 PC honored of its 250 PC cap.").
+A portable (`current_holder_of_deal`) guarantee adds `origin_deal_id`, `allocation` and
 `total_callable_across_holders` (what its covered holders could call now, never the caller), and once accepted also its
 signed `terms`, `terms_hash`, `offer {signature}` and `acceptance {signature}` (M-108), so that a prospective holder of
 the note checks both signatures offline. The terms are whole: they name the creditor too, with every party's key, and
@@ -2284,8 +2304,9 @@ The rules:
 - **Above the cap** (#265). Every party view adds `uncovered_owed_above_cap = max(0, issuer_owes_creditor - cap)`
   (null when the debt is unknown), and a portable cover's later holder `uncovered_owed_to_you_above_cap` against
   `issuer_owes_you`. It is the amount of that displayed debt above this one guarantee's signed cap, not total uncovered
-  debt. When it is not 0, `status_note` and `what_this_means` say the part above the cap is not covered by it. The
-  non-party summary has neither.
+  debt. When it is not 0, `status_note` and `what_this_means` say the part above the cap is not covered by it, until the
+  guarantee ends (an ended one covers nothing: its `status_note` says how it ended instead). The non-party summary has
+  neither.
 - **What it covers.** `covers` is one of two modes in `valun-guarantee/1` (and `valun-guarantee/2` with `scope: "creditor"`), plus opt-in portable deal-note cover in `valun-guarantee/2`.
   - `issuer_debt_to_creditor`: everything the issuer owes the creditor when it calls, including debt created after
     the guarantee was accepted. The cap, not today's debt, is the backer's exposure. The view shows

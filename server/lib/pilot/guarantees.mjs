@@ -145,6 +145,17 @@ const sum = xs => xs.reduce((a, c) => a + c.amount, 0);
 // backers, what is claimed on the debt or what the holder's units carry (lots.mjs lotClaims leaves it out too).
 const sumRetained = xs => xs.reduce((a, c) => a + unsubrogated(c), 0);
 const sumSubrogated = xs => xs.reduce((a, c) => a + subrogatedOf(c), 0);
+// M-120: an accepted guarantee that ended (released or expired) in one sentence: how it ended (its state, and the
+// release reason when its backer closed it: scope_exhausted, zero_covered_debt) and what its backer honored of its cap.
+// "Unused" only when no call claims any of it; on an expired one, calls still open stay to be honored (expiry only stops
+// new calls), which is said. `claimed` and `honored`: GuaranteeBook claimed and honoredAmount.
+const isEnded = g => g.state === 'released' || g.state === 'expired';
+function endedWords(subject, g, {claimed, honored}) {
+  const how = `${g.state}${g.release?.reason ? `: ${g.release.reason}` : ''}`, cap = `of its ${amt(g.terms.cap.amount)} cap`;
+  if (!(claimed > 0)) return `${subject} has ended unused (${how}) with ${amt(0)} honored ${cap}.`;
+  const open = Math.max(0, claimed - honored);
+  return `${subject} has ended (${how}) with ${amt(honored)} honored ${cap}${open ? `; ${amt(open)} called on it is still to be honored` : ''}.`;
+}
 
 export class GuaranteeBook {
   constructor(pilot) { this.pilot = pilot; }
@@ -1618,16 +1629,19 @@ export class GuaranteeBook {
     const subrogatedShown = this.subrogatedAmount(g, visibleCalls);
     // #265 (M-109): the part of a debt shown here above this guarantee's signed cap, on the same basis as that debt (null
     // when it is unknown); a portable cover's later holder also gets it for what the issuer owes it. Each is arithmetic
-    // against this one cap, said in status_note and what_this_means when it is not 0.
+    // against this one cap, said in status_note and what_this_means when it is not 0 and the guarantee has not ended (an
+    // ended one covers nothing, M-120: its status_note says how it ended instead).
     const aboveCap = debt => (debt === null ? null : Math.max(0, debt - t.cap.amount));
     const holderView = portable && role === 'holder';
     const above = [['issuer_owes_creditor', owed], ...(holderView ? [['issuer_owes_you', owedToViewer]] : [])]
-      .filter(([, debt]) => aboveCap(debt) > 0)
+      .filter(([, debt]) => !isEnded(g) && aboveCap(debt) > 0)
       .map(([field, debt]) => `${field} (${amt(debt)}) is above this guarantee's signed cap (${amt(t.cap.amount)}): it covers at most its cap, so the ${amt(aboveCap(debt))} above the cap is not covered by this guarantee.`);
     const aboveMeans = above.length
       ? ` ${above.join(' ')} Each above-cap figure is the amount of this displayed debt above this guarantee's signed cap: arithmetic against one cap, not total uncovered debt. Other guarantees can overlap, and scope, prior claims, timing, open calls and lot allocation can make what is covered or callable lower (currently_covered_debt, remaining_cap and callable_now say what is).`
       : '';
-    const notes = [statusNote, ...above].filter(Boolean).join(' ');
+    // M-120: an ended one says how it ended and what its backer honored (released clients pass status_note on).
+    const endedNote = isEnded(g) ? endedWords('This guarantee', g, {claimed, honored}) : null;
+    const notes = [statusNote, endedNote, ...above].filter(Boolean).join(' ');
     // QUEUE 400 (M-048): an honor note for an amount below the redemption minimum cannot be redeemed alone: said when the
     // cap, what is callable or a standing call's amount is.
     const floor = !ENDED_UNACCEPTED.has(g.state) && reservesShown(P)
@@ -1653,6 +1667,8 @@ export class GuaranteeBook {
       } : {}),
       ...(g.acceptance && Number.isSafeInteger(g.acceptance.owed_at_acceptance) ? {owed_at_acceptance: g.acceptance.owed_at_acceptance} : {}),
       claimed, honored, remaining_cap: Math.max(0, t.cap.amount - claimed),
+      // M-120: why its backer closed it (scope_exhausted, zero_covered_debt), as the non-party summary says it.
+      ...(g.release?.reason ? {release_reason: g.release.reason} : {}),
       currently_covered_debt: coveredNow,
       ...(exhausted ? {scope_exhausted: true} : {}),
       ...(notes ? {status_note: notes} : {}),
@@ -1678,7 +1694,7 @@ export class GuaranteeBook {
       acceptance: g.acceptance ? {by: g.acceptance.by, at: g.acceptance.at, signature: g.acceptance.signature, ...(role === 'creditor' ? {mandate_check: g.acceptance.mandate_check} : {})} : null,
       ...(g.decline ? {decline: {at: g.decline.at, reason: g.decline.reason, signature: g.decline.signature}} : {}),
       ...(g.withdrawal ? {withdrawal: {at: g.withdrawal.at, signature: g.withdrawal.signature}} : {}),
-      ...(g.release ? {release: {at: g.release.at, signature: g.release.signature}} : {}),
+      ...(g.release ? {release: {at: g.release.at, signature: g.release.signature, ...(g.release.reason ? {reason: g.release.reason} : {})}} : {}),
       ...(portable && g.holder_releases?.length ? {
         holder_releases: role === 'holder' ? g.holder_releases.filter(r => r.by === p.id)
           : role === 'issuer' ? g.holder_releases.map(({relinquished_units, at: rAt}) => ({relinquished_units, at: rAt}))
@@ -1747,9 +1763,10 @@ export class GuaranteeBook {
     // QUEUE 400: only from the amounts this summary shows (never the creditor's callable of a creditor-bound guarantee).
     const floor = !ENDED_UNACCEPTED.has(g.state) && reservesShown(P)
       && [t.cap.amount, ...(portable ? [callable] : [])].some(belowRedemptionFloor) ? redemptionFloor() : null;
+    // M-120: a creditor-bound one that ended also says how, and what its backer honored of its cap.
     const portableWords = !portable
-      ? 'This guarantee names another creditor, not you; it does not cover you if you take this note.'
-      : g.state === 'released' || g.state === 'expired'
+      ? `This guarantee names another creditor, not you; it does not cover you if you take this note.${isEnded(g) ? ` ${endedWords('It', g, {claimed, honored})}` : ''}`
+      : isEnded(g)
         ? (honored > 0
           ? `This guarantee has ended (${g.state}): its backer honored ${amt(honored)} of its ${amt(t.cap.amount)} cap${subrogated > 0 ? ` (${amt(subrogated)} subrogated onto ${who(g.issuer).handle}'s note to ${who(g.backer).handle})` : ''}, leaving ${amt(Math.max(0, t.cap.amount - claimed))} remaining cap. It covers no new holder now.`
           : `This guarantee has ended (${g.state}) with ${amt(0)} honored of its ${amt(t.cap.amount)} cap; it covers no holder now.`)
@@ -1763,7 +1780,7 @@ export class GuaranteeBook {
       state: g.state, backer: who(g.backer), issuer: who(g.issuer), ...publicKeyState, unit: P.unit, cap: t.cap.amount,
       claimed, honored, ...(portable && g.acceptance ? {subrogated_to_backer: subrogated} : {}),
       remaining_cap: Math.max(0, t.cap.amount - claimed),
-      ...(portable && g.release?.reason ? {release_reason: g.release.reason} : {}),
+      ...(g.release?.reason ? {release_reason: g.release.reason} : {}),
       callable_for_you: 0, ...(portable ? {total_callable_across_holders: callable} : {}),
       callable_from: t.due_at, due_at: t.due_at, expires_at: t.expires_at,
       covers: portable ? COVERS_PORTABLE_TEXT : t.covers === COVERS_DEALS ? COVERS_DEALS_TEXT : COVERS_TEXT,

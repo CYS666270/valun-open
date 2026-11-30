@@ -7,7 +7,10 @@
 //      other route of that deal, stays the same 404;
 //   4. M-036's limits: circulation off, mode sandbox outside the sandbox, and no token;
 //   5. #262(b): what public/skill-local.md says of a revoked key is what the server does;
-//   6. #231 on the hardened lot ledger: an offer's receipts skip the units an open call holds.
+//   6. #231 on the hardened lot ledger: an offer's receipts skip the units an open call holds;
+//   7. M-120: a portable guarantee that named a deal and ended (released or expired) stays on the deal's non-party summary
+//      (ended_portable_guarantees, and a sentence of its summary) with what its backer honored and got back, and every
+//      view of it gives release_reason; in mode sandbox, only while its backer is in the sandbox (as an active one).
 // Run: node --test test/non-party-views.unit.test.mjs
 import {test, after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -181,6 +184,24 @@ function makeWorld({circulation = 'on'} = {}) {
     const callId = 'vgc_' + hex(8);
     return pilot.guarantees.call(holder, g.id, {call_id: callId, amount, terms_hash: g.terms_hash, signature: signStmt(holder, guaranteeStatements.call(g.terms_hash, callId, amount))});
   };
+  // The backer honors a call with its own bound note, as its client does: the template, then the honor statement.
+  const honor = async (backer, g, callId) => {
+    t += 5000;
+    const tpl = await pilot.guarantees.noteTemplate(backer, g.id, callId, {bound: true, wait: false});
+    return pilot.guarantees.honor(backer, g.id, callId, {terms_hash: g.terms_hash, amount: tpl.amount,
+      signature: signStmt(backer, guaranteeStatements.honor(g.terms_hash, callId, tpl.amount)),
+      credit_note: {total: tpl.total, timestamp: tpl.timestamp, signature: makeSig(backer.pubkey, tpl.message_hex),
+        prior_total: tpl.prior_total, prior_timestamp: tpl.prior_timestamp, prior_signature: makeSig(backer.pubkey, tpl.prior_message_hex)}});
+  };
+  // p's client signs its consent item for transfer `id` (listed to it by GET /consents): each of its unsigned slots, over
+  // the message the transfer names for it (as the client rebuilds it).
+  const consent = async (p, id) => {
+    const r = await req('GET', '/consents', {who: p});
+    const item = r.body?.consents?.find(c => c.id === id), tr = pilot.transfer(id);
+    assert.ok(item, `${p.handle} is asked to sign ${id}: ${JSON.stringify(r.body)}`);
+    const keys = item.edges.flatMap(e => e.slots.filter(s => !e.signed_by_you.includes(s)).map(s => `${e.edge}:${s}`));
+    return pilot.submitConsent(p, id, {signatures: Object.fromEntries(keys.map(k => [k, makeSig(p.pubkey, tr.messages[k])]))});
+  };
 
   let base = null;
   const listen = async () => {
@@ -199,7 +220,7 @@ function makeWorld({circulation = 'on'} = {}) {
   };
   const get = (route, opts) => req('GET', route, opts);
 
-  return {pilot, edges, person, propose, accept, deliver, issue, payStart, payFinish, passOn, offerG, guarantee, portableTerms, portable, call, req, get,
+  return {pilot, edges, person, propose, accept, deliver, issue, payStart, payFinish, passOn, offerG, guarantee, portableTerms, portable, call, honor, consent, req, get,
     advance: ms => { t += ms; }, get t() { return t; }};
 }
 
@@ -389,10 +410,14 @@ test('M-036: a recorded note\'s deal answers a non-party with a summary and noth
     assertUnknown(await w.req('POST', `/deals/${D}/${act}`, {who: S, body: {terms_hash: deal.agreement.terms_hash, signature: '00', reason: 'x'}}), D, act);
   for (const route of ['/deals', '/inbox']) assert.equal(JSON.stringify(ok(await w.get(route, {who: S}))).includes(D), false, route);
 
-  // Once a guarantee has expired it is no longer named.
+  // Once a guarantee has expired it is no longer named as active (M-120: it stays on record as ended, with what its backer
+  // paid on it: nothing, as B's call of 15 was never honored; the offer never accepted is not named at all).
   w.advance(6 * DAY);
-  assert.deepEqual(ok(await w.get(`/deals/${D}`, {who: S})).portable_guarantees, []);
-  assert.match(ok(await w.get(`/deals/${D}`, {who: S})).summary, /No active portable guarantee names this deal\./);
+  const expired = ok(await w.get(`/deals/${D}`, {who: S}));
+  assert.deepEqual(expired.portable_guarantees, []);
+  assert.deepEqual(expired.ended_portable_guarantees, [{guarantee_id: g.id, backer: who(G), cap: 60, state: 'expired', honored: 0, subrogated_to_backer: 0}]);
+  assert.ok(expired.summary.includes(`No active portable guarantee names this deal (1 ended portable guarantee named it: ${g.id}; see ended_portable_guarantees and GET /guarantees/{guarantee_id}).`), expired.summary);
+  assertNoPrivate(expired, 'deal summary with an ended guarantee');
 
   // No other status leaks that a deal exists.
   const open = await w.propose(A, B, 3);
@@ -444,6 +469,101 @@ test('M-036 limits: circulation off and mode sandbox outside the sandbox stay 40
   const anon = await w.get(`/deals/${D3}`), ghost = await w.get(`/deals/vd_${'0'.repeat(16)}`);
   assert.equal(anon.status, 401);
   assert.deepEqual(anon, ghost);
+});
+
+test('M-120: a portable guarantee honored, subrogated and closed by its backer (scope_exhausted) stays on its deal\'s non-party summary as ended; every party view and its own summary give release_reason', async () => {
+  const w = makeWorld();
+  const [A, B, G, G2, S] = ['e-issuer', 'e-holder', 'e-backer', 'e-backer2', 'e-stranger'].map(w.person);
+  for (const p of [B, G]) p.client_features.roles.push('subrogation');      // their clients sign subrogations (valun 0.8.1)
+  const D = await w.issue(A, B, 50);
+  const g = await w.portable(G, A, B, D, 20), who = x => ({id: x.id, handle: x.handle});
+  // Nothing has ended: the summary's keys are as before.
+  const before = ok(await w.get(`/deals/${D}`, {who: S}));
+  assert.deepEqual([before.portable_guarantees.map(x => x.guarantee_id), 'ended_portable_guarantees' in before], [[g.id], false]);
+  assert.doesNotMatch(before.summary, /ended portable guarantee/);
+
+  // B calls all 20, G honors it with its own note, and the subrogation moves those 20 of A's note to B onto A's note to G.
+  await w.call(B, g, 20);
+  const callId = g.calls[0].id;
+  await w.honor(G, g, callId);
+  assert.equal(g.calls[0].state, 'honored');
+  const sub = Object.values(w.pilot.s.transfers).find(x => x.subrogation?.call_id === callId);
+  assert.ok(sub, 'opened at the honor: both clients sign subrogations');
+  for (const p of [G, A, B]) await w.consent(p, sub.id);
+  assert.equal(w.pilot.transfer(sub.id).state, 'applied');
+  const owed = (i, r) => Number(w.edges.get(`${i.pubkey}>${r.pubkey}`)?.amount_collected ?? 0);
+  assert.deepEqual([g.calls[0].subrogated_amount, owed(A, B), owed(A, G)], [20, 30, 20]);
+
+  // Nothing is left for it to cover, so G closes it.
+  assert.ok(ok(await w.get(`/guarantees/${g.id}`, {who: G})).next_actions.includes('release'));
+  const closed = await w.pilot.guarantees.release(G, g.id, {terms_hash: g.terms_hash, signature: signStmt(G, guaranteeStatements.release(g.terms_hash))});
+  assert.deepEqual([closed.state, closed.release_reason, closed.release.reason], ['released', 'scope_exhausted', 'scope_exhausted']);
+
+  // The deal's non-party summary: no active cover, and the ended guarantee on record with what its backer paid and got back.
+  const ended = {guarantee_id: g.id, backer: who(G), cap: 20, state: 'released', release_reason: 'scope_exhausted', honored: 20, subrogated_to_backer: 20};
+  const s = ok(await w.get(`/deals/${D}`, {who: S}));
+  assert.deepEqual([s.visibility, s.portable_guarantees, s.ended_portable_guarantees], ['non_party_summary', [], [ended]]);
+  assert.ok(s.summary.includes(`No active portable guarantee names this deal (1 ended portable guarantee named it: ${g.id}; see ended_portable_guarantees and GET /guarantees/{guarantee_id}).`), s.summary);
+  assert.deepEqual(ok(await w.get(`/deals/${D}`, {token: S.tokens.owner})), s, 'the owner token sees the same');
+  assertNoPrivate(s, 'deal summary');
+  assert.equal(JSON.stringify(s).includes(BACKER_NOTE), false, 'no note text');
+  // Its own non-party summary agrees with that entry.
+  const gs = ok(await w.get(`/guarantees/${g.id}`, {who: S}));
+  const {guarantee_id, backer, cap, state, release_reason, honored, subrogated_to_backer} = gs;
+  assert.equal(gs.visibility, 'non_party_summary');
+  assert.deepEqual({guarantee_id, backer, cap, state, release_reason, honored, subrogated_to_backer}, ended);
+  assert.match(gs.what_this_means, /ended \(released\): its backer honored 20 PC of its 20 PC cap \(20 PC subrogated onto e-issuer's note to e-backer\), leaving 0 PC remaining cap/);
+  checkPortableSummary(gs);
+  // Every party: why it ended (release_reason, and release.reason by its signature) and what was honored (status_note).
+  for (const [p, role] of [[G, 'backer'], [A, 'issuer'], [B, 'creditor']]) {
+    const v = ok(await w.get(`/guarantees/${g.id}`, {who: p}));
+    assert.deepEqual([v.your_role, v.state, v.release_reason, v.release, v.honored, v.subrogated_to_backer],
+      [role, 'released', 'scope_exhausted', {at: g.release.at, signature: g.release.signature, reason: 'scope_exhausted'}, 20, 20], role);
+    assert.equal(v.status_note, 'This guarantee has ended (released: scope_exhausted) with 20 PC honored of its 20 PC cap.', role);
+    assert.ok(ok(await w.get('/guarantees', {who: p})).some(x => x.guarantee_id === g.id && x.release_reason === 'scope_exhausted'), `${role}: the list too`);
+  }
+
+  // A later portable guarantee of the deal is active: it is listed as active, the ended one stays, and the summary names both.
+  const g2 = await w.portable(G2, A, B, D, 10);
+  const offered = await w.offerG(G2, A, B, 5, w.portableTerms(D));                 // never accepted: never named
+  await w.pilot.guarantees.withdraw(G2, offered.id, {terms_hash: offered.terms_hash, signature: signStmt(G2, guaranteeStatements.withdraw(offered.terms_hash))});
+  const both = ok(await w.get(`/deals/${D}`, {who: S}));
+  assert.deepEqual([both.portable_guarantees.map(x => [x.guarantee_id, x.state]), both.ended_portable_guarantees], [[[g2.id, 'active']], [ended]]);
+  assert.ok(both.summary.includes(`1 active portable guarantee names this deal (portable_guarantees): such cover goes with units of the note that move by transfer; GET /guarantees/{guarantee_id} shows its terms and whether it covers you. 1 ended portable guarantee also named it: ${g.id} (ended_portable_guarantees).`), both.summary);
+
+  // B gives that one up unused: released with no reason, so no release_reason anywhere, and two ended guarantees named it.
+  await w.pilot.guarantees.release(B, g2.id, {terms_hash: g2.terms_hash, signature: signStmt(B, guaranteeStatements.release(g2.terms_hash))});
+  const two = ok(await w.get(`/deals/${D}`, {who: S}));
+  assert.deepEqual([two.portable_guarantees, two.ended_portable_guarantees],
+    [[], [ended, {guarantee_id: g2.id, backer: who(G2), cap: 10, state: 'released', honored: 0, subrogated_to_backer: 0}]]);
+  assert.ok(two.summary.includes('No active portable guarantee names this deal (2 ended portable guarantees named it; see ended_portable_guarantees and GET /guarantees/{guarantee_id}).'), two.summary);
+  const v2 = ok(await w.get(`/guarantees/${g2.id}`, {who: B}));
+  assert.deepEqual([v2.state, 'release_reason' in v2, Object.keys(v2.release).sort()], ['released', false, ['at', 'signature']]);
+  assert.equal(v2.status_note, 'This guarantee has ended unused (released) with 0 PC honored of its 10 PC cap.');
+  assert.equal('release_reason' in ok(await w.get(`/guarantees/${g2.id}`, {who: S})), false);
+});
+
+test('M-120 in mode sandbox: an ended portable guarantee is named on its deal\'s summary only while its backer is in the sandbox, as an active one is', async () => {
+  const w = makeWorld({circulation: 'sandbox'});
+  const [A, B, G, S] = ['s-issuer', 's-holder', 's-backer', 's-stranger'].map(w.person);
+  const sandbox = w.pilot.sandboxIds;
+  for (const p of [A, B, G, S]) sandbox.add(p.id);                         // in the sandbox, as its agents are
+  const D = await w.issue(A, B, 20);
+  const g = await w.portable(G, A, B, D, 10);
+  const named = async () => { const s = ok(await w.get(`/deals/${D}`, {who: S})); return [s.portable_guarantees.map(x => x.guarantee_id), s.ended_portable_guarantees, s.summary]; };
+  assert.deepEqual((await named()).slice(0, 2), [[g.id], undefined]);
+  sandbox.delete(G.id);
+  assert.deepEqual((await named()).slice(0, 2), [[], undefined], 'a backer outside the sandbox: not shown while active');
+  sandbox.add(G.id);
+  await w.pilot.guarantees.release(B, g.id, {terms_hash: g.terms_hash, signature: signStmt(B, guaranteeStatements.release(g.terms_hash))});
+  const [active, ended, summary] = await named();
+  assert.deepEqual([active, ended], [[], [{guarantee_id: g.id, backer: {id: G.id, handle: G.handle}, cap: 10, state: 'released', honored: 0, subrogated_to_backer: 0}]]);
+  assert.ok(summary.includes(`No active portable guarantee names this deal (1 ended portable guarantee named it: ${g.id};`), summary);
+  sandbox.delete(G.id);
+  const [, gone, words] = await named();
+  assert.equal(gone, undefined, 'nor once ended');
+  assert.ok(words.includes('No active portable guarantee names this deal. '), words);
+  assert.equal(words.includes(g.id), false);
 });
 
 test('#262(b): the local skill\'s words on a revoked key are what the server does', async () => {

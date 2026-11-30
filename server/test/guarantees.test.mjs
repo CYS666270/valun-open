@@ -189,6 +189,9 @@ test('repaid: nothing can be called, the creditor releases the guarantee, and th
   await rejects(call(w, g, 1), 'exceeds_callable');                                 // no claim after repayment
   const r = await w.book.release(C, g.guarantee_id, {terms_hash: g.terms_hash, signature: await signText(C, guaranteeStatements.release(g.terms_hash))});
   assert.equal(r.state, 'released');
+  // M-120: released by its creditor, for no reason: no release_reason, the release as before, and it ended unused.
+  assert.deepEqual(['release_reason' in r, Object.keys(r.release).sort(), r.status_note],
+    [false, ['at', 'signature'], 'This guarantee has ended unused (released) with 0 PC honored of its 5 PC cap.']);
   assert.equal(pilot.exposure(B, await pilot.ledger(), {asRole: 'payer'}).guaranteed, undefined, 'released: nothing left for the backer');
   const ev = (await pilot.publicPosition(B)).evidence.backing;
   assert.deepEqual([ev.given.accepted, ev.given.called.count, ev.given.ended_uncalled], [1, 0, 1]);
@@ -256,11 +259,13 @@ test('a call lapses when the issuer repays before it is honored; the creditor ca
   clock.t += 2 * HOUR;                                         // past honor_by (1 hour) and past expires_at (2 hours)
   v = await book.viewFor(C, g.guarantee_id);
   assert.deepEqual([v.state, v.calls[1].overdue, v.calls[1].honorable_now], ['expired', true, true]);
+  // M-120: ended, and the open call (the lapsed one claims nothing) is still to be honored.
+  assert.equal(v.status_note, 'This guarantee has ended (expired) with 0 PC honored of its 10 PC cap; 4 PC called on it is still to be honored.');
   assert.deepEqual((await pilot.publicPosition(B)).evidence.backing.given.overdue, {count: 1, PC: 4});
   await rejects(call(w, g, 1), 'not_active');
   // Honored late (the call survives the expiry): the record says late.
   const h = await honor(w, g, id2);
-  assert.deepEqual([h.calls[1].state, h.calls[1].late], ['honored', true]);
+  assert.deepEqual([h.calls[1].state, h.calls[1].late, h.status_note], ['honored', true, 'This guarantee has ended (expired) with 4 PC honored of its 10 PC cap.']);
   assert.equal((await pilot.publicPosition(B)).evidence.backing.given.honored_late, 1);
 });
 
