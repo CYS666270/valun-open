@@ -4381,6 +4381,31 @@ export class Pilot {
       means: `${amt(c.frozen)} of ${A.handle}'s note held by ${B.handle} is frozen (${c.freeze}). ${holds.join(' ')} ${B.handle} can spend ${amt(c.spendable)} of ${A.handle}'s note now, less than the ${amt(price)} this deal moves: this payment cannot move, whatever the payee consents to, until that changes.`};
   }
 
+  // M-125 (Muse QUEUE 457): what the consent role behind movability.why_not payment_not_accepted:creditor_consent (the
+  // payee's) or :issuer_consent (the payment issuer's) means for deal d, in words for p (its payer or payee): this server
+  // counts that role for no client of theirs (consentCapable: a client declares the roles it signs in its X-Valun-Features
+  // header, for CONSENT_ROLE_MS; an empty list withdraws them at once), what that stops, and how the client declares it.
+  // The accept route asks for the issuer's role (checkPaymentIssuerNovatable), so terms still open cannot be agreed
+  // without it; the payee's is asked for only when the payer pays. Null for any other why_not.
+  consentRoleMeans(d, p, why) {
+    const role = {'payment_not_accepted:creditor_consent': 'creditor', 'payment_not_accepted:issuer_consent': 'issuer'}[why];
+    const A = role ? this.s.participants[this.current(d).terms.payment_issuer?.id] : null;
+    if (!A) return null;
+    const B = this.s.participants[d.payer], C = this.s.participants[d.payee], open = d.status === 'open';
+    const counted = `(a client declares the consents it signs in its X-Valun-Features header; a declaration counts for ${CONSENT_ROLE_MS / 864e5} days)`;
+    const runs = 'in a client that signs consents (valun mcp, valun clearing watch or valun call valun_inbox)';
+    const payee = p.id === C.id ? 'you' : C.handle;
+    if (role === 'issuer') {
+      return `This server counts no consent role issuer for ${A.handle}'s client ${counted}, so its note cannot move to ${payee} now (${why})`
+        + `${open ? ', and these terms cannot be agreed until it does' : ''}: ${A.handle}'s owner turns consents.as_issuer on (valun config consents.as_issuer on) ${runs}.`;
+    }
+    const mine = p.id === C.id;
+    return `This server counts no consent role creditor for ${mine ? 'your' : `${C.handle}'s`} client ${counted}, so a payment by transfer of ${A.handle}'s note to ${payee} is refused now (${why}).`
+      + `${open ? ' Agreeing to these terms is not refused for it.' : ''} `
+      + (mine ? `${B.handle} can pay you once your client declares the role: consents.as_new_creditor on (valun config consents.as_new_creditor on) ${runs}.`
+        : `You can pay ${C.handle} once its client declares the role (consents.as_new_creditor on, in a client that signs consents).`);
+  }
+
   // Fix inbox #230 (M-088) and #216: when the active-key pair (A.pubkey > B.pubkey) holds less than `requiredAmount`, check
   // whether B holds A's notes under a revoked/historical key of A or B. If so, raise 409 frozen_key naming the participant
   // and key rotation instead of falsely claiming "you hold less than ...".
@@ -6290,6 +6315,21 @@ export class Pilot {
         v.payment_issuer = {...v.payment_issuer, note_freeze: freeze};
         v.warnings = [...(v.warnings ?? []), freeze.means];
         if (v.next_actions.includes('accept')) v.next_actions = v.next_actions.filter(a => a !== 'accept');
+      }
+      // M-125 (Muse QUEUE 457): the routes decide. The accept route refuses terms whose payment issuer cannot pass its
+      // note to the payee now (checkPaymentIssuerNovatable: the issuer's key, mandate and consent role issuer, the
+      // sandbox's scope), so they are not offered for acceptance. It does not ask for the payee's consent role creditor:
+      // the payment does, when the payer pays (receivingTransferCheck), so accept stays offered for that.
+      if (v.next_actions.includes('accept')) {
+        try { this.checkPaymentIssuerNovatable(this.current(d).terms, this.s.participants[d.payee]); }
+        catch (e) { if (!(e instanceof PilotError)) throw e; v.next_actions = v.next_actions.filter(a => a !== 'accept'); }
+      }
+      // A consent role this server counts for no client of the payee or the issuer, whose it is and how it is given: in
+      // movability.means, and in warnings (released clients' valun_evaluate_offer passes them on, full and brief).
+      const consent = this.consentRoleMeans(d, p, v.movability.why_not);
+      if (consent) {
+        v.movability = {...v.movability, means: consent};
+        v.warnings = [...(v.warnings ?? []), consent];
       }
       // #231: while the payer offers this payment, the origin lots it would move and their receipts.
       const pointer = receiptPointer(this, {holderId: d.payer, payeeId: d.payee, issuerId: v.payment_issuer.id, dealId: d.id});
