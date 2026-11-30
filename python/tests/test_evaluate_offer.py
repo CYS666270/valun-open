@@ -880,6 +880,8 @@ class Cli(Case):
         code, brief_out = self.run_cli(['evaluate-offer', '--brief', D2], Store(PAYEE, approvals='ask'))
         brief_pkt = json.loads(brief_out)
         self.assertEqual((code, brief_pkt['brief'], brief_pkt['cryptographic_proof']['verified_offline']), (0, True, True))
+        self.assertEqual(brief_pkt['accounting']['cover_sources'][0]['units'], q.PORTABLE_CAP)
+        self.assertNotIn('covered_for_you', brief_pkt['accounting']['cover_sources'][0])
         self.assertLessEqual(len(json.dumps(brief_pkt)), int(len(json.dumps(json.loads(out))) * 0.45))
         routes = w.payee_routes()
         routes[f'GET /pilot/v1/deals/{D2}']['body']['current']['signature'] = '02' + 'ab' * 64

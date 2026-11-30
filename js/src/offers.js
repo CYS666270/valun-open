@@ -919,12 +919,10 @@ class Offer {
   async portableViewMatches(view, origin, issuerPubkey) {
     if (!isDict(g_(view, 'terms')) || !(await this.checks.guarantee(view)).verified) return false;
     const t = view.terms;
-    const summary = d_(this.origins.get(origin));
-    const creditor = g_(d_(g_(t, 'creditor')), 'id');
-    const payee = d_(g_(summary, 'payee'));
+    const ids = new Set(['backer', 'issuer', 'creditor'].map(k => g_(d_(g_(t, k)), 'id')).filter(Boolean));
     return g_(t, 'scope') === 'current_holder_of_deal' && g_(t, 'origin_deal_id') === origin
       && g_(d_(g_(t, 'issuer')), 'id') === this.issuerId && g_(d_(g_(t, 'issuer')), 'pubkey') === issuerPubkey
-      && creditor === (Object.hasOwn(payee, 'id') ? payee.id : creditor);
+      && ids.size === 3;
   }
 
   async countCover() {
@@ -1529,7 +1527,7 @@ export function briefEvaluation(out) {
   const accounting = {
     ...acHead,
     cover_sources: l_(g_(ac, 'cover_sources')).filter(isDict).map(s => ({guarantee_id: g_(s, 'guarantee_id'), kind: g_(s, 'kind'),
-      backer: g_(s, 'backer'), backing_level: g_(s, 'backing_level'), covered_for_you: g_(s, 'covered_for_you')})),
+      backer: g_(s, 'backer'), backing_level: g_(s, 'backing_level'), units: g_(s, 'units')})),
     ...(notCounted.length ? {cover_not_counted: notCounted.map(s => ({guarantee_id: g_(s, 'guarantee_id'), reason: g_(s, 'reason')}))} : {}),
     loop_fit: loop, ergo_reserves: reserves, mandate_fit: fit, decision_options: decisionOptions,
   };

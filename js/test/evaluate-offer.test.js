@@ -105,6 +105,8 @@ test('one call makes every read of the manual QUEUE 388 path and gives what they
   assert.deepEqual(wb.fetch.calls.map(c => c.key), keys, 'same reads in brief mode');
   assert.equal(brief.brief, true);
   assert.equal(brief.cryptographic_proof.verified_offline, true);
+  assert.equal(brief.accounting.cover_sources[0].units, out.accounting.cover_sources[0].units);
+  assert.equal('covered_for_you' in brief.accounting.cover_sources[0], false);
   assert.deepEqual(brief.accounting.decision_options.accept.args, out.accounting.decision_options.accept.args);
   assert.ok(JSON.stringify(brief).length <= Math.floor(JSON.stringify(out).length * 0.45),
     `${JSON.stringify(brief).length} vs ${JSON.stringify(out).length}`);

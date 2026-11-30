@@ -24,6 +24,7 @@ GUARANTEE_TOOLS = ['valun_guarantees', 'valun_offer_guarantee', 'valun_respond_g
 CARD_TOOLS = ['valun_check_payer']
 # The one-call reads, after it: what to answer about an offer, and which note to offer (both read only).
 ONE_CALL_TOOLS = ['valun_evaluate_offer', 'valun_match_payment']
+MANDATE_TOOLS = ['valun_mandate']
 
 FAKE = textwrap.dedent('''
     import sys

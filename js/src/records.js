@@ -621,7 +621,10 @@ class Receipt {
     } else {
       const keys = [issuer.pubkey, ...(agreement ? [agreement.payer.pubkey] : [])];
       if (guaranteed.id !== issuer.id || !keys.includes(guaranteed.pubkey)) problems.push('it guarantees another issuer');
-      if (agreement && creditor.id !== agreement.payee.id) problems.push(this.isHonor ? "its creditor is not the call's caller" : "its creditor is not the deal's payee");
+      if (agreement && creditor.id !== agreement.payee.id) {
+        if (this.isHonor) problems.push("its creditor is not the call's caller");
+        else this.laterCreditor = true;
+      }
     }
     if (capAmount === null || field(cap, 'unit') !== sl.unit) problems.push("the cap is not a positive amount of the slice's unit");
     else if (covered !== null && covered > Math.min(sl.amount, capAmount)) problems.push('covered_units exceeds the slice or the cap');
@@ -776,6 +779,7 @@ class Receipt {
     this.issuer = issuer;
     this.holder = holder;
     this.isHonor = called;
+    this.laterCreditor = false;
     this.slice = called ? {lot_id: sl.lot_id, origin_deal_id: null, origin_call_id: sl.origin_call_id, amount, unit}
       : {lot_id: sl.lot_id, origin_deal_id: sl.origin_deal_id, amount, unit};
     const origin = field(receipt, 'origin'), backing = field(receipt, 'backing'), attestation = field(receipt, 'server_attestation');
@@ -803,6 +807,11 @@ class Receipt {
     if (Object.hasOwn(PORTABLE_BACKING, kind)) {
       limits.push("covered_units is the server's FIFO allocation, not signed by the backer; calls, releases and "
         + "other holders' cover are not shown.");
+      if (this.laterCreditor) {
+        limits.push("The guarantee names a later holder as creditor (not the origin deal's payee): that it held "
+          + "unpaid units of this deal's note when the guarantee took effect is the server's lot-ledger "
+          + "record, not proven by a signature in this receipt.");
+      }
     }
     if (this.surety && this.surety.backing_level === 'shared_reserve') {
       limits.push(`The signatures cover a shared reserve reference (box ${this.surety.collateral_ref.box_id}), `

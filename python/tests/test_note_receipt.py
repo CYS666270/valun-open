@@ -158,6 +158,29 @@ class Hostile(unittest.TestCase):
         out = json.dumps(records.verify_note_receipt(r, now_ms=NOW))
         self.assertNotIn('IGNORE', out)
 
+    def test_m136_post_circulation_portable_guarantee_naming_later_holder_verifies(self):
+        backer_sk = vb.generate_secret()
+        backer_pk = vb.public_key(backer_sk).hex()
+        later_sk = vb.generate_secret()
+        later_pk = vb.public_key(later_sk).hex()
+        r = copy.deepcopy(RECEIPTS['creditor_portable'])
+        later = {'id': 'vp_7358c5a19d06', 'pubkey': later_pk}
+        r['holder'] = {'id': later['id'], 'handle': 'later-holder', 'pubkey': later_pk}
+        r['server_attestation']['holder_is_original_creditor'] = False
+        gterms = copy.deepcopy(r['backing']['terms'])
+        gterms['backer'] = {'id': 'vp_bc97a28d343c', 'pubkey': backer_pk}
+        gterms['creditor'] = later
+        gh = vc.terms_hash(gterms)
+        r['backing'].update(
+            terms=gterms, terms_hash=gh,
+            offer_signature=vb.sign(vc.statement('guarantee-offer', gh).encode('utf-8'), backer_sk).hex(),
+            accept_signature=vb.sign(vc.statement('guarantee-accept', gh).encode('utf-8'), later_sk).hex(),
+        )
+        v = records.verify_note_receipt(r, now_ms=NOW)
+        self.assertEqual((v['valid'], v['status'], v['instrument_verified'], v['errors']),
+                         (True, 'verified', True, []))
+        self.assertTrue(any('later holder as creditor' in x for x in v['limitations']))
+
     def test_a_forgery_under_other_keys_is_consistent_so_the_caller_must_check_the_keys(self):
         # Every signature can be real and the receipt still be made up: offline verification proves what keys signed, never
         # that a key is the participant's. valun_deal therefore checks the issuer's key against the offered terms.

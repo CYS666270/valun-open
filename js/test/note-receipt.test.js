@@ -151,3 +151,24 @@ test('a self-consistent forgery under other keys verifies: the caller must check
   assert.equal(out.status, 'verified', out.errors.join(' | '));
   assert.ok(out.limitations.some(l => l.includes('compare the keys with ones you trust')));
 });
+
+test('M-136: post-circulation portable guarantee naming a later holder as creditor verifies offline with limitation note', () => {
+  const backerSk = basis.generateSecret(), backerPk = bytesToHex(basis.publicKey(backerSk));
+  const laterSk = basis.generateSecret(), laterPk = bytesToHex(basis.publicKey(laterSk));
+  const r = clone(RECEIPTS.creditor_portable);
+  const later = {id: 'vp_7358c5a19d06', pubkey: laterPk};
+  r.holder = {id: later.id, handle: 'later-holder', pubkey: laterPk};
+  r.server_attestation.holder_is_original_creditor = false;
+  const gterms = clone(r.backing.terms);
+  gterms.backer = {id: 'vp_bc97a28d343c', pubkey: backerPk};
+  gterms.creditor = later;
+  const gh = termsHash(gterms);
+  Object.assign(r.backing, {
+    terms: gterms, terms_hash: gh,
+    offer_signature: bytesToHex(basis.sign(utf8(statement('guarantee-offer', gh)), backerSk)),
+    accept_signature: bytesToHex(basis.sign(utf8(statement('guarantee-accept', gh)), laterSk)),
+  });
+  const v = verifyNoteReceipt(r, {nowMs: NOW});
+  assert.deepEqual([v.valid, v.status, v.instrument_verified, v.errors], [true, 'verified', true, []]);
+  assert.ok(v.limitations.some(l => l.includes('later holder as creditor')));
+});
