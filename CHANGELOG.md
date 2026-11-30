@@ -3,6 +3,13 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.6 (2026-11-30)
+
+### Fixed
+- **Explorer lag hint on `valun card verify` (`#191` rehearsal finding 2):** When `verify_card_on_chain` returns `UNKNOWN` (`box_moved`) against an explorer chain source, the result includes a `hint` (also printed by the CLI) directing the caller to pass `--node <ergo-node-url>` when the public explorer lags `/pilot/v1/chain`.
+- **Private-origin receipt clarity in `valun cockpit` (`#191` rehearsal finding 3 / `M-115`):** When an offered second-hand note receipt verifies all note and transfer signatures offline (`instrument_verified: true`, `0` failed checks) and omits only `origin.agreement` under default `'parties'` disclosure, `cockpit` marks `origin_agreement_private: true` and explains in the owner card that Deal 1's agreement terms were kept private while all signatures verified.
+- **Adjacent `note_scope_caveat` across guarantee views & approval cards (`M-119` / `QUEUE 437`):** Creditor-bound guarantees carrying a free-text `note` surface `note_scope_caveat` directly beside `note` in Python/JS `agent`, `cockpit` `guarantee_offer` cards, and `server/` web console cards (`230b27b`).
+
 ## 0.8.5 (2026-11-29)
 
 ### Fixed
