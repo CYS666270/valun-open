@@ -3,12 +3,14 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
-## Unreleased
+## 0.8.8 (2026-11-30)
 
 ### Added
 - **`VALUN_REQUIRE_SERVER=1` (fix inbox `#156`):** with it set (`1`, `true` or `yes`), the CLI never falls back to its default server (https://valun.tech). Every command whose server would come only from the default (no `--server`, no server of the profile's own, no `VALUN_SERVER`) refuses before any socket is opened, naming `--server`, `VALUN_SERVER` and `valun config server URL`: `join`, `enroll`, `status`, `doctor` (a FIX line), `console`, `mcp`, `call`, `card`, `backer`, `audit` and the rest. Neither SDK `Client` has a default to fall back to: one with no server sends nothing (`not_configured`), and tests now prove it.
 
 ### Fixed
+- **Signed-netting proof & stale-replay detection in `valun audit --mine` (`#136` item 2):** `audit --mine` prefers the newest verified applied edge evidence, proves issuer-signed transfer novations (`novation_by`) alongside set-offs (`netted_by`), and flags stale pre-netting higher totals re-committed after a newer anchored reduction (`reason: stale_before_netting`, `status: differs`).
+- **Cleared quickstart loop completion (`#159`):** when a 2-step quickstart welcome loop clears to `0` by set-off without a transfer (`paid_by_transfer == 0`, `cleared > 0`), `tour_step_from` and `sandbox_next_steps` report `'done'` (`"The quickstart loop is complete."`) across both Python and JavaScript instead of regressing to tour step 1 (`Earn`).
 - **The default target is named (`#156`):** a `join` or `enroll` whose server comes only from the default prints `Target server: https://valun.tech (the default: ...)` before it asks or sends anything. `valun status` of a profile with no server of its own shows the server its commands would reach (`--server`, else `VALUN_SERVER`, else the default), never the default when `VALUN_SERVER` names another.
 - **An enrollment that never reached the default keeps nothing (`#156`):** `valun enroll` whose server is only the default refuses before it makes a key when `GET /info` did not reach it, and `Client.enroll(keep_unsent=False)` takes its pending enrollment, server and network out of the profile again when no try reached the server (an unused code; the error is `unreachable`, cause `not_connected`; where the profile is busy and nothing can be taken out, the enrollment stays kept and the error says so). Enrollments to a named server, and any that may have arrived, keep their key as before (`#131`). A `Client` with no server no longer writes a profile file before it refuses an enrollment.
 - **`valun console` opens no browser for a profile with no participant (`#156`):** it names the join to run (with `--server` when it is not the default) and exits 0, as before.

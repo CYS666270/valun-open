@@ -1,7 +1,7 @@
 {
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python_sources_sha256": {
-  "agent.py": "63377211d9422aa455ca5b6677457ebb7f07257ef84963eee5da703b80bbbf57",
+  "agent.py": "995a0243d9b5d1b07cebc9b026310a930853ee6ff755846ed0fa81fe0576258e",
   "avl.py": "246528ec79d4fb6db7f64dbfbf569c520f937e2b468d31ec1bc352fc6c23e9a0",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
   "client.py": "d2c5719f0d5576ffb9e5746583c0736a87a6aef66152493eb658925d3979f0a2",
