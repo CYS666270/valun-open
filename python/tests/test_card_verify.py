@@ -71,6 +71,34 @@ def packet():
     return card
 
 
+def hashed_commitment(card):
+    """Independently assemble the public commitment formula, including its projected state."""
+    commitment = card['card_commitment']
+    content = {'protocol': 'valun-card-commitment/1', 'card': 1, 'network': card['network'], 'unit': card['unit'],
+               'agent_id': card['agent']['id'], 'card_hash': hashed_card(card), 'mandate': card['mandate'],
+               'room': commitment['room'], 'backing': commitment['backing']}
+    return hashlib.sha256(json.dumps(content, sort_keys=True, ensure_ascii=False,
+                                     separators=(',', ':')).encode('utf-8')).hexdigest()
+
+
+def committed_packet():
+    card = packet()
+    card['backing'] = {'active': 1, 'total_cap': 10, 'remaining': 3, 'public': [
+        {'guarantee_id': 'vg_0123456789abcdef', 'backer': {'id': 'vp_b0b0b0b0b0b0', 'handle': 'bob'},
+         'cap': 10, 'remaining': 3, 'expires_at': '2026-12-31T00:00:00.000Z'},
+    ]}
+    card['card_commitment'] = {
+        'protocol': 'valun-card-commitment/1', 'covers': ['mandate', 'room', 'backing'],
+        'card_hash': hashed_card(card), 'room': {'outstanding': 9, 'room_left': 31},
+        'backing': {'active': 1, 'total_cap': 10, 'remaining': 3, 'public_guarantees': [
+            {'guarantee_id': 'vg_0123456789abcdef', 'backer_id': 'vp_b0b0b0b0b0b0', 'cap': 10,
+             'remaining': 3, 'expires_at': '2026-12-31T00:00:00.000Z'},
+        ]},
+    }
+    card['card_commitment']['state_hash'] = hashed_commitment(card)
+    return card
+
+
 def source_box(card=None, box_id=BOX):
     card = packet() if card is None else card
     return {'boxId': box_id, 'transactionId': TX, 'creationHeight': HEIGHT,
@@ -167,6 +195,241 @@ class PacketVerification(unittest.TestCase):
         self.assertEqual([edge['total'] for edge in result['edges']], ['12', '7', '0', '0'])
         self.assertEqual(result['edge_coverage'], 'server_supplied_only')
         self.assertEqual(result['does_not_prove'], DOES_NOT_PROVE)
+        self.assertIs(result['commitment_verified'], False)
+
+    def test_card_version_is_exactly_integer_one(self):
+        for version in (0, 2, -1, True, False, 1.0, '1', None):
+            card = packet()
+            card['card'] = version
+            card['card_hash'] = hashed_card(card)
+            with self.subTest(version=version, type=type(version).__name__):
+                self.assert_invalid(card)
+
+    def test_edge_direction_must_match_the_agent_keys(self):
+        for index in range(len(packet()['anchor_proof']['edges'])):
+            for direction in (None, '', 'unknown', True, 'owes', 'holds'):
+                card = packet()
+                edge = card['anchor_proof']['edges'][index]
+                if direction == edge['direction']:
+                    continue
+                edge['direction'] = direction
+                with self.subTest(edge=index, direction=direction):
+                    result = self.assert_invalid(card)
+                    self.assertEqual((result['code'], result['reason']),
+                                     ('edge_direction_invalid', 'edge_direction_invalid'))
+            card = packet()
+            del card['anchor_proof']['edges'][index]['direction']
+            result = self.assert_invalid(card)
+            self.assertEqual((result['code'], result['reason']),
+                             ('edge_direction_invalid', 'edge_direction_invalid'))
+
+    def test_an_edge_between_two_agent_keys_is_only_owes(self):
+        card = packet()
+        card['anchor_proof']['edges'] = card['anchor_proof']['edges'][:1]
+        card['anchor_proof']['agent_pubkeys'].append(B)
+        self.assertIs(card_verify.verify_card_packet(card)['valid'], True)
+        card['anchor_proof']['edges'][0]['direction'] = 'holds'
+        result = self.assert_invalid(card)
+        self.assertEqual((result['code'], result['reason']),
+                         ('edge_direction_invalid', 'edge_direction_invalid'))
+
+    def test_edge_direction_rejects_non_json_equality_impersonation(self):
+        class AlwaysEqual:
+            def __eq__(self, _other):
+                return True
+
+        card = packet()
+        card['anchor_proof']['edges'][0]['direction'] = AlwaysEqual()
+        result = self.assert_invalid(card)
+        self.assertEqual((result['code'], result['reason']),
+                         ('edge_direction_invalid', 'edge_direction_invalid'))
+
+    def assert_commitment_invalid(self, card):
+        result = self.assert_invalid(card)
+        self.assertEqual((result['code'], result['reason']),
+                         ('card_commitment_mismatch', 'card_commitment_mismatch'))
+        return result
+
+    def test_valid_commitment_verifies_the_public_projection(self):
+        card = committed_packet()
+        # Shared JS/Python vector; the non-ASCII mandate also checks canonical UTF-8 encoding.
+        self.assertEqual(card['card_hash'], 'c917286e470bc64ee7af07a4729a5f8a696230499ab5041e57159ea3a5a59b03')
+        self.assertEqual(card['card_commitment']['state_hash'],
+                         'a9267bd7eb8e3d22ed1ebb6b61dbffc32921008048a67f09a7f23b90dd9762c7')
+        result = card_verify.verify_card_packet(card)
+        self.assertIs(result['valid'], True, result)
+        self.assertIs(result['commitment_verified'], True)
+        self.assertEqual(result['does_not_prove'], DOES_NOT_PROVE)
+        # Display metadata is outside the projection; commitment metadata can be extended.
+        card['room']['as_of'] = '2026-11-29T12:00:00.000Z'
+        card['backing']['public'][0]['backer']['handle'] = 'new-handle'
+        card['card_commitment']['description'] = 'public state snapshot'
+        self.assertIs(card_verify.verify_card_packet(card)['valid'], True)
+
+    def test_commitment_binds_mandate_even_when_the_card_hash_is_refreshed(self):
+        for refresh_hash in (False, True):
+            card = committed_packet()
+            card['mandate']['per_deal'] += 1
+            if refresh_hash:
+                card['card_hash'] = hashed_card(card)
+            with self.subTest(refresh_hash=refresh_hash):
+                self.assert_commitment_invalid(card)
+
+    def test_commitment_binds_every_public_state_field(self):
+        changes = [
+            (('network',), 'another-network'), (('unit',), 'another-unit'), (('agent', 'id'), 'vp_121212121212'),
+            (('room', 'outstanding'), 10), (('room', 'room_left'), 30),
+            (('backing', 'active'), 2), (('backing', 'total_cap'), 11), (('backing', 'remaining'), 4),
+            (('backing', 'public', 0, 'guarantee_id'), 'vg_fedcba9876543210'),
+            (('backing', 'public', 0, 'backer', 'id'), 'vp_121212121212'),
+            (('backing', 'public', 0, 'cap'), 11), (('backing', 'public', 0, 'remaining'), 4),
+            (('backing', 'public', 0, 'expires_at'), '2027-01-01T00:00:00.000Z'),
+        ]
+        for path, value in changes:
+            card = committed_packet()
+            target = card
+            for key in path[:-1]:
+                target = target[key]
+            target[path[-1]] = value
+            with self.subTest(path=path):
+                self.assert_commitment_invalid(card)
+
+    def test_state_hash_binds_coherently_changed_card_and_commitment_fields(self):
+        changes = [
+            (('network',), None, 'another-network'), (('unit',), None, 'another-unit'),
+            (('agent', 'id'), None, 'vp_121212121212'), (('mandate', 'per_deal'), None, 31),
+            (('room', 'outstanding'), ('room', 'outstanding'), 10),
+            (('room', 'room_left'), ('room', 'room_left'), 30),
+            (('backing', 'active'), ('backing', 'active'), 2),
+            (('backing', 'total_cap'), ('backing', 'total_cap'), 11),
+            (('backing', 'remaining'), ('backing', 'remaining'), 4),
+            (('backing', 'public', 0, 'guarantee_id'),
+             ('backing', 'public_guarantees', 0, 'guarantee_id'), 'vg_fedcba9876543210'),
+            (('backing', 'public', 0, 'backer', 'id'),
+             ('backing', 'public_guarantees', 0, 'backer_id'), 'vp_121212121212'),
+            (('backing', 'public', 0, 'cap'), ('backing', 'public_guarantees', 0, 'cap'), 11),
+            (('backing', 'public', 0, 'remaining'), ('backing', 'public_guarantees', 0, 'remaining'), 4),
+            (('backing', 'public', 0, 'expires_at'),
+             ('backing', 'public_guarantees', 0, 'expires_at'), '2027-01-01T00:00:00.000Z'),
+        ]
+        for source_path, commitment_path, value in changes:
+            card = committed_packet()
+            for target, path in ((card, source_path), (card['card_commitment'], commitment_path)):
+                if path is None:
+                    continue
+                for key in path[:-1]:
+                    target = target[key]
+                target[path[-1]] = value
+            # Every projection and card hash now agrees; only recomputing state_hash detects the change.
+            card['card_hash'] = card['card_commitment']['card_hash'] = hashed_card(card)
+            with self.subTest(source_path=source_path):
+                self.assert_commitment_invalid(card)
+
+    def test_commitment_fields_and_hashes_cannot_be_tampered(self):
+        changes = [
+            (('protocol',), 'valun-card-commitment/2'), (('covers',), ['room', 'mandate', 'backing']),
+            (('covers',), ['mandate', 'room']), (('card_hash',), '00' * 32), (('state_hash',), '00' * 32),
+            (('room', 'outstanding'), 10), (('room', 'room_left'), 30),
+            (('backing', 'active'), 2), (('backing', 'total_cap'), 11), (('backing', 'remaining'), 4),
+            (('backing', 'public_guarantees', 0, 'guarantee_id'), 'vg_fedcba9876543210'),
+            (('backing', 'public_guarantees', 0, 'backer_id'), 'vp_121212121212'),
+            (('backing', 'public_guarantees', 0, 'cap'), 11),
+            (('backing', 'public_guarantees', 0, 'remaining'), 4),
+            (('backing', 'public_guarantees', 0, 'expires_at'), '2027-01-01T00:00:00.000Z'),
+        ]
+        for path, value in changes:
+            card = committed_packet()
+            target = card['card_commitment']
+            for key in path[:-1]:
+                target = target[key]
+            target[path[-1]] = value
+            with self.subTest(path=path, value=value):
+                self.assert_commitment_invalid(card)
+
+    def test_rehashing_a_changed_projection_does_not_hide_a_card_mismatch(self):
+        card = committed_packet()
+        card['card_commitment']['room']['room_left'] += 1
+        card['card_commitment']['state_hash'] = hashed_commitment(card)
+        self.assert_commitment_invalid(card)
+        card = committed_packet()
+        card['card_commitment']['backing']['public_guarantees'][0]['remaining'] += 1
+        card['card_commitment']['state_hash'] = hashed_commitment(card)
+        self.assert_commitment_invalid(card)
+
+    def test_projection_comparisons_distinguish_booleans_from_numbers(self):
+        for change_source in (False, True):
+            card = committed_packet()
+            target = card['backing'] if change_source else card['card_commitment']['backing']
+            target['active'] = True  # Python's ordinary dict equality would equate this with 1.
+            card['card_commitment']['state_hash'] = hashed_commitment(card)
+            with self.subTest(change_source=change_source):
+                self.assert_commitment_invalid(card)
+
+    def test_present_malformed_commitments_do_not_fall_back_to_legacy_verification(self):
+        for value in (None, False, 1, '', [], {}):
+            card = packet()
+            card['card_commitment'] = value
+            with self.subTest(commitment=value):
+                self.assert_commitment_invalid(card)
+        for key in ('protocol', 'covers', 'card_hash', 'state_hash', 'room', 'backing'):
+            card = committed_packet()
+            del card['card_commitment'][key]
+            with self.subTest(missing=key):
+                self.assert_commitment_invalid(card)
+
+    def test_commitment_identity_fields_require_actual_json_strings(self):
+        class AlwaysEqual:
+            def __eq__(self, _other):
+                return True
+
+        for field in ('protocol', 'card_hash', 'state_hash'):
+            card = committed_packet()
+            card['card_commitment'][field] = AlwaysEqual()
+            with self.subTest(field=field):
+                self.assert_commitment_invalid(card)
+        card = committed_packet()
+        card['card_commitment']['covers'] = [AlwaysEqual(), 'room', 'backing']
+        self.assert_commitment_invalid(card)
+        for field in ('card_hash', 'state_hash'):
+            for value in (None, True, 1, 'f' * 63, 'F' * 64, 'z' * 64):
+                card = committed_packet()
+                card['card_commitment'][field] = value
+                with self.subTest(field=field, value=value):
+                    self.assert_commitment_invalid(card)
+
+    def test_malformed_or_incomplete_projection_shapes_are_rejected(self):
+        paths = [
+            ('unit',), ('room',), ('room', 'outstanding'), ('room', 'room_left'), ('backing',),
+            ('backing', 'active'), ('backing', 'total_cap'), ('backing', 'remaining'), ('backing', 'public'),
+            ('backing', 'public', 0, 'guarantee_id'), ('backing', 'public', 0, 'backer'),
+            ('backing', 'public', 0, 'backer', 'id'), ('backing', 'public', 0, 'cap'),
+            ('backing', 'public', 0, 'remaining'), ('backing', 'public', 0, 'expires_at'),
+        ]
+        for path in paths:
+            card = committed_packet()
+            target = card
+            for key in path[:-1]:
+                target = target[key]
+            del target[path[-1]]
+            with self.subTest(missing=path):
+                self.assert_commitment_invalid(card)
+        for path, value in [
+            (('unit',), None), (('room',), []), (('backing',), []), (('backing', 'public'), {}),
+            (('backing', 'public', 0), None), (('backing', 'public', 0, 'backer'), []),
+            (('card_commitment', 'room'), []), (('card_commitment', 'backing'), []),
+            (('card_commitment', 'backing', 'public_guarantees'), {}),
+            (('card_commitment', 'backing', 'public_guarantees', 0), None),
+            (('card_commitment', 'room', 'extra'), 1), (('card_commitment', 'backing', 'extra'), 1),
+            (('card_commitment', 'backing', 'public_guarantees', 0, 'extra'), 1),
+            (('card_commitment', 'room', 'room_left'), object()),
+        ]:
+            card = committed_packet()
+            target = card
+            for key in path[:-1]:
+                target = target[key]
+            target[path[-1]] = value
+            with self.subTest(path=path, value=value):
+                self.assert_commitment_invalid(card)
 
     def test_canonical_card_hash_uses_version_network_agent_id_and_mandate(self):
         card = packet()
@@ -340,6 +603,23 @@ class ChainVerification(unittest.TestCase):
             with self.subTest(what=what):
                 self.assert_verdict(world, 'MISMATCH', 1)
                 self.assertEqual(world.source_reads, [])
+
+    def test_invalid_commitment_or_direction_is_a_mismatch_before_any_source_read(self):
+        for what in ('card_commitment_mismatch', 'edge_direction_invalid'):
+            card = committed_packet()
+            if what == 'card_commitment_mismatch':
+                card['card_commitment']['state_hash'] = '00' * 32
+            else:
+                card['anchor_proof']['edges'][0]['direction'] = 'holds'
+            world = World(card)
+            with self.subTest(what=what):
+                result = self.assert_verdict(world, 'MISMATCH', 1)
+                self.assertEqual((result['reason'], result['message']), (what, what))
+                self.assertEqual(world.source_reads, [])
+
+    def test_valid_commitment_is_reported_in_the_checked_packet(self):
+        result = self.assert_verdict(World(committed_packet()), 'MATCH', 0)
+        self.assertIs(result['packet']['commitment_verified'], True)
 
     def test_same_box_with_a_different_r5_is_a_mismatch(self):
         world = World()
