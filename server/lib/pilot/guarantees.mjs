@@ -1643,6 +1643,7 @@ export class GuaranteeBook {
       ...keyState, unit: P.unit,
       ...(warnings.length ? {warnings} : {}),
       cap: t.cap.amount, due_at: t.due_at, expires_at: t.expires_at, honor_within_hours: t.honor_within_hours, offer_expires_at: t.offer_expires_at, note: t.note,
+      ...(!portable && t.note ? {note_scope_caveat: `Free-text backer memo (signed as written); enforced scope is creditor-bound: covers ${who(g.issuer).handle}'s direct tracker debt to ${who(g.creditor).handle} (not a specific note) and does not follow transferred notes.`} : {}),
       covers: coversText, ...(t.covers === COVERS_DEALS ? {deals: t.deals, deals_unpaid: unpaid} : {}),
       ...(portable ? {
         origin_deal_id: t.origin_deal_id,

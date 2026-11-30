@@ -73,11 +73,21 @@ async function snapshot(pilot, me, other, asOf) {
       creditor_id: creditor?.id ?? null, creditor_pubkey: creditor?.pubkey ?? null, amount: raw}};
   const heldByEdge = new Map([...pilot.heldForBackersByEdge(a.id, b.id, ledger), ...pilot.heldForBackersByEdge(b.id, a.id, ledger)]);
   const saved = receiptsBetween(pilot, a.id, b.id);
+  const receiptedByYou = sum(saved.filter(r => r.receipt.issuer_id === me.id).map(r => r.receipt.amount));
+  const receiptedToYou = sum(saved.filter(r => r.receipt.issuer_id === other.id).map(r => r.receipt.amount));
+  const receipted = issuer ? issuer.id === me.id ? receiptedByYou : receiptedToYou : 0;
   const rowMap = new Map(rows.map(r => [edgeKey(r.issuer_pubkey, r.recipient_pubkey), r]));
+  // Opposite debt can overtake the unreceipted balance without reducing any
+  // receipted edge. Deducting only the current raw issuer's receipts would then
+  // hide a reversed claim or discard receipts entirely. Keep both directions
+  // visible and require reconciliation before acknowledging another payment.
+  const directionalReconciliation = receipted > raw
+    || (receiptedByYou > 0 && issuer?.id !== me.id)
+    || (receiptedToYou > 0 && issuer?.id !== other.id);
   // A later reduction does not establish which acknowledgment it retired. Keep
   // signed history intact, and never deduct an old receipt from newly issued debt
   // after an ambiguous reduction/reissue. Phase 1 has no receipt-retirement linkage.
-  const reconciliation = saved.some(r => r.allocations.some(x => {
+  const reconciliation = directionalReconciliation || saved.some(r => r.allocations.some(x => {
     const live = rowMap.get(x.edge);
     return !live || live.total < x.total || live.redeemed !== x.redeemed || live.timestamp < x.timestamp
       || reductions(pilot, x.edge) !== x.reductions
@@ -87,7 +97,6 @@ async function snapshot(pilot, me, other, asOf) {
   }));
   const receiptedByEdge = new Map();
   for (const r of saved) for (const x of r.allocations) receiptedByEdge.set(x.edge, sum([receiptedByEdge.get(x.edge) ?? 0, x.amount]));
-  const receipted = issuer ? sum(saved.filter(r => r.receipt.issuer_id === issuer.id).map(r => r.receipt.amount)) : 0;
   const held = issuer ? whole(pilot.heldForBackers(issuer.id, creditor.id)) : 0;
   const unreceipted = reconciliation && raw > 0 ? null : Math.max(0, raw - receipted);
   const capacity = issuer ? sum(rows.filter(r => r.issuer === issuer.id).map(r => Math.max(0, r.outstanding
@@ -110,8 +119,7 @@ async function snapshot(pilot, me, other, asOf) {
     settleable_residual: {direction: !issuer ? 'even' : issuer.id === me.id ? 'you_owe' : 'they_owe',
       issuer: issuer ? party(issuer) : null, creditor: creditor ? party(creditor) : null, amount: available},
     tracker_residual: raw, receipted_off_tracker: receipted, unreceipted_residual: unreceipted,
-    receipts_by_direction: {owed_by_you: sum(saved.filter(r => r.receipt.issuer_id === me.id).map(r => r.receipt.amount)),
-      owed_to_you: sum(saved.filter(r => r.receipt.issuer_id === other.id).map(r => r.receipt.amount))},
+    receipts_by_direction: {owed_by_you: receiptedByYou, owed_to_you: receiptedToYou},
     receipt_reconciliation_required: reconciliation, tracker_mutated: false, meaning: TAB_MEANING,
     ...(raw > 0 ? {how_to_retire_on_tracker: retirement(pilot)} : {}), statement, statement_hash: sha256(canonical(statement))};
   return {view, rows, heldByEdge, receiptedByEdge};
@@ -160,9 +168,9 @@ export function recordTabReceipt(pilot, me, body) {
     const other = counterparty(pilot, me, me.id === issuer.id ? creditor.id : issuer.id);
     const state = await snapshot(pilot, me, other, statement.as_of), v = state.view;
     if (canonical(v.statement) !== canonical(statement)) fail('stale_statement', 'the tab or enrolled keys changed; fetch a new statement', 409);
+    if (v.receipt_reconciliation_required) fail('receipt_reconciliation_required', 'tracker changes need reconciliation with earlier receipts before recording another', 409);
     if (v.statement.residual.issuer_id !== issuer.id || v.statement.residual.creditor_id !== creditor.id)
       fail('wrong_creditor', 'only the creditor of the tracker residual can acknowledge it', 403);
-    if (v.receipt_reconciliation_required) fail('receipt_reconciliation_required', 'tracker changes need reconciliation with earlier receipts before recording another', 409);
     if (r.amount > v.settleable_residual.amount) fail('exceeds_settleable_residual', 'amount exceeds the unheld, unreceipted residual');
     let left = r.amount;
     const allocations = [];

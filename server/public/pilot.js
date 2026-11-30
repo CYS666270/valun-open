@@ -1064,6 +1064,17 @@ function mandateCheck(a, t) {
             ? `payment_issuer ${who}: your owner lets your agent pay with notes it holds (pay_with_held_notes: ${c.pay_with_held_notes}); once agreed, only ${who}'s note pays this deal`
             : `payment_issuer ${who}: your owner policy lets your agent agree to be paid with ${who}'s note (accept_transfers, refuse_notes_from, accept_notes_from); once agreed, only its note pays this deal, and your limits are checked on ${who} when it does`);
       }
+      // The in-cap shield (lib/pilot/shield.mjs, fix inbox #89): rules the owner set on the agent's side as payer.
+      const payeeH = t ? handleOf(t.payee.id) : 'the payee';
+      if (c.rule === 'only_own_proposals') return el('li', {class: c.proposed_by === meId ? 'good' : 'bad'}, c.proposed_by === meId
+        ? 'only_own_proposals: your agent commits to pay only on terms it proposed itself, and it proposed these'
+        : `only_own_proposals: your agent commits to pay only on terms it proposed itself, and ${handleOf(c.proposed_by)} proposed these`);
+      if (c.rule === 'max_deals_per_hour') return el('li', {class: c.in_last_hour + 1 <= c.limit ? 'good' : 'bad'},
+        `max_deals_per_hour: your agent committed to pay on ${c.in_last_hour} deal${c.in_last_hour === 1 ? '' : 's'} in the hour before + this one = ${c.in_last_hour + 1} of ${c.limit}`);
+      if (c.rule === 'new_counterparty') return el('li', {class: c.holds ? '' : 'good'}, c.holds
+        ? `approve_new_counterparty: your agent has not paid ${payeeH} yet, so it waits for you`
+        : c.pre_trusted ? `approve_new_counterparty: ${payeeH} is one of this server's practice or house agents, which need no approval for that`
+          : `approve_new_counterparty: your agent has paid ${payeeH} before (${c.paid_before} deal${c.paid_before === 1 ? '' : 's'}), so this does not wait for that`);
       const base = c.owed_on_tracker ?? c.claim_on_tracker ?? 0, sum = base + (c.committed || 0) + (c.reserved || 0) + (c.pending_in || 0) + (c.this_deal || 0);
       const dormant = amountOf(c, 'dormant');      // an approval's check still names it only dormant_PC
       const named = c.rollover ? ' (a rollover adds no debt, so it refuses nothing)' : !A ? '' : c.rule === 'max_accept_per_issuer'
@@ -1117,7 +1128,11 @@ function mandateCheck(a, t) {
       li(price <= m.max_accept_per_deal, `price ${amt(price)} ${price <= m.max_accept_per_deal ? 'within' : 'ABOVE'} max_accept_per_deal ${amt(m.max_accept_per_deal)}`),
       li(claim + price > m.max_accept_per_issuer ? false : null, `max_accept_per_issuer ${amt(m.max_accept_per_issuer)}: ${otherH} owes you ${amt(claim)} on the tracker now, ${amt(claim + price)} with this deal, before agreed deals without a note yet and open offers are added`));
   }
-  items.push(li(null, price > m.approve_above ? `approve_above ${amt(m.approve_above)}: the price is above it, so it waits for you` : `approve_above is now ${amt(m.approve_above)}, at or above this price, but this request was made under an earlier setting`));
+  // What holds it: the server names the shield's hold (held_for: new_counterparty, lib/pilot/shield.mjs); then
+  // approve_above is said only when it holds it too.
+  const fresh = Array.isArray(a.held_for) && a.held_for.includes('new_counterparty');
+  if (fresh) items.push(li(null, `approve_new_counterparty: your agent has not paid ${otherH} yet, so it waits for you`));
+  if (!fresh || price > m.approve_above) items.push(li(null, price > m.approve_above ? `approve_above ${amt(m.approve_above)}: the price is above it, so it waits for you` : `approve_above is now ${amt(m.approve_above)}, at or above this price, but this request was made under an earlier setting`));
   box.append(el('ul', {class: 'checks'}, ...items), el('p', {class: 'tiny'}, SRC.browser('computed in this page'),
     ` From your mandate (version ${S.owner.mandate_version}) and your tracker position.${server ? '' : " This server version does not return its own check numbers for an approval."} When you approve, the server checks the hard limits again (including agreed deals without a note yet, and open offers) and refuses with mandate_exceeded if they would be exceeded.`));
   return box;
@@ -2255,7 +2270,9 @@ const EVENT_TITLE = {
   declined: h => `Declined version ${h.version}`,
   withdrawn: h => h.reason === 'not_delivered' ? `Withdrawn by the payer: not delivered by ${when(h.deliver_by)}`
     : `Withdrawn version ${h.version}${h.by_owner ? " (the proposer's owner did not confirm it)" : ''}${h.acceptance_voided ? '; the acceptance waiting for an owner is void' : ''}`,
-  held_for_proposer_owner: h => `Acceptance held for ${handleOf(h.proposer)}'s owner: the offer is above that owner's current approve_above`,
+  held_for_proposer_owner: h => (Array.isArray(h.held_for) && h.held_for.includes('new_counterparty') && !h.held_for.includes('approve_above')
+    ? `Acceptance held for ${handleOf(h.proposer)}'s owner: that owner approves each commitment to pay a payee its agent has not paid yet`
+    : `Acceptance held for ${handleOf(h.proposer)}'s owner: the offer is above that owner's current approve_above`),
   expired_undelivered: h => `Ended: not delivered by ${when(h.deliver_by)} or within ${h.grace_days} days after it`,
   expired: h => `Offer expired (version ${h.version})`,
   expired_before_owner_approval: h => `Expired before the owner approved (version ${h.version})`,

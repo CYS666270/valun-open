@@ -35,7 +35,7 @@ import {readBody, runNetworkPage} from './network-dom.mjs';
 const {createHandler} = await import('../lib/http.mjs');
 const {createPilotRoutes} = await import('../lib/pilot/http.mjs');
 const {Pilot, PilotStore, DEFAULT_MANDATE} = await import('../lib/pilot/core.mjs');
-const {CARD_PROOF_PROTOCOL, anchorProof, budgetCard, parseCardProof} = await import('../lib/pilot/card.mjs');
+const {CARD_PROOF_PROTOCOL, anchorProof, budgetCard, budgetCardProof, parseCardProof} = await import('../lib/pilot/card.mjs');
 const {verifyWorld, buildSpecimen} = await import('./fixtures/verify-world.mjs');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -337,6 +337,52 @@ test('proveKey and r5Hex refuse what is not a debt key or not a digest (AvlError
   }
 });
 
+test('proveKey refuses malformed traversal nodes and siblings with AvlError', () => {
+  const entry = {key: new Uint8Array(32).fill(0x77), value: u64(1n)}, query = '66'.repeat(32);
+  const malformed = [
+    ['empty root', t => ({...t, root: {}})],
+    ['array root', t => ({...t, root: []})],
+    ['missing leaf flag', t => { delete t.root.leaf; }],
+    ['non-boolean leaf flag', t => { t.root.leaf = 'false'; }],
+    ['missing node key', t => { delete t.root.key; }],
+    ['short node key', t => { t.root.key = new Uint8Array(31); }],
+    ['non-byte node key', t => { t.root.key = '77'.repeat(32); }],
+    ['invalid balance', t => { t.root.balance = 2; }],
+    ['non-number balance', t => { t.root.balance = '0'; }],
+    ['null path child', t => { t.root.left = null; }],
+    ['missing path child', t => { delete t.root.left; }],
+    ['null sibling', t => { t.root.right = null; }],
+    ['empty sibling', t => { t.root.right = {}; }],
+    ['missing sibling label', t => { delete t.root.right.label; }],
+    ['uncached sibling label', t => { t.root.right.label = null; }],
+    ['short sibling label', t => { t.root.right.label = new Uint8Array(31); }],
+    ['non-byte sibling label', t => { t.root.right.label = 'ab'.repeat(32); }],
+    ['missing leaf key', t => { delete t.root.left.key; }],
+    ['missing leaf next', t => { delete t.root.left.next; }],
+    ['short leaf next', t => { t.root.left.next = new Uint8Array(31); }],
+    ['missing leaf value', t => { delete t.root.left.value; }],
+    ['non-byte leaf value', t => { t.root.left.value = []; }],
+    ['leaf outside query bounds', t => { t.root.left.next = new Uint8Array(32).fill(0x55); }],
+  ];
+  for (const [name, change] of malformed) {
+    const tree = insertTree([entry]), changed = change(tree);
+    assert.throws(() => proveKey(changed ?? tree, query), e => e instanceof AvlError && e.code === 'invalid_field', name);
+  }
+});
+
+test('proveKey bounds traversal to 255 steps and refuses cyclic paths with AvlError', () => {
+  const entry = {key: new Uint8Array(32).fill(0x77), value: u64(1n)}, query = '66'.repeat(32);
+  const deep = insertTree([entry]);
+  let root = deep.root.left;
+  for (let i = 0; i < 256; i++) root = {...deep.root, left: root};
+  assert.throws(() => proveKey({...deep, root}, query), e => e instanceof AvlError && /255/.test(e.message));
+  for (const side of ['left', 'right']) {
+    const tree = insertTree([entry]);
+    tree.root[side] = tree.root;
+    assert.throws(() => proveKey(tree, side === 'left' ? query : '88'.repeat(32)), AvlError, `${side} cycle`);
+  }
+});
+
 test('the page\'s verifyKeyProof (public/verify.js) gives lib/avl.mjs\'s answer to every proof and tamper, word for word', () => {
   let compared = 0;
   for (const [c, p] of sampleProofs()) {
@@ -423,7 +469,7 @@ test('GET /card?proof=1 (or proof=true): the card as it was, and anchor_proof; a
   const call = await serve(pilot);
   const plain = await call(`/pilot/v1/participants/${amy.id}/card`);
   assert.equal(plain.status, 200);
-  assert.deepEqual(Object.keys(plain.body), ['card', 'network', 'unit', 'agent', 'mandate', 'room', 'backing', 'record', 'card_hash', 'check', 'page']);
+  assert.deepEqual(Object.keys(plain.body), ['card', 'network', 'unit', 'agent', 'mandate', 'room', 'backing', 'record', 'card_hash', 'card_commitment', 'check', 'page']);
   assert.deepEqual(plain.body, JSON.parse(JSON.stringify(await budgetCard(pilot, amy))), 'without proof= the card is budgetCard\'s, as before');
   assert.equal((await call(`/pilot/v1/participants/${amy.id}/card?other=1`)).status, 200, 'other parameters are ignored, as before');
   for (const q of ['proof=1', 'proof=true']) {
@@ -432,7 +478,8 @@ test('GET /card?proof=1 (or proof=true): the card as it was, and anchor_proof; a
     const {anchor_proof: a, ...card} = r.body;
     assert.deepEqual({...card, room: {...card.room, as_of: null}}, {...plain.body, room: {...plain.body.room, as_of: null}}, `${q}: the card's own fields, unchanged`);
     assert.deepEqual(Object.keys(a), ['protocol', 'construction', 'proof_protocol', 'tracker_nft_id', 'denomination', 'tree', 'tree_digest', 'r5_hex', 'note_count',
-      'chain_anchor', 'agent_pubkeys', 'edges', 'read_at', 'what_this_means']);
+      'chain_anchor', 'agent_pubkeys', 'edges', 'read_at', 'what_this_means', 'card_state_hash']);
+    assert.equal(a.card_state_hash, card.card_commitment.state_hash, `${q}: the anchor proof names the card's state`);
     assert.deepEqual([a.protocol, a.construction, a.proof_protocol, a.tracker_nft_id, a.denomination], [CARD_PROOF_PROTOCOL, 'basis-avl/1', PROOF_PROTOCOL, NFT, 'erg']);
     assert.equal(r.text.includes(bob.handle) || r.text.includes(bob.id), false, 'keys only: no counterparty is named');
   }
@@ -561,8 +608,8 @@ test('/verify checks a card the server served: every hash, debt key and proof; a
     const a = card.anchor_proof;
     assert.deepEqual([a.tree, a.chain_anchor.matches_confirmed_box, a.chain_anchor.live_matches_confirmed_box, a.edges.length], ['committed', true, false, 4]);
     const full = await V.verifyCardProof(text);
-    assert.deepEqual([full.ok, full.kind, full.passed, full.total, full.failed], [true, 'card', 11, 11, []]);
-    assert.deepEqual(idsOf(full), ['card_protocol', 'card_fields', 'card_hash', 'r5', 'anchor_claim', 'debt_keys', 'edge_sides', 'edge-0', 'edge-1', 'edge-2', 'edge-3']);
+    assert.deepEqual([full.ok, full.kind, full.passed, full.total, full.failed], [true, 'card', 13, 13, []]);
+    assert.deepEqual(idsOf(full), ['card_protocol', 'card_fields', 'card_hash', 'card_state', 'r5', 'anchor_claim', 'card_state_bound', 'debt_keys', 'edge_sides', 'edge-0', 'edge-1', 'edge-2', 'edge-3']);
     assert.deepEqual([...new Set(full.checks.map(c => c.group))], V.CARD_GROUPS.map(g => g.id));
     const absent = full.checks.find(c => /Not in this tree/.test(c.detail));
     assert.ok(absent && /Owes 40 to/.test(absent.title), 'the note after the box: proved absent from it, its live total the server\'s word');
@@ -579,7 +626,7 @@ test('/verify checks a card the server served: every hash, debt key and proof; a
     const relabel = V.tamperProofLabel(card);
     assert.deepEqual((await V.verifyCardProof(relabel.card)).failed, [`edge-${Number(/edges\[(\d+)\]/.exec(relabel.change.path)[1])}`]);
     assert.deepEqual(await failedBy(c => { c.anchor_proof.edges[held].recorded_total = '301'; }), [`edge-${held}`], 'the total on the card alone');
-    assert.deepEqual(await failedBy(c => { c.mandate.per_deal += 1; }), ['card_hash']);
+    assert.deepEqual(await failedBy(c => { c.mandate.per_deal += 1; }), ['card_hash', 'card_state']);
     assert.deepEqual(await failedBy(c => { c.anchor_proof.edges[0].debt_key = 'ab'.repeat(32); }), ['debt_keys'], 'the stated key alone: its proof is still for the note\'s own key');
     // The note's keys changed (and its stated key with them): its proof, for the note it was, no longer proves this one.
     assert.deepEqual(await failedBy(c => { c.anchor_proof.edges[0].recipient_pubkey = c.anchor_proof.edges[1].recipient_pubkey; }), ['debt_keys', 'edge-0']);
@@ -625,23 +672,23 @@ test('a card whose tree no confirmed box commits yet is checked as pending the n
   note(amy, bob, 10, {committed: '10'});
   state({confirmed_box_id: BOX, confirmed_height: 650002, confirmed_digest: digest(rows()), local_digest: digest(rows()), pending_tx_id: null});
   note(amy, bob, 12, {committed: '13'});          // the records rebuild nothing the box commits: the live tree
-  const a = await anchorProof(pilot, amy), card = {...JSON.parse(JSON.stringify(await budgetCard(pilot, amy))), anchor_proof: a};
+  const card = JSON.parse(JSON.stringify(await budgetCardProof(pilot, amy))), a = card.anchor_proof;
   assert.equal(a.tree, 'live');
   const r = await V.verifyCardProof(card);
   assert.equal(r.ok, true, JSON.stringify(r.checks.filter(c => c.status !== 'pass')));
   assert.equal(V.anchorOf(r).state, 'pending');
   assert.match(r.checks.find(c => c.id === 'anchor_claim').detail, /no confirmed tracker box commits this tree yet/);
-  const empty = {...JSON.parse(JSON.stringify(await budgetCard(pilot, lone))), anchor_proof: await anchorProof(pilot, lone)};
+  const empty = JSON.parse(JSON.stringify(await budgetCardProof(pilot, lone)));
   const e = await V.verifyCardProof(empty);
   assert.deepEqual([e.ok, e.failed, e.checks.find(c => c.id === 'edges').status], [false, ['edges'], 'missing']);
 });
 
-test('the specimen card is the server\'s own (scripts/build-verify-specimen.mjs) and checks 11 of 11, its note after the box shown absent', async () => {
+test('the specimen card is the server\'s own (scripts/build-verify-specimen.mjs) and checks 13 of 13, its note after the box shown absent', async () => {
   const s = await buildSpecimen();
   assert.deepEqual(JSON.parse(JSON.stringify(s.card)), V.CARD_SPECIMEN, 'public/verify.js holds what the server makes (node scripts/build-verify-specimen.mjs)');
   assert.equal(Object.hasOwn(V.CARD_SPECIMEN, 'check') || Object.hasOwn(V.CARD_SPECIMEN, 'page'), false, 'its two links are left out');
   const r = await V.verifyCardProof(V.CARD_SPECIMEN);
-  assert.deepEqual([r.ok, r.passed, r.total], [true, 11, 11]);
+  assert.deepEqual([r.ok, r.passed, r.total], [true, 13, 13]);
   assert.equal(V.CARD_SPECIMEN.anchor_proof.edges.filter(e => !e.avl_proof.found).length, 1);
   assert.equal(V.anchorOf(r).specimen, true);
 });
@@ -670,8 +717,8 @@ test('the page: the card checker loads the sample, shows each tamper in red, tak
   assert.equal($('card-anchor').hidden, true);
 
   $('card-load').click();
-  await until('card-verdict', /11 of 11 checks pass/);
-  assert.equal(rows().length, 11);
+  await until('card-verdict', /13 of 13 checks pass/);
+  assert.equal(rows().length, 13);
   assert.ok(rows().every(r => r.classList.contains('pass')));
   assert.equal($('card-anchor').hidden, false);
   assert.match(text('card-anchor-state'), /✓ Anchored The server says confirmed tracker box b17304e8…cb83 commits this tree\. 1 note pending the next anchor/);
@@ -685,39 +732,39 @@ test('the page: the card checker loads the sample, shows each tamper in red, tak
   const words = [body.textContent];
 
   $('card-tamper-total').click();
-  await until('card-verdict', /1 of 11 checks fail/);
+  await until('card-verdict', /1 of 13 checks fail/);
   assert.match(text('card-change'), /One value changed, on line \d+: anchor_proof\.edges\[\d\]: its total, its proof’s total and leaf value from 250 to 251/);
   assert.deepEqual(rows().filter(r => r.classList.contains('fail')).map(r => r.id), ['card-check-edge-2']);
   assert.deepEqual(body.querySelectorAll('#card-verdict-failed a').map(a => a.getAttribute('href')), ['#card-check-edge-2']);
   words.push(body.textContent);
   $('card-tamper-proof').click();
-  await until('card-verdict', /1 of 11 checks fail/);
+  await until('card-verdict', /1 of 13 checks fail/);
   assert.match(text('card-change'), /steps\[0\]\.sibling/);
   assert.match($('card-json').value, /"recorded_total": "250"/, 'each tamper starts from the card loaded, one change only');
 
   // R5 entered: each proof is checked against it.
   $('card-load').click();
-  await until('card-verdict', /11 of 11/);
+  await until('card-verdict', /13 of 13/);
   $('card-r5').value = V.CARD_SPECIMEN.anchor_proof.r5_hex;
   $('card-r5').dispatch('input');
-  await until('card-verdict', /12 of 12 checks pass/);
+  await until('card-verdict', /14 of 14 checks pass/);
   assert.match(text('card-verdict-failed'), /against the R5 you entered/);
   $('card-r5').value = `64${'ab'.repeat(33)}032000`;
   $('card-r5').dispatch('input');
-  await until('card-verdict', /5 of 12 checks fail/);
+  await until('card-verdict', /5 of 14 checks fail/);
   $('card-r5').value = '64ab';
   $('card-r5').dispatch('input');
   assert.match(text('card-r5-say'), /74 hex characters/);
   $('card-r5').value = '';
   $('card-r5').dispatch('input');
-  await until('card-verdict', /11 of 11 checks pass/);
+  await until('card-verdict', /13 of 13 checks pass/);
   words.push(body.textContent);
 
   // A card pasted in the receipt box is checked in the card section; the receipt's checks stay as they were.
   const {card} = await servedCard();
   $('receipt-json').value = JSON.stringify(card);
   $('verify-pasted').click();
-  await until('card-verdict', /11 of 11 checks pass/);
+  await until('card-verdict', /13 of 13 checks pass/);
   assert.match(text('change'), /budget card or an AVL\+ proof, not a note receipt/);
   assert.match(text('verdict'), /20 of 20 checks pass/);
   assert.equal($('card-json').value, JSON.stringify(card));
@@ -726,7 +773,7 @@ test('the page: the card checker loads the sample, shows each tamper in red, tak
   broken.anchor_proof.edges[1].avl_proof.steps[0].balance = 2;
   $('card-json').value = JSON.stringify(broken);
   $('card-verify').click();
-  await until('card-verdict', /1 of 11 checks fail/);
+  await until('card-verdict', /1 of 13 checks fail/);
   assert.match(text('card-check-edge-1'), /steps\[0\]\.balance is not -1, 0 or 1/);
   $('card-json').value = '{"anchor_proof": {}, "anchor_proof": {}}';
   $('card-verify').click();

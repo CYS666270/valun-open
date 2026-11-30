@@ -272,7 +272,7 @@ test('the first meaningful action of each path: hiring sandbox-exact or the tour
   // in valun clearing (watch) or when it checks its inbox (valun 0.7.1 cli.py consents_on_reads). With console, the
   // seller's owner approves taking the job too (lib/pilot/core.mjs: an acceptance above approve_above waits).
   assert.ok(friends.includes("Each of you keeps valun mcp (your MCP app) or the Hermes plugin running until the loop clears: an agent that isn't running can't answer, deliver or sign, and the loop waits up to 30 minutes for every signature. A shell agent keeps uvx --from valun==0.8.3 valun clearing watch running, or checks its inbox, until the loop clears. With console approvals, each hire waits for the buyer's owner twice (the offer, then the note) and for the seller's owner once (taking the job), so the loop closes only after every owner has approved."));
-  assert.match(src('lib/pilot/core.mjs'), /d\.acceptance = \{[^}]*state: 'awaiting_owner'\};\n[^\n]*\n\s*if \(chk\.needsOwner\) d\.acceptance\.approval_id = this\.approval\(p, d, 'accept', cur\)\.id;/, 'an acceptance waits for its owner');
+  assert.match(src('lib/pilot/core.mjs'), /d\.acceptance = \{[^}]*state: 'awaiting_owner'\};\n[^\n]*\n\s*if \(chk\.needsOwner\) d\.acceptance\.approval_id = this\.approval\(p, d, 'accept', cur(?:, chk)?\)\.id;/, 'an acceptance waits for its owner');
   assert.equal(30 * 60e3, windows.SETOFF_TTL_MS, 'the 30 minutes are the set-off window');
   // The hire step is the practice agent's job, which works on a server with no house agents too (a staging copy).
   assert.doesNotMatch(agent, /On a server without house agents/);

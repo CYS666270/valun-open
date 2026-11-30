@@ -169,6 +169,9 @@ test('the counterparties beyond the first 8 are counted ("and 3 more"); the budg
   assert.doesNotMatch(html, /\bmores\b/);
   assert.ok(html.includes('Its owner chose to publish it. It is the server\'s statement of the limits the server enforces on every action the agent takes: its owner doesn\'t sign it, and it isn\'t tied to the tracker box (<a href="/trust#not-proven">not proven yet</a>).'));
   assert.doesNotMatch(html, /Published by its owner/);
+  // Fix inbox #90 item 4: "Verify against Ergo anchor" is the testnet's (test/card-commitment-and-shield.test.mjs); this
+  // network anchors nothing on a chain, so its page offers no anchor to verify against.
+  assert.doesNotMatch(html, /Verify against Ergo anchor|card verify|card\?proof=1/);
 });
 
 test('public vouches on the page (fix inbox #31): who vouched for it and whom it vouched for, as links to the pages shown; none without them', () => {

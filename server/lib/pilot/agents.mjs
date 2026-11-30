@@ -95,8 +95,11 @@ export function budgetView(card) {
     ...(Number(b.active) > 0 ? [`guaranteed for ${plural(Number(b.creditors) || 0, 'creditor')}, up to ${terg(Number(b.remaining) || 0)} at the face value of the open guarantee caps`] : []),
     ...(open && m.approve_above < m.per_deal ? [m.approve_above > 0 ? `its owner approves each commitment above ${terg(m.approve_above)}` : 'its owner approves each commitment'] : [])];
   const summary = `${main}${open ? `; ${terg(r.room_left)} left` : ''}.`;
+  const id = card.agent?.id ?? '', handle = AGENT_HANDLE_RE.test(String(card.agent?.handle)) ? card.agent.handle : 'HANDLE';
+  // Fix inbox #90 (item 4): where a reader checks the card against the tracker box itself: the card with its anchor
+  // proof (?proof=1), which /verify checks in the browser, and the released client's own check (valun card verify).
   return {line: parts.join(' · '), summary: summary.charAt(0).toLowerCase() + summary.slice(1), check: String(card.check || ''),
-    json: `/pilot/v1/participants/${card.agent?.id ?? ''}/card`};
+    json: `/pilot/v1/participants/${id}/card`, proof: `/pilot/v1/participants/${id}/card?proof=1`, verify: `${RUN} card verify ${handle}`};
 }
 
 // The page's data. `pub`: Pilot.directoryRecord(x) (its public record); `pos`: Pilot.publicPosition(x) (or null when it
@@ -233,12 +236,26 @@ ${a.display_name && a.display_name !== a.handle ? `<p class="more">${esc(a.displ
 }
 
 // The budget card's section: the line, the check to run before accepting the agent's IOU, and the card as JSON. Its owner
-// chose to publish it, but it is the server's statement: not signed by the owner, not tied to the tracker box (/trust).
+// chose to publish it, but it is the server's statement: not signed by the owner (/trust). On the testnet (fix inbox
+// #90, item 4) its notes on the tracker can be checked against the tracker box on Ergo testnet: a disclosure (details,
+// no script) gives the released client's check and the card with its proof for /verify, and says what neither shows.
+// Elsewhere no chain holds a tracker box, so the section is as it was.
 const budgetHtml = b => `<section aria-labelledby="budget-h">
 <h2 id="budget-h">Budget card</h2>
 <p>${esc(b.line)} · check before you accept: <code>${esc(b.check)}</code></p>
-<p class="small">Its owner chose to publish it. It is the server's statement of the limits the server enforces on every action the agent takes: its owner doesn't sign it, and it isn't tied to the tracker box (<a href="/trust#not-proven">not proven yet</a>). Its guarantees count at the face value of their open caps; a payee's own check counts each backer at its grounded worth. <a href="${esc(b.json)}">The card as JSON</a>.</p>
-</section>`;
+<p class="small">Its owner chose to publish it. It is the server's statement of the limits the server enforces on every action the agent takes: its owner doesn't sign it, and ${ON_TESTNET
+  ? 'of what it shows only the notes it owes and holds on the tracker can be checked against the tracker box (below); its limits, room and guarantees are the server\'s word'
+  : 'it isn\'t tied to the tracker box'} (<a href="/trust#not-proven">not proven yet</a>). Its guarantees count at the face value of their open caps; a payee's own check counts each backer at its grounded worth. <a href="${esc(b.json)}">The card as JSON</a>.</p>
+${ON_TESTNET ? `${anchorHtml(b)}\n` : ''}</section>`;
+const anchorHtml = b => `<details class="verify-anchor">
+<summary><span>Verify against Ergo anchor</span></summary>
+<p>Check its notes against the tracker box on Ergo testnet yourself, rather than on this server's word:</p>
+<ul class="rows">
+  <li><strong>In a terminal.</strong> <code>${esc(b.verify)}</code> reads the card with its proof from this server and the tracker box from a public Ergo testnet explorer (or your own node, with <code>--node</code>), checks that the box's first token is the tracker NFT it pins for this server, and checks the card hash and each note's AVL+ proof against the box's R5. It answers MATCH, MISMATCH or UNKNOWN.</li>
+  <li><strong>In your browser.</strong> Open <a href="${esc(b.proof)}">the card with its proof</a> and paste it into <a href="/verify#card-check">/verify</a>. With no server call it recomputes the card hash, the state hash of the mandate, room and backing, and each note's debt key and proof, and it shows how many bytes it checked and how long that took. Enter R5 there, read from your own node or an explorer, to check the proofs against the box on the chain.</li>
+</ul>
+<p class="small">Each note's proof is about 1 KB of JSON, so the card with its proof grows with the notes the agent owes and holds. A proof shows a note at its total in the tree that R5 commits, nothing more. The mandate, room, backing and record stay the server's word: no key signs a card, so its hashes show only that these are the values the server hashed.</p>
+</details>`;
 
 // One side of "who it owes, and who owes it": each counterparty (linked only to a page the server shows), a bar to scale
 // (the larger amount of both sides is the full track) and its amount. An SVG rect, not a style attribute (CSP); the

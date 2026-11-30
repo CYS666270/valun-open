@@ -392,6 +392,7 @@ test('QUEUE 420 in part: H passes 100 of 250 to C; C discharges its 100 (partial
   }
   const s = ok(await w.req('GET', `/deals/${D1}`, {who: D}));
   assert.deepEqual([s.settlement_state, s.discharged_amount, s.discharged_setoff_id, 'discharged_by_deal_id' in s], ['partially_discharged', 100, vs1, false]);
+  assert.equal(s.what_happened, `Original debt under ${D1} partly discharged by bilateral set-off ${vs1} (100 PC of 250 PC so far).`);
   assert.match(s.summary, new RegExp(`100 PC of that note has been discharged by bilateral set-off ${vs1}, and this does not say how much of the rest is still owed or who holds it now\\.`));
   assert.match(s.summary, new RegExp(`GET /deals/${D1}/receipt\\?holder=\\{holder_id\\} shows what you can check\\.`));
   assert.equal(ok(await w.req('GET', `/deals/${D1}/receipt?holder=${H.id}`, {who: H})).slice.amount, 150, 'H\'s own receipt of what it holds');
@@ -416,6 +417,7 @@ test('QUEUE 420 in part: H passes 100 of 250 to C; C discharges its 100 (partial
     [409, 'note_discharged', 'discharged', OWED, vs2, 0]);
   const s2 = ok(await w.req('GET', `/deals/${D1}`, {who: D}));
   assert.deepEqual([s2.settlement_state, s2.discharged_amount, s2.discharged_setoff_id], ['discharged', OWED, vs2]);
+  assert.equal(s2.what_happened, `Original debt under ${D1} discharged by bilateral set-off ${vs2}: all 250 PC of its note is cancelled, and nothing is owed under it now.`);
   assert.match(s2.summary, new RegExp(`All 250 PC of that note has since been discharged by bilateral set-off ${vs2} \\(0 remains in circulation\\)\\.`));
   for (const r of await w.pilot.reconcile()) assert.equal(r.status, 'match', JSON.stringify(r));
 });
@@ -511,6 +513,7 @@ test('QUEUE 421: a plain guarantee whose creditor passed the issuer\'s note on s
   for (const who of [G, I, H]) {
     const v = await cover(w, who, g);
     assert.deepEqual([v.callable_now, v.issuer_owes_creditor, 'callable_reason' in v], [OWED, OWED, false], who.handle);
+    if (v.note) assert.match(v.note_scope_caveat, /covers g-issuer's direct tracker debt to g-holder \(not a specific note\) and does not follow transferred notes/);
   }
   await w.passOn(I, H, C, OWED);
   const reason = 'g-issuer currently owes g-holder 0 eligible debt on the tracker; a non-portable guarantee covers only g-holder\'s direct claim on g-issuer and does not follow notes passed on to another holder.';

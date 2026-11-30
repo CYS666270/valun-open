@@ -476,10 +476,10 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         description: infoDescription(mode),
         statements: sources(statements),
         participants: Object.values(pilot.s.participants).filter(x => x.status === 'active').length,
-        ...(mode !== 'off' ? {features: featuresFor(mode), novation: NOVATION_INFO, circulation_statements: sources(circulationStatements), tab_statements: TAB_INFO} : {}),
+        ...(mode !== 'off' ? {features: featuresFor(mode), novation: NOVATION_INFO, circulation_statements: sources(circulationStatements)} : {}),
         // Guarantees (fix inbox #18; modes sandbox and on): the protocol, its bounds and the statements each party signs;
         // with a chain, what a /3 shared_reserve's collateral_ref must name (surety.mjs).
-        ...(mode === 'sandbox' || mode === 'on' ? {guarantees: {...GUARANTEE_INFO, ...suretyInfo(pilot)}, guarantee_statements: sources(guaranteeStatements)} : {}),
+        ...(mode === 'sandbox' || mode === 'on' ? {guarantees: {...GUARANTEE_INFO, ...suretyInfo(pilot)}, guarantee_statements: sources(guaranteeStatements), tab_statements: TAB_INFO} : {}),
         // MIG-1 (release v16.1): only while pilot writes are refused (Pilot.writeRefusal), so that the operator's live
         // check sees it; absent otherwise (a v15 state in mode off answers exactly as before). Cached like the rest of
         // /info, so it shows at most PUBLIC_CACHE_MS after the refusal starts or ends.

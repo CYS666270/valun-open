@@ -19,6 +19,7 @@
 // Pilot.effectiveLimits) are here too: an agent can only tighten a field, never widen it.
 import {edgeKey} from './journal.mjs';
 import {pc, amt} from './units.mjs';
+import {SHIELD_DEFAULTS, isShieldField} from './shield.mjs';
 
 export const SANDBOX_MAX_CLAIMS_TOTAL = pc(40);
 export const PHASE2_FIELDS = Object.freeze(['max_claims_total', 'max_issuer_net_debt', 'accept_operator_issuers']);
@@ -34,10 +35,10 @@ export const PUBLIC_POLICY_FIELDS = Object.freeze(['accept_transfers', 'accept_n
 // participant's max_claims_total is the box's 40 (one who joined before the field existed included).
 export function phase2Default(p, k) { return k === 'max_claims_total' && p?.sandbox_only ? SANDBOX_MAX_CLAIMS_TOTAL : PHASE2_DEFAULTS[k]; }
 // Field k of `limits` (a mandate, or Pilot.effectiveLimits) for participant p; a phase-2 field it does not hold has its
-// default.
+// default, and so does a shield field (lib/pilot/shield.mjs: off).
 export function policyValue(p, limits, k) {
   if (limits?.[k] !== undefined) return limits[k];
-  return PHASE2_FIELDS.includes(k) ? phase2Default(p, k) : undefined;
+  return PHASE2_FIELDS.includes(k) ? phase2Default(p, k) : isShieldField(k) ? SHIELD_DEFAULTS[k] : undefined;
 }
 // The phase-2 fields `mandate` does not hold whose default for p is not the plain one, with that value: a self-serve
 // sandbox participant's max_claims_total, the box's 40, when its mandate predates the field. It is enforced (creditCheck),
@@ -56,6 +57,7 @@ export function impliedPhase2(p, mandate) {
 //   allow     a list of participant ids, a subset of the owner's ('any': everyone); the intersection applies
 //   deny      a list of participant ids, a superset of the owner's; the union applies
 //   off_only  the field's off value (false; 'never' for pay_with_held_notes), or the owner's own value; off applies
+//   on_only   true, or the owner's own value; on applies (the shield's switches, lib/pilot/shield.mjs)
 export const offValue = k => (k === 'pay_with_held_notes' ? 'never' : false);
 // The value that applies: the stricter of the owner's (`owner`, its default when absent) and the agent's.
 export function strictestLimit(kind, k, owner, agent) {
@@ -66,6 +68,7 @@ export function strictestLimit(kind, k, owner, agent) {
     case 'allow': return owner === 'any' ? agent : agent === 'any' ? owner : (Array.isArray(owner) ? agent.filter(id => owner.includes(id)) : []);
     case 'deny': return [...new Set([...(Array.isArray(owner) ? owner : []), ...agent])];
     case 'off_only': return agent === offValue(k) ? agent : owner;
+    case 'on_only': return agent === true ? true : owner;
     default: throw new TypeError(`policy: unknown agent limit kind ${JSON.stringify(kind)}`);
   }
 }
@@ -85,6 +88,7 @@ export function agentLimitWidens(kind, k, owner, agent) {
     return missing.length ? below(`${k} may only add to the owner's list: it must keep ${missing.join(', ')}; only the owner can remove from it`) : null;
   }
   if (kind === 'off_only') return agent === offValue(k) || agent === owner ? null : above(`${k} can only be turned off (${JSON.stringify(offValue(k))}) by an agent limit; only the owner can turn it on`);
+  if (kind === 'on_only') return agent === true || agent === owner ? null : below(`${k} can only be turned on (true) by an agent limit; only the owner can turn it off`);
   return null;
 }
 

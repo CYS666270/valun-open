@@ -221,6 +221,62 @@ test('tracker reductions never silently retire receipts or hide reissued debt; u
   await assert.rejects(pilot.tabStatement(a, b.id), bad('tab_amount_unavailable', 503));
 });
 
+test('opposite debt after an 80 receipt on 100 requires reconciliation when the raw balance flips to 10', async t => {
+  const w = await world(t), {pilot, a, b} = w;
+  w.note(a, b, 100);
+  await pilot.recordTabReceipt(b, await w.receipt(80));
+  assert.equal((await pilot.tabStatement(a, b.id)).unreceipted_residual, 20);
+  w.note(b, a, 110, {timestamp: w.clock.t - 1000});
+  appendEntries(pilot, [{kind: 'issue', delta: 110, total_after: 110, timestamp: w.clock.t - 1000,
+    issuer_pubkey: b.pubkey, recipient_pubkey: a.pubkey}]);
+  const before = await w.basis.allNotes(), receipts = structuredClone(pilot.s.tab_receipts);
+  const call = await w.server();
+  const body = await w.receipt(10, {signer: a, more: {issuer_id: b.id, creditor_id: a.id}});
+  const refused = await call('POST', '/tabs/receipts', body, b);
+  assert.deepEqual([refused.status, refused.body.error], [409, 'receipt_reconciliation_required']);
+  for (const p of [pilot, w.reload()]) {
+    const x = await p.tabStatement(p.participant(a.id), b.id), y = await p.tabStatement(p.participant(b.id), a.id);
+    assert.deepEqual(x.statement, y.statement);
+    for (const v of [x, y]) {
+      assert.deepEqual([v.tracker_residual, v.statement.residual.amount, v.receipted_off_tracker], [10, 10, 0]);
+      assert.deepEqual([v.receipt_reconciliation_required, v.unreceipted_residual, v.settleable_residual.amount], [true, null, 0]);
+    }
+    assert.deepEqual(x.receipts_by_direction, {owed_by_you: 80, owed_to_you: 0});
+    assert.deepEqual(y.receipts_by_direction, {owed_by_you: 0, owed_to_you: 80});
+    assert.equal(x.gross_owed_to_you - x.receipts_by_direction.owed_to_you
+      - (x.gross_owed_by_you - x.receipts_by_direction.owed_by_you), 90, 'directional receipts retain the effective claim');
+    for (const submitter of [a, b])
+      await assert.rejects(p.recordTabReceipt(p.participant(submitter.id), body), bad('receipt_reconciliation_required', 409));
+    assert.deepEqual(p.s.tab_receipts, receipts, 'refusals leave the signed history intact');
+  }
+  assert.deepEqual(await w.basis.allNotes(), before, 'reconciliation never rewrites tracker debt');
+});
+
+test('opposite debt reconciles as soon as it exceeds the unreceipted balance, including a raw zero', async t => {
+  for (const opposite of [10, 20, 21, 100]) await t.test(`opposite debt ${opposite}`, async t => {
+    const w = await world(t), {pilot, a, b} = w;
+    w.note(a, b, 100);
+    await pilot.recordTabReceipt(b, await w.receipt(80));
+    const stale = await w.receipt(1);
+    w.note(b, a, opposite);
+    const v = await pilot.tabStatement(a, b.id), raw = 100 - opposite, reconcile = opposite > 20;
+    assert.equal(v.tracker_residual, raw);
+    assert.equal(v.receipt_reconciliation_required, reconcile);
+    assert.deepEqual(v.receipts_by_direction, {owed_by_you: 80, owed_to_you: 0});
+    assert.equal(v.unreceipted_residual, reconcile && raw > 0 ? null : Math.max(0, raw - 80));
+    assert.equal(v.settleable_residual.amount, Math.max(0, 20 - opposite));
+    await assert.rejects(pilot.recordTabReceipt(b, stale), bad('stale_statement', 409));
+    if (reconcile) {
+      await assert.rejects(pilot.recordTabReceipt(b, await w.receipt(1)), bad('receipt_reconciliation_required', 409));
+    } else if (opposite === 10) {
+      const out = await pilot.recordTabReceipt(b, await w.receipt(10));
+      assert.deepEqual([out.tracker_residual, out.receipted_off_tracker, out.unreceipted_residual], [90, 90, 0]);
+    } else {
+      await assert.rejects(pilot.recordTabReceipt(b, await w.receipt(1)), bad('exceeds_settleable_residual'));
+    }
+  });
+});
+
 test('new journaled deals extend the tab; reduction/reissue and unjournaled replacements require reconciliation', async t => {
   const w = await world(t), {pilot, a, b} = w;
   const journal = (kind, delta, total, timestamp) => appendEntries(pilot, [{kind, delta, total_after: total, timestamp,
@@ -289,7 +345,7 @@ test('real v4.4.1 HTTP: completed deals, signed set-off, preimage receipt and re
   const basis = new Basis({trackerUrl: tracker.url, trackerNftId: tracker.nft, denomination: PILOT_DENOMINATION,
     runSigner: makeSignerRunner({mode: runner, signerPath})});
   const caps = await capabilities(tracker.url), pin = await trackerSha256();
-  assert.equal(caps.commit, '7c3c0db093f9292cc887e27860075599e8706a8e', 'this gate runs against v4.4.1');
+  if (caps?.commit !== '7c3c0db093f9292cc887e27860075599e8706a8e') return t.skip('this gate runs against tracker v4.4.1');
   const w = await world(t, {real: basis, now: Date.now() - 60000,
     options: {circulation: 'on', trackerCaps: caps, trackerSha256: pin}}), {pilot, a, b} = w;
   assert.equal(pilot.mode, 'on');

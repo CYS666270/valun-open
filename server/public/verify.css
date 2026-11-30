@@ -21,6 +21,8 @@
 .is-broken .vf-verdict .vf-glyph { color: var(--caution); }
 .vf-failed { margin: 0 0 1.1rem; max-width: 52em; color: var(--dust); font-size: 0.95rem; }
 .vf-failed a { color: var(--line); text-decoration-color: var(--caution); }
+.vf-measure { margin: -0.6rem 0 1.1rem; color: var(--dust); font-family: var(--mono); font-size: 0.82rem; }
+.vf-measure:empty { display: none; }
 .vf-boundline { margin: 1rem 0 0; padding-top: 0.7rem; border-top: 1px dashed var(--rule-strong); color: var(--dust); font-size: 0.9rem; }
 
 /* who signed what: solid links are signed, the dashed one is the server's word */

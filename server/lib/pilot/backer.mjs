@@ -113,7 +113,7 @@ export function backerDescription(v) {
 function promiseRow(x, pages) {
   const issuer = x.issuer.handle ? agentLink(x.issuer.handle, !!pages?.has(x.issuer.handle)) : '<span class="h">unknown</span>';
   const covers = x.scope === 'current_holder_of_deal'
-    ? `whoever holds deal <code>${esc(x.origin_deal_id)}</code>'s note (it follows the note)`
+    ? `whoever holds ${x.origin_deal_id ? `deal <code>${esc(x.origin_deal_id)}</code>` : 'the portable deal'}'s note (it follows the note)`
     : 'its notes to one creditor (public vouch; the creditor is not named)';
   const state = `${STATE_WORDS[x.state] ?? x.state}${x.release_reason ? `: ${RELEASE_WORDS[x.release_reason] ?? x.release_reason}` : ''}`;
   return `<tr><th scope="row">${issuer}</th><td>${covers}</td><td class="num">${esc(terg(x.cap))}</td><td class="num">${esc(terg(x.remaining_cap))}</td>`

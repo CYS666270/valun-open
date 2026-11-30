@@ -39,6 +39,10 @@
 // the offer under review, and its payee's step is driven again under the rule as it was before, so the oracle reaches
 // payees whose bar sits between the two figures (the check and the real steps agree there: mostly they refuse an offer
 // the rule before took).
+// The shield family (fix inbox #89, lib/pilot/shield.mjs): worlds whose payer has in-cap rules (only_own_proposals,
+// max_issue_per_counterparty, approve_new_counterparty, max_deals_per_hour; in its mandate or as its agent's limits),
+// deals it committed to in the hour before the check, a deal it paid the payee before, and payees the server pre-trusts
+// (a sandbox agent, a house agent): the check and the real steps refuse, hold and agree alike.
 // ORACLE_WORLDS=n worlds per seed (12 seeds; 75 by default, about 200 cases a seed).
 // Run: node --test test/check-oracle.unit.test.mjs
 import {test, after} from 'node:test';
@@ -52,6 +56,7 @@ import {Pilot, PilotStore, PilotError, PILOT_DENOMINATION, DEFAULT_MANDATE, PROT
 import {createPilotRoutes} from '../lib/pilot/http.mjs';
 import {PAYEE_NOT_CHECKED, PAYER_NOT_PUBLISHED} from '../lib/pilot/card.mjs';
 import {UNIT} from '../lib/pilot/units.mjs';
+import {SHIELD_FIELDS} from '../lib/pilot/shield.mjs';
 import {statusClass} from '../lib/pilot/status.mjs';
 
 const dirs = [];
@@ -211,6 +216,16 @@ function builder({seed = 1, mode = 'on', openNetwork = false} = {}) {
         calls, history: [], created_at: at(-DAY), updated_at: at(-DAY)};
       return s.guarantees[id];
     },
+    // A deal payer -> payee that ended note_issued (its note recorded), proposed by `by`: what the shield's
+    // approve_new_counterparty counts as paid before.
+    paid(payer, payee, by, price) {
+      const d = b.deal(payer, payee, by, price, 'delivered');
+      d.status = 'note_issued';
+      d.completion = {by: payer.id, at: at(-HOUR / 3), signature: '02' + r.hex(64)};
+      d.credit_note = {issuer_pubkey: payer.pubkey, recipient_pubkey: payee.pubkey, amount: price, total: price, timestamp: Date.parse(at(-HOUR / 3)), signature: '02' + r.hex(64),
+        state: 'recorded', signed_at: at(-HOUR / 3), recorded_at: at(-HOUR / 4)};
+      return d;
+    },
     done(payer, payee, review = null) {
       s.edges = edges;
       payer.mandate.public_card = true;
@@ -230,7 +245,7 @@ function builder({seed = 1, mode = 'on', openNetwork = false} = {}) {
 // limit) or self-serve in one of selfServe's states, C is self-serve in one of them, and D is sometimes dormant (its agent
 // never acts at the step, so what a house B owes it stays left out). A dormant C never has many offers of its own open (a
 // lifted twin keeps its dormancy, lift). Without `dormancy` every draw is as it was.
-function world(seed, {dormancy = false} = {}) {
+function world(seed, {dormancy = false, shield = false} = {}) {
   const r0 = rng(seed), mode = r0.chance(0.85) ? 'on' : 'off', openNetwork = r0.chance(0.5) || dormancy;
   const w = builder({seed: seed * 7919 + 1, mode, openNetwork}), {r, t, circ} = w;
   const D = w.person('d-other'), E = w.person('e-other'), G = w.person('g-backer'), H = w.person('h-backer'), S = w.person('s-sandbox');
@@ -325,7 +340,28 @@ function world(seed, {dormancy = false} = {}) {
     if (r.chance(0.75)) C.mandate.accept_notes_from = [...new Set(backers)];
     C.mandate.min_payer_coverage_pct = r.pick([10, 15, 20, 25, 30, 40]);
   }
-  return {...w.done(B, C, review), states: {payer: bState, payee: cState}};
+  // The shield family (`shield`; fix inbox #89), drawn last, so every other world is as it was: B's in-cap rules, each
+  // drawn on or off, in its owner's mandate or (sometimes) recorded as its agent's limits; deals B committed to as payer
+  // within the hour before the check (its own offers and agreed deals, offers it accepted), beside the ones the world has
+  // (2 hours old: outside the hour); a deal B paid C before (note_issued); C a house agent (pre-trusted, by id).
+  let houseIds = [];
+  if (shield) {
+    const rules = {only_own_proposals: r.chance(0.45), approve_new_counterparty: r.chance(0.5),
+      max_issue_per_counterparty: r.chance(0.5) ? r.pick([0, 2, 4, 8, 12, 20]) : null, max_deals_per_hour: r.chance(0.5) ? r.pick([1, 2, 3, 4]) : null};
+    const asAgent = r.chance(0.25);
+    for (const [k, v] of Object.entries(rules)) if (v !== false && v !== null) (asAgent && r.chance(0.5) ? (B.agent_limits ??= {}) : B.mandate)[k] = v;
+    const within = () => iso(t - r.int(1, 59) * 60e3);
+    if (keyed(B)) {
+      for (let i = r.int(0, 3); i > 0; i--) w.deal(B, r.pick(others), B, r.int(1, 3), r.pick(['open', 'open', 'agreed'])).versions[0].created_at = within();
+      for (let i = r.int(0, 2); i > 0; i--) {
+        const X = r.pick(others.filter(x => x.id !== C.id)), d = w.deal(B, X, X, r.int(1, 3), 'agreed');
+        d.acceptance.at = within();
+      }
+      if (keyed(C) && r.chance(0.4)) w.paid(B, C, r.pick([B, C]), r.int(1, 4));
+    }
+    if (keyed(C) && r.chance(0.2)) houseIds = [C.id];
+  }
+  return {...w.done(B, C, review), states: {payer: bState, payee: cState}, houseIds};
 }
 
 // ---------- the live pilot, and twins ----------
@@ -335,6 +371,7 @@ const memStore = state => ({state, dir: null, audits: [], save() {}, audit(e) { 
 const pilotOver = (W, store, basis) => {
   const p = new Pilot({store, basis, now: () => W.t, circulation: W.mode, trackerCaps: V3_CAPS, trackerSha256: PIN, trackerPins: [PIN], openNetwork: W.openNetwork, log: () => {}});
   p.sandboxIds = new Set(W.sandboxIds);
+  p.houseIds = new Set(W.houseIds ?? []);
   return p;
 };
 // The pilot the checks ask: its tracker's notes are the world's, and its stub verifies no signature at all.
@@ -364,6 +401,7 @@ function lift(state, id, {keepDormancy = false} = {}) {
   Object.assign(p.mandate, {may_issue_credit: true, may_accept_credit: true, max_issue_per_deal: BIG, max_issue_outstanding: BIG, max_accept_per_deal: BIG, max_accept_per_issuer: BIG,
     min_price_as_payee: 0, min_payer_coverage_pct: 0, counterparties: 'any', approve_above: BIG, expires_at: iso(T + 20 * DAY), refuse_notes_from: [], accept_operator_issuers: true,
     max_claims_total: null, max_issuer_net_debt: null});
+  for (const k of SHIELD_FIELDS) delete p.mandate[k];
   delete p.agent_limits;
   if (!(keepDormancy && p.sandbox_only && Date.parse(p.sandbox_expires_at) < T)) { delete p.sandbox_only; delete p.sandbox_expires_at; }
   for (const d of Object.values(state.deals)) if (d.pending_counter?.by === id) { state.approvals[d.pending_counter.approval_id].state = 'void_withdrawn'; d.pending_counter = null; }
@@ -636,14 +674,16 @@ const SEEDS = Array.from({length: 12}, (_, i) => 1000 + i * 101);
 const WORLDS = Number(process.env.ORACLE_WORLDS) > 0 ? Number(process.env.ORACLE_WORLDS) : 75;
 // The dormancy family's seeds (world(seed, {dormancy: true})), as many worlds a seed.
 const DORMANCY_SEEDS = Array.from({length: 6}, (_, i) => 5000 + i * 113);
+// The shield family's seeds (world(seed, {shield: true})), as many worlds a seed.
+const SHIELD_SEEDS = Array.from({length: 6}, (_, i) => 7000 + i * 131);
 
 // Every case of every world of `seeds` through runCase, each on a fresh live pilot over the world (a check sent with the
 // payee's agent token renews it, as any request of its agent does); `tally(W, c, got, count)` adds what a family counts.
-async function oracle(seeds, {dormancy = false, tally = () => {}} = {}) {
+async function oracle(seeds, {dormancy = false, shield = false, tally = () => {}} = {}) {
   const seen = new Map(), count = k => seen.set(k, (seen.get(k) ?? 0) + 1);
   let cases = 0;
   for (const s of seeds) for (let i = 0; i < WORLDS; i++) {
-    const seed = s * 1000 + i, W = world(seed, {dormancy});
+    const seed = s * 1000 + i, W = world(seed, {dormancy, shield});
     for (const c of casesOf(W, seed)) {
       const got = await runCase(W, livePilot(W), c);
       cases += 1;
@@ -664,7 +704,7 @@ async function oracle(seeds, {dormancy = false, tally = () => {}} = {}) {
       tally(W, c, got, count);
     }
   }
-  if (process.env.ORACLE_TALLY) console.log(JSON.stringify({dormancy, cases, seen: Object.fromEntries([...seen].sort())}, null, 1));
+  if (process.env.ORACLE_TALLY) console.log(JSON.stringify({dormancy, shield, cases, seen: Object.fromEntries([...seen].sort())}, null, 1));
   return {seen, cases, has: k => [...seen.keys()].some(x => x.includes(k))};
 }
 
@@ -713,6 +753,35 @@ test(`the oracle's dormancy family: on ${DORMANCY_SEEDS.length} seeds x ${WORLDS
     'house B owes a dormant C that does not act: outcome', 'outcome refused payee expires_at', 'outcome refused payer expires_at', 'deal: the payer\'s own counter pending'])
     assert.ok(has(k), `no case reached "${k}" (saw ${JSON.stringify(Object.fromEntries([...seen].sort()))})`);
   assert.ok(cases >= DORMANCY_SEEDS.length * WORLDS * 2, `${cases} cases`);
+});
+
+// The shield family (fix inbox #89): the payer's in-cap rules at every step. only_own_proposals refuses where the payer
+// would accept the payee's terms (a new deal the payee proposes, the payee's offer under review, an acceptance of the
+// payee's terms waiting for owners) and never where it proposed them; max_issue_per_counterparty and max_deals_per_hour
+// refuse where their counts are over (the pace limit only where the payer's own agent acts: an offer it made within it is
+// not refused later); approve_new_counterparty holds for the payer's owner a commitment to a payee it has not paid yet,
+// but not to a pre-trusted one (a sandbox or house agent) nor to one it paid before. Each answer is the real steps'.
+test(`the oracle's shield family: on ${SHIELD_SEEDS.length} seeds x ${WORLDS} worlds, the payer's in-cap rules (only own proposals, per-payee cap, new payee held, deals per hour) are what the real steps do`, async () => {
+  const tally = (W, c, got, count) => {
+    const A = got.answer, P = A.payer_side, B = W.state.participants[W.payer], C = W.state.participants[W.payee];
+    const kind = c.kind === 'deal' ? `deal ${W.state.deals[c.id].status}` : c.path;
+    const rules = {...B.mandate, ...(B.agent_limits ?? {})};
+    for (const k of SHIELD_FIELDS) if (rules[k] !== undefined && rules[k] !== null && rules[k] !== false) count(`rule ${k} set`);
+    if (P.reasons.some(x => /approve_new_counterparty/.test(x))) count(`new payee: ${kind}: payer ${P.verdict}`);
+    if (rules.approve_new_counterparty === true && (W.sandboxIds.includes(C.id) || W.houseIds.includes(C.id))) count(`pre-trusted payee: payer ${P.verdict}${P.rule ? ` ${P.rule}` : ''}`);
+    if (rules.approve_new_counterparty === true && Object.values(W.state.deals).some(d => d.payer === B.id && d.payee === C.id && d.status === 'note_issued'))
+      count(`paid before: payer ${P.verdict}${P.rule ? ` ${P.rule}` : ''}`);
+    if (got.full.outcome === 'agreed' && got.full.asked.includes('payer') && P.reasons.some(x => /approve_new_counterparty/.test(x))) count('agreed once the payer\'s owner approves a new payee');
+  };
+  const {seen, cases, has} = await oracle(SHIELD_SEEDS, {shield: true, tally});
+  for (const k of ['payee_proposes: payer decline only_own_proposals', 'deal open: payer decline only_own_proposals', 'payer_proposes: payer decline max_deals_per_hour',
+    'payee_proposes: payer decline max_deals_per_hour', 'payer_proposes: payer decline max_issue_per_counterparty', 'payee_proposes: payer decline max_issue_per_counterparty',
+    'outcome refused payer only_own_proposals', 'outcome refused payer max_deals_per_hour', 'outcome refused payer max_issue_per_counterparty',
+    'new payee: payer_proposes: payer ask_owner', 'new payee: payee_proposes: payer ask_owner', 'new payee: deal open: payer ask_owner', 'agreed once the payer\'s owner approves a new payee',
+    'pre-trusted payee: payer accept', 'paid before: payer accept', 'deal open: payer accept', 'payer_proposes: payer accept', 'payee_proposes: payer accept',
+    'rule only_own_proposals set', 'rule max_issue_per_counterparty set', 'rule approve_new_counterparty set', 'rule max_deals_per_hour set'])
+    assert.ok(has(k), `no case reached "${k}" (saw ${JSON.stringify(Object.fromEntries([...seen].sort()))})`);
+  assert.ok(cases >= SHIELD_SEEDS.length * WORLDS * 2, `${cases} cases`);
 });
 
 // ---------- the four live divergences at 68f09c0, as regressions ----------

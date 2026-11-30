@@ -463,6 +463,21 @@ function totalOf(value) {
   return t.toString();
 }
 
+// insertTree() labels every node before returning. Check the path and its siblings without recursively relabelling
+// caller-mutated nodes: malformed children and cycles must be refused, not cause a native error or an unbounded walk.
+function proofNode(node) {
+  if (!plain(node) || typeof node.leaf !== 'boolean') throw new AvlError('the tree contains a node without a boolean leaf flag');
+  if (!(node.key instanceof Uint8Array) || node.key.length !== KEY_LENGTH) throw new AvlError('the tree contains a node whose key is not 32 bytes');
+  if (!(node.label instanceof Uint8Array) || node.label.length !== KEY_LENGTH) throw new AvlError('the tree contains a node whose label is not 32 bytes');
+  if (node.leaf) {
+    if (!(node.next instanceof Uint8Array) || node.next.length !== KEY_LENGTH) throw new AvlError('the tree contains a leaf whose next key is not 32 bytes');
+    if (!(node.value instanceof Uint8Array)) throw new AvlError('the tree contains a leaf whose value is not bytes (a Uint8Array)');
+  } else {
+    if (node.balance !== -1 && node.balance !== 0 && node.balance !== 1) throw new AvlError('the tree contains a node whose balance is not -1, 0 or 1');
+    if (!plain(node.left) || !plain(node.right)) throw new AvlError('the tree contains a node without two children');
+  }
+}
+
 /**
  * A valun-avl-proof/1 proof that the tree holds the key, or that it does not. tree: what buildTree() or insertTree()
  * returned; key: the debt key, 32 bytes (a Uint8Array) or 64 lowercase hex characters, strictly between the sentinel
@@ -479,16 +494,21 @@ export function proveKey(tree, keyBytesOrHex) {
   }
   const down = [], s = {found: false};
   let node = tree.root;
-  while (!node.leaf) {
+  for (;;) {
+    proofNode(node);
+    if (node.leaf) break;
+    if (down.length >= 255) throw new AvlError('the tree path is longer than 255 steps: the tree is too deep or cyclic');
     const left = nextIsLeft(key, node, s);
-    down.push({dir: left ? 'L' : 'R', balance: node.balance, sibling: toHex(label(left ? node.right : node.left))});
+    const sibling = left ? node.right : node.left;
+    proofNode(sibling);
+    down.push({dir: left ? 'L' : 'R', balance: node.balance, sibling: toHex(sibling.label)});
     node = left ? node.left : node.right;
   }
   // In a tree an Insert builds, the walk ends at the key's own leaf when it met the key on the way down, and otherwise
   // at the leaf whose key and next-leaf key bound it.
   const found = s.found, at = compareBytes(node.key, key);
   if (found ? at !== 0 : !(at < 0 && compareBytes(key, node.next) < 0)) {
-    throw new Error('AVL+ proof: the walk for the key did not end at its leaf or at the leaf that bounds it: not a tree an Insert builds');
+    throw new AvlError('AVL+ proof: the walk for the key did not end at its leaf or at the leaf that bounds it: not a tree an Insert builds');
   }
   const sentinel = compareBytes(node.key, NEGATIVE_INFINITY) === 0;
   if (sentinel ? node.value.length !== 0 : node.value.length !== 8) {

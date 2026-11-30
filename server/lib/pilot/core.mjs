@@ -21,6 +21,7 @@ import {novationTimestamp, quoteDigest, transferSlots, transferMessages, slotMes
 // Phase-2 credit policies (circulation modes sandbox and on): the credit rules, the credit history, the agent limit kinds.
 import {creditCheck, creditHistory, belowPctFloor, issuerNoteTransfers, pctDisplay, pctOfFace, SANDBOX_DEFAULT_OPERATOR, publicCreditPolicy, policyValue, impliedPhase2, strictestLimit, agentLimitWidens, PHASE2_FIELDS, SANDBOX_MAX_CLAIMS_TOTAL} from './policy.mjs';
 import {evidenceOf, evidenceTotals} from './evidence.mjs';
+import {SHIELD_FIELDS, SHIELD_DEFAULTS, SHIELD_KINDS, isShieldField, shieldValue, shieldProblem, preTrusted, paidBefore, newPayeeHolds, payerCommitments, velocityWait} from './shield.mjs';
 // Guarantees (fix inbox #18; lib/pilot/guarantees.mjs). guarantees.mjs imports PilotError and helpers from this module
 // and uses them only inside functions, so the import cycle is safe (as with novation.mjs).
 import {GuaranteeBook, guaranteeStatements} from './guarantees.mjs';
@@ -39,7 +40,7 @@ import {payeeLoopFit, annotateTenders, TENDER_CLASSES} from './loop-fit.mjs';
 // safe).
 import {isRollover, addedDebt, validateSettlement, assertSettlementIntent, assertRolloverTarget, rolloverTakesNoNote, additiveDebtWarning, rolloverView, additionalEffect,
   isDischarge, dischargeOpen, assertDischargeTarget, dischargeTakesOwnNote, dischargeNotice, dischargePlan, dischargeFields, dischargeActions, dischargeSetoffView,
-  claimKeysOf, noteDischarge} from './rollover.mjs';
+  claimKeysOf, noteDischarge, dischargedElsewhereWords} from './rollover.mjs';
 import {
   migrateOriginLots, portableOpenCallHold, portableOpenCallHoldOnEdge,
   previewPortableTransfer, applySubmittedRedemption, syncOriginLotRedemptions, isPortableGuarantee,
@@ -166,12 +167,13 @@ const TRACKER_NOTE = new WeakMap();
 // With circulating credit on (modes sandbox and on; in other modes they are ignored, as any unknown field is) also the
 // credit policy (lib/pilot/policy.mjs has the kinds): null-caps (ncap: an owner's null is no cap; an agent sets one or
 // lowers it), allow-lists (subset only), deny-lists (superset only) and off-only fields (booleans, and
-// pay_with_held_notes, can only be turned off).
+// pay_with_held_notes, can only be turned off). In every mode also the shield's rules (lib/pilot/shield.mjs, fix inbox
+// #89): its switches can only be turned on (on_only), its caps set or lowered (ncap).
 const AGENT_LIMIT_FIELDS = Object.freeze({max_issue_per_deal: 'cap', max_issue_outstanding: 'cap', max_accept_per_deal: 'cap',
   max_accept_per_issuer: 'cap', min_price_as_payee: 'floor', min_payer_coverage_pct: 'floor',
   max_claims_total: 'ncap', max_issuer_net_debt: 'ncap', accept_operator_issuers: 'off_only',
   auto_clear: 'off_only', novate_own_debt: 'off_only', accept_transfers: 'off_only', pay_with_held_notes: 'off_only',
-  accept_notes_from: 'allow', refuse_notes_from: 'deny'});
+  accept_notes_from: 'allow', refuse_notes_from: 'deny', ...SHIELD_KINDS});
 const CIRCULATION_LIMIT_KINDS = new Set(['ncap', 'off_only', 'allow', 'deny']);
 
 export const DEFAULT_MANDATE = Object.freeze({
@@ -1283,6 +1285,14 @@ export class Pilot {
       if (typeof m.public_card !== 'boolean') throw new PilotError('invalid_field', 'public_card must be true or false');
       if (m.public_card) next.public_card = true; else delete next.public_card;
     }
+    // The shield (lib/pilot/shield.mjs, fix inbox #89), in every mode: each rule is off unless the owner sets it, and its
+    // default (false, or null) removes the key, so a mandate that sets none is as it was. They only restrict, so a
+    // self-serve sandbox owner may set them too.
+    for (const k of SHIELD_FIELDS) if (m[k] !== undefined) {
+      const why = shieldProblem(k, m[k], PRICE_CAP);
+      if (why) throw new PilotError('invalid_field', why);
+      if (m[k] === SHIELD_DEFAULTS[k]) delete next[k]; else next[k] = m[k];
+    }
     // The credit-policy fields of circulating credit (design §8) exist only in mode sandbox or on; in other modes they
     // are ignored, as any unknown field is.
     const circulating = this.circulating;
@@ -1380,10 +1390,11 @@ export class Pilot {
   setAgentLimits(p, body = {}, {by = 'agent'} = {}) {
     const next = {...(p.agent_limits || {})}, recordedBy = {...(p.agent_limits_recorded_by || {})}, circulating = this.circulating;
     for (const [k, kind] of Object.entries(AGENT_LIMIT_FIELDS)) {
-      if (body[k] === undefined || (CIRCULATION_LIMIT_KINDS.has(kind) && !circulating)) continue;
+      const shield = isShieldField(k);                  // the shield's rules: in every mode (lib/pilot/shield.mjs)
+      if (body[k] === undefined || (CIRCULATION_LIMIT_KINDS.has(kind) && !circulating && !shield)) continue;
       if (body[k] === null) { delete next[k]; delete recordedBy[k]; continue; }
-      if (CIRCULATION_LIMIT_KINDS.has(kind)) {
-        const value = this.agentLimitValue(k, kind, body[k], p.agent_limits?.[k]), owner = this.ownerValue(p, k);
+      if (CIRCULATION_LIMIT_KINDS.has(kind) || shield) {
+        const value = shield ? this.shieldLimitValue(k, body[k]) : this.agentLimitValue(k, kind, body[k], p.agent_limits?.[k]), owner = this.ownerValue(p, k);
         const wider = agentLimitWidens(kind, k, owner, value);
         if (wider) throw new PilotError(wider.code, wider.message, 403, {field: k, owner_value: owner ?? null});
         next[k] = value; recordedBy[k] = by;
@@ -1414,6 +1425,12 @@ export class Pilot {
     }
     return this.participantList(v, k, current) ?? bad('a list of participant ids');
   }
+  // An agent limit of a shield field (lib/pilot/shield.mjs), checked for its form (null, a clear, never reaches it).
+  shieldLimitValue(k, v) {
+    const why = shieldProblem(k, v, PRICE_CAP, {agent: true});
+    if (why) throw new PilotError('invalid_field', why);
+    return v;
+  }
   // The owner's value of field k: the mandate's, or a phase-2 field's default when the mandate does not hold it.
   ownerValue(p, k) { return policyValue(p, p.mandate, k); }
   limitRecordedBy(p, k) { return (p.agent_limits_recorded_by || {})[k] ?? 'agent'; }
@@ -1436,7 +1453,7 @@ export class Pilot {
       const ownerRefuses = kind === 'deny' ? Array.isArray(owner) && owner.includes(issuer) : !(owner === 'any' || (Array.isArray(owner) && owner.includes(issuer)));
       return !ownerRefuses && (kind === 'deny' ? a[k].includes(issuer) : !a[k].includes(issuer)) ? 'agent_limits' : 'owner_mandate';
     }
-    const eff = this.effectiveLimits(p)[k], owner = CIRCULATION_LIMIT_KINDS.has(kind) ? this.ownerValue(p, k) : p.mandate[k];
+    const eff = this.effectiveLimits(p)[k], owner = CIRCULATION_LIMIT_KINDS.has(kind) || isShieldField(k) ? this.ownerValue(p, k) : p.mandate[k];
     return eff === a[k] && a[k] !== owner ? 'agent_limits' : 'owner_mandate';
   }
 
@@ -2017,17 +2034,25 @@ export class Pilot {
   // A payer whose owner reviews deliveries cannot complete a rollover yet (no review is held for it), so it is refused.
   // `discharge` (QUEUE 350): the terms pay off a debt by a two-party set-off, so the owner must allow set-offs
   // (auto_clear); the amounts count as for any deal (the note is real debt until the set-off applies).
-  async checkMandate(p, role, counterpartyId, price, {excludeDealId = null, excludeGuaranteeId = null, guarantee = false, also = [], debtFrom = null, dealId = null, ledger: given = null, views = null, paymentIssuer = null, rollover = false, discharge = false} = {}) {
+  // `proposer` (fix inbox #89): at a deal's step, the participant who proposed the version the commitment is to (p itself
+  // when it proposes or counters, the other side when it accepts); the shield's rules (lib/pilot/shield.mjs) run only
+  // then, so never for a guarantee. Every deal step passes it, and so does the budget card's check for the step it
+  // answers. `agentActs`: p's own agent acts at the step (it proposes, counters or accepts), not a re-check of its side
+  // or an owner's decision: max_deals_per_hour counts the agent's own actions, so it runs only then.
+  async checkMandate(p, role, counterpartyId, price, {excludeDealId = null, excludeGuaranteeId = null, guarantee = false, also = [], debtFrom = null, dealId = null, ledger: given = null, views = null, paymentIssuer = null, rollover = false, discharge = false, proposer = null, agentActs = false} = {}) {
     const m = this.effectiveLimits(p);                // owner mandate, tightened by any limits the agent recorded
-    const fail = (rule, detail, from = null) => {
+    const fail = (rule, detail, from = null, more = {}) => {
       // `source` keeps naming the limit set that applied (agent_limits | owner_mandate); `recorded_by` says who recorded an
       // agent_limits value: the agent from its owner's instructions, or the owner itself through PUT /limits (OQ-20).
       // A credit rule (lib/pilot/policy.mjs) names its own source (`from`: for a list, the one that refused the issuer).
+      // `more`: fields of the refusal's own (max_deals_per_hour: retry_after_ms).
       const source = from ?? (rule in AGENT_LIMIT_FIELDS ? this.limitSource(p, rule) : 'owner_mandate');
       const recordedBy = source === 'agent_limits' ? this.limitRecordedBy(p, rule) : null;
       const label = source !== 'agent_limits' ? 'mandate' : recordedBy === 'owner' ? 'limit recorded by the owner (PUT /limits)' : "limit recorded from the owner's instructions";
-      throw new PilotError('mandate_exceeded', `${label}: ${detail}`, 403, {rule, source, ...(recordedBy ? {recorded_by: recordedBy} : {}), mandate_version: p.mandate_version});
+      throw new PilotError('mandate_exceeded', `${label}: ${detail}`, 403, {rule, source, ...(recordedBy ? {recorded_by: recordedBy} : {}), mandate_version: p.mandate_version, ...more});
     };
+    const atDeal = proposer !== null && proposer !== undefined;
+    let newPayee = false;
     if (m.expires_at && Date.parse(m.expires_at) < this.now()) fail('expires_at', `the mandate expired at ${m.expires_at}; the owner must renew it`);
     if (discharge && m.auto_clear !== true) fail('auto_clear', 'a bilateral discharge is completed by a two-party set-off, and this agent\'s owner does not allow set-offs (auto_clear)');
     for (const id of [counterpartyId, ...also]) {
@@ -2039,8 +2064,35 @@ export class Pilot {
     const checks = [];
     if (role === 'payer') {
       if (!m.may_issue_credit) fail('may_issue_credit', 'the owner has not allowed this agent to issue credit');
+      // The shield (lib/pilot/shield.mjs, fix inbox #89), at a deal's steps: each rule adds an entry only when it is set,
+      // so with none set the checks are as before. Its refusals come before max_issue_outstanding, the one rule a later
+      // step can count otherwise (views: what a sandbox agent owes a dormant payee), so a step refused by one of them is
+      // refused by it wherever the step finds the payee.
+      const only = atDeal && shieldValue(m, 'only_own_proposals') === true;
+      if (only && proposer !== p.id) fail('only_own_proposals', `the owner lets this agent commit to pay only on terms it proposed itself (only_own_proposals), and ${this.participant(proposer).handle} proposed these`);
       if (price > m.max_issue_per_deal) fail('max_issue_per_deal', `price ${price} exceeds max_issue_per_deal ${m.max_issue_per_deal}`);
       if (rollover && p.mandate.review_deliveries) fail('review_deliveries', 'the owner reviews deliveries, and a rollover cannot wait for that review yet: it is not available while Review deliveries is on', 'owner_mandate');
+      if (only) checks.push({rule: 'only_own_proposals', proposed_by: proposer});
+      const pace = atDeal && agentActs ? shieldValue(m, 'max_deals_per_hour') : null;
+      if (pace !== null) {
+        // Each deal it committed to as payer in the hour before now counts once; the deal of this step is the one more.
+        // Only where its agent acts: an offer it made within the limit is not refused later for what it did since.
+        const times = payerCommitments(this, p, {excludeDealId: excludeDealId ?? dealId});
+        checks.push({rule: 'max_deals_per_hour', in_last_hour: times.length, this_deal: 1, limit: pace});
+        if (times.length + 1 > pace) fail('max_deals_per_hour', `this agent committed to pay on ${times.length} deal${times.length === 1 ? '' : 's'} in the last hour, and max_deals_per_hour is ${pace}`, null, {retry_after_ms: velocityWait(times, pace, this.now())});
+      }
+      const perPayee = atDeal ? shieldValue(m, 'max_issue_per_counterparty') : null;
+      if (perPayee !== null) {
+        const x = this.payeeExposure(p, counterpartyId, ledger, {excludeDealId});
+        checks.push({rule: 'max_issue_per_counterparty', owed_on_tracker: x.tracker, committed: x.committed, reserved: x.reserved, this_deal: rollover ? 0 : price, ...(rollover ? {rollover: true} : {}), limit: perPayee});
+        if (!rollover && x.total + price > perPayee) fail('max_issue_per_counterparty', `issuing ${price} would bring what this agent owes or has promised ${this.participant(counterpartyId).handle} to ${x.total + price}, above max_issue_per_counterparty ${perPayee}`);
+      }
+      if (atDeal && shieldValue(m, 'approve_new_counterparty') === true) {
+        // Not a refusal: a payee it has not paid yet makes the commitment wait for its owner (needsOwner, below).
+        const q = this.s.participants[counterpartyId], trusted = preTrusted(this, q), paid = paidBefore(this, p.id, counterpartyId);
+        newPayee = !trusted && paid === 0;
+        checks.push({rule: 'new_counterparty', paid_before: paid, ...(trusted ? {pre_trusted: true} : {}), holds: newPayee});
+      }
       // A sandbox agent with circulating credit on (design §5.8, spec 18.15): what it owes sandbox participants whose
       // sandbox time has ended (dormant) does not count against its own max_issue_outstanding; the check reports it as
       // dormant_PC (owed_on_tracker is then the part that counts). Every other check is v15's.
@@ -2106,7 +2158,23 @@ export class Pilot {
       }
     }
     if (paymentIssuer) checks.push(this.paymentIssuerCheck(p, role, this.participant(paymentIssuer)));
-    return {needsOwner: !(guarantee && role === 'payee') && price > p.mandate.approve_above, checks, mandate_version: p.mandate_version};
+    // What holds the commitment for the owner: a price above approve_above, and (the shield) a payee not paid yet; `holds`
+    // names them only when the shield holds it, so an answer without the shield is as before.
+    const above = price > p.mandate.approve_above;
+    return {needsOwner: !(guarantee && role === 'payee') && (above || newPayee), ...(newPayee ? {holds: [...(above ? ['approve_above'] : []), 'new_counterparty']} : {}),
+      checks, mandate_version: p.mandate_version};
+  }
+  // What p owes payee `payeeId` or has promised it (the shield's max_issue_per_counterparty, lib/pilot/shield.mjs), as
+  // exposure() counts p's own side as a payer, for that payee only: its notes the payee holds on the tracker, its agreed
+  // deals with the payee not paid yet (committed), and its own open offers and counter-offers to it (reserved). Guarantees
+  // are not in it. `excludeDealId`: the deal of the step, whose price the caller adds.
+  payeeExposure(p, payeeId, ledger, {excludeDealId = null} = {}) {
+    const deals = Object.values(this.s.deals).filter(d => d.id !== excludeDealId && d.payer === p.id && d.payee === payeeId).map(d => this.sweep(d));
+    const committed = deals.filter(d => statusClass(d.status)?.committed).reduce((a, d) => a + addedDebt(this.current(d).terms), 0);
+    const reserved = deals.filter(d => statusClass(d.status)?.reserved && this.current(d).by === p.id).reduce((a, d) => a + addedDebt(this.current(d).terms), 0)
+      + deals.filter(d => d.pending_counter?.by === p.id).reduce((a, d) => a + addedDebt(d.pending_counter.terms), 0);
+    const tracker = ledger.filter(l => l.issuer === p.id && l.recipient === payeeId).reduce((a, l) => a + l.outstanding, 0);
+    return {tracker, committed, reserved, total: tracker + committed + reserved};
   }
 
   // Terms that name a payment issuer A (payment_issuer; fix inbox #192/#196) bind both parties to a payment by transfer of
@@ -2335,7 +2403,7 @@ export class Pilot {
   // Returns the proposer's mandate check as it is now (its needsOwner is used below).
   async proposerStillAuthorized(d, v) {
     const q = this.s.participants[v.by], role = d.payer === v.by ? 'payer' : 'payee';
-    try { return await this.checkMandate(q, role, role === 'payer' ? d.payee : d.payer, v.terms.price.amount, {excludeDealId: d.id, paymentIssuer: v.terms.payment_issuer?.id ?? null, rollover: isRollover(v.terms), discharge: isDischarge(v.terms)}); }
+    try { return await this.checkMandate(q, role, role === 'payer' ? d.payee : d.payer, v.terms.price.amount, {excludeDealId: d.id, paymentIssuer: v.terms.payment_issuer?.id ?? null, rollover: isRollover(v.terms), discharge: isDischarge(v.terms), proposer: v.by}); }
     catch (e) {
       if (e.code !== 'mandate_exceeded') throw e;
       this.store.audit({type: 'deal.accept_refused_proposer_mandate', deal: d.id, proposer: q.id, rule: e.extra.rule});
@@ -2347,7 +2415,7 @@ export class Pilot {
   // owner may have tightened them since); the reason stays private to the acceptor's side.
   async acceptorStillAuthorized(d, v) {
     const q = this.s.participants[d.acceptance.by], role = d.payer === q.id ? 'payer' : 'payee';
-    try { return await this.checkMandate(q, role, role === 'payer' ? d.payee : d.payer, v.terms.price.amount, {excludeDealId: d.id, paymentIssuer: v.terms.payment_issuer?.id ?? null, rollover: isRollover(v.terms), discharge: isDischarge(v.terms)}); }
+    try { return await this.checkMandate(q, role, role === 'payer' ? d.payee : d.payer, v.terms.price.amount, {excludeDealId: d.id, paymentIssuer: v.terms.payment_issuer?.id ?? null, rollover: isRollover(v.terms), discharge: isDischarge(v.terms), proposer: v.by}); }
     catch (e) {
       if (e.code !== 'mandate_exceeded') throw e;
       this.store.audit({type: 'deal.confirm_refused_acceptor_mandate', deal: d.id, acceptor: q.id, rule: e.extra.rule});
@@ -2360,9 +2428,9 @@ export class Pilot {
   // owner (approval kind confirm_offer) before it binds. An offer the owner approved is not held again.
   proposerMustConfirm(v, pchk) { return !!pchk?.needsOwner && !v.owner_approval; }
   holdForProposer(d, v, pchk) {
-    const q = this.s.participants[v.by], a = this.approval(q, d, 'confirm_offer', v);
+    const q = this.s.participants[v.by], a = this.approval(q, d, 'confirm_offer', v, pchk);
     d.acceptance.proposer_approval_id = a.id; d.acceptance.proposer_mandate_check = pchk;
-    this.event(d, 'valun', 'held_for_proposer_owner', {version: v.v, proposer: v.by});
+    this.event(d, 'valun', 'held_for_proposer_owner', {version: v.v, proposer: v.by, ...(a.held_for ? {held_for: a.held_for} : {})});
     this.store.audit({type: 'deal.held_for_proposer_owner', deal: d.id, proposer: v.by, approval: a.id});
   }
   // The acceptance takes effect once every owner who must decide has approved: the acceptor's owner (approve_above when
@@ -2387,8 +2455,11 @@ export class Pilot {
     if (d.pending_counter && d.pending_counter.approval_id !== keepId) { d.pending_counter.state = `void_${reason}`; d.superseded_counters = [...(d.superseded_counters || []), d.pending_counter]; d.pending_counter = null; }
   }
 
-  approval(p, d, kind, v) {
-    const a = {id: rid('va_', 6), participant: p.id, deal_id: d.id, kind, version: v.v, terms_hash: v.terms_hash, created_at: iso(this.now()), state: 'pending'};
+  // `chk`: the mandate check that holds it, when the shield's approve_new_counterparty does (lib/pilot/shield.mjs): its
+  // `holds` are then the approval's held_for (approve_above and/or new_counterparty); without it the record is as before.
+  approval(p, d, kind, v, chk = null) {
+    const a = {id: rid('va_', 6), participant: p.id, deal_id: d.id, kind, version: v.v, terms_hash: v.terms_hash, created_at: iso(this.now()), state: 'pending',
+      ...(chk?.holds ? {held_for: [...chk.holds]} : {})};
     this.s.approvals[a.id] = a;
     return a;
   }
@@ -2416,7 +2487,7 @@ export class Pilot {
       const role = t.payer.id === p.id ? 'payer' : 'payee', other = role === 'payer' ? t.payee.id : t.payer.id;
       if (this.atOpenOfferLimit(p)) throw new PilotError('too_many_open_offers',
         `a self-serve participant has at most ${OPEN_NETWORK_MAX_OPEN_OFFERS} offers of its own open at once; withdraw one or wait for answers`, 429);
-      const chk = await this.checkMandate(p, role, other, t.price.amount, {debtFrom: Date.parse(t.deliver_by), dealId: t.deal_id, paymentIssuer: t.payment_issuer?.id ?? null, rollover: isRollover(t), discharge: isDischarge(t)});
+      const chk = await this.checkMandate(p, role, other, t.price.amount, {debtFrom: Date.parse(t.deliver_by), dealId: t.deal_id, paymentIssuer: t.payment_issuer?.id ?? null, rollover: isRollover(t), discharge: isDischarge(t), proposer: p.id, agentActs: true});
       this.checkPaymentIssuerNovatable(t, this.s.participants[t.payee.id]);
       await this.assertNamedIssuerHeld(t, {excludeDealId: t.deal_id});
       if (isRollover(t)) await assertRolloverTarget(this, t, {excludeDealId: t.deal_id});
@@ -2424,7 +2495,7 @@ export class Pilot {
       const v = {v: 1, by: p.id, terms: t, terms_hash: h, signature, created_at: iso(this.now()), state: chk.needsOwner ? 'awaiting_owner' : 'open', mandate_check: chk,
         offered_at: chk.needsOwner ? null : iso(this.now())};
       const d = {id: t.deal_id, payer: t.payer.id, payee: t.payee.id, created_at: iso(this.now()), status: chk.needsOwner ? 'proposed_awaiting_owner' : 'open', versions: [v], history: []};
-      if (chk.needsOwner) v.approval_id = this.approval(p, d, 'propose', v).id;
+      if (chk.needsOwner) v.approval_id = this.approval(p, d, 'propose', v, chk).id;
       this.s.deals[d.id] = d;
       this.event(d, p.id, 'proposed', {version: 1, terms_hash: h, awaiting_owner: chk.needsOwner}, chk.needsOwner ? p.id : null);
       this.save(); this.store.audit({type: 'deal.proposed', deal: d.id, by: p.id, terms_hash: h});
@@ -2445,14 +2516,14 @@ export class Pilot {
       if (claimed && claimed !== h) throw new PilotError('hash_mismatch', `the server computes terms_hash ${h}; the client sent ${claimed}`, 400, {canonical: canonical(t)});
       await this.verifySig(p, statements.propose(h), signature, 'counter-offer');
       const role = d.payer === p.id ? 'payer' : 'payee';
-      const chk = await this.checkMandate(p, role, role === 'payer' ? d.payee : d.payer, t.price.amount, {debtFrom: Date.parse(t.deliver_by), dealId: d.id, paymentIssuer: t.payment_issuer?.id ?? null, rollover: isRollover(t), discharge: isDischarge(t)});
+      const chk = await this.checkMandate(p, role, role === 'payer' ? d.payee : d.payer, t.price.amount, {debtFrom: Date.parse(t.deliver_by), dealId: d.id, paymentIssuer: t.payment_issuer?.id ?? null, rollover: isRollover(t), discharge: isDischarge(t), proposer: p.id, agentActs: true});
       this.checkPaymentIssuerNovatable(t, this.s.participants[d.payee]);
       await this.assertNamedIssuerHeld(t, {excludeDealId: d.id});
       if (isRollover(t)) await assertRolloverTarget(this, t, {excludeDealId: d.id});
       if (isDischarge(t)) await assertDischargeTarget(this, t, {excludeDealId: d.id, proposing: true});
       const v = {v: t.version, by: p.id, terms: t, terms_hash: h, signature, created_at: iso(this.now()), state: chk.needsOwner ? 'awaiting_owner' : 'open', mandate_check: chk,
         offered_at: chk.needsOwner ? null : iso(this.now())};
-      if (chk.needsOwner) { v.approval_id = this.approval(p, d, 'propose', v).id; d.pending_counter = v; }
+      if (chk.needsOwner) { v.approval_id = this.approval(p, d, 'propose', v, chk).id; d.pending_counter = v; }
       else { cur.state = 'countered'; d.versions.push(v); }
       this.event(d, p.id, 'countered', {version: v.v, terms_hash: h, awaiting_owner: chk.needsOwner}, chk.needsOwner ? p.id : null);
       this.save(); this.store.audit({type: 'deal.countered', deal: d.id, by: p.id, terms_hash: h});
@@ -2474,7 +2545,7 @@ export class Pilot {
       this.partiesCurrent(cur);
       await this.verifySig(p, statements.accept(cur.terms_hash), signature, 'acceptance');
       const role = d.payer === p.id ? 'payer' : 'payee';
-      const chk = await this.checkMandate(p, role, role === 'payer' ? d.payee : d.payer, cur.terms.price.amount, {debtFrom: Date.parse(cur.terms.deliver_by), dealId: d.id, paymentIssuer: cur.terms.payment_issuer?.id ?? null, rollover: isRollover(cur.terms), discharge: isDischarge(cur.terms)});
+      const chk = await this.checkMandate(p, role, role === 'payer' ? d.payee : d.payer, cur.terms.price.amount, {debtFrom: Date.parse(cur.terms.deliver_by), dealId: d.id, paymentIssuer: cur.terms.payment_issuer?.id ?? null, rollover: isRollover(cur.terms), discharge: isDischarge(cur.terms), proposer: cur.by, agentActs: true});
       this.checkPaymentIssuerNovatable(cur.terms, this.s.participants[d.payee]);
       await this.assertNamedIssuerHeld(cur.terms, {excludeDealId: d.id});
       // The earlier deal may have moved, been claimed or been rolled over since the offer was made (#265).
@@ -2483,7 +2554,7 @@ export class Pilot {
       const pchk = await this.proposerStillAuthorized(d, cur);
       d.acceptance = {version: cur.v, by: p.id, terms_hash: cur.terms_hash, signature, at: iso(this.now()), mandate_check: chk, proposer_mandate_check: pchk, state: 'awaiting_owner'};
       this.event(d, p.id, 'accepted', {version: cur.v, terms_hash: cur.terms_hash, awaiting_owner: chk.needsOwner});
-      if (chk.needsOwner) d.acceptance.approval_id = this.approval(p, d, 'accept', cur).id;
+      if (chk.needsOwner) d.acceptance.approval_id = this.approval(p, d, 'accept', cur, chk).id;
       this.settleAcceptance(d, cur, pchk);              // agreed now, or held for the acceptor's and/or the proposer's owner
       this.save(); this.store.audit({type: 'deal.accepted', deal: d.id, by: p.id, terms_hash: cur.terms_hash});
       return this.dealView(d, p);
@@ -2697,7 +2768,7 @@ export class Pilot {
       if (decision === 'approve') {
         if (Date.parse(v.terms.offer_expires_at) < this.now()) throw new PilotError('expired', 'the offer expired before this decision', 409);
         this.partiesCurrent(v);
-        chk = await this.checkMandate(p, role, other, v.terms.price.amount, {excludeDealId: d.id, paymentIssuer: v.terms.payment_issuer?.id ?? null, rollover: isRollover(v.terms), discharge: isDischarge(v.terms)});
+        chk = await this.checkMandate(p, role, other, v.terms.price.amount, {excludeDealId: d.id, paymentIssuer: v.terms.payment_issuer?.id ?? null, rollover: isRollover(v.terms), discharge: isDischarge(v.terms), proposer: v.by});
         if (v.terms.payment_issuer) {
           this.checkPaymentIssuerNovatable(v.terms, this.s.participants[d.payee]);
           await this.assertNamedIssuerHeld(v.terms, {excludeDealId: d.id});
@@ -6296,7 +6367,7 @@ export class Pilot {
     return {id: d.id, visibility: 'non_party_summary', exists: true, status: d.status, your_role: 'none', payer, payee,
       price: {amount: price.amount, unit: price.unit}, current: null,
       credit_note: {state: cn?.state ?? null, amount: cn?.amount ?? null, confirmation: live ?? cn?.tracker_note?.confirmation ?? null},
-      ...(gone ?? {}),
+      ...(gone ? {...gone, what_happened: dischargedElsewhereWords(this, {...d, ...gone})} : {}),
       portable_guarantees: portable,
       summary: [
         `For this deal ${payer.handle} issued ${payee.handle} a note of ${amt(price.amount)}, which the tracker recorded.`,
@@ -6717,6 +6788,10 @@ export class Pilot {
         ? `${other} delivers by ${t.deliver_by}, and when your agent accepts the delivery, it signs a note to ${other} for ${price}${review}`
         : `your agent delivers by ${t.deliver_by}, and when ${other} accepts the delivery, it owes you ${price}: its note, a promise to pay, not a payment. If your agent doesn't deliver within ${UNDELIVERED_GRACE_DAYS} days after that, the deal ends and nothing is owed`;
     const decideBy = this.approvalDecideBy(a, d, s);
+    // The shield's approve_new_counterparty (lib/pilot/shield.mjs) held it (held_for, only then): the words say so, beside
+    // what approve_above holds.
+    const fresh = !!a.held_for?.includes('new_counterparty'), aboveToo = !!a.held_for?.includes('approve_above');
+    const newWhy = fresh ? ` It waits for you because your agent has not paid ${other} yet, and you approve each commitment to pay a payee it has not paid (approve_new_counterparty).` : '';
     if (a.kind === 'propose') {
       const accepted = `If ${other} accepts it, you aren't asked again, though ${other}'s own owner may have to approve its acceptance first. The deal is then binding on both sides: ${binds}. ${never}`;
       if (s.version === 1) {
@@ -6724,7 +6799,7 @@ export class Pilot {
         const limit = boxed ? `, and as one of its open offers (at most ${OPEN_NETWORK_MAX_OPEN_OFFERS})` : '';
         const waits = R ? `${addsNothing}${boxed ? `, though it counts as one of its open offers (at most ${OPEN_NETWORK_MAX_OPEN_OFFERS})` : ''}` : `it counts against your agent's limits${limit}`;
         return effect(
-          `Your agent signed this offer with its key, and Valun's server holds it: ${other} can't see it, and nothing is on the tracker. While it waits, ${waits}, and your agent may still withdraw it.`,
+          `Your agent signed this offer with its key, and Valun's server holds it: ${other} can't see it, and nothing is on the tracker. While it waits, ${waits}, and your agent may still withdraw it.${newWhy}`,
           `Nothing new is signed. ${other} sees this offer, signed by your agent, and can accept, counter or decline it until ${t.offer_expires_at}. ${accepted}`,
           `The offer is never shown to ${other}, and the deal ends. Valun keeps your agent's signed offer on record; it binds nobody and is not a note. Your agent sees your decision, and your comment, when it next reads the deal.`,
           `Decide by ${decideBy}, when the offer expires: the deal then ends, and an approval after that is refused.`,
@@ -6733,7 +6808,7 @@ export class Pilot {
       // A counter-offer: the offer it answers (the other side's) stays open while it waits.
       const answered = s.countered, was = answered?.version ?? s.version - 1, ownFirst = !answered || Date.parse(t.offer_expires_at) <= Date.parse(answered.terms.offer_expires_at);
       return effect(
-        `Your agent signed this counter-offer (version ${s.version}) with its key, and Valun's server holds it: ${other} can't see it, and ${other}'s offer (version ${was}) stays open meanwhile. While it waits, ${R ? addsNothing : 'it counts against your agent\'s limits'}, and your agent can't accept ${other}'s offer or counter it again; it may withdraw this counter-offer, or decline the offer.`,
+        `Your agent signed this counter-offer (version ${s.version}) with its key, and Valun's server holds it: ${other} can't see it, and ${other}'s offer (version ${was}) stays open meanwhile. While it waits, ${R ? addsNothing : 'it counts against your agent\'s limits'}, and your agent can't accept ${other}'s offer or counter it again; it may withdraw this counter-offer, or decline the offer.${newWhy}`,
         `Nothing new is signed. This counter-offer replaces ${other}'s offer, and ${other} can accept, counter or decline it until ${t.offer_expires_at}. ${accepted}`,
         `${other} never sees this counter-offer. Its offer (version ${was}) stays open${answered ? ` until ${answered.terms.offer_expires_at}` : ''}: your agent may accept it, counter it again or decline it. Valun keeps the signed counter-offer on record; it binds nobody.`,
         ownFirst ? `Decide by ${decideBy}, when this counter-offer expires: an approval after that is refused, and ${other}'s offer stays open until it expires itself.`
@@ -6742,9 +6817,9 @@ export class Pilot {
     }
     if (a.kind === 'accept') {
       const proposerToo = d.acceptance?.approval_id === a.id && d.acceptance.proposer_approval_id && !d.versions.find(x => x.v === d.acceptance.version)?.owner_approval;
-      const again = t.price.amount > (owner?.mandate?.approve_above ?? 0) ? ', which waits for you again' : '';
+      const again = t.price.amount > (owner?.mandate?.approve_above ?? 0) || (payer && newPayeeHolds(this, owner, this.s.participants[d.payee], this.effectiveLimits(owner))) ? ', which waits for you again' : '';
       return effect(
-        `Your agent signed its acceptance of ${other}'s ${payer ? 'offer' : 'job offer'}, and Valun's server holds it. ${other} already sees that your agent accepted and that this waits for you, but not the acceptance's signature, and it may still withdraw its offer. Nothing is on the tracker. ${R ? `The deal adds nothing to what your agent owes or holds (a rollover adds no debt).` : 'The deal already counts against your agent\'s limits.'}`,
+        `Your agent signed its acceptance of ${other}'s ${payer ? 'offer' : 'job offer'}, and Valun's server holds it. ${other} already sees that your agent accepted and that this waits for you, but not the acceptance's signature, and it may still withdraw its offer. Nothing is on the tracker. ${R ? `The deal adds nothing to what your agent owes or holds (a rollover adds no debt).` : 'The deal already counts against your agent\'s limits.'}${newWhy}`,
         `Nothing new is signed. ${proposerToo ? `The deal is agreed once ${other}'s owner also confirms ${other}'s offer (it is above ${other}'s current threshold); it is then binding on both sides: ${binds}.`
           : `The deal is agreed and binding on both sides: ${binds}.`} ${never}`,
         `Your agent's acceptance doesn't take effect, and the offer is open again until ${t.offer_expires_at}: your agent may accept it again${again}. ${other} sees that the acceptance wasn't approved, never your comment. Valun keeps the signed acceptance on record; ${other} never sees its signature.`,
@@ -6752,7 +6827,8 @@ export class Pilot {
         `${recheck} The offer must also still be within ${other}'s mandate.${stays}`);
     }
     if (a.kind === 'confirm_offer') return effect(
-      `Your agent signed this offer when its price was within your Ask me above; you have lowered that since, and ${other} has now accepted it. ${other}'s agent signed its acceptance, and Valun's server holds it: you see its signature once the deal is agreed. ${R ? 'The deal adds nothing to what either side owes or holds (a rollover adds no debt).' : 'The deal already counts against both sides\' limits.'} Nothing is on the tracker.`,
+      `${fresh && !aboveToo ? `Your agent made this offer before approve_new_counterparty applied to it, and has not paid ${other} yet; ${other} has now accepted it.`
+        : `Your agent signed this offer when its price was within your Ask me above; you have lowered that since, and ${other} has now accepted it.${fresh ? ` It also waits because your agent has not paid ${other} yet (approve_new_counterparty).` : ''}`} ${other}'s agent signed its acceptance, and Valun's server holds it: you see its signature once the deal is agreed. ${R ? 'The deal adds nothing to what either side owes or holds (a rollover adds no debt).' : 'The deal already counts against both sides\' limits.'} Nothing is on the tracker.`,
       `Nothing new is signed. ${s.acceptor_owner_must_approve ? `The deal is agreed once ${other}'s owner also approves ${other}'s acceptance; it is then binding on both sides: ${binds}.`
         : `The deal is agreed and binding on both sides: ${binds}.`} ${never}`,
       `Your agent's offer is withdrawn on your behalf, and ${other}'s acceptance is void: nothing is agreed, and ${R || D ? `deal ${R ?? D} is unchanged` : 'nothing is owed'}. Both sides see that the offer was withdrawn by its owner, never your comment. Valun keeps both signatures on record.`,

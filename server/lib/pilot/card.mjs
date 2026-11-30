@@ -40,6 +40,7 @@ import {isRollover, isDischarge, addedDebt} from './rollover.mjs';
 import {keyReserveNow} from './reserves-view.mjs';
 import {payeeLoopFit} from './loop-fit.mjs';
 import {isSurety, feeAmount, feePaymentStatus} from './surety.mjs';
+import {activeShield, shieldValue} from './shield.mjs';
 
 export const CARD_VERSION = 1;
 export const OBJECTIVE_MAX = 300;
@@ -59,13 +60,15 @@ export function assertCardPublic(p) {
 
 // The card's mandate: the values the server enforces (Pilot.effectiveLimits). approve_above 0 means its owner approves
 // every commitment (checkMandate holds any price above approve_above for the owner). The objective is cut to
-// OBJECTIVE_MAX characters (code points, so no character is split).
+// OBJECTIVE_MAX characters (code points, so no character is split). The shield's rules (lib/pilot/shield.mjs, fix inbox
+// #89) come after it, under their own names, only those that are set: a card whose owner set none is as it was, and a
+// counterparty sees the in-cap rules the server will enforce (card_hash covers them too).
 export function cardMandate(pilot, p) {
   const m = pilot.effectiveLimits(p);
   return {version: p.mandate_version, expires_at: m.expires_at ?? null, may_issue_credit: !!m.may_issue_credit,
     per_deal: m.max_issue_per_deal, outstanding_cap: m.max_issue_outstanding, approve_above: m.approve_above ?? 0,
     counterparties: m.counterparties === 'any' ? 'any' : {listed: Array.isArray(m.counterparties) ? m.counterparties.length : 0},
-    objective: Array.from(String(m.objective ?? '')).slice(0, OBJECTIVE_MAX).join('')};
+    objective: Array.from(String(m.objective ?? '')).slice(0, OBJECTIVE_MAX).join(''), ...activeShield(m)};
 }
 
 // The room under max_issue_outstanding, counted as checkMandate counts it (Pilot.issueExposure: notes on the tracker,
@@ -182,19 +185,42 @@ export function backingOf(pilot, p) {
 export const cardHash = (p, mandate) => sha256(canonical({card: CARD_VERSION, network: NETWORK, agent: p.id, mandate}));
 export const checkTemplate = p => `${PUBLIC_ORIGIN}/pilot/v1/participants/${p.id}/check?amount={amount}&payee={payee}`;
 
+// ---------- the card's state commitment (fix inbox #90, item 2) ----------
+// card_hash covers the mandate alone (and stays exactly as it was, so every reader that keeps one keeps it). The card's
+// commitment covers its state: the mandate, the room (outstanding, room_left) and the backing (its totals and each public
+// guarantee: id, backer id, cap, remaining, expiry), so a reader can tell when any of them changed, and a card whose room
+// or backing was changed after the server hashed it (a cap raised, room added, a withdrawn guarantee still listed, a
+// total changed) no longer hashes to its state_hash (/verify recomputes it in the browser). state_hash is sha256 of the
+// canonical JSON of the committed body: {protocol, card, network, unit, agent_id, card_hash, mandate, room, backing}.
+// No key signs it: like card_hash it shows that these are the values the server hashed, not that they are true; the
+// room's as_of, the backers' handles, backing.creditors, the record and ergo_reserve are not in it. With ?proof=1 the
+// anchor proof names it (anchor_proof.card_state_hash): the state the proofs were served with.
+export const CARD_COMMITMENT_PROTOCOL = 'valun-card-commitment/1';
+export const CARD_COMMITMENT_COVERS = Object.freeze(['mandate', 'room', 'backing']);
+// The room and the backing as the commitment binds them, from the card's own `room` and `backing`.
+export const committedRoom = room => ({outstanding: room.outstanding, room_left: room.room_left});
+export const committedBacking = backing => ({active: backing.active, total_cap: backing.total_cap, remaining: backing.remaining,
+  public_guarantees: backing.public.map(g => ({guarantee_id: g.guarantee_id, backer_id: g.backer?.id ?? null, cap: g.cap, remaining: g.remaining, expires_at: g.expires_at}))});
+export function cardCommitment(pilot, p, {mandate, room, backing, cardHash: hash}) {
+  const parts = {room: committedRoom(room), backing: committedBacking(backing)};
+  const body = {protocol: CARD_COMMITMENT_PROTOCOL, card: CARD_VERSION, network: NETWORK, unit: pilot.unit, agent_id: p.id, card_hash: hash, mandate, ...parts};
+  return {protocol: CARD_COMMITMENT_PROTOCOL, state_hash: sha256(canonical(body)), covers: [...CARD_COMMITMENT_COVERS], card_hash: hash, ...parts};
+}
+
 // GET /participants/{vp}/card. `ledger`: the tracker's notes when the caller has read them already. On the testnet on
 // chain also ergo_reserve, of the agent's current key (QUEUE 388; lib/pilot/reserves-view.mjs).
 export async function budgetCard(pilot, p, {ledger = null} = {}) {
   assertCardPublic(p);
   ledger ??= await pilot.ledger();
   await pilot.guarantees?.settle?.(ledger);          // repaid calls lapse before the room and the cover are counted
-  const mandate = cardMandate(pilot, p), room = roomOf(pilot, p, ledger);
+  const mandate = cardMandate(pilot, p), room = roomOf(pilot, p, ledger), backing = backingOf(pilot, p), hash = cardHash(p, mandate);
   const reserve = await keyReserveNow(pilot, p.pubkey, {ledger});
   return {card: CARD_VERSION, network: NETWORK, unit: pilot.unit,
     agent: {id: p.id, handle: p.handle, display_name: p.display_name, operator: p.operator},
-    mandate, room: {...room, as_of: iso(pilot.now())}, backing: backingOf(pilot, p), ...(reserve ? {ergo_reserve: reserve} : {}),
+    mandate, room: {...room, as_of: iso(pilot.now())}, backing, ...(reserve ? {ergo_reserve: reserve} : {}),
     record: recordOf(await pilot.position(p, ledger)),
-    card_hash: cardHash(p, mandate), check: checkTemplate(p), page: agentPageShown(p) ? `${PUBLIC_ORIGIN}/agent/${p.handle}` : null};
+    card_hash: hash, card_commitment: cardCommitment(pilot, p, {mandate, room, backing, cardHash: hash}),
+    check: checkTemplate(p), page: agentPageShown(p) ? `${PUBLIC_ORIGIN}/agent/${p.handle}` : null};
 }
 
 // ---------- the card's anchor proof (fix inbox #90, phase 1) ----------
@@ -278,11 +304,14 @@ export async function anchorProof(pilot, p) {
     agent_pubkeys: keys, edges, read_at: iso(pilot.now()), what_this_means: means};
 }
 
-// GET /participants/{vp}/card?proof=1: the card, exactly as budgetCard gives it, and its anchor_proof.
+// GET /participants/{vp}/card?proof=1: the card, exactly as budgetCard gives it, and its anchor_proof, which names the
+// card's state it was served with (card_state_hash: card_commitment.state_hash), so a proof copied beside another
+// card's state, or another agent's card, no longer matches it. No key signs either: it ties the two together, nothing
+// more.
 export async function budgetCardProof(pilot, p) {
   assertCardPublic(p);
   const card = await budgetCard(pilot, p);
-  return {...card, anchor_proof: await anchorProof(pilot, p)};
+  return {...card, anchor_proof: {...await anchorProof(pilot, p), card_state_hash: card.card_commitment.state_hash}};
 }
 
 // The check's query: `amount` a positive safe integer (written as digits only), `payee` a participant id or handle.
@@ -534,7 +563,7 @@ function stepRoom(pilot, p, ledger, {card, deal, amount, views}) {
 
 // The refusal in plain words, for the rule checkMandate named (its message otherwise, without the limit-set label).
 // `room`: stepRoom's.
-function declineReason(pilot, e, {p, payee, amount, mandate, room}) {
+function declineReason(pilot, e, {p, payee, amount, mandate, room, deal = null}) {
   const list = pilot.effectiveLimits(p).counterparties;
   switch (e.extra?.rule) {
     case 'no_agent': return 'It has no active agent key: it cannot commit to anything until its owner connects an agent.';
@@ -558,6 +587,14 @@ function declineReason(pilot, e, {p, payee, amount, mandate, room}) {
     case 'max_issue_outstanding': return room.without_deal != null
       ? `Over its budget: leaving this deal out it has ${amt(room.without_deal)} of ${amt(mandate.outstanding_cap)} left, less than ${amt(amount)}.`
       : `Over its budget: it has ${amt(room.room_left)} of ${amt(mandate.outstanding_cap)} left, less than ${amt(amount)}.`;
+    // The shield (lib/pilot/shield.mjs, fix inbox #89). Its figures stay out of the words: what the payer owes one payee
+    // counts its own open offers and counter-offers to it, one only it sees among them, and its recent deals are its own.
+    case 'only_own_proposals': return deal?.status === 'accepted_awaiting_owner' && deal.acceptance?.by === p.id
+      ? `Its owner lets it commit to pay only on terms it proposed itself (only_own_proposals): its acceptance of terms ${payee.handle} proposed, waiting for an owner, cannot take effect.`
+      : `Its owner lets it commit to pay only on terms it proposed itself (only_own_proposals): it cannot accept terms ${payee.handle} proposed, but it may propose the deal itself.`;
+    case 'max_issue_per_counterparty': return `Over its limit for one payee: its owner lets it owe any one payee at most ${amt(shieldValue(pilot.effectiveLimits(p), 'max_issue_per_counterparty'))} (its notes that payee holds, agreed deals not paid yet and its open offers to it), and this deal would take what it owes ${payee.handle} above that.`;
+    case 'max_deals_per_hour': { const n = shieldValue(pilot.effectiveLimits(p), 'max_deals_per_hour');
+      return `Over its pace limit: its owner lets it commit to pay on at most ${n} deal${n === 1 ? '' : 's'} in any hour, and it has done so on that many in the last hour.`; }
     default: {
       const t = unlabelled(e.message);
       return `${t.charAt(0).toUpperCase()}${t.slice(1)}`;
@@ -589,7 +626,11 @@ function ownerDecides(pilot, d, X, chk) {
 // `waits` is what ownerDecides (a deal under review) or needsOwner (a new deal) says; `proposing`: a new deal X proposes.
 function ownerWords(pilot, X, {deal, chk, waits, you = false, proposing = false}) {
   const a = X.mandate.approve_above ?? 0, Owner = you ? 'Your owner' : 'Its owner', owner = you ? 'your owner' : 'the owner';
-  const rule = a > 0 ? `${Owner} approves each commitment above ${amt(a)}` : `${Owner} approves every commitment itself`;
+  const above = a > 0 ? `approves each commitment above ${amt(a)}` : 'approves every commitment itself';
+  // The shield's approve_new_counterparty (lib/pilot/shield.mjs) holds this one too, or alone (checkMandate's holds).
+  const fresh = !!chk?.holds?.includes('new_counterparty'), aboveToo = !!chk?.holds?.includes('approve_above');
+  const toNew = 'each commitment to pay a payee it has not paid yet (approve_new_counterparty)';
+  const rule = !fresh ? `${Owner} ${above}` : aboveToo ? `${Owner} ${above}, and ${toNew}` : `${Owner} approves ${toNew}`;
   const binds = `${you ? `your ${proposing ? 'offer' : 'acceptance'}` : 'this one'} waits for ${owner} before it ${you && proposing ? 'is made' : 'binds'}`;
   if (!deal) return waits ? [`${rule}: ${binds}.`] : [];
   const v = pilot.current(deal), acc = deal.acceptance, own = v.by === X.id, offer = you ? 'your offer' : 'this offer';
@@ -725,14 +766,19 @@ async function payerSideOf(pilot, p, payee, amount, {ledger, card, deal, step}) 
   else if (amount > PRICE_CAP) refusal = refuse('network_limit');
   else if (step === 'payer_proposes' && pilot.atOpenOfferLimit(p)) refusal = refuse('too_many_open_offers');
   else {
-    try { chk = await pilot.checkMandate(P, 'payer', payee.id, amount, {ledger, views, ...(deal ? {excludeDealId: deal.id, rollover: isRollover(pilot.current(deal).terms), discharge: isDischarge(pilot.current(deal).terms)} : {})}); }
+    // The step, for the shield's rules (fix inbox #89): whose terms the payer commits to (its own when it proposes; the
+    // payee's when it accepts the payee's proposal; the current version's for the deal under review), and whether its
+    // own agent acts there (actsAtStep), as the action that decides it passes them.
+    const proposer = deal ? pilot.current(deal).by : step === 'payee_proposes' ? payee.id : p.id;
+    try { chk = await pilot.checkMandate(P, 'payer', payee.id, amount, {ledger, views, proposer, agentActs: actsAtStep(pilot, deal, p),
+      ...(deal ? {excludeDealId: deal.id, rollover: isRollover(pilot.current(deal).terms), discharge: isDischarge(pilot.current(deal).terms)} : {})}); }
     catch (e) { if (e?.code !== 'mandate_exceeded') throw e; refusal = e; }
   }
   const needsOwner = !refusal && (deal ? ownerDecides(pilot, deal, p, chk) : !!chk.needsOwner);
   // What the payee's renewal at the step adds to the card's outstanding, when the room is what decides.
   const woken = room.woken > 0 && (!refusal || refusal.extra?.rule === 'max_issue_outstanding')
     ? [`What it owes ${payee.handle} on the tracker (${amt(room.woken)}) counts here, though its card leaves it out: ${payee.handle}'s sandbox time has ended (what a sandbox agent owes a participant whose time has ended does not count against its limit), and ${payee.handle}'s own agent acts at this step, which renews it.`] : [];
-  const reasons = refusal ? [declineReason(pilot, refusal, {p, payee, amount, mandate, room}), ...woken] : [
+  const reasons = refusal ? [declineReason(pilot, refusal, {p, payee, amount, mandate, room, deal}), ...woken] : [
     deal && isRollover(pilot.current(deal).terms) ? `Within its budget: up to ${amt(mandate.per_deal)} a deal; deal ${deal.id} is a rollover, which adds no debt, and ${amt(room.left_with_deal)} of ${amt(mandate.outstanding_cap)} is left with it.`
       : deal ? `Within its budget: up to ${amt(mandate.per_deal)} a deal; deal ${deal.id} is counted once, and ${amt(room.left_with_deal)} of ${amt(mandate.outstanding_cap)} is left with it.`
       : `Within its budget: up to ${amt(mandate.per_deal)} a deal, ${amt(room.room_left)} of ${amt(mandate.outstanding_cap)} left.`,
@@ -847,7 +893,7 @@ export async function checkPayer(pilot, p, {amount, payee, showCover = false, de
     // payee's agent accepts, when what it owes a dormant payee counts (room.woken). Its proposal, checked as the payee is
     // before its agent acts (no views), says which comes first.
     const late = step === 'payer_proposes' && P.verdict === 'decline' && Q.verdict === 'decline' && P.rule === 'max_issue_outstanding' && payer.room.woken > 0
-      && await pilot.checkMandate(payer.P, 'payer', payee.id, amount, {ledger}).then(() => true, e => { if (e?.code !== 'mandate_exceeded') throw e; return false; });
+      && await pilot.checkMandate(payer.P, 'payer', payee.id, amount, {ledger, proposer: p.id, agentActs: true}).then(() => true, e => { if (e?.code !== 'mandate_exceeded') throw e; return false; });
     const both = combined(P, Q, stepOrder(pilot, deal, p, step, {late}));
     top = {...both, reasons: [bothSides(P, Q, both.verdict), ...disputeNote, ...P.reasons, ...countedWords(counted)]};
   }
@@ -856,7 +902,7 @@ export async function checkPayer(pilot, p, {amount, payee, showCover = false, de
     ? await payeeLoopFit(pilot, payee.id, named?.id ?? p.id, amount, {ledger, pubkey: named?.pubkey ?? null}) : null;
   return {verdict: top.verdict, reasons: top.reasons, rule: top.rule,
     payer: {id: p.id, handle: p.handle}, payee: {id: payee.id, handle: payee.handle}, amount,
-    mandate: card ? {version: card.mandate.version, expires_at: card.mandate.expires_at} : null, room_left: card ? card.room.room_left : null,
+    mandate: card ? {version: card.mandate.version, expires_at: card.mandate.expires_at, ...activeShield(card.mandate)} : null, room_left: card ? card.room.room_left : null,
     approval_needed: top.verdict === 'ask_owner', cover, record,
     card_hash: card ? card.card_hash : null, checked_at: iso(pilot.now()), took_ms: Math.round(performance.now() - started),
     ...(deal ? {deal_id: deal.id} : {}), ...(counted.length ? {counted_offers: counted} : {}), ...(path !== null ? {path} : {}),

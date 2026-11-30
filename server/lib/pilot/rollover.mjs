@@ -500,7 +500,7 @@ export function dischargeFields(pilot, d, p, shownTerms) {
 
 // What the deal a discharge named says of it to a party that is no party of the discharge whose set-off applied last
 // (QUEUE 420: a later holder's): the deal, how much of its note is cancelled, and that set-off.
-function dischargedElsewhereWords(pilot, d) {
+export function dischargedElsewhereWords(pilot, d) {
   const face = d.agreement.terms.price.amount;
   return d.settlement_state === 'discharged'
     ? `Original debt under ${d.id} discharged by bilateral set-off ${d.discharged_setoff_id}: all ${amt(face)} of its note is cancelled, and nothing is owed under it now.`

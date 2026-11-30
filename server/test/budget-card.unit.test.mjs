@@ -191,7 +191,9 @@ test('the card: its shape, the mandate the server enforces, the room as checkMan
   const call = await serve(pilot), r = await call('GET', `/pilot/v1/participants/${amy.id}/card`);
   assert.equal(r.status, 200);
   const card = r.body;
-  assert.deepEqual(Object.keys(card), ['card', 'network', 'unit', 'agent', 'mandate', 'room', 'backing', 'record', 'card_hash', 'check', 'page']);
+  assert.deepEqual(Object.keys(card), ['card', 'network', 'unit', 'agent', 'mandate', 'room', 'backing', 'record', 'card_hash', 'card_commitment', 'check', 'page']);
+  // Fix inbox #90 item 2: the state commitment beside card_hash (test/card-commitment-and-shield.test.mjs tests it).
+  assert.deepEqual([card.card_commitment.protocol, card.card_commitment.card_hash, card.card_commitment.covers], ['valun-card-commitment/1', card.card_hash, ['mandate', 'room', 'backing']]);
   assert.deepEqual([card.card, card.network, card.unit], [CARD_VERSION, NETWORK, 'PC']);
   assert.deepEqual(card.agent, {id: amy.id, handle: 'amy-payer', display_name: 'amy-payer', operator: 'test operator'});
   assert.deepEqual(card.mandate, {version: 2, expires_at: amy.mandate.expires_at, may_issue_credit: true, per_deal: 4, outstanding_cap: 40, approve_above: 1000,

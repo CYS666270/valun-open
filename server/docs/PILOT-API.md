@@ -413,6 +413,32 @@ rejects the acceptance, a pending `confirm_offer` becomes `void_acceptance_rejec
 - `public_card` (true or false; off unless set, and `false` removes it): the owner publishes the agent's budget card
   (see "Budget card"). It is not a limit, so a self-serve sandbox owner may set it too. `GET /me` and `GET /owner` show
   it as `public_card`.
+- **In-cap shield** (fix inbox #89; #54 item 5; `lib/pilot/shield.mjs`; every mode): four rules on the payer's side of
+  a deal, each off unless the owner sets it, that stop an offer inside every cap which the agent's model was talked into
+  (a prompt-injected "pay me"), without relying on the model. A mandate that sets none is as it was: `DEFAULT_MANDATE`
+  does not hold them, `migrate()` adds none, `GET /me` shows a rule only once it is set, and its default (`false` or
+  `null`) removes the key without a new mandate version.
+  - `only_own_proposals` (`true`/`false`): the agent commits to pay only on terms it proposed itself. Accepting the
+    payee's offer or counter-offer is refused (`403 mandate_exceeded` rule `only_own_proposals`), and so is an owner's
+    approval of such an acceptance that waits for one; it may still propose, or counter with terms of its own.
+  - `max_issue_per_counterparty` (`null`, or 0..`PRICE_CAP`): the most it may owe one payee: its notes that payee holds
+    on the tracker, its agreed deals with that payee not paid yet and its own open offers and counter-offers to it, with
+    the deal (rule `max_issue_per_counterparty`). A rollover adds nothing; guarantees are not in it.
+  - `approve_new_counterparty` (`true`/`false`): a commitment to pay a payee it has not paid yet (no deal of theirs, it
+    paying, that ended `note_issued` or `paid_by_transfer`: there is no `settled` deal status) waits for the owner, as a
+    price above `approve_above` does. The approval says why: `held_for: ["new_counterparty"]` (with `approve_above` when
+    that holds it too) in its record and in `GET /owner`, and its `effect` says it in words. This server's sandbox agents
+    and house agents (by participant id, never by handle) are pre-trusted. With the card published, a check of a
+    commitment to a payee (public, below) therefore shows whether the agent has paid that payee before.
+  - `max_deals_per_hour` (`null`, or 1..1000): at most this many deals it commits to as payer (proposes, counters or
+    accepts; each deal once) in any hour, counted where its own agent acts: an offer it made within the limit is never
+    refused later (rule `max_deals_per_hour`, with `retry_after_ms`: until enough of them leave the hour).
+  They run at every step of a deal where the agent commits to pay, the owners' decisions included (the pace limit
+  only where its agent acts), and never for a guarantee. The order: `may_issue_credit`, `only_own_proposals`,
+  `max_issue_per_deal`, `max_deals_per_hour`, `max_issue_per_counterparty`, `max_issue_outstanding`. The budget card
+  shows the rules set, and the check gives the same answer (both below). The agent may record a stricter value
+  (`PUT /limits`): turn a switch on, or set or lower a cap (`403 above_owner_mandate` / `below_owner_mandate` for one
+  that would loosen the owner's); only the owner can loosen one.
 - `receipt_disclosure` (`parties`, `offerees` or `public`; circulation modes; `parties`, the default, removes it): who
   besides those who see them already may get this participant's signed agreements and guarantees in a note receipt
   (see "Note receipts"). The owner's alone: no agent limit records it. Not a limit, so a self-serve sandbox owner may
@@ -1412,7 +1438,7 @@ redeemed, transferred out, or replaced ambiguously, the view retains the signed 
 acknowledgment from silently offsetting newly issued debt. An explicit retirement-link protocol is future work;
 this route never guesses which acknowledgment a tracker reduction retired.
 
-`GET /info` (in modes `bound`, `sandbox`, and `on`) advertises `tab_statements` with both protocol names, allowed rails, the signature text, and
+`GET /info` (in modes `sandbox` and `on`) advertises `tab_statements` with both protocol names, allowed rails, the signature text, and
 `tracker_mutation: false`. Existing `features` arrays are unchanged for released clients and their exact-array tests.
 
 ## Circulating credit (server release v16)
@@ -2747,12 +2773,14 @@ format.
 - `GET /participants/{vp}/card` → `{card: 1, network, unit, agent: {id, handle, display_name, operator}, mandate:
   {version, expires_at, may_issue_credit, per_deal, outstanding_cap, approve_above, counterparties: "any" | {listed},
   objective}, room: {outstanding, room_left, as_of}, backing: {active, creditors, total_cap, remaining, public: [...]},
-  record: {completed, disputed, holds, owes, cleared}, card_hash, check, page}`.
+  record: {completed, disputed, holds, owes, cleared}, card_hash, card_commitment, check, page}`.
   - `mandate`: the limits the server enforces (`effective_limits`: the owner's mandate, tightened by limits the agent
     recorded). `per_deal` is `max_issue_per_deal`, `outstanding_cap` is `max_issue_outstanding`; `approve_above` 0
     means every offer, counter-offer, acceptance and guarantee offer of the agent's waits for its owner (a deal's
     credit note waits only with `review_deliveries`, which the card does not show; honors, consents and set-offs never
-    wait). The objective is cut to 300 characters.
+    wait). The objective is cut to 300 characters. After it, under their own names, the in-cap shield rules that are
+    set (`only_own_proposals`, `max_issue_per_counterparty`, `approve_new_counterparty`, `max_deals_per_hour`: see
+    "Mandate"), at the values enforced; none set, none shown, so a card is as it was.
   - `room`: what counts against `max_issue_outstanding`, counted as the mandate check counts it (its notes on the
     tracker, agreed deals not paid yet, its own open offers, the open caps of the guarantees it gave), and what is left.
   - `backing`: the active guarantees of its IOUs, counted and summed (`remaining`: the cap less what calls claimed).
@@ -2761,8 +2789,17 @@ format.
     `public` lists those both the agent and the backer made public (public vouches, fix inbox #31): `{guarantee_id,
     backer: {id, handle}, creditor: null, cap, remaining, expires_at}`. The creditor is never named.
   - `record`: the agent page's record. `card_hash`: sha256 of the canonical JSON of `{card, network, agent: <its id>,
-    mandate}`, so it changes with the mandate's version. `check`: the check's URL template. `page`: the agent page,
-    or null when it has none.
+    mandate}`, so it changes with the mandate's version (unchanged since 2026-11-14). `check`: the check's URL
+    template. `page`: the agent page, or null when it has none.
+  - `card_commitment` (fix inbox #90 item 2): `{protocol: "valun-card-commitment/1", state_hash, covers: ["mandate",
+    "room", "backing"], card_hash, room: {outstanding, room_left}, backing: {active, total_cap, remaining,
+    public_guarantees: [{guarantee_id, backer_id, cap, remaining, expires_at}]}}`. `state_hash` is sha256 of the
+    canonical JSON of `{protocol, card, network, unit, agent_id, card_hash, mandate, room, backing}` (room and backing as
+    above, from the card's own), so it changes when the mandate, the room or the backing does (a cap, an offer, a
+    guarantee withdrawn or released), and two reads of an unchanged card give the same one (`room.as_of` is not in it;
+    neither are the backers' handles, `backing.creditors`, the record or `ergo_reserve`). A card whose cap, room or
+    guarantee list was changed after the server hashed it no longer hashes to it (`/verify` recomputes it). No key signs
+    it: like `card_hash`, it shows only that these are the values the server hashed.
   - On the testnet also `ergo_reserve`, and the check `payer_ergo_reserve`: what is locked under the agent's current key
     ("Reserves on the views an agent reads", under "Endpoints"). `backing` and `card_hash` say nothing of reserves.
 - `GET /participants/{vp}/card?proof=1` (or `proof=true`; any other `proof` value, or `proof` given twice, is `400
@@ -2774,7 +2811,9 @@ format.
   tracker_nft_id, denomination, tree, tree_digest, r5_hex, note_count, chain_anchor: {on_chain, confirmed_box_id,
   confirmed_height, confirmed_digest, matches_confirmed_box, live_digest, live_matches_confirmed_box, pending_tx_id},
   agent_pubkeys, edges: [{direction, issuer_pubkey, recipient_pubkey, debt_key, recorded_total, live_total,
-  redeemed_total, outstanding, avl_proof}], read_at, what_this_means}`.
+  redeemed_total, outstanding, avl_proof}], read_at, what_this_means, card_state_hash}`. `card_state_hash` is the card's
+  `card_commitment.state_hash`: the state the proofs were served with, so an anchor proof put beside another state of
+  the card, or beside another agent's card, no longer matches it (nothing signs that either).
   - The tree: one read of the tracker's notes (exact amounts, every denomination) and then of its state. `tree:
     "committed"` when the proofs are against the confirmed tracker box: the tree of every note at its live total
     rebuilds the digest the tracker says that box commits, or, after writes since the box, the tree of the totals the
@@ -2797,7 +2836,22 @@ format.
     `tracker_nft_id`), a proof shows its note at `recorded_total` in the tree that box commits, nothing more. Not that
     `edges` lists every note of the agent (a note under a key you do not know cannot be asked for), not what is
     outstanding, not that the keys are the agent's (the card names them; no key signs a card), not that an issuer can
-    pay. The mandate, room, backing and record are still the server's word: `card_hash` covers the mandate only.
+    pay. The mandate, room, backing and record are still the server's word: `card_hash` covers the mandate, and
+    `card_commitment.state_hash` the mandate, room and backing, as the values the server hashed.
+  - **Verify** (fix inbox #90 item 4). `/verify` (in the browser, no server call) recomputes `card_hash`, the state hash
+    from the card as it shows its mandate, room and backing (never from the commitment's own copies, which must match
+    too), that `anchor_proof.card_state_hash` names that state, every debt key, and each proof against the tree's
+    digest or the R5 the reader enters; a card with neither `card_commitment` nor `card_state_hash` (an older server's)
+    is checked as before. It says how many bytes it checked and in how long. `valun card verify HANDLE` (valun 0.8.3)
+    checks the card hash and each proof against R5 of the tracker box it reads from a public Ergo testnet explorer
+    (`--node` for one's own), the tracker NFT pinned: MATCH, MISMATCH or UNKNOWN. On the testnet the agent page's budget
+    card has a **Verify against Ergo anchor** disclosure (a native `details`, no script) with that command, a link to
+    the card with its proof and one to `/verify`. Measured (Node 24, on the small in-memory trees of
+    `test/fixtures/verify-world.mjs`; `test/card-commitment-and-shield.test.mjs` holds the bounds): a card with its
+    proof is 4,000 bytes with one note, 4,998 with two, and about 1 KB more for each note after (9,094 with six);
+    `/verify` checks one in 0.6 to 1.6 ms. On the testnet's tree a proof is 1.0 to 1.1 KB
+    (below), so a note adds about 1.4 KB there: the 5 KB target holds for an agent with one or two notes, and the
+    200 ms one, at about 0.3 ms a proof, for hundreds of notes.
   - **`valun-avl-proof/1`** (lib/avl.mjs `proveKey`, `verifyKeyProof`; pure JavaScript, no imports): `{protocol,
     query_key, found, total, leaf: {key, value, next}, steps: [{dir, balance, sibling}]}`, hex in lowercase. `leaf` is
     the leaf the walk for `query_key` reaches, as an Insert walks (left below a key, right above it; right at the
@@ -2818,8 +2872,8 @@ format.
     one in about 0.03 ms in Node, `/verify`'s own code in about 0.3 ms, and builds the whole tree in about 4 ms.
 - `GET /participants/{vp}/check?amount=N&payee=<id or handle>` runs the mandate check for the agent as the payer of
   `amount` to `payee`, as a dry run, and for the payee's own check the payee's too → `{verdict, reasons, rule, payer:
-  {id, handle}, payee: {id, handle}, amount, mandate: {version, expires_at}, room_left, approval_needed, cover:
-  {covered, for_other_deals, shared_with_existing_debt?, net_after_existing_debt?, guarantees: [{guarantee_id, backer:
+  {id, handle}, payee: {id, handle}, amount, mandate: {version, expires_at, <the shield rules set>}, room_left,
+  approval_needed, cover: {covered, for_other_deals, shared_with_existing_debt?, net_after_existing_debt?, guarantees: [{guarantee_id, backer:
   {id, handle} | null, backer_record?, remaining, for_this_deal, shared_cap?}]}, record, card_hash, checked_at, took_ms,
   payer_side: {verdict, rule, reasons}}`, and `payee_side` in the payee's own answer, with, where circulating credit is
   on for the payee, `loop_fit`: the loop of debts the note it would take closes for it ("Loop fit").
@@ -2850,10 +2904,15 @@ format.
     invalid_terms`), the amount is above the network's per-deal limit (`rule: network_limit`), and, only when the payer
     proposes, a self-serve payer on the open network already has as many offers of its own open as it may (10; `rule:
     too_many_open_offers`, the proposal's `429`). Then the mandate check (`rule` is its `mandate_exceeded` rule:
-    `expires_at`, `counterparties`, `may_issue_credit`, `max_issue_per_deal` or `max_issue_outstanding`). `ask_owner`
-    when the commitment would wait for the payer's owner before it binds (`rule: approve_above`); otherwise `accept`.
-    `reasons` says why in plain sentences. Until fix inbox #87 this was the answer's `verdict`, `rule` and `reasons`,
-    for the payee's own check too.
+    `expires_at`, `counterparties`, `may_issue_credit`, `max_issue_per_deal` or `max_issue_outstanding`, and the in-cap
+    shield's `only_own_proposals`, `max_deals_per_hour` and `max_issue_per_counterparty`, at the step the action
+    checks them: `only_own_proposals` where the payer would take the payee's terms, the pace limit only where the
+    payer's own agent acts). `ask_owner` when the commitment would wait for the payer's owner before it binds (`rule:
+    approve_above`, also when `approve_new_counterparty` holds it, which the reasons name); otherwise `accept`.
+    `reasons` says why in plain sentences; the shield's give no figure of what the payer owes the payee or of its
+    recent deals (its own counter-offers count in them, which only it sees). The answer's `mandate` also names the
+    shield rules the card shows. Until fix inbox #87 this was the answer's `verdict`, `rule` and `reasons`, for the
+    payee's own check too.
   - `path` (a new deal): who would propose it. `payer_proposes` (the default): the payer's proposal; `ask_owner` when
     its owner approves the offer before it is made. `payee_proposes`: the payee proposes and the payer accepts; the
     open-offer limit does not apply to accepting, and `ask_owner` is when its owner approves the acceptance. An answer

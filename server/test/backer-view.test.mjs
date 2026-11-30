@@ -223,8 +223,12 @@ test('fix inbox #266, #31, M-108: the backer view names no creditor, shows no ca
   w.guarantee(bea, w.ivy, w.cole, 2, {acceptedAt: w.clock.t, terms: w.portable(Dv)});
   Object.defineProperty(pilot, 'mode', {value: 'sandbox', configurable: true});
   try {
-    const top = (await backerView(pilot, bea)).public_promises[0];
+    const view = await backerView(pilot, bea), top = view.public_promises[0];
     assert.deepEqual([top.scope, 'origin_deal_id' in top, top.issuer.handle], ['current_holder_of_deal', false, 'ivy-issuer']);
+    const html = renderBackerPage(view);
+    assert.ok(html.includes("whoever holds the portable deal's note (it follows the note)"));
+    assert.doesNotMatch(html, /undefined|null/);
+    assert.equal(html.includes(Dv.id), false, 'the origin deal stays private');
   } finally { delete pilot.mode; }
   const top = (await backerView(pilot, bea)).public_promises[0];
   assert.deepEqual([top.scope, top.origin_deal_id, top.issuer.handle], ['current_holder_of_deal', Dv.id, 'ivy-issuer']);
