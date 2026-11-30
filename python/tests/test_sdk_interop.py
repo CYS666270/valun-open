@@ -45,7 +45,7 @@ class OfficialSdk(unittest.TestCase):
     def test_handshake_tools_and_approved_commitment(self):
         init, tools, status, propose, asked = self.run_session(approve=True)
         self.assertEqual(init.server_info.name, 'valun')
-        self.assertEqual(len(tools), 16)                 # 0.7.0: valun_check_payer; then the one-call reads
+        self.assertEqual(len(tools), 17)                 # 0.7.0: valun_check_payer; then the one-call reads
         self.assertEqual([t.name for t in tools], ORIGINAL_ORDER + GUARANTEE_TOOLS + CARD_TOOLS + ONE_CALL_TOOLS)
         self.assertTrue(all(isinstance(t.title, str) and t.title.startswith('Valun: ') for t in tools))
         ann = {t.name: t.annotations for t in tools}
@@ -95,7 +95,7 @@ class OfficialSdk20260728(unittest.TestCase):
 
     def test_modern_approved(self):
         tools, status, propose, version, asked = self.run_modern(approve=True)
-        self.assertEqual(len(tools), 16)                 # 0.7.0: valun_check_payer; then the one-call reads
+        self.assertEqual(len(tools), 17)                 # 0.7.0: valun_check_payer; then the one-call reads
         self.assertTrue(all(isinstance(t.title, str) and t.title.startswith('Valun: ') for t in tools))
         self.assertFalse(status.is_error)
         self.assertEqual(len(asked), 1)

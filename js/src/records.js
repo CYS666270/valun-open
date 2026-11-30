@@ -36,8 +36,9 @@
 // AttributeError where the Python code would call a dict method on something that is not a dict.
 
 import {noteMessage, priorAckMessage, validatePublicKey, verify as basisVerify} from './basis.js';
-import {hexToBytes, utf8} from './bytes.js';
-import {NETWORKS, PROTOCOL, TESTNET, statement, suretyProblems, termsHash} from './protocol.js';
+import {bytesToHex, hexToBytes, utf8} from './bytes.js';
+import {randomBytes} from './random.js';
+import {NETWORKS, PROTOCOL, TESTNET, canonical, sha256Hex, statement, suretyProblems, termsHash} from './protocol.js';
 import {PyError, get as pyGet, isDict, isoUtcMs, pyEq, str, truthy} from './py.js';
 
 /** 2^64: totals and timestamps are unsigned 64-bit on the tracker (here: safe integers, 0 <= v < 2^53). */
@@ -887,4 +888,194 @@ export function verifyNoteReceipt(receipt, {nowMs = null} = {}) {
     live_collateral_proven_offline: false,
     limitations: [...limits, ...NOTE_RECEIPT_LIMITS],
   };
+}
+
+// Owner-signed spending mandates. The envelope is evidence; room and balances remain server observations.
+export const MANDATE_PROTOCOL = 'valun-mandate/1';
+const mandateMatch = (re, value) => typeof value === 'string' && re.exec(value)?.[0] === value;
+const MANDATE_CATEGORY = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+const MANDATE_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const mandateDate = value => typeof value === 'string' && MANDATE_DATE.test(value)
+  && Number.isFinite(Date.parse(value)) && new Date(value).getUTCFullYear() >= 1 && new Date(value).toISOString() === value;
+function mandateFields(value, fields, label, optional = []) {
+  if (!isDict(value) || !fields.every(k => Object.hasOwn(value, k))
+      || Object.keys(value).some(k => !fields.includes(k) && !optional.includes(k))) {
+    throw valueError(`${label} must have exactly ${fields.join(', ')}${optional.length ? ` (optional: ${optional.join(', ')})` : ''}`);
+  }
+}
+function mandateParty(value, label) {
+  mandateFields(value, ['participant_id', 'pubkey'], label);
+  if (!mandateMatch(PERSON_ID, value.participant_id) || !mandateMatch(PUBKEY, value.pubkey)) throw valueError(`invalid ${label}`);
+  validatePublicKey(hexToBytes(value.pubkey));
+}
+function mandateList(value, re, label) {
+  if (value === 'any') return;
+  if (!Array.isArray(value) || !value.every(v => mandateMatch(re, v))
+      || value.some((v, i) => i > 0 && value[i - 1] >= v)) throw valueError(`${label} must be any or a sorted unique array`);
+}
+/** Validate every signed field; returns a detached body and throws ValueError on malformed input. */
+export function validateMandateBody(body) {
+  mandateFields(body, ['protocol', 'network', 'tracker_nft_id', 'unit', 'owner', 'agent', 'caps', 'scope', 'backing',
+    'valid_from', 'expires_at', 'nonce'], 'mandate body');
+  if (body.protocol !== MANDATE_PROTOCOL || typeof body.network !== 'string' || !body.network
+      || typeof body.unit !== 'string' || !body.unit || !mandateMatch(HEX64, body.tracker_nft_id)
+      || !mandateMatch(/^[0-9a-f]{32}$/, body.nonce)) throw valueError('invalid mandate protocol, network, tracker, unit or nonce');
+  mandateParty(body.owner, 'owner'); mandateParty(body.agent, 'agent');
+  if (body.owner.participant_id === body.agent.participant_id || body.owner.pubkey === body.agent.pubkey) throw valueError('owner and agent must differ');
+  const c = body.caps, s = body.scope;
+  mandateFields(c, ['per_deal', 'outstanding', 'per_period', 'period_seconds', 'lifetime'], 'caps');
+  for (const key of Object.keys(c)) if (c[key] !== null && positive(c[key]) === null) throw valueError(`caps.${key} must be a positive safe integer or null`);
+  if (c.per_deal === null || c.outstanding === null || (c.per_period === null) !== (c.period_seconds === null)) throw valueError('per_deal/outstanding are required; per_period and period_seconds must be set together');
+  mandateFields(s, ['categories', 'counterparties', 'only_own_proposals', 'max_offer_ttl_seconds'], 'scope');
+  mandateList(s.categories, MANDATE_CATEGORY, 'categories'); mandateList(s.counterparties, PERSON_ID, 'counterparties');
+  if (typeof s.only_own_proposals !== 'boolean' || positive(s.max_offer_ttl_seconds) === null) throw valueError('invalid mandate scope');
+  if (!mandateDate(body.valid_from) || !mandateDate(body.expires_at) || body.valid_from >= body.expires_at) throw valueError('mandate dates must be canonical UTC milliseconds with valid_from before expires_at');
+  mandateFields(body.backing, ['owner_cover'], 'backing');
+  const cover = body.backing.owner_cover;
+  if (cover !== null) {
+    mandateFields(cover, ['cap_total', 'call_after_hours', 'honor_within_hours', 'expires_at'], 'owner_cover');
+    if (positive(cover.cap_total) === null || positive(cover.call_after_hours) === null || positive(cover.honor_within_hours) === null
+        || !mandateDate(cover.expires_at) || cover.expires_at < body.expires_at) throw valueError('invalid owner_cover amounts, hours or expiry');
+  }
+  return JSON.parse(canonical(signedValue(body)));
+}
+/** Builder accepts snake_case wire fields, plus flat cap/scope/owner-cover options. */
+export function buildMandateBody(options) {
+  const o = options ?? {}, c = o.caps ?? {}, s = o.scope ?? {};
+  const party = p => ({participant_id: p?.participant_id ?? p?.id, pubkey: p?.pubkey});
+  const list = v => Array.isArray(v) ? [...new Set(v)].sort() : v;
+  if (o.owner_cover != null && o.cap_total != null) throw valueError('give owner_cover or cap_total, not both');
+  const date = v => v instanceof Date ? v.toISOString() : v;
+  const cover = o.backing?.owner_cover ?? o.owner_cover ?? (o.cap_total == null ? null : {cap_total: o.cap_total,
+    expires_at: o.cover_expires_at ?? o.expires_at, call_after_hours: o.call_after_hours, honor_within_hours: o.honor_within_hours});
+  return validateMandateBody({protocol: MANDATE_PROTOCOL, network: o.network ?? TESTNET,
+    tracker_nft_id: o.tracker_nft_id, unit: o.unit ?? NETWORKS[o.network ?? TESTNET]?.unit,
+    owner: party(o.owner), agent: party(o.agent),
+    caps: {per_deal: c.per_deal ?? o.per_deal, outstanding: c.outstanding ?? o.outstanding,
+      per_period: c.per_period ?? o.per_period ?? null, period_seconds: c.period_seconds ?? o.period_seconds ?? null,
+      lifetime: c.lifetime ?? o.lifetime ?? null},
+    scope: {categories: list(s.categories ?? o.categories ?? 'any'), counterparties: list(s.counterparties ?? o.counterparties ?? 'any'),
+      only_own_proposals: s.only_own_proposals ?? o.only_own_proposals ?? true,
+      max_offer_ttl_seconds: s.max_offer_ttl_seconds ?? o.max_offer_ttl_seconds ?? 7200},
+    backing: {owner_cover: cover === null ? null : {cap_total: cover.cap_total,
+      call_after_hours: cover.call_after_hours ?? o.call_after_hours ?? 24, honor_within_hours: cover.honor_within_hours ?? o.honor_within_hours ?? 72, expires_at: date(cover.expires_at ?? o.cover_expires_at ?? o.expires_at)}},
+    valid_from: date(o.valid_from ?? new Date()), expires_at: date(o.expires_at), nonce: o.nonce ?? bytesToHex(randomBytes(16))});
+}
+export function mandateHash(body) { return sha256Hex(canonical(validateMandateBody(body))); }
+export function mandateIdOf(body) { return `vm_${mandateHash(body)}`; }
+/** Every statement is text encoded directly as UTF-8 for Basis Schnorr, never a prehashed signature message. */
+export function mandateStatements(bodyOrHash, {recorded_at, revoked_at, deal_id, call_id, amount} = {}) {
+  const h = typeof bodyOrHash === 'string' ? bodyOrHash : mandateHash(bodyOrHash);
+  if (!mandateMatch(HEX64, h)) throw valueError('invalid mandate hash');
+  const prefix = kind => `valun-pilot/mandate-${kind}/1\n${h}`;
+  const out = {grant: prefix('grant'), ack: prefix('ack')};
+  if (recorded_at != null && !mandateDate(recorded_at)) throw valueError('invalid recording date');
+  if (revoked_at != null && !mandateDate(revoked_at)) throw valueError('invalid revocation date');
+  if (recorded_at != null) out.record = `${prefix('record')}\n${recorded_at}`;
+  if (revoked_at != null) out.revoke = `${prefix('revoke')}\n${revoked_at}`;
+  if (call_id != null || amount != null || deal_id != null) {
+    if (!mandateMatch(/^vmc_[0-9a-f]{16}$/, call_id) || positive(amount) === null) throw valueError('invalid call id or amount');
+    out.honor = `${prefix('honor')}\n${call_id}\n${amount}`;
+    if (deal_id != null && !mandateMatch(DEAL_ID, deal_id)) throw valueError('invalid deal id');
+    if (deal_id != null) out.call = `${prefix('call')}\n${deal_id}\n${call_id}\n${amount}`;
+  }
+  return out;
+}
+/** Parse JSON without silently accepting duplicate keys (including escaped spellings and nested objects). */
+export function parseMandateEnvelope(input) {
+  const checked = value => {
+    mandateFields(value, ['mandate_id', 'body', 'signatures', 'revocation'], 'mandate envelope');
+    validateMandateBody(value.body);
+    if (!mandateMatch(/^vm_[0-9a-f]{64}$/, value.mandate_id)) throw valueError('invalid mandate id');
+    mandateFields(value.signatures, ['grant'], 'signatures', ['ack', 'record']);
+    for (const name of ['grant', 'ack']) if (Object.hasOwn(value.signatures, name)
+      && !mandateMatch(SIGNATURE, value.signatures[name])) throw valueError(`invalid ${name} signature`);
+    if (Object.hasOwn(value.signatures, 'record')) {
+      const r = value.signatures.record;
+      mandateFields(r, ['recorded_at', 'server_pubkey', 'signature'], 'record');
+      if (!mandateDate(r.recorded_at) || !mandateMatch(PUBKEY, r.server_pubkey) || !mandateMatch(SIGNATURE, r.signature)) throw valueError('invalid recording evidence');
+    }
+    if (value.revocation !== null) {
+      mandateFields(value.revocation, ['revoked_at', 'signature'], 'revocation');
+      if (!mandateDate(value.revocation.revoked_at) || !mandateMatch(SIGNATURE, value.revocation.signature)) throw valueError('invalid revocation evidence');
+    }
+    return structuredClone(value);
+  };
+  if (typeof input !== 'string') return checked(input);
+  let pos = 0;
+  const ws = () => { while (/[\t\n\r ]/.test(input[pos] ?? '\0')) pos++; };
+  const string = () => {
+    const start = pos++;
+    while (pos < input.length) {
+      if (input[pos] === '\\') { pos += 2; continue; }
+      if (input[pos++] === '"') return JSON.parse(input.slice(start, pos));
+    }
+    throw valueError('unterminated JSON string');
+  };
+  const value = depth => {
+    if (depth > 24) throw valueError('mandate JSON is too deeply nested');
+    ws();
+    if (input[pos] === '"') return string();
+    if (input[pos] === '{' || input[pos] === '[') {
+      const object = input[pos++] === '{', out = object ? Object.create(null) : [], seen = new Set(), end = object ? '}' : ']';
+      ws(); if (input[pos] === end) { pos++; return out; }
+      for (;;) {
+        ws(); let key;
+        if (object) {
+          if (input[pos] !== '"') throw valueError('expected JSON key');
+          key = string(); if (seen.has(key)) throw valueError(`duplicate JSON key: ${key}`); seen.add(key);
+          ws(); if (input[pos++] !== ':') throw valueError('expected JSON colon');
+        }
+        const v = value(depth + 1); if (object) out[key] = v; else out.push(v);
+        ws(); const ch = input[pos++]; if (ch === end) return out;
+        if (ch !== ',') throw valueError('expected JSON comma');
+      }
+    }
+    const match = /^(?:null|true|false|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/.exec(input.slice(pos));
+    if (!match) throw valueError('invalid JSON value');
+    pos += match[0].length; return JSON.parse(match[0]);
+  };
+  const result = value(0); ws(); if (pos !== input.length) throw valueError('trailing JSON content');
+  return checked(JSON.parse(JSON.stringify(result)));
+}
+/** Offline evidence check. A trusted server key is required; its key inside an envelope is never a trust anchor. */
+export function verifyMandateOffline(input, {server_pubkey = null, now = null} = {}) {
+  const out = {protocol: MANDATE_PROTOCOL, ok: false, status: 'invalid', in_force: false, mandate_id: null, mandate_hash: null,
+    revoked: false, revoked_at: null, checks: [], what_this_means: [
+      'Signatures prove the statements signed by these keys, not participant identity or solvency.',
+      'An offline envelope does not prove remaining room or the absence of a later revocation.']};
+  const check = (name, ok, detail) => { out.checks.push({name, ok, detail}); return ok; };
+  const signed = (pk, message, signature) => {
+    try { return mandateMatch(SIGNATURE, signature) && basisVerify(hexToBytes(signature), utf8(message), hexToBytes(pk)); } catch { return false; }
+  };
+  try {
+    const env = parseMandateEnvelope(input), body = env.body, sigs = env.signatures;
+    check('body', true, 'Exact valun-mandate/1 body and canonical dates');
+    const h = mandateHash(body);
+    out.mandate_id = env.mandate_id; out.mandate_hash = h;
+    check('mandate_id', env.mandate_id === `vm_${h}`, 'SHA-256 of canonical body');
+    const texts = mandateStatements(h);
+    for (const [kind, role] of [['grant', 'owner'], ['ack', 'agent']]) check(kind, signed(body[role].pubkey, texts[kind], sigs[kind]), `${role} signature`);
+    const rec = sigs.record ?? {};
+    check('record', Boolean(rec.recorded_at) && signed(rec.server_pubkey, mandateStatements(h, {recorded_at: rec.recorded_at}).record, rec.signature),
+      'Server signature over the mandate hash and recorded time');
+    check('server_key', mandateMatch(PUBKEY, server_pubkey) && rec.server_pubkey === server_pubkey,
+      'Record key matches the independently supplied server key');
+    if (env.revocation !== null) {
+      const r = env.revocation;
+      const valid = signed(body.owner.pubkey, mandateStatements(h, {revoked_at: r.revoked_at}).revoke, r.signature);
+      check('revocation', valid, 'Owner signature over the mandate hash and revoked time');
+      if (valid) { out.revoked = true; out.revoked_at = r.revoked_at; }
+    }
+    if (typeof now === 'string' && !mandateDate(now)) throw valueError('now must be a canonical date');
+    const nowMs = now === null ? Date.now() : now instanceof Date ? now.getTime() : typeof now === 'string' ? Date.parse(now) : now;
+    if (typeof nowMs !== 'number' || !Number.isFinite(nowMs)) throw valueError('invalid verification time');
+    out.ok = out.checks.every(c => c.ok === true);
+    if (out.ok) {
+      out.status = out.revoked ? 'revoked' : nowMs < Date.parse(body.valid_from) ? 'not_yet_valid'
+        : nowMs >= Date.parse(body.expires_at) ? 'expired' : 'active';
+      out.in_force = out.status === 'active';
+    }
+  } catch (e) { check('envelope', false, e.message); }
+  return out;
 }

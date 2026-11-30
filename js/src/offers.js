@@ -23,7 +23,7 @@ import {ValunError} from './errors.js';
 import {MAX_SAFE_INTEGER} from './novation.js';
 import {GUARANTEE_PROTOCOL_V3, amountText, termsHash} from './protocol.js';
 import {cmpCodePoints, isDict, isoUtcMs, or, truthy} from './py.js';
-import {verifyNoteReceipt} from './records.js';
+import {verifyMandateOffline, verifyNoteReceipt} from './records.js';
 
 export const MAX_LOOP_HOPS = 6;                 // the server's clearing takes loops of 2 to 6 notes
 const GUARANTEE_READ_MAX = 8;                   // portable guarantees read beyond the agent's own
@@ -417,6 +417,7 @@ class Offer {
     await this.declareRoles();
     await this.readDeal();
     await this.readParties();
+    await this.readSignedMandate();
     await this.readGuarantees();
     await this.readReceipts();
     await this.readPortable();
@@ -590,6 +591,51 @@ class Offer {
           + `3-party transfer within the ${windowMin}-minute transfer window (on its next clearing or consent `
           + `run); if ${issuerLabel} does not sign in time, the transfer expires without moving ${issuerLabel}'s note.`,
     };
+  }
+
+  /** Verify the payer's owner mandate separately from unsigned, live cover room. */
+  async readSignedMandate() {
+    this.signedMandate = null;
+    const raw = g_(this.terms, 'mandate');
+    if (raw === null) return;
+    const ref = d_(raw), mid = g_(ref, 'mandate_id');
+    const validId = typeof mid === 'string' && /^vm_[0-9a-f]{64}$/.test(mid);
+    const response = validId ? d_(await this.reads.attempt(`mandate ${mid}`, () => this.c.getMandate(mid, {verify: false}))) : {};
+    const envelope = g_(response, 'mandate');
+    const serverKey = g_(this.c.state, 'mandate_record_pubkey') ?? g_(d_(g_(this.c.state, 'pins')), 'mandate_record_pubkey');
+    const verified = verifyMandateOffline(envelope, {server_pubkey: serverKey, now: this.now});
+    const body = d_(g_(d_(envelope), 'body')), agent = d_(g_(body, 'agent')), scope = d_(g_(body, 'scope'));
+    const info = d_(await this.c.info()), categories = g_(scope, 'categories'), category = g_(ref, 'category');
+    const counterparties = g_(scope, 'counterparties'), perDeal = n_(g_(d_(g_(body, 'caps')), 'per_deal'));
+    const binding = {
+      mandate_id: validId && g_(d_(envelope), 'mandate_id') === mid,
+      payer: g_(agent, 'participant_id') === this.payerId && g_(agent, 'pubkey') === g_(this.payer, 'pubkey'),
+      network: g_(body, 'network') === g_(this.terms, 'network'),
+      tracker: g_(body, 'tracker_nft_id') === g_(info, 'tracker_nft_id'),
+      unit: g_(body, 'unit') === this.unit,
+      category: categories === 'any' || (Array.isArray(categories) && categories.includes(category)),
+      counterparty: counterparties === 'any' || (Array.isArray(counterparties) && counterparties.includes(this.c.participantId)),
+      own_proposal: g_(scope, 'only_own_proposals') === false || g_(this.terms, 'proposer') === this.payerId,
+      per_deal: perDeal !== null && this.face <= perDeal,
+    };
+    const bound = Object.values(binding).every(Boolean);
+    const ok = verified.ok === true && verified.in_force === true && bound;
+    if (!ok) {
+      this.failed = true;
+      this.problems.push('signed mandate: its signatures, validity dates or binding to this payer and offer did not verify');
+    }
+    const signedCover = d_(g_(d_(g_(body, 'backing')), 'owner_cover')), cap = n_(g_(signedCover, 'cap_total'));
+    const live = d_(g_(d_(g_(response, 'room')), 'cover'));
+    let available = ['available', 'available_amount', 'room_left', 'remaining_cap'].map(k => n_(g_(live, k))).find(x => x !== null) ?? null;
+    const expires = when(g_(signedCover, 'expires_at'));
+    const coverBound = ok && this.kind === 'own_note' && cap !== null && expires !== null && expires >= this.until;
+    available = coverBound && available !== null ? Math.min(cap, available) : null;
+    this.signedMandate = {envelope, verification: verified, bound_to_offer: bound, binding_checks: binding, verified_for_offer: ok,
+      owner_cover: {terms: Object.keys(signedCover).length ? signedCover : null, bound_to_offer: coverBound, cap_total: cap,
+        available, available_source: available !== null ? 'unsigned_server_room' : null, covered_for_you: 0,
+        means: "The signed owner cover cap is a promise, not collateral. Available cover is the server's "
+          + 'unsigned room report, capped by the signed terms; absent room is unknown. This evidence '
+          + 'is shown separately and adds nothing to covered_for_you.'}};
   }
 
   // ----- a frozen note (#271) -----
@@ -1192,6 +1238,7 @@ class Offer {
     const uncovered = this.kind === 'rollover' || this.notEvaluated ? 0 : this.face - this.covered;
     const issuer = refOf(this.issuerHandle, this.issuerId);
     const me = refOf(g_(d_(g_(this.me, 'participant')), 'handle'), this.c.participantId);
+    const payer = refOf(this.payerHandle, this.payerId);
     let why = null;
     if (this.phase !== 'offer_to_you') why = `this is not an open offer to you (status ${shown(this.status)})`;
     else if (this.failed || this.checks.failed) why = 'a check failed (cryptographic_proof.problems): decline these terms';
@@ -1199,20 +1246,42 @@ class Offer {
     const offered = this.offeredToMe.length ? this.offeredToMe[0] : null;
     const dueMs = Math.max(this.deliverBy || this.now, this.now) + COVER_DUE_AFTER_MS - this.now;
     const due = Math.min(COVER_DUE_HOURS_MAX, ceilDiv(dueMs, 3_600_000));
+    let origin = null;
+    if (this.kind === 'second_hand_note') {
+      for (const x of this.receipts) {
+        if (!x.failed && g_(d_(x.v), 'instrument_verified') === true) {
+          origin = dealIdOf(g_(d_(g_(d_(g_(d_(x.v), 'server_claims')), 'slice')), 'origin_deal_id'));
+          if (origin) break;
+        }
+      }
+      const pointer = d_(g_(this.piView, 'note_receipt'));
+      origin ??= dealIdOf(g_(pointer, 'origin_deal_id'))
+        ?? l_(g_(pointer, 'receipts')).map(x => dealIdOf(g_(d_(x), 'origin_deal_id'))).find(Boolean) ?? null;
+    }
+    const portable = origin && uncovered > 0 ? {issuer, creditor: payer, cap: uncovered, scope: 'current_holder_of_deal',
+      origin_deal_id: origin, due_in_hours: due, callable_for_hours: COVER_CALLABLE_HOURS} : null;
+    const distinction = "args asks for a pair guarantee naming you as creditor; it covers the issuer's debt to you. "
+      + (portable ? `portable_args instead attaches a portable guarantee to ${payer}, the current holder of the note `
+        + `from ${origin}; that guarantee follows the note to you when it moves. ` : '');
     const decline = uncovered <= 0 ? null : {tool: 'valun_respond', args: {deal_id: this.dealId, action: 'decline',
-      reason: `Please offer again once a backer guarantees ${amountText(uncovered, this.unit)} of ${issuer}'s notes to me.`}};
+      reason: `Please offer again once a backer guarantees ${amountText(uncovered, this.unit)} of ${issuer}'s `
+        + 'notes to me with a pair guarantee naming me as creditor'
+        + (portable ? `, or attaches a portable guarantee to ${payer} as current holder of the note from ${origin}, `
+          + 'so it follows the note to me.' : '.')}};
     if (offered !== null) {
       return {available: why === null, why_not: why, tool: 'valun_respond_guarantee', run_by: 'you',
         args: {guarantee_id: offered.guarantee_id, action: 'accept', expected_terms_hash: this.checks.done.get(offered.guarantee_id).terms_hash},
-        or_decline: decline, means: 'A guarantee is already offered to you: accept it, then evaluate the offer again.'};
+        ...(portable ? {portable_args: portable} : {}), or_decline: decline,
+        means: 'A guarantee is already offered to you: accept it, then evaluate the offer again. '
+          + distinction.replace('args asks for', 'A new guarantee can be')};
     }
     let args = null;
     if (uncovered > 0) {
-      args = {issuer, creditor: me, cap: uncovered, due_in_hours: due, callable_for_hours: COVER_CALLABLE_HOURS};
-      if (this.kind === 'own_note') Object.assign(args, {scope: 'current_holder_of_deal', origin_deal_id: this.dealId});
+      args = {issuer, creditor: me, cap: uncovered, scope: 'creditor', due_in_hours: due, callable_for_hours: COVER_CALLABLE_HOURS};
     }
-    return {available: why === null, why_not: why, tool: 'valun_offer_guarantee', run_by: 'a backer', args, or_decline: decline,
-      means: 'Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept '
+    return {available: why === null, why_not: why, tool: 'valun_offer_guarantee', run_by: 'a backer', args,
+      ...(portable ? {portable_args: portable} : {}), or_decline: decline,
+      means: distinction + 'Only a backer can sign this: ask one you or your owner know, or decline with that reason. Accept '
         + 'its guarantee (valun_respond_guarantee), then evaluate the offer again.'};
   }
 
@@ -1235,8 +1304,13 @@ class Offer {
     const failed = this.failed || this.checks.failed;
     const receipts = this.receipts.map(x => x.item);
     const guarantees = [...this.checks.done.values()];
-    const passed = (this.offerCheck.ok === true ? 1 : 0) + sum(receipts.map(x => x.checks_passed)) + guarantees.filter(x => x.verified).length;
-    const total = (this.offerCheck.checked === null ? 0 : 1) + sum(receipts.map(x => x.checks_total)) + guarantees.length;
+    let passed = (this.offerCheck.ok === true ? 1 : 0) + sum(receipts.map(x => x.checks_passed)) + guarantees.filter(x => x.verified).length;
+    let total = (this.offerCheck.checked === null ? 0 : 1) + sum(receipts.map(x => x.checks_total)) + guarantees.length;
+    if (this.signedMandate !== null) {
+      const checks = l_(g_(d_(this.signedMandate.verification), 'checks'));
+      passed += checks.filter(x => g_(d_(x), 'ok') === true).length + Object.values(this.signedMandate.binding_checks).filter(Boolean).length;
+      total += checks.length + Object.keys(this.signedMandate.binding_checks).length;
+    }
     const problems = [...this.problems, ...this.checks.problems];
     const second = this.kind === 'second_hand_note';
     // Every signature of the instrument: the offer, each offered note and its cover, each guarantee relied on.
@@ -1369,6 +1443,7 @@ class Offer {
       operator: or(g_(d_(g_(this.d, 'counterparty')), 'operator'), g_(this.payerRecord, 'operator')),
       operator_run: g_(this.payerRecord, 'operator_run') === true,
       record: or(g_(this.d, 'counterparty_record'), g_(d_(g_(this.payerRecord, 'public_position')), 'deals'))};
+    if (this.signedMandate !== null) counterparty.signed_mandate = this.signedMandate;
     const termsSource = this.status === 'open' ? 'current_offer' : truthy(g_(this.d, 'agreement')) ? 'agreed_terms' : 'current_version';
     const out = {summary: this.summary(proof, loop, fit), deal_id: this.dealId, status: this.status, phase: this.phase,
       offer_open: this.phase === 'offer_to_you', evaluated_terms_source: termsSource,
@@ -1438,12 +1513,13 @@ export function briefEvaluation(out) {
   for (const ok of ['accept', 'counter', 'ask_for_cover', 'decline', 'withdraw']) {
     if (!Object.hasOwn(opts, ok)) continue;
     const src = d_(opts[ok]), item = {};
-    for (const fk of ['available', 'why_not', 'tool', 'run_by', 'args', 'needs_owner_approval', 'before_payment', 'issuer_signature_gate', 'or_decline',
+    for (const fk of ['available', 'why_not', 'tool', 'run_by', 'args', 'needs_owner_approval', 'before_payment', 'issuer_signature_gate', 'or_decline', 'portable_args',
       'issuer_notes_changed_hands_at_pct_of_face']) {
       if (Object.hasOwn(src, fk)) item[fk] = src[fk];
     }
     decisionOptions[ok] = item;
   }
+  if (Object.hasOwn(d_(opts.ask_for_cover), 'means')) decisionOptions.ask_for_cover.means = opts.ask_for_cover.means;
   const acHead = {};
   for (const k of ['unit', 'face_amount', 'consideration_amount', 'discount_spread', 'implied_pct_of_face', 'implied_pct_display',
     'covered_for_you', 'backing_level', 'uncovered_after_cover', 'uncovered_consideration_after_cover', 'cover_not_evaluated_reason']) {
@@ -1471,7 +1547,8 @@ export function briefEvaluation(out) {
     ...(Object.hasOwn(out, 'note_shortfall') ? {note_shortfall: Object.fromEntries(['reason', 'payer_holds',
       'spendable_by_payer', 'committed_elsewhere', 'means'].map(k => [k, g_(d_(out.note_shortfall), k)]))} : {}),
     cryptographic_proof: proof, accounting,
-    counterparty: {id: g_(cp, 'id'), handle: g_(cp, 'handle'), operator_run: g_(cp, 'operator_run')},
+    counterparty: {id: g_(cp, 'id'), handle: g_(cp, 'handle'), operator_run: g_(cp, 'operator_run'),
+      ...(Object.hasOwn(cp, 'signed_mandate') ? {signed_mandate: without(d_(cp.signed_mandate), 'envelope')} : {})},
     ...(Object.hasOwn(out, 'note_issuer_record') ? {note_issuer_record: Object.fromEntries(
       ['id', 'handle', 'operator_run', 'claims_held', 'owes', 'net'].map(k => [k, g_(nir, k)]))} : {}),
     warnings: g_(out, 'warnings'), unavailable_reads: g_(out, 'unavailable_reads'), note: BRIEF_EVAL_NOTE,

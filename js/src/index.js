@@ -26,6 +26,8 @@ export * as records from './records.js';
 export {
   verifyNoteReceipt, NOTE_RECEIPT_PROTOCOL, NOTE_RECEIPT_BACKING, NOTE_RECEIPT_MAX_TRANSFERS, NOTE_RECEIPT_STALE_MS,
   NOTE_RECEIPT_LIMITS,
+  MANDATE_PROTOCOL, mandateStatements, validateMandateBody, buildMandateBody, mandateHash, mandateIdOf,
+  parseMandateEnvelope, verifyMandateOffline,
 } from './records.js';
 // Circulating credit, client side: the signing firewall (port of the Python novation.py; PROTOCOL.md 15.3).
 export * as novation from './novation.js';
@@ -35,7 +37,7 @@ export * as ergo from './ergo.js';
 // The AVL+ digest a Basis tracker anchors on Ergo, from its notes (port of the Python avl.py; fix inbox #62, #66): check a
 // tracker box's R5 against the published ledger.
 export * as avl from './avl.js';
-export {verifyCardPacket, verifyCardProof} from './card.js';
+export {verifyCardPacket, verifyCardProof, verifyCard} from './card.js';
 export {blake2b, blake2b256, Blake2b} from './blake2b.js';
 export {sha256} from './sha256.js';
 export {bytesToHex, hexToBytes, utf8} from './bytes.js';

@@ -2,18 +2,18 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
-  "agent.py": "2fb12ffee1933ae09ffe74e3b61b49b258d44f00b563efcea563472318f0af69",
+  "agent.py": "52429fe8d0c66236cfe1e7b80cbe221c78a38c172d34f0d8f17c70f448fc10ac",
   "avl.py": "246528ec79d4fb6db7f64dbfbf569c520f937e2b468d31ec1bc352fc6c23e9a0",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "deaa9d92ed0b17747a63da4f9256f401763925e492113a06a8c34876b17bab8b",
+  "client.py": "dc3213afa40cc55f07eb4652e3451b1b1080b7a2f158324abb41b633bb26493c",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
-  "mcp_server.py": "66837499c05c0adce7cacd42aa24594e5377f180d68fd5abc5392d3f513728bd",
+  "mcp_server.py": "8f134728ccf5d609a0ea3a47e671cce56072e9b6fa018660cae669bde321c340",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "565244311d1948f389b02d92c5d6a6aa00d38d441cea5bfb9f750532955fc4c9",
-  "offers.py": "368cef324cb3c50cde374165a79d94a58731e2476b6acb7162e9964913bef2ea",
-  "records.py": "d857ef843852250656c8fc379f5431faa0e60f3805c47d8f1bf189353c7c65b7",
+  "offers.py": "59e4243bc79c3daccce669ab61f34cbd950cf0ddd17f3c389fa5e7bc5d64c86d",
+  "records.py": "c3bbf847e0d908154105635e9174917fd36fc6073b67e9297454774f53e1cbbc",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
-  "schemas.py": "3a6eb2bffd010d547be5179738d9a9738269ccd49e405a9027ebaf248102444d"
+  "schemas.py": "71e0a1b585101e8470a3b9622792fd595a9a36bf3dd33ab0309311f6b26384fc"
  },
  "python_tests_sha256": {
   "test_novation.py": "eec198f6015ae701e575c9c14ec4fd7890cc259ba5b1104e5cd5bbfb0e820d72"
@@ -104,7 +104,8 @@
    "valun_call_guarantee",
    "valun_check_payer",
    "valun_evaluate_offer",
-   "valun_match_payment"
+   "valun_match_payment",
+   "valun_mandate"
   ],
   "READ_ONLY_TOOLS": [
    "valun_status",
@@ -136,7 +137,8 @@
    "valun_review_delivery",
    "valun_offer_guarantee",
    "valun_respond_guarantee",
-   "valun_call_guarantee"
+   "valun_call_guarantee",
+   "valun_mandate"
   ],
   "COMMITS": [
    "valun_propose",
@@ -144,7 +146,8 @@
    "valun_review_delivery",
    "valun_offer_guarantee",
    "valun_respond_guarantee",
-   "valun_call_guarantee"
+   "valun_call_guarantee",
+   "valun_mandate"
   ],
   "UNBOUND_MESSAGE": "could not read what you would sign; nothing was signed",
   "GENERIC_TEXT": "Valun: sign a commitment ({name}).",
@@ -172,7 +175,9 @@
    "guarantee_honors",
    "sandbox_tour_done",
    "subrogations",
-   "anchor_consents"
+   "anchor_consents",
+   "mandate_record_pubkey",
+   "mandate_honors"
   ],
   "RESERVED_MS_FROM": 995,
   "NETWORK": "valun-pilot-1",
@@ -406,6 +411,9 @@
    "valun_respond_guarantee": {
     "action": "accept, decline, release, withdraw or honor"
    },
+   "valun_mandate": {
+    "action": "show, verify, call_cover or honor_cover"
+   },
    "valun_match_payment": {
     "amount": "what you would pay: a whole number, at least 1"
    }
@@ -461,9 +469,18 @@
    "valun_match_payment": [
     "payee",
     "amount"
+   ],
+   "valun_mandate": [
+    "action"
    ]
   },
   "ENUM_REFUSALS": {
+   "valun_mandate": {
+    "action": [
+     "bad_arguments",
+     "action must be show, verify, call_cover or honor_cover"
+    ]
+   },
    "valun_propose": {
     "role": [
      "bad_role",
@@ -612,6 +629,16 @@
      "type": "string",
      "pattern": "^(?:vd|vgc)_[0-9a-f]{16}$",
      "description": "Alias for supersedes_deal_id"
+    },
+    "category": {
+     "type": "string",
+     "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$",
+     "description": "Mandate category for this offer (or counter-offer)"
+    },
+    "mandate_id": {
+     "type": "string",
+     "pattern": "^vm_[0-9a-f]{64}$",
+     "description": "Optional signed mandate; defaults to the payer agent's active mandate"
     }
    },
    "valun_respond": {
@@ -692,6 +719,16 @@
      "type": "integer",
      "minimum": 1,
      "description": "counter (and optional check on accept): the value the terms give the work, in PC (1 to price), when paid by passing on a third participant's note below face (requires pay_with, or keeps the offer's payment_issuer); `price` stays the face amount of that note which moves and which its issuer still owes in full"
+    },
+    "category": {
+     "type": "string",
+     "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$",
+     "description": "Mandate category for this offer (or counter-offer)"
+    },
+    "mandate_id": {
+     "type": "string",
+     "pattern": "^vm_[0-9a-f]{64}$",
+     "description": "Optional signed mandate; defaults to the payer agent's active mandate"
     }
    },
    "valun_deliver": {
@@ -957,6 +994,42 @@
     "brief": {
      "type": "boolean",
      "description": "true: a short ranked list with the same checks, tiers and propose_args, omitting static prose; false: the full packet (default, unless your owner set brief_status)"
+    }
+   },
+   "valun_mandate": {
+    "action": {
+     "type": "string",
+     "enum": [
+      "show",
+      "verify",
+      "call_cover",
+      "honor_cover"
+     ]
+    },
+    "mandate_id": {
+     "type": "string",
+     "description": "vm_ followed by the 64 lowercase hex body hash"
+    },
+    "envelope": {
+     "type": "string",
+     "description": "verify: raw envelope JSON (duplicate keys rejected); omit to fetch mandate_id"
+    },
+    "server_pubkey": {
+     "type": "string",
+     "description": "verify: independently trusted mandate record key; defaults to your pinned key"
+    },
+    "deal_id": {
+     "type": "string",
+     "description": "call_cover: the covered deal"
+    },
+    "call_id": {
+     "type": "string",
+     "description": "honor_cover: vmc_ followed by 16 lowercase hex"
+    },
+    "amount": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "call_cover: the amount to call in your network unit"
     }
    }
   },
@@ -24454,6 +24527,1066 @@
    null
   ],
   [
+   "valun_propose",
+   "category",
+   "x",
+   "PC",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   "x",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   "",
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   "",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   "vd_1",
+   "PC",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   "vd_1",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   "accept",
+   "PC",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   "accept",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   "payer",
+   "PC",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   "payer",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   "Accept",
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   "Accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   "own_note",
+   "PC",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   "own_note",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "category",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_propose",
+   "category",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "x",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "x",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "vd_1",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "vd_1",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "accept",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "payer",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "payer",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "Accept",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "Accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "own_note",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "own_note",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_propose",
+   "mandate_id",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
    "valun_respond",
    "deal_id",
    "x",
@@ -32098,6 +33231,1066 @@
    null
   ],
   [
+   "valun_respond",
+   "category",
+   "x",
+   "PC",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   "x",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   "",
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   "",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   "vd_1",
+   "PC",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   "vd_1",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   "accept",
+   "PC",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   "accept",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   "payer",
+   "PC",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   "payer",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   "Accept",
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   "Accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   "own_note",
+   "PC",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   "own_note",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   [
+    "bad_arguments",
+    "category must be a string, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "category must be a string, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "category",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_respond",
+   "category",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "x",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "x",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "vd_1",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "vd_1",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "accept",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "payer",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "payer",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "Accept",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "Accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "own_note",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "own_note",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_respond",
+   "mandate_id",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
    "valun_deliver",
    "deal_id",
    "x",
@@ -57595,6 +59788,3698 @@
   [
    "valun_match_payment",
    "brief",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "x",
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "x",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "",
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "vd_1",
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "vd_1",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "accept",
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "payer",
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "payer",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "Accept",
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "Accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "own_note",
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "own_note",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "action must be show, verify, call_cover or honor_cover"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "action",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "action",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "x",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "x",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "vd_1",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "vd_1",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "accept",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "payer",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "payer",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "Accept",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "Accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "own_note",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "own_note",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "mandate_id must be a string, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "mandate_id",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "x",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "x",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "vd_1",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "vd_1",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "envelope must be a string, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "envelope must be a string, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "envelope must be a string, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "envelope must be a string, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "envelope must be a string, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "envelope must be a string, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "envelope must be a string, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "envelope must be a string, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "envelope must be a string, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "envelope must be a string, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "envelope must be a string, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "envelope must be a string, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "envelope must be a string, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "envelope must be a string, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "envelope must be a string, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "envelope must be a string, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "envelope must be a string, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "envelope must be a string, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "envelope must be a string, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "envelope must be a string, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "envelope must be a string, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "envelope must be a string, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "envelope must be a string, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "envelope must be a string, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "envelope must be a string, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "envelope must be a string, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "accept",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "accept",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "payer",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "payer",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "Accept",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "Accept",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "own_note",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "own_note",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "envelope",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "x",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "x",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "vd_1",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "vd_1",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "server_pubkey must be a string, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "accept",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "accept",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "payer",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "payer",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "Accept",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "Accept",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "own_note",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "own_note",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "server_pubkey",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "x",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "x",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "vd_1",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "vd_1",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "accept",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "payer",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "payer",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "Accept",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "Accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "own_note",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "own_note",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "deal_id must be the deal id, vd_ + 16 hex, as valun_inbox lists it, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "deal_id",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "x",
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "x",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "",
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "vd_1",
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "vd_1",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   7,
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   7,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not 7; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   0,
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   0,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not 0; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   -3,
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   -3,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not -3; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   9007199254740991,
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   9007199254740991,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not 9007199254740991; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "accept",
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "payer",
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "payer",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "Accept",
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "Accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "own_note",
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "own_note",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "call_id must be a string, not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "call_id",
+   null,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "x",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "x",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"x\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "vd_6a6a6a6a6a6a6a6a",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "vd_6a6a6a6a6a6a6a6a",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"vd_6a6a6a6a6a6a6a6a\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "VD_6A6A6A6A6A6A6A6A",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "VD_6A6A6A6A6A6A6A6A",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"VD_6A6A6A6A6A6A6A6A\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "vd_6a6a6a6a6a6a6a6a\n",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"vd_6a6a6a6a6a6a6a6a\\n\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "vg_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "vg_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"vg_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "vgc_3c3c3c3c3c3c3c3c",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"vgc_3c3c3c3c3c3c3c3c\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "vd_1",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "vd_1",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"vd_1\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   7,
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   7,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   0,
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   0,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   -3,
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   -3,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   9007199254740991,
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   9007199254740991,
+   "nanoERG",
+   null
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   1.5,
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   1.5,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not 1.5; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   true,
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   true,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not true; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   false,
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   false,
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not false; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   [],
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   [],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not []; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   [
+    1
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   [
+    1
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not [1]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   [
+    "vd_6a6a6a6a6a6a6a6a"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not [\"vd_6a6a6a6a6a6a6a6a\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   [
+    "max_total_owed"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   [
+    "max_total_owed"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not [\"max_total_owed\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   [
+    "nope"
+   ],
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   [
+    "nope"
+   ],
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not [\"nope\"]; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   {
+    "a": 1
+   },
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   {
+    "a": 1
+   },
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not {\"a\":1}; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "accept",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "payer",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "payer",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"payer\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "Accept",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "Accept",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"Accept\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "own_note",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "own_note",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"own_note\"; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "PC",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "nanoERG",
+   [
+    "bad_arguments",
+    "amount must be a whole number (a JSON integer), not \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...; nothing was signed"
+   ]
+  ],
+  [
+   "valun_mandate",
+   "amount",
+   null,
+   "PC",
+   null
+  ],
+  [
+   "valun_mandate",
+   "amount",
    null,
    "nanoERG",
    null

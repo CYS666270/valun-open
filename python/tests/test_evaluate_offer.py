@@ -221,7 +221,7 @@ class OneCall(Case):
         self.assertEqual([x['payer_can_cover'] for x in options['counter']['examples']], [True, True, False])
         self.assertEqual(options['counter']['issuer_notes_changed_hands_at_pct_of_face'], 85)
         self.assertEqual(options['ask_for_cover']['args'], {'issuer': 'frank', 'creditor': 'alice', 'cap': 5_000_000,
-                                                            'due_in_hours': 72, 'callable_for_hours': 168})
+                                                            'scope': 'creditor', 'due_in_hours': 72, 'callable_for_hours': 168})
         self.assertEqual(options['decline']['args'], {'deal_id': D2, 'action': 'decline', 'reason': 'Not accepting these terms.'})
         self.assertNotIn('withdraw', options)
         self.assertEqual(out['offer']['service']['title'], 'Research brief')
@@ -635,8 +635,9 @@ class OtherOffers(Case):
         self.assertEqual((a['loop_fit']['hop_count'], a['loop_fit']['path']), (4, ['you', 'carol', 'frank', 'bob']))
         options = a['decision_options']
         self.assertEqual(options['counter']['args'], {'deal_id': D3, 'action': 'counter', 'price': 27_777_778})
-        self.assertEqual((options['ask_for_cover']['args']['scope'], options['ask_for_cover']['args']['origin_deal_id'],
-                          options['ask_for_cover']['args']['cap']), ('current_holder_of_deal', D3, 11_000_000))
+        self.assertEqual((options['ask_for_cover']['args']['scope'], options['ask_for_cover']['args']['cap']),
+                         ('creditor', 11_000_000))
+        self.assertNotIn('origin_deal_id', options['ask_for_cover']['args'])
         self.assertNotIn('incoming_transfer_consent', a['mandate_fit'])
 
     def test_what_the_issuer_already_owes_you_takes_the_room_first(self):
@@ -844,7 +845,7 @@ class Match(Case):
 class Surface(unittest.TestCase):
     def test_both_tools_are_registered_read_only_and_never_ask_the_owner(self):
         names = [t['name'] for t in schemas.ALL]
-        self.assertEqual(names[-2:], ['valun_evaluate_offer', 'valun_match_payment'])
+        self.assertTrue({'valun_evaluate_offer', 'valun_match_payment'}.issubset(names))
         self.assertEqual(schemas.EVALUATE_OFFER['parameters']['required'], ['deal_id'])
         self.assertEqual(schemas.MATCH_PAYMENT['parameters']['required'], ['payee', 'amount'])
         agent = va.ValunAgent(store=None)
@@ -1009,19 +1010,20 @@ class RealServer(unittest.TestCase):
         accept = self.evaluate(did3)['accounting']['decision_options']['accept']
         self.assertEqual(C.call(accept['tool'], accept['args'])['status'], 'agreed')
 
-    def test_an_own_note_offer_and_portable_cover_on_it(self):
+    def test_an_own_note_offer_and_creditor_cover_on_it(self):
         did = self.offer({'counterparty': 'r-payee', 'role': 'payer', 'price': TERG // 100})
         out = self.evaluate(did)
         self.assertEqual((out['payment_kind'], out['accounting']['covered_for_you']), ('own_note', 0))
         self.assertEqual(out['cryptographic_proof']['offer'], {'checked': 'offer', 'ok': True})
         ask = out['accounting']['decision_options']['ask_for_cover']
-        self.assertEqual((ask['args']['scope'], ask['args']['origin_deal_id']), ('current_holder_of_deal', did))
+        self.assertEqual(ask['args']['scope'], 'creditor')
+        self.assertNotIn('origin_deal_id', ask['args'])
         self.G.call(ask['tool'], ask['args'])
         accept = self.evaluate(did)['accounting']['decision_options']['ask_for_cover']
         self.C.call(accept['tool'], accept['args'])
         covered = self.evaluate(did)['accounting']
         self.assertEqual((covered['covered_for_you'], [s['kind'] for s in covered['cover_sources']]),
-                         (TERG // 100, ['portable_on_this_deal']))
+                         (TERG // 100, ['names_you_on_the_issuer']))
 
 
 if __name__ == '__main__':

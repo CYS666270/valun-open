@@ -28,7 +28,7 @@ test('the tool definitions are exactly Python schemas.ALL (names, descriptions, 
     CALL_GUARANTEE: 'valun_call_guarantee', CHECK_PAYER: 'valun_check_payer', EVALUATE_OFFER: 'valun_evaluate_offer',
     MATCH_PAYMENT: 'valun_match_payment'};
   for (const [k, name] of Object.entries(byName)) assert.equal(schemas[k].name, name);
-  assert.equal(schemas.ALL.length, 16);
+  assert.equal(schemas.ALL.length, 17);
   assert.deepEqual([...READ_ONLY_TOOLS], ['valun_status', 'valun_directory', 'valun_inbox', 'valun_deal', 'valun_guarantees',
     'valun_check_payer', 'valun_evaluate_offer', 'valun_match_payment']);
 });

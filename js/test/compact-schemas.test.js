@@ -45,7 +45,7 @@ test('compact schemas preserve every argument contract, tool order and non-descr
   for (const network of [schemas.PILOT, schemas.TESTNET, null]) {
     const full = schemas.forNetwork(network);
     const compact = schemas.forNetwork(network, true);
-    assert.equal(compact.length, 16);
+    assert.equal(compact.length, 17);
     assert.equal(JSON.stringify(withoutDescriptions(compact)), JSON.stringify(withoutDescriptions(full)));
     for (const name of ['valun_propose', 'valun_respond']) {
       const tool = compact.find(t => t.name === name);
