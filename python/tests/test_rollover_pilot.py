@@ -49,15 +49,19 @@ RESERVE_MODULES = ('rollover.mjs', 'reserves-view.mjs')
 
 
 class Harness:
-    """scripts/rollover_pilot_harness.mjs: a server for `handles`, each with its own test key, on `network`."""
+    """scripts/rollover_pilot_harness.mjs: a server for `handles`, each with its own test key, on `network`. `features`
+    ({handle: roles}): the consent roles the server counts for that participant's client, None for none ever declared."""
 
-    def __init__(self, handles, network='valun-pilot-1', needs=('rollover.mjs',)):
+    def __init__(self, handles, network='valun-pilot-1', needs=('rollover.mjs',), features=None):
         self.keys = {h: key(f'test/rollover-pilot/{h}') for h in handles}
         self.proc = subprocess.Popen([NODE, HARNESS, server_dir(needs)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE)
         self.errors = []
         threading.Thread(target=lambda: self.errors.extend(self.proc.stderr.readlines()), daemon=True).start()
-        out = self.ask({'participants': [{'handle': h, 'pubkey': self.keys[h]['pubkey']} for h in handles], 'network': network})
+        features = features or {}
+        out = self.ask({'participants': [{'handle': h, 'pubkey': self.keys[h]['pubkey'],
+                                          **({'features': features[h]} if h in features else {})} for h in handles],
+                        'network': network})
         self.base, self.nft, self.denomination, self.network = (out[k] for k in ('base', 'nft', 'denomination', 'network'))
         self.people = {p['handle']: p for p in out['participants']}
 

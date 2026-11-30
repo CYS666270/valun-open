@@ -42,6 +42,20 @@ FROZEN = PORTABLE_CAP               # what bob holds of frank's note, all of it 
 HONORED = FROZEN                    # what erin honored CALL with: its own note to bob (M-124)
 HONOR_PRICE = 15_000_000            # what bob offers to pay alice by passing on erin's honor note (QUEUE 457)
 HOUR_MS = 3_600_000
+CREDITOR_CONSENT = 'payment_not_accepted:creditor_consent'
+ISSUER_CONSENT = 'payment_not_accepted:issuer_consent'
+# M-125: a server's own words of a consent role it counts for no client the payment needs (movability.means, and a line
+# of its warnings), as lib/pilot/core.mjs consentRoleMeans gives them to alice.
+COUNTED = '(a client declares the consents it signs in its X-Valun-Features header; a declaration counts for 7 days)'
+RUNS = 'in a client that signs consents (valun mcp, valun clearing watch or valun call valun_inbox)'
+SERVER_WORDS = {
+    CREDITOR_CONSENT: (f"This server counts no consent role creditor for your client {COUNTED}, so a payment by transfer of frank's "
+                       f'note to you is refused now ({CREDITOR_CONSENT}). Agreeing to these terms is not refused for it. bob can '
+                       f'pay you once your client declares the role: consents.as_new_creditor on (valun config '
+                       f'consents.as_new_creditor on) {RUNS}.'),
+    ISSUER_CONSENT: (f"This server counts no consent role issuer for frank's client {COUNTED}, so its note cannot move to you now "
+                     f"({ISSUER_CONSENT}), and these terms cannot be agreed until it does: frank's owner turns "
+                     f'consents.as_issuer on (valun config consents.as_issuer on) {RUNS}.')}
 
 
 def mandate(**extra):
@@ -297,6 +311,37 @@ class Queue388:
         """alice's reads of the frozen offer D5 (#271)."""
         return self.payee_routes(**{f'GET /pilot/v1/deals/{D5}': self.frozen_offer(honored=honored, server=server),
                                     self.check_key(D5, FROZEN): self.check(D5)})
+
+    def consent_offer(self, why_not=CREDITOR_CONSENT, status='open', words=False):
+        """M-125 (Muse QUEUE 457): bob's offer D2 as a server shows it when it counts no consent role for a client the
+        payment needs. alice's, as new creditor (creditor_consent): the accept route does not ask for it, so accept stays
+        offered; the payment does, when bob pays. frank's, as issuer (issuer_consent): the accept route refuses the terms,
+        so accept is not offered, and bob can spend none of frank's note (the server's spendable needs that role). `status`
+        'delivered': agreed and delivered, bob's payment to come. `words`: a server since M-125 also says whose role it
+        is and how it is given (movability.means, and a line of its warnings)."""
+        creditor = why_not == CREDITOR_CONSENT
+        v = self.second_hand_offer() if status == 'open' else self.agreed_offer(status)
+        spendable = FACE1 if creditor else 0
+        v['movability'] = {'movable': False, 'payer_holds': FACE1, 'spendable_by_payer': spendable, 'enough': creditor,
+                           'issuer_consents': 'auto' if creditor else 'unavailable',
+                           'payee_consents': 'unavailable' if creditor else 'auto', 'why_not': why_not}
+        if not creditor:
+            v['payment_issuer']['payer_holds_enough'].update(enough=False, spendable=0)
+        if status == 'open' and not creditor:
+            v['next_actions'] = ['decline', 'counter']
+        if words:
+            v['movability']['means'] = SERVER_WORDS[why_not]
+            v['warnings'] = [SERVER_WORDS[why_not]]
+        return v
+
+    def agreed_offer(self, status):
+        """D2 agreed (alice accepted bob's offer) and, for 'delivered', delivered: bob's payment by transfer is to come."""
+        v = self.second_hand_offer(status=status, next_actions=[])
+        a = self.agreement(v['current']['terms'], HOLDER, PAYEE)
+        v['current']['state'] = 'accepted'
+        v['agreement'] = {'version': 1, 'terms_hash': a['terms_hash'], 'proposer_signature': a['proposer_signature'],
+                          'acceptor_signature': a['acceptor_signature']}
+        return v
 
     # ---------- M-124 (QUEUE 455-457): the note erin issued bob when it honored his call ----------
     def bound_terms(self, protocol='valun-guarantee/1', **more):

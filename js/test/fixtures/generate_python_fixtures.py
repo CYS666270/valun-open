@@ -2247,6 +2247,63 @@ def honor_receipt_scenarios():
     return S
 
 
+def consent_scenarios():
+    """M-125 (Muse QUEUE 457, fix inbox #271): valun_evaluate_offer when the server counts no consent role for a client the
+    payment needs. alice's own, as new creditor (creditor_consent): accepting is not refused for it, and the packet says,
+    full and brief alike, whose role it is and how her client gives it, once (a server's own words of it are not said
+    again); after the agreement, the same without the accept. frank's, as issuer (issuer_consent): the server offers no
+    accept, and its words are passed on. And alice's first read, the deal's, carries her X-Valun-Features header (GET
+    /info is read first): a client that declares the creditor role, one that withdraws the roles it declared (QUEUE 457's
+    temporary profile, with no consent policy), and the read after that withdrawal, with no header at all. Recorded after
+    every scenario and case above (their worlds sign)."""
+    sys.path.insert(0, TESTS)
+    try:
+        import queue388_world as q  # noqa: E402
+    finally:
+        sys.path.remove(TESTS)
+    S = []
+    tn = {'network': schemas.TESTNET, 'pins': {'tracker_nft_id': NFT, 'denomination': 'erg'}}
+
+    def world():
+        return q.Queue388({n: K[n] for n in q.ROLES}, ID, T0_MS, NFT)
+
+    def add(name, routes, args, state=None):
+        S.append({'name': name, 'tool': 'valun_evaluate_offer', 'args': args, 'routes': routes, 'store': 'alice', 'agent': {},
+                  'state': dict(tn, **(state or {}))})
+
+    deal_key = f'GET /pilot/v1/deals/{q.D2}'
+    for brief in (False, True):
+        d2 = {'deal_id': q.D2, **({'brief': True} if brief else {})}
+        b = 'brief, ' if brief else ''
+        w = world()
+        add(f'evaluate_offer: {b}your client declares no creditor role: accept is not refused (M-125, QUEUE 457)',
+            w.payee_routes(**{deal_key: w.consent_offer()}), d2)
+        w = world()
+        add(f"evaluate_offer: {b}your client declares no creditor role, and the server's words of it (M-125)",
+            w.payee_routes(**{deal_key: w.consent_offer(words=True)}), d2)
+        w = world()
+        add(f'evaluate_offer: {b}your client declares no creditor role, the deal delivered (M-125)',
+            w.payee_routes(**{deal_key: w.consent_offer(status='delivered')}), d2)
+        w = world()
+        add(f"evaluate_offer: {b}the issuer's client declares no issuer role: no accept (M-125)",
+            w.payee_routes(**{deal_key: w.consent_offer(q.ISSUER_CONSENT, words=True)}), d2)
+    # The roles go with the first read: GET /info lists circulation/1, so the deal's read carries the header.
+    circulating = {'GET /pilot/v1/info': dict(world().info(), features=['guarantees/1', 'circulation/1'])}
+    w = world()
+    add('evaluate_offer: a client that declares the creditor role says so with its first read (M-125, QUEUE 457)',
+        w.payee_routes(**circulating), {'deal_id': q.D2},
+        state={'consent_policy': {'setoff': True, 'as_issuer': True, 'as_new_creditor': True, 'max_PC': 30_000_000}})
+    w = world()
+    add('evaluate_offer: a client that withdraws its roles says so with its first read (M-125, QUEUE 457)',
+        w.payee_routes(**circulating, **{deal_key: w.consent_offer()}), {'deal_id': q.D2},
+        state={'consent_roles_declared': 'setoff,issuer,creditor,subrogation'})
+    w = world()
+    add('evaluate_offer: brief, the read after that withdrawal sends no header (M-125, QUEUE 457)',
+        w.payee_routes(**circulating, **{deal_key: w.consent_offer()}), {'deal_id': q.D2, 'brief': True},
+        state={'consent_roles_declared': ''})
+    return S
+
+
 def run_scenarios(make=None):
     out = []
     for sc in (make or scenarios)():
@@ -4017,6 +4074,7 @@ def main():
     scen += run_scenarios(honor_receipt_scenarios)   # M-124: an honor note's receipt and its pass-on (they sign, so last)
     note_receipts = note_receipt_cases()             # #231: they sign nothing
     honor_receipts = honor_receipt_cases()           # M-124: they sign, after every scenario
+    scen += run_scenarios(consent_scenarios)         # M-125: their world signs, so after every scenario and case above
     hashes = source_hashes()                 # after everything ran: every module the reference imported is listed
     with open(os.path.join(TESTS, 'test_novation.py'), 'rb') as fh:     # the decision table novation_cases records
         tests_sha = {'test_novation.py': hashlib.sha256(fh.read().replace(b'\r\n', b'\n')).hexdigest()}
