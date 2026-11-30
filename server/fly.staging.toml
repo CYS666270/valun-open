@@ -14,7 +14,9 @@ swap_size_mb = 256
 
 [env]
   VALUN_DEPLOYMENT = "hosted"
-  NODE_OPTIONS = "--max-old-space-size=160"
+  # The app's V8 old space, as on the testnet (fly.testnet.toml, fix inbox #273); the wallet adapter keeps a 96 MB cap of
+  # its own (scripts/docker-entrypoint.sh).
+  NODE_OPTIONS = "--max-old-space-size=256"
   VALUN_TRUST_FLY_CLIENT_IP = "1"
   PILOT_NETWORK = "valun-testnet-1"
   # Staging's own links (loop cards, agent pages, the A2A card) name staging, not valun.tech.
@@ -53,11 +55,11 @@ swap_size_mb = 256
   # The network's own process answers: GET /pilot/v1/info. Never the legacy desk's /api/status, which is optional beside
   # the network (fix inbox #64). /pilot/v1/info reads no tracker, and every image has it, so a rollback to an older image
   # keeps a passing check. The network's tracker is checked by GET /pilot/v1/health, which the live check requires at
-  # every deploy and promotion.
+  # every deploy and promotion. Every 15 s with 10 s to answer, as on the testnet (fly.testnet.toml, fix inbox #273).
   [[http_service.checks]]
     grace_period = "30s"
-    interval = "30s"
-    timeout = "5s"
+    interval = "15s"
+    timeout = "10s"
     method = "GET"
     path = "/pilot/v1/info"
 

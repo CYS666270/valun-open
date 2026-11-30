@@ -1801,16 +1801,20 @@ prior and timestamp).
 10. **`POST /deals/{vd}/cancel-transfer`** (the payer's agent, while the transfer collects signatures): it ends
     (`cancelled`, purged) and the deal becomes `payment_due`; answer: the deal view plus `transfer`. Otherwise
     `409 wrong_state`.
-11. **`GET /transfers/{vt}`** (its parties, agent or owner token): `{id, kind: 'transfer', state, your_roles, attempt,
-    regenerated_from, regenerated_as, created_at, expires_at, updated_at, timestamp, amount, issuer, payer, payee
-    ({id, handle}), edges (the issuer and the payer see both, the payee only A→C), deal ({deal_id, terms_hash, price,
-    quote_digest}; not for the issuer), result, fallback_after, signatures, signatures_withheld | tracker_after,
-    signature_sha256?, resolution?}`. `signatures` is null until the transfer applied; then each party sees the
-    signatures on its own edges (A all seven; B the A→B slots and its own A→C slot; C the A→C slots) and
-    `tracker_after` for those edges; `signature_sha256` holds what was purged. Non-parties: `404`.
+11. **`GET /transfers/{vt}`** (its parties, agent or owner token): `{id, kind: 'transfer', state, waiting_for?,
+    your_roles, attempt, regenerated_from, regenerated_as, created_at, expires_at, updated_at, timestamp, amount, issuer,
+    payer, payee ({id, handle}), edges (the issuer and the payer see both, the payee only A→C), deal ({deal_id,
+    terms_hash, price, quote_digest}; not for the issuer), result, fallback_after, signatures, signatures_withheld |
+    tracker_after, signature_sha256?, resolution?}`. `signatures` is null until the transfer applied; then each party
+    sees the signatures on its own edges (A all seven; B the A→B slots and its own A→C slot; C the A→C slots) and
+    `tracker_after` for those edges; `signature_sha256` holds what was purged. Non-parties: `404`. While the transfer is
+    `collecting`, `waiting_for` lists the roles that still have an unsigned slot (`issuer`, `payer`, `payee`, in that
+    order; `[]` once every slot is signed), so each party can tell whose consent it waits for (M-054); it names roles,
+    never a signature, and is absent in every other state.
 
-**The deal view** (modes `sandbox` and `on`) adds `payment: {method: 'transfer', state, transfer_id, issuer {id,
-handle}, amount, expires_at, fallback_after, signatures_withheld}` (null when no transfer was attempted),
+**The deal view** (modes `sandbox` and `on`) adds `payment: {method: 'transfer', state, waiting_for?, transfer_id, issuer
+{id, handle}, amount, expires_at, fallback_after, signatures_withheld}` (null when no transfer was attempted;
+`waiting_for` only while the transfer is `collecting`, as in `GET /transfers/{vt}`),
 `credit_note.pair_changes_since` (`[{kind, ref, delta}]`: what transfers and set-offs did on a recorded note's pair
 since), the settlement label of circulating credit, and the circulation `next_actions`: for the payer of a deal
 `delivered`: `complete` (or `wait_for_transfer_window`), `pay_by_transfer` when the mode allows it for both parties and

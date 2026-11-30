@@ -80,7 +80,9 @@ if [ "${PILOT_NETWORK:-valun-pilot-1}" = "valun-testnet-1" ]; then
   ONCHAIN_NFT=""; [ -s "$DATA/pilot/tracker/tracker-nft-id-onchain" ] && ONCHAIN_NFT=$(cat "$DATA/pilot/tracker/tracker-nft-id-onchain")
   export PILOT_TRACKER_ON_CHAIN=$([ -n "$ONCHAIN_NFT" ] && echo 1 || echo 0)
   echo "docker-entrypoint: valun-testnet-1: tracker address $PILOT_TRACKER_ADDRESS; on chain: $PILOT_TRACKER_ON_CHAIN" >&2
-  TRACKER_PUBKEY=$PK TRACKER_NFT_ID=$ONCHAIN_NFT SPEND_LEDGER="$DATA/pilot/tracker/spend-ledger.jsonl" \
+  # The wallet adapter's own V8 old space (fix inbox #273): 96 MB, so that raising the app's (NODE_OPTIONS in
+  # fly.testnet.toml, which every other node here inherits) does not raise the adapter's with it.
+  TRACKER_PUBKEY=$PK TRACKER_NFT_ID=$ONCHAIN_NFT SPEND_LEDGER="$DATA/pilot/tracker/spend-ledger.jsonl" NODE_OPTIONS="--max-old-space-size=96" \
     node "$ROOT/ergo/wallet-shim.mjs" --port "${ERGO_SHIM_PORT:-9053}" > "$DATA/pilot/tracker/shim.log" 2>&1 &
   SHIM=$!
   BASIS_PORT=${PILOT_BASIS_PORT:-3058} "$ROOT/run-tracker-testnet.sh" "$DATA/pilot/tracker" "$ROOT/bin/basis_server" > "$DATA/pilot/tracker/stdout.log" 2>&1 &

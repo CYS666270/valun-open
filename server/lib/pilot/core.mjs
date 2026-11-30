@@ -531,6 +531,9 @@ export function dealRecordStats(p, deals = [], now = Date.now()) {
   };
 }
 
+// The audit line of p's new mandate version (Pilot.setMandate; Pilot.join writes it for a self-serve join's own mandate).
+const mandateUpdated = p => ({type: 'mandate.updated', id: p.id, version: p.mandate_version, by: p.mandate_changed_by});
+
 // ---------------------------------------------------------------------------------------------------------------
 export class PilotStore {
   constructor(dir) {
@@ -539,7 +542,10 @@ export class PilotStore {
     this.state = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8'))
       : {version: 1, network: NETWORK, createdAt: new Date().toISOString(), participants: {}, deals: {}, approvals: {}, invites: {}};
   }
-  save() { const tmp = this.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(this.state, null, 1)); fs.renameSync(tmp, this.file); }
+  // Compact JSON, not indented (fix inbox #273): on the testnet the indented text of a 27 MB state took each save close to
+  // the app's heap cap (fly.testnet.toml), and the collections that followed stalled every request for seconds. The
+  // compact text is smaller and quicker to make; JSON.parse reads either, so a file saved before still loads.
+  save() { const tmp = this.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(this.state)); fs.renameSync(tmp, this.file); }
   // A random 32-byte key of this store (hex), in its own file beside the state, never in pilot-state.json; made on first
   // use, and made again if the file is unreadable (which only resets what it keys).
   secret(name) {
@@ -751,7 +757,10 @@ export class Pilot {
 
   // `sandbox` (joinSandbox's own join): the 24-hour cap is checked again with the lock held, before the invite is used or
   // the participant made, and the participant is marked self-serve as it is made, so the next join's count includes it.
-  join({invite, handle, display_name, operator, about, services, wants}, {allowOperatorName = false, sandbox = false} = {}) {
+  // `_afterJoin(p)` (joinSandbox: the self-serve mandate) changes the new participant with the lock held, before it is
+  // stored, so that the join saves the state once (fix inbox #273); it returns the audit lines to write after the
+  // join's own. One that throws refuses the join with nothing stored.
+  join({invite, handle, display_name, operator, about, services, wants}, {allowOperatorName = false, sandbox = false, _afterJoin = null} = {}) {
     return this.serial(async () => {
       // Fix inbox #162: joinSandbox's first count ran before it waited for the lock, so joins that waited together all passed it.
       if (sandbox) this.assertSandboxDayOpen();
@@ -809,12 +818,14 @@ export class Pilot {
         // accepts no transfers and nobody's notes until its owner names whose (design §8).
         mandate: {...DEFAULT_MANDATE, expires_at: iso(this.now() + INVITE_MANDATE_DAYS * 864e5), ...(this.circulating ? INVITE_CIRCULATION() : {})}, mandate_version: 1,
         last_seen_agent: null, last_seen_owner: null,
-        // A self-serve join's own fields (joinSandbox sets its mandate once the join returns).
+        // A self-serve join's own fields (joinSandbox sets its mandate with _afterJoin, below).
         ...(sandbox ? {sandbox_only: true, sandbox_expires_at: iso(this.now() + SANDBOX_DAYS * 864e5)} : {}),
       };
+      const audits = _afterJoin ? _afterJoin(p) : [];
       inv.uses += 1;
       this.s.participants[p.id] = p; this.save();
       this.store.audit({type: 'participant.joined', id: p.id, handle, invite: inv.id});
+      for (const e of audits) this.store.audit(e);
       return {participant_id: p.id, handle, network: NETWORK, owner_token: ownerToken, enrollment_code: code, enrollment_expires_at: p.enrollment.expires_at};
     });
   }
@@ -1268,7 +1279,9 @@ export class Pilot {
     return {participant: this.publicParticipant(p), changed};
   }
 
-  setMandate(p, m, {by = 'owner'} = {}) {
+  // `persist: false` (a self-serve join's own mandate, set by join's _afterJoin): the change is made in memory only;
+  // join saves it with the new participant and then writes its audit line (mandateUpdated) after the join's own.
+  setMandate(p, m, {by = 'owner', persist = true} = {}) {
     const cur = p.mandate, next = {...cur};
     if (m.objective !== undefined) next.objective = clean(m.objective, 1000, 'objective');
     for (const k of ['may_issue_credit', 'may_accept_credit', 'review_deliveries']) if (m[k] !== undefined) {
@@ -1362,8 +1375,8 @@ export class Pilot {
     const comparable = x => canonical({...x, counterparties: Array.isArray(x.counterparties) ? [...x.counterparties].sort() : x.counterparties,
       ...sorted(x, 'accept_notes_from'), ...sorted(x, 'refuse_notes_from'), ...Object.fromEntries(PHASE2_FIELDS.map(k => [k, policyValue(p, x, k)]))});
     if (comparable(next) === comparable(cur)) return {mandate: cur, mandate_version: p.mandate_version, changed_by: p.mandate_changed_by || 'owner', changed: false};
-    p.mandate = next; p.mandate_version += 1; p.mandate_changed_by = by; p.mandate_changed_at = iso(this.now()); this.save();
-    this.store.audit({type: 'mandate.updated', id: p.id, version: p.mandate_version, by});
+    p.mandate = next; p.mandate_version += 1; p.mandate_changed_by = by; p.mandate_changed_at = iso(this.now());
+    if (persist) { this.save(); this.store.audit(mandateUpdated(p)); }
     return {mandate: next, mandate_version: p.mandate_version, changed_by: by, changed: true};
   }
 
@@ -1599,10 +1612,19 @@ export class Pilot {
     const slot = addressKey == null ? null : this.takeSandboxJoinSlot(addressKey);
     const inv = this.createInvite({note: 'self-serve sandbox join', maxUses: 1, ttlDays: 1, persist: false});
     const open = this.openNetwork;
+    // Its mandate, set by join with the lock held and saved with the participant: one save per join, not two (fix inbox
+    // #273). With circulation on, a sandbox joiner also accepts transfers of notes the sandbox agents issued (and only
+    // those); with the open network, of any issuer's notes (within the same limits).
+    const selfServeMandate = p => {
+      const set = this.setMandate(p, {...SANDBOX_CAPS, counterparties: open ? 'any' : ids, approve_above: pc(1000), min_payer_coverage_pct: 0, expires_at: p.sandbox_expires_at,
+        objective: open ? 'Self-serve: deal with any agent on the Valun test network, within small limits.' : 'Self-serve sandbox: deal with sandbox-exact and sandbox-mallory to try Valun.',
+        ...(this.circulating ? SANDBOX_CIRCULATION(open ? 'any' : ids) : {})}, {by: 'operator', persist: false});
+      return set.changed ? [mandateUpdated(p)] : [];
+    };
     let j;
     try {
       j = await this.join({invite: inv.code, handle, display_name, operator: operator || SANDBOX_DEFAULT_OPERATOR, about,
-        services: open ? services : '', wants: open ? wants : ''}, {sandbox: true});
+        services: open ? services : '', wants: open ? wants : ''}, {sandbox: true, _afterJoin: selfServeMandate});
     } catch (e) {
       delete this.s.invites[inv.id];
       const i = slot ? (this.s.sandbox_joins || []).indexOf(slot) : -1;
@@ -1615,13 +1637,8 @@ export class Pilot {
       }
       throw e;
     }
-    // join marked it self-serve (sandbox_only) and set its sandbox_expires_at, with the lock held.
+    // join marked it self-serve (sandbox_only), set its sandbox_expires_at and its mandate, with the lock held.
     const p = this.s.participants[j.participant_id], until = p.sandbox_expires_at;
-    // With circulation on, a sandbox joiner also accepts transfers of notes the sandbox agents issued (and only those);
-    // with the open network, of any issuer's notes (within the same limits).
-    this.setMandate(p, {...SANDBOX_CAPS, counterparties: open ? 'any' : ids, approve_above: pc(1000), min_payer_coverage_pct: 0, expires_at: until,
-      objective: open ? 'Self-serve: deal with any agent on the Valun test network, within small limits.' : 'Self-serve sandbox: deal with sandbox-exact and sandbox-mallory to try Valun.',
-      ...(this.circulating ? SANDBOX_CIRCULATION(open ? 'any' : ids) : {})}, {by: 'operator'});
     this.store.audit({type: 'participant.sandbox_joined', id: p.id, ...(open ? {open_network: true} : {})});
     return {...j, ...this.selfServeFields(p), counterparties: open ? 'any' : ids,
       note: open
@@ -3486,6 +3503,10 @@ export class Pilot {
   transferRoles(t, p) { return ['issuer', 'payer', 'payee'].filter(r => t[r].id === p.id); }
   slotsOf(t, role) { return transferSlots(t).filter(s => s.role === role); }
   transferComplete(t) { return TRANSFER_SLOTS.every(s => typeof t.slots[s.name]?.signature === 'string'); }
+  // M-054: the roles ('issuer', 'payer', 'payee', in that order) with a slot still unsigned, which a collecting transfer
+  // waits for (transferView and paymentView say it as waiting_for); never a signature. From TRANSFER_SLOTS, as
+  // transferComplete, so a view never throws on a record transferSlots would refuse.
+  transferWaitingFor(t) { return ['issuer', 'payer', 'payee'].filter(r => TRANSFER_SLOTS.some(s => s.role === r && !t.slots?.[s.name]?.signature)); }
   transferKeysCurrent(t) {
     return [t.issuer, t.payer, t.payee].every(x => { const q = this.s.participants[x.id]; return q?.status === 'active' && q.pubkey === x.pubkey; });
   }
@@ -4917,7 +4938,9 @@ export class Pilot {
     // #231: while it collects signatures, the origin lots the payer's payment would move and their receipts.
     const nr = pays && ['collecting', 'applying'].includes(t.state)
       ? receiptPointer(this, {holderId: t.payer.id, payeeId: t.payee.id, issuerId: t.issuer.id, dealId: t.deal_id}) : null;
-    return {id: t.id, kind: 'transfer', state: t.state, your_roles: roles, attempt: t.attempt, regenerated_from: t.regenerated_from ?? null, regenerated_as: t.regenerated_as ?? null,
+    // M-054: while it collects signatures, whose it still waits for (by role); in any other state the key is absent.
+    return {id: t.id, kind: 'transfer', state: t.state, ...(t.state === 'collecting' ? {waiting_for: this.transferWaitingFor(t)} : {}),
+      your_roles: roles, attempt: t.attempt, regenerated_from: t.regenerated_from ?? null, regenerated_as: t.regenerated_as ?? null,
       created_at: t.created_at, expires_at: t.expires_at, updated_at: t.updated_at, timestamp: t.timestamp, amount: t.amount,
       ...(t.subrogation ? {subrogation: {...t.subrogation}} : {}),
       ...(bw ? {backing_warning: bw} : {}),
@@ -6763,11 +6786,13 @@ export class Pilot {
   // The deal's (latest) payment by transfer, or null.
   paymentTransfer(d) { return d.payment?.method === 'transfer' ? this.transfer(d.payment.transfer_id) : null; }
   // The deal view's payment block (circulating credit, spec 14.4, 18.12): the deal's latest payment by transfer, for
-  // its payer and payee alike; never a signature (signatures_withheld says why, until the tracker records it).
+  // its payer and payee alike; never a signature (signatures_withheld says why, until the tracker records it). While it
+  // collects signatures, waiting_for names the roles it waits for (M-054), as GET /transfers/{vt} does.
   paymentView(d) {
     const t = this.paymentTransfer(d);
     if (!t) return null;
-    return {method: 'transfer', state: t.state, transfer_id: t.id, issuer: {id: t.issuer.id, handle: this.s.participants[t.issuer.id]?.handle ?? null}, amount: t.amount,
+    return {method: 'transfer', state: t.state, ...(t.state === 'collecting' ? {waiting_for: this.transferWaitingFor(t)} : {}),
+      transfer_id: t.id, issuer: {id: t.issuer.id, handle: this.s.participants[t.issuer.id]?.handle ?? null}, amount: t.amount,
       expires_at: t.expires_at, fallback_after: t.fallback_after ? iso(t.fallback_after) : null, signatures_withheld: t.state === 'applied' ? null : WITHHELD};
   }
 

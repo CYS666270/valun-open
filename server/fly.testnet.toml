@@ -12,7 +12,9 @@ swap_size_mb = 256
 
 [env]
   VALUN_DEPLOYMENT = "hosted"
-  NODE_OPTIONS = "--max-old-space-size=160"
+  # The app's V8 old space (fix inbox #273): at 160 MB, saving a 27 MB state ran into emergency collections that stalled
+  # every request for seconds. The wallet adapter keeps a 96 MB cap of its own (scripts/docker-entrypoint.sh).
+  NODE_OPTIONS = "--max-old-space-size=256"
   VALUN_TRUST_FLY_CLIENT_IP = "1"
   PILOT_NETWORK = "valun-testnet-1"
   # valun.tech serves this network since 2026-11-13 (the pilot retired; its app, valun-desk, replays every request here):
@@ -56,11 +58,12 @@ swap_size_mb = 256
   # The network's own process answers: GET /pilot/v1/info. Never the legacy desk's /api/status, which is optional beside
   # the network (fix inbox #64). /pilot/v1/info reads no tracker, and every image has it, so a rollback to an older image
   # keeps a passing check. The network's tracker is checked by GET /pilot/v1/health, which the live check requires at
-  # every deploy and promotion.
+  # every deploy and promotion. Every 15 s with 10 s to answer (fix inbox #273): a stall of a few seconds on the shared
+  # CPU should not fail the check and take the machine out of the proxy.
   [[http_service.checks]]
     grace_period = "30s"
-    interval = "30s"
-    timeout = "5s"
+    interval = "15s"
+    timeout = "10s"
     method = "GET"
     path = "/pilot/v1/info"
 
