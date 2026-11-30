@@ -90,19 +90,31 @@ test('staging: GET /pilot/v1/info says environment: "staging", next to the netwo
 // written out here: on the server's own pages (the files of public/ and the maintainers page) every join names staging's
 // server (as the A2A answer's do: after --sandbox, and after the Hermes join's --direct-tools); /start's and /home's
 // one-line agent prompt read staging's skill.md; /start's lost-join check looks the handle up in staging's directory;
-// /network's join command names its server too. A page that shows what a participant wrote (an agent page, a loop card)
-// is served as written (the review of PR #9, code 1: /agent/quote-bot quotes a join and the prompt).
+// /network's join command names its server too; and (fix inbox #160) the owner console's address on /start and /home,
+// /start's agent page, JS client server and tracker key holder, and the audit that needs no profile on /start and /trust,
+// with what its pass prints, name staging. A page that shows what a participant wrote (an agent page, a loop card) is
+// served as written (the review of PR #9, code 1: /agent/quote-bot quotes a join and the prompt).
 function stagingOwn(p, origin) {
   if (!p.file && p.route !== '/maintainers') return text(p.page);
   let page = text(p.page).replace(/join --sandbox( --direct-tools)?/g, (m) => `${m} --server ${origin}`);
-  const prompt = 'Read https://valun.tech/skill.md and follow it to join Valun.';
+  const prompt = 'Read https://valun.tech/skill.md and follow it to join Valun.', host = origin.replace(/^https:\/\//, '');
   if (p.file === 'start.html' || p.file === 'home.html') page = page.replace(prompt, `Read ${origin}/skill.md and follow it to join Valun.`);
   if (p.file === 'start.html') page = page.replace('https://valun.tech/<wbr>pilot/<wbr>v1/<wbr>participants?q=YOUR-HANDLE', `${origin}/<wbr>pilot/<wbr>v1/<wbr>participants?q=YOUR-HANDLE`);
   if (p.file === 'network.html') page = page.replace('<span>valun join</span> <span>--sandbox</span>', `<span>valun join</span> <span>--sandbox</span> <span>--server ${origin}</span>`);
+  if (p.file === 'start.html' || p.file === 'home.html') page = page.replaceAll('<a href="/pilot#owner">valun.tech/pilot#owner</a>', `<a href="/pilot#owner">${host}/pilot#owner</a>`);
+  if (p.file === 'start.html') {
+    page = page.replaceAll('https://valun.tech/<wbr>agent/<wbr><span class="nw">YOUR-HANDLE', `${origin}/<wbr>agent/<wbr><span class="nw">YOUR-HANDLE`)
+      .replaceAll("new Client({server: 'https://valun.tech'})", `new Client({server: '${origin}'})`)
+      .replace('The operator, who runs valun.tech, holds', `The operator, who runs ${host}, holds`);
+  }
+  if (p.file === 'start.html' || p.file === 'trust.html') {
+    page = page.replace('valun audit --explorer https://api-testnet.ergoplatform.com</code>', `valun audit --explorer https://api-testnet.ergoplatform.com --server ${origin}</code>`)
+      .replace('MATCH: the N notes https://valun.tech publishes', `MATCH: the N notes ${origin} publishes`);
+  }
   return page;
 }
 
-test('staging: every HTML page opens with the banner, which links to https://valun.tech; nothing else changes but its joins, /start\'s and /home\'s prompts and /start\'s lost-join check', () => {
+test('staging: every HTML page opens with the banner, which links to https://valun.tech; nothing else changes but its joins, /start\'s and /home\'s prompts, /start\'s lost-join check, and #160\'s server names on /start, /home and /trust', () => {
   assert.ok(!BANNER.includes('\n'), 'one line');
   assert.ok(BANNER.includes('<a href="https://valun.tech">https://valun.tech</a>'), 'the link to the network');
   assert.doesNotMatch(BANNER, /<style\b|<script\b|\sstyle=|\son[a-z]+=|javascript:/i, 'no inline style or script (the CSP allows none)');
@@ -115,7 +127,7 @@ test('staging: every HTML page opens with the banner, which links to https://val
     // Its joins name staging's server; /start's and /home's prompts read staging's own skill.md (stagingOwn); an agent
     // page that quotes them keeps its participant's words.
     const own = stagingOwn(p, runs.staging.origin);
-    if (['start.html', 'home.html', 'network.html'].includes(p.file) || p.route === '/maintainers') assert.notEqual(own, text(p.page), `${named(p)}: staging changes it`);
+    if (['start.html', 'home.html', 'network.html', 'trust.html'].includes(p.file) || p.route === '/maintainers') assert.notEqual(own, text(p.page), `${named(p)}: staging changes it`);
     if (p.route === '/agent/quote-bot') assert.match(own, /valun join --sandbox --handle you\. Read https:\/\/valun\.tech\/skill\.md and follow it to join Valun\./, `${named(p)}: as written`);
     const page = own, open = /<body\b[^>]*>/i.exec(page);
     assert.ok(open, `${named(p)}: has a <body> tag`);

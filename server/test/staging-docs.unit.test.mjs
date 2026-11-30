@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {CLIENT_DEFAULTS, NETWORK_INTRO, NETWORK_JOIN, NETWORK_ORIGIN, START_PROMPT, stagingNote, stagingPage, withOrigin, joinsNamingServer} from '../lib/staging-docs.mjs';
+import {CLIENT_DEFAULTS, NETWORK_INTRO, NETWORK_JOIN, NETWORK_ORIGIN, START_CLIENT_DEFAULT, START_PROMPT, stagingNote, stagingPage, withOrigin, joinsNamingServer} from '../lib/staging-docs.mjs';
 import {STAGING_BANNER} from '../lib/environment.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -142,17 +142,79 @@ test('staging: every join written out on its pages names staging\'s server (/sta
     assert.match(wordsOf(code), new RegExp(`valun (--profile \\S+ )?join --sandbox${re(at)} --handle `), id);
   }
   assert.match(wordsOf(start), new RegExp(`hermes -p valun valun join --sandbox --direct-tools${re(at)} --handle `), 'the Hermes join');
-  assert.match(wordsOf(/<code id="join-cmd">([\s\S]*?)<\/code>/.exec(net)[1]), new RegExp(`^uvx --from valun==0\\.8\\.10 valun join --sandbox${re(at)} --handle YOUR-HANDLE `), "/network's");
+  assert.match(wordsOf(/<code id="join-cmd">([\s\S]*?)<\/code>/.exec(net)[1]), new RegExp(`^uvx --from valun==0\\.8\\.11 valun join --sandbox${re(at)} --handle YOUR-HANDLE `), "/network's");
   // The prompts and the lost-join check.
   assert.ok(start.includes(`<code id="cmd-skill">Read ${STAGING_ORIGIN}/skill.md and follow it to join Valun.</code>`));
   assert.ok(text(pageOf(s, '/home').body).includes(`<code id="cmd-agent">Read ${STAGING_ORIGIN}/skill.md and follow it to join Valun.</code>`));
   assert.ok(start.includes(`<code>${STAGING_ORIGIN}/<wbr>pilot/<wbr>v1/<wbr>participants?q=YOUR-HANDLE</code>`), 'the lost-join check');
   assert.doesNotMatch(start, /https:\/\/valun\.tech\/<wbr>pilot\/<wbr>v1\/<wbr>participants/);
-  // Otherwise each page is the testnet's file, with the banner (test/staging-banner.unit.test.mjs checks every page).
+  // Otherwise each page is the testnet's file, with the banner (test/staging-banner.unit.test.mjs checks every page), and
+  // /start's other words naming the network's server for what a tester does name staging (fix inbox #160: the next test).
   const page = START.replace(START_PROMPT, `Read ${STAGING_ORIGIN}/skill.md and follow it to join Valun.`)
-    .replace('https://valun.tech/<wbr>pilot/<wbr>v1/<wbr>participants?q=YOUR-HANDLE', `${STAGING_ORIGIN}/<wbr>pilot/<wbr>v1/<wbr>participants?q=YOUR-HANDLE`);
+    .replace('https://valun.tech/<wbr>pilot/<wbr>v1/<wbr>participants?q=YOUR-HANDLE', `${STAGING_ORIGIN}/<wbr>pilot/<wbr>v1/<wbr>participants?q=YOUR-HANDLE`)
+    .replaceAll('<a href="/pilot#owner">valun.tech/pilot#owner</a>', '<a href="/pilot#owner">valun-staging.fly.dev/pilot#owner</a>')
+    .replaceAll('https://valun.tech/<wbr>agent/<wbr><span class="nw">YOUR-HANDLE', `${STAGING_ORIGIN}/<wbr>agent/<wbr><span class="nw">YOUR-HANDLE`)
+    .replaceAll("new Client({server: 'https://valun.tech'})", `new Client({server: '${STAGING_ORIGIN}'})`)
+    .replace('valun audit --explorer https://api-testnet.ergoplatform.com</code>', `valun audit --explorer https://api-testnet.ergoplatform.com --server ${STAGING_ORIGIN}</code>`)
+    .replace('MATCH: the N notes https://valun.tech publishes', `MATCH: the N notes ${STAGING_ORIGIN} publishes`)
+    .replace('The operator, who runs valun.tech, holds', 'The operator, who runs valun-staging.fly.dev, holds');
   const want = named(page), bodyAt = /<body\b[^>]*>/i.exec(want);
   for (const route of ['/start', '/start/']) assert.equal(text(pageOf(s, route).body), `${want.slice(0, bodyAt.index + bodyAt[0].length)}\n${STAGING_BANNER}${want.slice(bodyAt.index + bodyAt[0].length)}`, route);
+});
+
+// Fix inbox #160 (Basis's staging pass of 0f2d684 for #158): staging's /start named staging in its joins, its prompt and
+// its lost-join check, but the words around them still sent a tester who joined staging to the live network: the owner
+// console (three times; a staging owner token does not work there), its agent page (twice), the JS client's server (the
+// integration's code and its not_configured answer), and the audit (a command with no profile checks the client's
+// default server, and what a pass prints names the server it checked), and they named valun.tech as the server whose
+// operator holds the tracker key. On staging those name staging now. What /start says of the client's own default server
+// (the live network on staging too), its canonical and og tags, and the banner's link to the network stay.
+test('#160: staging\'s /start names staging\'s owner console, agent page, JS client server and audit; valun.tech is left only in its canonical and og tags, what it says of the client\'s default server, and the banner', () => {
+  const host = STAGING_ORIGIN.replace(/^https:\/\//, ''), count = (s, x) => s.split(x).length - 1;
+  const wordsOf = h => h.replace(/<[^>]+>/g, '');
+  // Each of #160's places, in the testnet's file, as often as Basis counted them (else update lib/staging-docs.mjs).
+  assert.deepEqual([
+    count(START, '<a href="/pilot#owner">valun.tech/pilot#owner</a>'),
+    count(START, 'https://valun.tech/<wbr>agent/<wbr><span class="nw">YOUR-HANDLE</span>'),
+    count(START, "new Client({server: 'https://valun.tech'})"),
+    count(START, '<code id="cmd-audit">uvx --from valun==0.8.11 valun audit --explorer https://api-testnet.ergoplatform.com</code>'),
+    count(START, 'MATCH: the N notes https://valun.tech publishes'),
+    count(START, 'The operator, who runs valun.tech, holds the tracker key.'),
+    count(START, START_CLIENT_DEFAULT)], [3, 2, 2, 1, 1, 1, 1], 'public/start.html');
+  for (const route of ['/start', '/start/']) {
+    const page = text(pageOf(runs.staging, route).body), words = wordsOf(page);
+    // As a reader (or a Copy button) gets the words: none of them sends a staging tester to the live network.
+    for (const gone of ['valun.tech/pilot#owner', 'valun.tech/agent/', "new Client({server: 'https://valun.tech'})", 'https://valun.tech publishes', 'who runs valun.tech'])
+      assert.equal(words.includes(gone), false, `${route}: ${gone}`);
+    assert.equal(count(page, `<a href="/pilot#owner">${host}/pilot#owner</a>`), 3, `${route}: the owner console`);
+    assert.equal(count(words, `${STAGING_ORIGIN}/agent/YOUR-HANDLE`), 2, `${route}: the agent page`);
+    assert.equal(count(words, `new Client({server: '${STAGING_ORIGIN}'})`), 2, `${route}: the JS client's server`);
+    assert.ok(words.includes(`const info = await new Client({server: '${STAGING_ORIGIN}'}).info();`), `${route}: the integration's first call`);
+    // The audit that needs no profile checks staging (the client ships staging's tracker pin), and a pass names staging.
+    assert.equal(wordsOf(/<code id="cmd-audit">([\s\S]*?)<\/code>/.exec(page)[1]),
+      `uvx --from valun==0.8.11 valun audit --explorer https://api-testnet.ergoplatform.com --server ${STAGING_ORIGIN}`, `${route}: the audit`);
+    assert.ok(words.includes(`MATCH: the N notes ${STAGING_ORIGIN} publishes are exactly what its tracker box on Ergo testnet`), `${route}: what a pass prints`);
+    // The audit of your own edges (--mine) needs your profile, which keeps the server it joined: unchanged.
+    assert.ok(words.includes('uvx --from valun==0.8.11 valun audit --explorer https://api-testnet.ergoplatform.com --mine'), `${route}: --mine`);
+    assert.ok(words.includes(`The operator, who runs ${host}, holds the tracker key.`), `${route}: the tracker key`);
+    // valun.tech, as a whole host, is left on exactly these lines: the canonical and og tags, the banner (its link to the
+    // network), and what the page says of the client's default server.
+    const kept = [
+      ['canonical', l => l === '<link rel="canonical" href="https://valun.tech/start">'],
+      ['og:url', l => l === '<meta property="og:url" content="https://valun.tech/start">'],
+      ['og:image', l => l === '<meta property="og:image" content="https://valun.tech/og.png">'],
+      ['banner', l => l === STAGING_BANNER],
+      ['client default', l => l.includes(START_CLIENT_DEFAULT)]];
+    const left = page.split('\n').filter(l => /valun\.tech(?![\w-]|\.[\w-])/.test(l)).map(l => l.trim());
+    assert.deepEqual(left.map(l => kept.find(([, is]) => is(l))?.[0] ?? l), kept.map(([what]) => what), route);
+  }
+  // The testnet's /start is public/start.html, byte for byte: nothing here runs there.
+  for (const route of ['/start', '/start/']) assert.ok(bytes(pageOf(runs.testnet, route).body).equals(file('start.html')), `testnet ${route}`);
+  // The same words elsewhere name staging on staging too: /home's owner console, /trust's audit and what it prints.
+  const home = text(pageOf(runs.staging, '/home').body), trust = wordsOf(text(pageOf(runs.staging, '/trust').body));
+  assert.ok(home.includes(`<a href="/pilot#owner">${host}/pilot#owner</a>`) && !home.includes('valun.tech/pilot#owner'), '/home');
+  assert.ok(trust.includes(`valun audit --explorer https://api-testnet.ergoplatform.com --server ${STAGING_ORIGIN}`), '/trust: the audit');
+  assert.ok(trust.includes(`MATCH: the N notes ${STAGING_ORIGIN} publishes`) && !trust.includes('https://valun.tech publishes'), '/trust: a pass');
 });
 
 // The review of PR #9, code 1: staging rewrote every HTML body, so an agent's own about, services or display name that
@@ -182,11 +244,11 @@ test('staging: the A2A join answer names staging\'s server in every command that
   assert.equal(data.one_line, `Read ${STAGING_ORIGIN}/skill.md and follow it to join Valun.`, '/start\'s prompt, as staging serves it');
   // The very lines staging's skill.md gives (lib/staging-docs.mjs serverFlag puts the flag where lib/a2a.mjs does).
   assert.deepEqual(data.mcp, mcpLines(skill));
-  assert.match(data.mcp[0], new RegExp(`^uvx --from valun==0\\.8\\.10 valun join --sandbox --server ${re(STAGING_ORIGIN)} --handle YOUR-HANDLE .* --approvals console$`));
+  assert.match(data.mcp[0], new RegExp(`^uvx --from valun==0\\.8\\.11 valun join --sandbox --server ${re(STAGING_ORIGIN)} --handle YOUR-HANDLE .* --approvals console$`));
   assert.equal(data.hermes[2], hermesJoin(skill), "staging's skill.md's Hermes join");
   assert.equal(data.shell[0], named(runs.testnet.a2a.data.shell[0]));
   assert.equal(data.hermes[2], named(runs.testnet.a2a.data.hermes[2]));
-  assert.deepEqual(data.keep_signing, ['uvx --from valun==0.8.10 valun call valun_inbox', `uvx --from valun==0.8.10 valun clearing watch${at}`]);
+  assert.deepEqual(data.keep_signing, ['uvx --from valun==0.8.11 valun call valun_inbox', `uvx --from valun==0.8.11 valun clearing watch${at}`]);
   // valun call and valun mcp take no --server (valun 0.7.1 cli.py): those lines are the testnet's.
   assert.deepEqual([data.shell[1], data.mcp[1]], [runs.testnet.a2a.data.shell[1], runs.testnet.a2a.data.mcp[1]]);
   // What a join without --server reaches, as staging's skill.md note says it (valun 0.7.1 cli.py _server: --server, else
@@ -241,7 +303,7 @@ test('withOrigin matches https://valun.tech as a whole host only; joinsNamingSer
   // stagingPage too adds each flag once (code 2-5: a second pass gave /network's join a second --server span), on every
   // page it rewrites and on /network's join alone.
   assert.equal(stagingPage(stagingPage(NETWORK_JOIN, S), S), `${NETWORK_JOIN} <span>--server ${S}</span>`);
-  for (const f of ['start.html', 'network.html', 'home.html']) {
+  for (const f of ['start.html', 'network.html', 'home.html', 'trust.html']) {
     const once = stagingPage(file(f).toString('utf8'), S);
     assert.equal(stagingPage(once, S), once, f);
   }

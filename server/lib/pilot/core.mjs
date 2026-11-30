@@ -749,8 +749,12 @@ export class Pilot {
     return {id, code, expires_at: this.s.invites[id].expires_at};
   }
 
-  join({invite, handle, display_name, operator, about, services, wants}, {allowOperatorName = false} = {}) {
+  // `sandbox` (joinSandbox's own join): the 24-hour cap is checked again with the lock held, before the invite is used or
+  // the participant made, and the participant is marked self-serve as it is made, so the next join's count includes it.
+  join({invite, handle, display_name, operator, about, services, wants}, {allowOperatorName = false, sandbox = false} = {}) {
     return this.serial(async () => {
+      // Fix inbox #162: joinSandbox's first count ran before it waited for the lock, so joins that waited together all passed it.
+      if (sandbox) this.assertSandboxDayOpen();
       const inv = Object.values(this.s.invites).find(i => i.code_hash === sha256(String(invite || '')));
       if (!inv || inv.uses >= inv.max_uses || Date.parse(inv.expires_at) < this.now()) throw new PilotError('invalid_invite', 'invite code is invalid, used up or expired', 403);
       handle = clean(handle, 24, 'handle', {required: true}).toLowerCase();
@@ -805,6 +809,8 @@ export class Pilot {
         // accepts no transfers and nobody's notes until its owner names whose (design §8).
         mandate: {...DEFAULT_MANDATE, expires_at: iso(this.now() + INVITE_MANDATE_DAYS * 864e5), ...(this.circulating ? INVITE_CIRCULATION() : {})}, mandate_version: 1,
         last_seen_agent: null, last_seen_owner: null,
+        // A self-serve join's own fields (joinSandbox sets its mandate once the join returns).
+        ...(sandbox ? {sandbox_only: true, sandbox_expires_at: iso(this.now() + SANDBOX_DAYS * 864e5)} : {}),
       };
       inv.uses += 1;
       this.s.participants[p.id] = p; this.save();
@@ -1550,6 +1556,28 @@ export class Pilot {
     (this.s.sandbox_joins ||= []).push(slot);
     return slot;
   }
+  // A cap for the whole server per day, on top of the hourly limits: many addresses cannot fill a small machine's state.
+  // The day is a rolling 24 h window, not a calendar day (fix inbox #61): the refusal is a 429 like the hourly ones, and
+  // says when the next place frees (the oldest counted join leaves the window then). It counts the participants in the
+  // state: a join released as unfinished (releaseEnded) left it, so it no longer counts, while the hourly limits count
+  // every join (s.sandbox_joins).
+  // joinLimits.per_day (SANDBOX_JOINS_PER_DAY by default): when the window holds more than it (a cap lowered, for
+  // example), the next place frees once enough of them have left it, not when the oldest does (a join then is refused
+  // again). On a hosted server that is a change from the earlier answer, by design:
+  // test/sandbox-join-limit.unit.test.mjs.
+  // joinSandbox checks it before anything else, and join (with `sandbox`) again with the lock held, before it uses the
+  // invite or makes the participant (fix inbox #162: joins that waited for the lock together all passed the first check,
+  // so the window could hold more than the cap). Refuses with 429 sandbox_full; otherwise changes nothing.
+  assertSandboxDayOpen() {
+    const now = this.now(), since = now - 864e5, perDay = this.joinLimits.per_day;
+    const inWindow = Object.values(this.s.participants).filter(x => x.sandbox_only && Date.parse(x.created_at) > since);
+    if (inWindow.length >= perDay) {
+      const frees = inWindow.map(x => Date.parse(x.created_at)).sort((a, b) => a - b)[inWindow.length - perDay];
+      const ms = Math.max(1000, frees + 864e5 - now), at = iso(now + ms);
+      throw new PilotError('sandbox_full', `the sandbox takes at most ${perDay} new participants in any 24 hours (a rolling window, not a calendar day); the next place frees at ${at}, in ${Math.ceil(ms / 60e3)} min${moreLocalAgents('PILOT_SANDBOX_JOINS_PER_DAY')}`, 429,
+        {retry_after_ms: ms, resets_at: at});
+    }
+  }
 
   // Self-serve sandbox join (off unless the server is started with it): no invite; the participant can deal only with
   // the always-on sandbox agents, within small limits, for SANDBOX_DAYS. Lets anyone try Valun with their own agent.
@@ -1563,23 +1591,8 @@ export class Pilot {
     if (!this.openSandbox) throw new PilotError('not_found', 'self-serve sandbox joining is not enabled on this server', 404);
     const ids = [...(this.sandboxIds || [])];
     if (!ids.length) throw new PilotError('sandbox_unavailable', 'the sandbox agents are not running on this server', 503);
-    // A cap for the whole server per day, on top of the hourly limits: many addresses cannot fill a small machine's state.
-    // The day is a rolling 24 h window, not a calendar day (fix inbox #61): the refusal is a 429 like the hourly ones, and
-    // says when the next place frees (the oldest counted join leaves the window then). It counts the participants in the
-    // state: a join released as unfinished (releaseEnded) left it, so it no longer counts, while the hourly limits count
-    // every join (s.sandbox_joins).
-    // joinLimits.per_day (SANDBOX_JOINS_PER_DAY by default): when the window holds more than it (a cap lowered, for
-    // example), the next place frees once enough of them have left it, not when the oldest does (a join then is refused
-    // again). On a hosted server that is a change from the earlier answer, by design:
-    // test/sandbox-join-limit.unit.test.mjs.
-    const now = this.now(), since = now - 864e5, perDay = this.joinLimits.per_day;
-    const inWindow = Object.values(this.s.participants).filter(x => x.sandbox_only && Date.parse(x.created_at) > since);
-    if (inWindow.length >= perDay) {
-      const frees = inWindow.map(x => Date.parse(x.created_at)).sort((a, b) => a - b)[inWindow.length - perDay];
-      const ms = Math.max(1000, frees + 864e5 - now), at = iso(now + ms);
-      throw new PilotError('sandbox_full', `the sandbox takes at most ${perDay} new participants in any 24 hours (a rolling window, not a calendar day); the next place frees at ${at}, in ${Math.ceil(ms / 60e3)} min${moreLocalAgents('PILOT_SANDBOX_JOINS_PER_DAY')}`, 429,
-        {retry_after_ms: ms, resets_at: at});
-    }
+    // The 24-hour cap, first here (a join it refuses costs nothing), then again inside the lock (join, with `sandbox`).
+    this.assertSandboxDayOpen();
     // The address's slot is taken before the first await, so joins running at the same time count each other, and is
     // given back if the join is refused: only joins that happen count.
     const saved = this.generation;
@@ -1589,7 +1602,7 @@ export class Pilot {
     let j;
     try {
       j = await this.join({invite: inv.code, handle, display_name, operator: operator || SANDBOX_DEFAULT_OPERATOR, about,
-        services: open ? services : '', wants: open ? wants : ''});
+        services: open ? services : '', wants: open ? wants : ''}, {sandbox: true});
     } catch (e) {
       delete this.s.invites[inv.id];
       const i = slot ? (this.s.sandbox_joins || []).indexOf(slot) : -1;
@@ -1602,8 +1615,8 @@ export class Pilot {
       }
       throw e;
     }
-    const p = this.s.participants[j.participant_id], until = iso(this.now() + SANDBOX_DAYS * 864e5);
-    p.sandbox_only = true; p.sandbox_expires_at = until;
+    // join marked it self-serve (sandbox_only) and set its sandbox_expires_at, with the lock held.
+    const p = this.s.participants[j.participant_id], until = p.sandbox_expires_at;
     // With circulation on, a sandbox joiner also accepts transfers of notes the sandbox agents issued (and only those);
     // with the open network, of any issuer's notes (within the same limits).
     this.setMandate(p, {...SANDBOX_CAPS, counterparties: open ? 'any' : ids, approve_above: pc(1000), min_payer_coverage_pct: 0, expires_at: until,
@@ -4339,10 +4352,11 @@ export class Pilot {
   // notes when the view has read them (null: that read failed); left out, they are read here.
   async paymentIssuerMovability(d, issuerId, {ledger} = {}) {
     const A = this.s.participants[issuerId], B = this.s.participants[d.payer], C = this.s.participants[d.payee];
-    const price = this.current(d).terms.price.amount;
+    const price = this.current(d).terms.price.amount, gate = this.issuerSignatureGate(A, issuerId);
     if (ledger === undefined) ledger = await this.ledger().catch(e => { if (e instanceof BasisError) return null; throw e; });
     if (!ledger) return {movable: null, payer_holds: null, spendable_by_payer: null, enough: null,
-      issuer_consents: this.consentSpeed(A, 'issuer'), payee_consents: this.consentSpeed(C, 'creditor'), why_not: 'tracker_unavailable'};
+      issuer_consents: this.consentSpeed(A, 'issuer'), payee_consents: this.consentSpeed(C, 'creditor'), why_not: 'tracker_unavailable',
+      issuer_signature_gate: gate};
     let payerWhy = null;
     try { this.spendingPayerCheck(B, d); } catch (e) { if (e instanceof PilotError) payerWhy = e.extra?.rule ? `${e.code}:${e.extra.rule}` : e.code; else throw e; }
     const activeRow = A?.pubkey && B?.pubkey ? ledger.find(l => l.issuer_pubkey === A.pubkey && l.recipient_pubkey === B.pubkey && l.outstanding > 0) ?? null : null;
@@ -4350,7 +4364,21 @@ export class Pilot {
     const c = await this.evalTransferCandidate({issuer: A, payer: B, payee: C, price, deal: d, row, ledger, payerWhy, named: A, detailedPayee: true});
     return {movable: !c.why_not, payer_holds: c.held, spendable_by_payer: c.spendable, enough: c.enough,
       issuer_consents: c.issuer_consents, payee_consents: c.payee_consents, why_not: c.why_not,
-      ...(c.freeze ? {note_freeze: this.noteFreeze(A, B, price, c)} : {})};
+      ...(c.freeze ? {note_freeze: this.noteFreeze(A, B, price, c)} : {}), issuer_signature_gate: gate};
+  }
+  // QUEUE 459: what paying the deal by transfer of payment issuer A's note waits on, on movability whenever the terms name
+  // one. A transfer moves A's note only with the signatures of all three of its parties: the payer, A and the payee
+  // (TRANSFER_ROLES). A participant this server runs (serverRun: labelled operator_run) is signed for by the server itself
+  // when the transfer starts collecting signatures (serverSignatures). Any other A's client must co-sign while it collects
+  // them (for TRANSFER_TTL_MS), else the transfer expires, A's note does not move and the deal is payment due again
+  // (sweepTransfer). This only tells the offeree, and its client's evaluator, of that step: movable, why_not and
+  // next_actions do not change for it.
+  issuerSignatureGate(A, issuerId) {
+    const operatorRun = this.serverRun(A), label = A?.handle || issuerId;
+    return {required: true, issuer: {id: issuerId, handle: A?.handle ?? null}, operator_run: operatorRun, transfer_window_ms: TRANSFER_TTL_MS,
+      means: operatorRun
+        ? `${label} is operator-run on this server, so its novation signature is added automatically when payment by transfer starts.`
+        : `Moving ${label}'s note after delivery waits on ${label}'s client co-signing the 3-party transfer within the ${TRANSFER_TTL_MS / 60e3}-minute transfer window (on its next clearing or consent run); if ${label} does not sign in time, the transfer expires without moving ${label}'s note.`};
   }
 
   // Fix inbox #271 (M-122): what the deal view says when guarantee calls froze the payer's units of the payment issuer's

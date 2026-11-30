@@ -10,7 +10,9 @@
 //     them, so the next read disagrees with the first (the client now sends its header with its first read);
 //   - D accepts and delivers: C's payment by transfer is refused for D's missing role, until D declares it; then it moves;
 //   - the issuer's client no longer declares the role issuer: the accept route refuses the terms, so accept is not
-//     offered, and the view says whose role it is.
+//     offered, and the view says whose role it is;
+//   - QUEUE 459: movability.issuer_signature_gate says the payment by transfer also waits on the issuer's signature: its
+//     own client's within the transfer window, or this server's for an issuer it runs (operator_run).
 // Run: node --test test/m125-consent-movability.unit.test.mjs
 process.env.PILOT_NETWORK = 'valun-testnet-1';
 process.env.VALUN_PUBLIC_ORIGIN = 'https://valun.tech';
@@ -118,15 +120,19 @@ async function world() {
     t += 5000;
     return d;
   };
-  // The holder pays deal d by passing on the issuer's note: its template, its post, the issuer's and the payee's consents.
-  const payByTransfer = async (issuer, d) => {
+  // The holder starts paying deal d by passing on the issuer's note: its template and its post, with the payer's signatures.
+  const startTransfer = async (issuer, d) => {
     const tpl = await pilot.transferTemplate(d.payer, d.id, issuer.id);
     const fe = tpl.from_edge.edge, te = tpl.to_edge.edge;
     const res = await pilot.payByTransfer(d.payer, d.id, {issuer_id: issuer.id, terms_hash: d.hash, deliverable_sha256: core.sha256('OK'),
       timestamp: tpl.timestamp, from_prior_total: tpl.from_edge.before.total, from_prior_timestamp: tpl.from_edge.prior_timestamp,
       to_prior_total: tpl.to_edge.before?.total ?? 0, to_prior_timestamp: tpl.to_edge.prior_timestamp, quote_digest: tpl.quote_digest,
       completion_signature: sig(), pay_signature: sig(), signatures: {[`${fe}:prior`]: sig(), [`${fe}:new`]: sig(), [`${te}:new`]: sig()}});
-    const id = res.transfer.id;
+    return {id: res.transfer.id, fe, te};
+  };
+  // ... and all the way: then the issuer's and the payee's consents.
+  const payByTransfer = async (issuer, d) => {
+    const {id, fe, te} = await startTransfer(issuer, d);
     await pilot.submitConsent(issuer, id, {signatures: {[`${fe}:new`]: sig(), [`${te}:new`]: sig()}});
     await pilot.submitConsent(d.payee, id, {signatures: {[`${te}:prior`]: sig(), [`${te}:new`]: sig()}});
     t += 5000;
@@ -150,7 +156,8 @@ async function world() {
     assert.equal(r.status, 200, `${route}: ${JSON.stringify(body).slice(0, 300)}`);
     return body;
   };
-  return {pilot, person, propose, deliver, payOwn, payByTransfer, get, edge: (i, r) => Number(edges.get(`${i.pubkey}>${r.pubkey}`)?.amount_collected ?? 0)};
+  return {pilot, person, propose, deliver, payOwn, startTransfer, payByTransfer, get, advance: ms => { t += ms; },
+    edge: (i, r) => Number(edges.get(`${i.pubkey}>${r.pubkey}`)?.amount_collected ?? 0)};
 }
 
 const creditorWords = (C, I, viewer, open) => (viewer === C
@@ -248,4 +255,77 @@ test('#271 (M-125): when the issuer\'s client declares no issuer role, the accep
   assert.deepEqual([v.movability.movable, v.next_actions, 'means' in v.movability], [true, ['accept', 'decline', 'counter'], false]);
   assert.equal((v.warnings ?? []).some(x => /consent role/.test(x)), false);
   assert.equal((await w.pilot.accept(D, d2.id, {terms_hash: d2.hash, signature: sig()})).status, 'agreed');
+});
+
+// QUEUE 459: terms naming a third party's note (payment_issuer) are paid, after delivery, by a transfer that moves that
+// note only with three signatures: the payer's, the payee's and the issuer's, within the transfer window. The deal view
+// says so on movability.issuer_signature_gate before the offeree works, where a client's evaluator can read it: an
+// issuer this server runs is signed for by the server as the payment starts; any other issuer's client must co-sign in
+// the window. It only informs: movable, why_not and next_actions are what they were.
+const WINDOW_MS = 20 * 60e3;
+const independentGate = I => ({required: true, issuer: {id: I.id, handle: I.handle}, operator_run: false, transfer_window_ms: WINDOW_MS,
+  means: `Moving ${I.handle}'s note after delivery waits on ${I.handle}'s client co-signing the 3-party transfer within the 20-minute transfer window (on its next clearing or consent run); if ${I.handle} does not sign in time, the transfer expires without moving ${I.handle}'s note.`});
+
+test('QUEUE 459: an independent payment issuer: movability.issuer_signature_gate says the payment waits on its client co-signing within the 20-minute window; unsigned, the transfer expires and its note stays', async () => {
+  const w = await world();
+  const I = w.person('q459-i'), C = w.person('q459-c'), D = w.person('q459-d', CREDITOR);
+  await w.payOwn(I, C, 250);
+  const d2 = await w.propose(C, D, 250, {payment_issuer: {id: I.id, pubkey: I.pubkey}});
+  for (const who of [D, C]) {
+    const v = await w.get(`/deals/${d2.id}`, who);
+    assert.deepEqual(v.movability.issuer_signature_gate, independentGate(I), `${who.handle}'s view`);
+    assert.deepEqual([v.movability.movable, v.movability.why_not, v.movability.issuer_consents, 'means' in v.movability], [true, null, 'auto', false], who.handle);
+  }
+  assert.deepEqual((await w.get(`/deals/${d2.id}`, D)).next_actions, ['accept', 'decline', 'counter'], 'accept stays offered');
+  // The gate is there whether or not the note can move now: the issuer's client withdraws its roles.
+  await w.get('/me', I, NONE);
+  let v = await w.get(`/deals/${d2.id}`, D);
+  assert.deepEqual([v.movability.movable, v.movability.why_not, v.next_actions], [false, 'payment_not_accepted:issuer_consent', ['decline', 'counter']]);
+  assert.deepEqual(v.movability.issuer_signature_gate, independentGate(I));
+  await w.get('/me', I, ALL);
+  assert.equal((await w.pilot.accept(D, d2.id, {terms_hash: d2.hash, signature: sig()})).status, 'agreed');
+  await w.deliver(d2);
+  assert.deepEqual((await w.get(`/deals/${d2.id}`, D)).movability.issuer_signature_gate, independentGate(I), 'delivered: the step is next');
+
+  // As it says: C starts the payment; nothing is signed for I, so the transfer waits on I's client for its window.
+  const {id, te} = await w.startTransfer(I, d2);
+  const tr = w.pilot.transfer(id);
+  assert.deepEqual([tr.state, Date.parse(tr.expires_at) - Date.parse(tr.created_at)], ['collecting', WINDOW_MS]);
+  assert.deepEqual([tr.slots.issuer_from, tr.slots.issuer_to], [undefined, undefined], 'no signature of I yet');
+  await w.pilot.submitConsent(D, id, {signatures: {[`${te}:prior`]: sig(), [`${te}:new`]: sig()}});
+  assert.equal(w.pilot.transfer(id).state, 'collecting', 'the payer and the payee signed; the issuer has not');
+  // I's client does not sign in time: the transfer expires, I's note does not move, and the deal is payment due again.
+  w.advance(WINDOW_MS + 1);
+  v = await w.get(`/deals/${d2.id}`, D);
+  assert.deepEqual([w.pilot.transfer(id).state, v.status], ['expired', 'payment_due']);
+  assert.deepEqual([w.edge(I, C), w.edge(I, D)], [250, 0]);
+  assert.deepEqual(v.movability.issuer_signature_gate, independentGate(I));
+});
+
+test('QUEUE 459: an operator-run payment issuer: movability.issuer_signature_gate says this server adds its signature when the payment by transfer starts, and it does', async () => {
+  const w = await world();
+  const I = w.person('q459-op'), C = w.person('q459-c'), D = w.person('q459-d', CREDITOR);
+  await w.payOwn(I, C, 250);
+  // From here this server holds I's keys and signs for it, as for the sandbox agents (pilot.serverSigner).
+  w.pilot.serverSigner = {has: id => id === I.id, signFor: async () => sig()};
+  const d2 = await w.propose(C, D, 250, {payment_issuer: {id: I.id, pubkey: I.pubkey}});
+  const gate = {required: true, issuer: {id: I.id, handle: 'q459-op'}, operator_run: true, transfer_window_ms: WINDOW_MS,
+    means: 'q459-op is operator-run on this server, so its novation signature is added automatically when payment by transfer starts.'};
+  for (const who of [D, C]) {
+    const v = await w.get(`/deals/${d2.id}`, who);
+    assert.deepEqual(v.movability.issuer_signature_gate, gate, `${who.handle}'s view`);
+    assert.deepEqual([v.movability.movable, v.movability.why_not, v.movability.issuer_consents], [true, null, 'immediate'], who.handle);
+  }
+  assert.deepEqual((await w.get(`/deals/${d2.id}`, D)).next_actions, ['accept', 'decline', 'counter']);
+  await w.pilot.accept(D, d2.id, {terms_hash: d2.hash, signature: sig()});
+  await w.deliver(d2);
+  // As it says: the server signs I's two slots as the payment starts; the payee's signatures are all that is left.
+  const {id, te} = await w.startTransfer(I, d2);
+  const tr = w.pilot.transfer(id);
+  assert.equal(tr.state, 'collecting');
+  assert.deepEqual(['issuer_from', 'issuer_to'].map(s => [tr.slots[s]?.by, tr.slots[s]?.server_signed]), [[I.id, true], [I.id, true]]);
+  await w.pilot.submitConsent(D, id, {signatures: {[`${te}:prior`]: sig(), [`${te}:new`]: sig()}});
+  assert.equal(w.pilot.transfer(id).state, 'applied');
+  assert.equal(w.pilot.deal(d2.id).status, 'paid_by_transfer');
+  assert.deepEqual([w.edge(I, C), w.edge(I, D)], [0, 250]);
 });

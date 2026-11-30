@@ -146,6 +146,12 @@ too). Terms without it are unchanged: the same fields, the same hash, paid as be
 - **Shown:** the deal view adds `payment_issuer {id, handle, pubkey, words}` (`words`: "B will pay by passing C a note
   issued by A (vp_…), not a note of its own; these terms are paid no other way"), the inbox's deal rows `payment_issuer
   {id, handle}`, and `payment-options` `payment_issuer {id, handle}`. Views of terms without it have none of these keys.
+- **The issuer's signature** (QUEUE 459): while such a deal has not ended, its view's `movability` (whether A's note
+  can move to C now) has `issuer_signature_gate {required: true, issuer {id, handle}, operator_run, transfer_window_ms,
+  means}`. The payment after delivery is a transfer of A's note, which needs all three of its parties' signatures, A's
+  too: for an A this server runs (`operator_run: true`) the server adds them when the payment by transfer starts; any
+  other A's client must co-sign within `transfer_window_ms` (20 minutes), or the transfer expires, A's note does not
+  move, and the deal is payment due again. It only informs: `movable`, `why_not` and `next_actions` do not change for it.
 - **Below face** (`price.consideration`, fix inbox #250): terms naming `payment_issuer` may value the work at
   `consideration`, a whole number from 1 to `price.amount`; the full `amount` of A's note moves and A owes all of it. The
   deal view adds `price.implied_pct_of_face` (two decimals). A positive value never reads 0 (fix inbox #267): under

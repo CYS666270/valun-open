@@ -14,6 +14,7 @@ import {
 } from '../lib/pilot/core.mjs';
 import {GUARANTEE_PROTOCOL, GUARANTEE_PROTOCOL_V2, COVERS, COVERS_PORTABLE_DEAL} from '../lib/pilot/guarantees.mjs';
 import {ensureHonorCallLot, previewHolderLots} from '../lib/pilot/lots.mjs';
+import {receiptDisclosureOf} from '../lib/pilot/receipts.mjs';
 import {appendEntries} from '../lib/pilot/journal.mjs';
 import {Clearing} from '../lib/pilot/clearing.mjs';
 import {createPilotRoutes} from '../lib/pilot/http.mjs';
@@ -353,6 +354,71 @@ for (const legacy of [false, true]) test(`M-124: caller/backer honor receipts an
   assertHonorReceipt(w, ok(await w.req('GET', route)));
 });
 
+// M-127 (QUEUE 456; #272 scope addendum, QUEUE 463(a)/464). On the live 388 chain the backer G allowed 'offerees', and
+// the caller C and the later holder D kept the default 'parties'. C's offer to D carried G's honor proof (C's signed offer
+// is C's consent), but once C's transfer passed the note to D, D's own receipt and the one D's offeree E reads withheld it
+// (origin.honor null, incomplete): C's consent was asked for again, though C's signed transfer of the slice gave it.
+test('M-127: once C passes G\'s honor note on to D, D (holder) and D\'s offeree E need only the backer\'s offerees consent; an anonymous reader still needs every signer\'s public', async () => {
+  const w = await honoredWorld(), {I, B, C, G, D, g, c, cid} = w;
+  const E = w.person('next-payee');
+  await w.passOn(G, C, D, OWED);
+  assert.deepEqual([w.owed(G, C), w.owed(G, D)], [0, OWED]);
+  const route = `/deals/${cid}/receipt?holder=${D.id}`, receiptUrl = `/pilot/v1${route}`;
+  // D offers G's honor note on to E (payment_issuer G, open): E's deal view points at D's receipt of the honor lot.
+  const onward = await w.propose(D, E, OWED, {extra: {payment_issuer: {id: G.id, pubkey: G.pubkey}}});
+  const pointer = ok(await w.req('GET', `/deals/${onward.dealId}`, {who: E})).payment_issuer.note_receipt;
+  assert.deepEqual([pointer.holder.id, pointer.issuer.id, pointer.offered_units, pointer.units_without_receipt], [D.id, G.id, OWED, 0]);
+  assert.deepEqual(pointer.receipts, [{origin_deal_id: null, origin_call_id: cid, units: OWED, receipt_url: receiptUrl}]);
+  const readers = [[D, 'holder'], [E, 'offeree']];
+
+  // Everyone at the default 'parties': G's own choice still withholds its honor proof from the later holder and its offeree.
+  for (const [who, access] of readers) {
+    const r = ok(await w.req('GET', route, {who}));
+    assert.equal(r.complete, false, `${who.handle}: incomplete`);
+    assert.deepEqual([r.holder.id, r.slice.amount, r.server_attestation.access], [D.id, OWED, access], who.handle);
+    assert.deepEqual([r.origin.agreement, r.origin.honor], [null, null], who.handle);
+    assert.deepEqual(r.server_attestation.undisclosed, ['origin.honor'], who.handle);
+    assert.equal(r.origin.issuance.issuer_pubkey, G.pubkey, `${who.handle}: the holder and an offeree always get the issuer's note (M-115)`);
+    noneOf(JSON.stringify(r), [g.terms_hash, c.signature, c.honor_signature], `${who.handle}: the private honor proof is withheld`);
+  }
+
+  // G allows offerees; C (the caller, who passed the slice on), D, I and B stay at 'parties': the later holder and its
+  // offeree get the whole proof, as D got it as C's offeree (the M-124 test above).
+  w.pilot.setMandate(G, {receipt_disclosure: 'offerees'});
+  assert.deepEqual([G, C, D, I, B].map(p => receiptDisclosureOf(w.pilot, p.id)), ['offerees', 'parties', 'parties', 'parties', 'parties']);
+  for (const [who, access] of readers) {
+    const r = ok(await w.req('GET', route, {who}));
+    assertHonorReceipt(w, r);
+    assert.deepEqual([r.holder.id, r.holder.pubkey, r.server_attestation.access], [D.id, D.pubkey, access], who.handle);
+  }
+  // The caller no longer holds the slice, and is no offeree of D's: D's receipt is not C's to read.
+  assert.deepEqual(Object.values(await w.req('GET', route, {who: C})), [404, NOT_FOUND]);
+
+  // An anonymous reader: D's own 'public' opens D's receipt to anyone, and the honor proof stays withheld until the caller
+  // C, the backer G and the nested guarantee's issuer I and creditor B all allow 'public'.
+  assert.deepEqual(Object.values(await w.req('GET', route)), [404, NOT_FOUND]);
+  w.pilot.setMandate(D, {receipt_disclosure: 'public'});
+  const anonymous = async () => {
+    const r = ok(await w.req('GET', route));
+    assert.deepEqual([r.holder.id, r.server_attestation.access], [D.id, 'public']);
+    return r;
+  };
+  for (const [who, level] of [[null, null], [G, 'public']]) {
+    if (who) w.pilot.setMandate(who, {receipt_disclosure: level});
+    const r = await anonymous();
+    assert.deepEqual([r.complete, r.origin.honor, r.origin.issuance], [false, null, null], `the caller C is at parties (G: ${receiptDisclosureOf(w.pilot, G.id)})`);
+    assert.deepEqual(r.server_attestation.undisclosed, ['origin.honor', 'origin.issuance']);
+    noneOf(JSON.stringify(r), [g.terms_hash, c.signature, c.honor_signature], 'nothing of the honor proof');
+  }
+  w.pilot.setMandate(C, {receipt_disclosure: 'public'});
+  const nested = await anonymous();
+  assert.deepEqual([nested.complete, nested.origin.honor], [false, null], 'the nested guarantee needs I\'s and B\'s public too');
+  assert.deepEqual(nested.server_attestation.undisclosed, ['origin.honor']);
+  assert.equal(nested.origin.issuance.issuer_pubkey, G.pubkey);
+  for (const who of [I, B]) w.pilot.setMandate(who, {receipt_disclosure: 'public'});
+  assertHonorReceipt(w, await anonymous());
+});
+
 async function subrogate(w) {
   const tr = Object.values(w.pilot.s.transfers).find(t => t.subrogation?.call_id === w.cid);
   assert.ok(tr, 'honor opens the subrogation of I\'s claim from C to G');
@@ -390,6 +456,10 @@ test('QUEUE 452a / 454: portable call, honor, subrogation, I -> G discharge, the
   const work = await w.agreed(C, G, cid, OWED, {proposer: C});
   const vs = await w.discharged(C, G, work);
   assert.deepEqual([w.owed(G, C), w.owed(C, G), c.settlement_state, c.discharged_amount], [0, 0, 'discharged', OWED]);
+  for (const who of [C, G]) {
+    const dv = ok(await w.req('GET', `/deals/${work.dealId}`, {who}));
+    assert.deepEqual([dv.settlement_state, dv.discharged_amount, dv.discharged_setoff_id], ['discharged', OWED, vs], 'M-128: discharging deal surfaces top-level settlement_state');
+  }
   assert.equal(c.discharged_by_deal_id, work.dealId);
   assert.deepEqual(c.discharges.map(x => [x.deal_id, x.setoff_id, x.amount]), [[work.dealId, vs, OWED]]);
   for (const who of [C, G, I, D]) {

@@ -21,6 +21,10 @@
 // fields are null and the receipt says it is incomplete. A signed JSON object cannot be redacted, so it is whole or
 // absent. Outside this, a deal's terms are seen by its two parties only (and the operator), and a check deal's
 // description holds the work it pasted.
+// An honor's call and honor name the backer and the calling holder. Units of an honor lot leave the calling holder
+// only by a transfer it signed, so once a later holder holds the slice, that transfer is the caller's consent for the
+// later holder and its offerees, as the caller's own offer is while it holds the slice (M-127, QUEUE 456): they need
+// only the backer's 'offerees'. A public receipt still needs both at 'public'.
 // The issuer's note (origin.issuance) says nothing of the deal: the two keys, the pair's cumulative total and time when
 // the tracker recorded it, the tracker and unit it is signed for, and the issuer's signature. So the holder and an
 // offeree always get it (M-115); a public receipt has it only with the agreement or disclosed call and honor.
@@ -290,7 +294,10 @@ function buildReceipt(pilot, {dealId, holderId, viewer, ledger, trackerState}) {
       || ((access === 'holder' || access === 'offeree') && book.summaryShowsTerms(honor.g, viewer)));
     const openGuarantee = mayDisclose(pilot, {signers: gSigners, seesAlready: seesGuarantee, access, holderId});
     const seesCall = !!viewer && (viewer.id === honor.g.backer || viewer.id === callHolder);
-    openCall = mayDisclose(pilot, {signers: [honor.g.backer, callHolder], seesAlready: seesCall, access, holderId});
+    // M-127 (QUEUE 456): the caller's signed transfer of the slice to a later holder is its consent there (the header
+    // of this file), so a later holder and its offerees need only the backer's. A public reader still needs the caller's.
+    const callSigners = (access === 'holder' || access === 'offeree') && holderId !== callHolder ? [honor.g.backer] : [honor.g.backer, callHolder];
+    openCall = mayDisclose(pilot, {signers: callSigners, seesAlready: seesCall, access, holderId});
     if (openGuarantee && openCall && honor.g.terms && honor.g.terms_hash && honor.g.offer?.signature
       && honor.g.acceptance?.signature && honor.c.signature && honor.c.honor_signature && callerPubkey) {
       originHonor = {

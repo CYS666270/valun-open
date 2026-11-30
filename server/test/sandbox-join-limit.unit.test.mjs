@@ -228,3 +228,63 @@ test('the 24-hour cap names when the next place frees: the oldest one\'s 24 hour
     assert.equal(p.s.participants[j.participant_id].handle, `day-joins-${count}`, at);
   }
 });
+
+// Fix inbox #162: joinSandbox counted the 24-hour window before its first await, and join() made the participant inside
+// Pilot.serial, so joins that arrived while another change held the lock all passed the count (the review of
+// local/readiness-r1, HI-1: 199 in the window, the lock held, three joins at once, all 201: 202 in the window). The
+// window is counted again with the lock held, before join() uses its invite or makes the participant; a join refused
+// there gives back its invite and its hourly slot, as any refused join does.
+test('#162: one place left in the 24-hour window and the lock held: of three joins at once exactly one joins, two get 429 sandbox_full, and the refused leave no invite and no hourly slot', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'valun-day-race-'));
+  const clock = {t: Date.parse('2026-11-18T12:00:00Z')};
+  let p = server(dir, clock);
+  const perDay = p.joinLimits.per_day, first = clock.t - 864e5 + 60e3;
+  assert.equal(perDay, 200, 'the hosted cap');
+  for (let i = 0; i < perDay - 1; i++) {
+    const id = `vp_${(0xe00000000000 + i).toString(16)}`;
+    p.s.participants[id] = {id, handle: `race-day-${i}`, operator: 'x', status: 'active', sandbox_only: true, created_at: new Date(first + i * 60e3).toISOString()};
+  }
+  p.save();
+  const inWindow = pilot => Object.values(pilot.s.participants).filter(x => x.sandbox_only && Date.parse(x.created_at) > clock.t - 864e5);
+  const invites = new Set(Object.keys(p.s.invites)), people = Object.keys(p.s.participants).length;
+  assert.equal(inWindow(p).length, perDay - 1);
+
+  // Another change holds the lock for 50 ms; three joins from three addresses arrive meanwhile. Each passes the first
+  // count (199 in the window) and takes its hourly slot before it waits for the lock.
+  const held = p.serial(() => new Promise(r => setTimeout(r, 50)));
+  const racing = [0, 1, 2].map(i => join(p, net(200 + i), `race-${i}`));
+  assert.equal(p.s.sandbox_joins.length, 3, 'all three passed the first count and took a slot');
+  await held;
+  const done = await Promise.allSettled(racing);
+  // The lock serves them in arrival order: the first joins, the window is full, and the other two are refused.
+  assert.deepEqual(done.map(r => r.status), ['fulfilled', 'rejected', 'rejected']);
+  const made = p.s.participants[done[0].value.participant_id];
+  assert.deepEqual([made.handle, made.sandbox_only, made.sandbox_expires_at, done[0].value.sandbox_expires_at],
+    ['race-0', true, new Date(clock.t + 7 * 864e5).toISOString(), new Date(clock.t + 7 * 864e5).toISOString()]);
+  assert.equal(made.mandate.expires_at, made.sandbox_expires_at, 'its mandate is the self-serve one, ending with its sandbox time');
+  for (const r of done.slice(1)) {
+    assert.deepEqual([r.reason.code, r.reason.status], ['sandbox_full', 429]);
+    // 200 in the window now: the next place frees when the oldest leaves it, a minute from now.
+    assert.deepEqual(r.reason.extra, {retry_after_ms: 60e3, resets_at: new Date(clock.t + 60e3).toISOString()});
+    assert.equal(r.reason.message, `the sandbox takes at most 200 new participants in any 24 hours (a rolling window, not a calendar day); the next place frees at ${new Date(clock.t + 60e3).toISOString()}, in 1 min`);
+  }
+  const check = (pilot, when) => {
+    assert.equal(inWindow(pilot).length, perDay, `${when}: exactly the cap in the window`);
+    assert.equal(Object.keys(pilot.s.participants).length, people + 1, `${when}: one participant made`);
+    assert.deepEqual(Object.values(pilot.s.participants).filter(x => /^race-\d$/.test(x.handle)).map(x => x.handle), ['race-0'], when);
+    // The one join's invite stays, used; the refused joins' invites are gone.
+    const added = Object.keys(pilot.s.invites).filter(id => !invites.has(id));
+    assert.deepEqual(added, [made.invite_id], `${when}: no invite left behind`);
+    assert.equal(pilot.s.invites[made.invite_id].uses, 1, when);
+    // Only the join that happened counts against its address and in the hourly total.
+    assert.equal(pilot.s.sandbox_joins.length, 1, `${when}: no hourly slot left behind`);
+  };
+  check(p, 'in memory');
+  // What was saved holds the same (a restart reads it): the refused joins wrote nothing.
+  p = server(dir, clock);
+  check(p, 'after a restart');
+  // The window is full: the next join is refused at the first count, before it takes a slot or an invite.
+  const e = await refusal(join(p, net(203), 'race-3'));
+  assert.deepEqual([e.code, e.status, e.extra.retry_after_ms], ['sandbox_full', 429, 60e3]);
+  check(p, 'after one more refused join');
+});

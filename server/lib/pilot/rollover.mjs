@@ -506,6 +506,8 @@ export function dischargeFields(pilot, d, p, shownTerms) {
   const out = {};
   if (isDischarge(shownTerms)) {
     Object.assign(out, {settlement_mode: 'bilateral_discharge', supersedes_deal_id: shownTerms.supersedes_deal_id, discharge: dischargeView(pilot, d, p, shownTerms)});
+    const own = noteDischarge(d);
+    if (own) Object.assign(out, own);
     const setoff = dischargeSetoffView(pilot, d, p), words = dischargeWords(pilot, d);
     if (setoff) out.discharge_setoff = setoff;
     if (words) out.what_happened = words;
