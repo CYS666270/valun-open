@@ -20,6 +20,7 @@ const {ValunError, checkSummary, errorPayload, limitsBody, loosens, measure, owe
 const fixture = name => JSON.parse(fs.readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 const SANDBOX = fixture('sandbox-python.json');
 const SCHEMAS = fixture('schemas-python.json');
+const COMPACT_SCHEMAS = fixture('compact-schemas-python.json');
 const show = v => JSON.stringify(v)?.slice(0, 120);
 /** What fn() returns, or what it throws, as the generator's outcome() records it (a ValunError's code and cause too). */
 const outcome = fn => {
@@ -46,7 +47,7 @@ test('fixtures were generated from the Python sources as they are now (python/sr
   const vectors = fs.readFileSync(new URL('../../spec/vectors/note-receipts.json', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.equal(crypto.createHash('sha256').update(vectors, 'utf8').digest('hex'), NOTE_RECEIPTS.vectors_sha256,
     'spec/vectors/note-receipts.json changed since the fixtures were generated: run python js/test/fixtures/generate_python_fixtures.py');
-  for (const f of [P, FIX, SCHEMAS, NOTE_RECEIPTS]) {
+  for (const f of [P, FIX, SCHEMAS, COMPACT_SCHEMAS, NOTE_RECEIPTS]) {
     for (const [file, sha] of Object.entries(f.python_sources_sha256)) {
       const now = crypto.createHash('sha256').update(fs.readFileSync(dir + file, 'utf8').replace(/\r\n/g, '\n'), 'utf8').digest('hex');
       assert.equal(now, sha, `python/src/valun/${file} changed since the fixtures were generated: run python js/test/fixtures/generate_python_fixtures.py`);

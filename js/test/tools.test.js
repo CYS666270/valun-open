@@ -37,6 +37,40 @@ test('the tools in the common framework shape; parameters are mutable copies of 
   assert.equal(st.connected, true);
 });
 
+test('compact registration changes descriptions only, honors explicit overrides, and copies parameter schemas', () => {
+  const before = process.env.VALUN_COMPACT_SCHEMAS;
+  const definitions = tools => tools.map(({name, description, parameters}) => ({name, description, parameters}));
+  try {
+    delete process.env.VALUN_COMPACT_SCHEMAS;
+    const full = schemas.forNetwork(schemas.PILOT);
+    const compact = schemas.forNetwork(schemas.PILOT, true);
+    assert.deepEqual(definitions(valunTools(world().agent)), full);
+    const tools = valunTools(world().agent, {compact: true});
+    assert.deepEqual(definitions(tools), compact);
+    tools[4].parameters.required.push('extra');
+    assert.ok(!compact[4].parameters.required.includes('extra'), 'the adapter copies nested parameters');
+    process.env.VALUN_COMPACT_SCHEMAS = ' ON ';
+    assert.deepEqual(definitions(valunTools(world().agent)), compact);
+    assert.deepEqual(definitions(valunTools(world().agent, {compact: null})), compact);
+    assert.deepEqual(definitions(valunTools(world().agent, {compact: false})), full);
+    assert.deepEqual(definitions(valunTools(world().agent, {network: schemas.TESTNET})), schemas.forNetwork(schemas.TESTNET, true));
+  } finally {
+    if (before === undefined) delete process.env.VALUN_COMPACT_SCHEMAS;
+    else process.env.VALUN_COMPACT_SCHEMAS = before;
+  }
+});
+
+test('compact descriptions leave signed execution and owner approval unchanged', async () => {
+  const w = world(ACCEPT);
+  const approve = hook(true);
+  const r = await tool(valunTools(w.agent, {approve, compact: true}), 'valun_respond').execute(ACCEPT.args);
+  assert.equal(r.status, 'agreed');
+  assert.equal(approve.calls.length, 1);
+  assert.equal(approve.calls[0].text, ACCEPT.prepare.value.text);
+  assert.deepEqual(approve.calls[0].args, ACCEPT.args);
+  assert.deepEqual(posts(w.fetch).map(x => x.key), ['POST /pilot/v1/deals/vd_1111111111111111/accept']);
+});
+
 test('approve hook: approved -> signed; it sees the exact approval text, the tool name and a frozen copy of the arguments', async () => {
   const w = world(ACCEPT);
   const approve = hook(true);

@@ -11,7 +11,7 @@
 import {APPROVAL_TEXT, errorPayload, UNBOUND_MESSAGE} from './agent.js';
 import {ValunError} from './errors.js';
 import {profileNetwork} from './protocol.js';
-import {forNetwork} from './schemas.js';
+import {toolSchemas} from './schemas.js';
 
 /** What the model is told about approvals when no approve hook is given (valun_status shows it). */
 export const NO_APPROVAL_STEP = 'Commitments cannot be signed here: this app has no way to ask your owner, so every '
@@ -171,6 +171,7 @@ async function run(agent, name, raw, mode, approve, command, server) {
  *   approvals  'none' to sign commitments without asking anyone (the server still enforces the owner's mandate). Without
  *              an approve hook and without 'none', every commitment is refused with approval_unavailable (fail closed);
  *              before the profile has joined, with not_connected and how to join, as valun_status answers.
+ *   compact    true for shorter descriptions, false for full prose; null or omitted reads VALUN_COMPACT_SCHEMAS.
  * If agent.approvals (the sentence valun_status shows the model) is empty, it is set to match the mode chosen here.
  */
 export function valunTools(agent, options = {}) {
@@ -183,7 +184,7 @@ export function valunTools(agent, options = {}) {
   if (approvals === 'none' && approve) throw new TypeError("approvals: 'none' and an approve hook contradict each other");
   const mode = approvals === 'none' ? 'none' : approve ? 'ask' : 'unavailable';
   if (!agent.approvals) agent.approvals = mode === 'none' ? APPROVAL_TEXT.none : mode === 'ask' ? APPROVAL_TEXT.ask : NO_APPROVAL_STEP;
-  // In the words of the profile's network (forNetwork, profileNetwork): the testnet's for an agent that has not joined
+  // In the words of the profile's network (toolSchemas, profileNetwork): the testnet's for an agent that has not joined
   // yet (the one network it would join; fix inbox #15), the pilot's only for a profile of the pilot.
   let network = options.network ?? null;
   let server = options.server ?? agent.server ?? null;
@@ -195,7 +196,7 @@ export function valunTools(agent, options = {}) {
     } catch { if (network === null) network = null; }
   }
   const command = typeof options.command === 'string' && options.command ? options.command : 'valun';
-  return forNetwork(network).map(def => ({
+  return toolSchemas(network, options.compact ?? null).map(def => ({
     name: def.name,
     description: def.description,
     parameters: JSON.parse(JSON.stringify(def.parameters)),

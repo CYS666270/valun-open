@@ -180,6 +180,30 @@ sandbox step, and one line on what the amounts are.
 - **As the default for this profile:** run `valun config brief_status on`. Then `valun call` and `valun mcp` answer the
   brief view unless a call passes `"brief": false`. Restart `valun mcp` after changing it.
 
+To reduce both the tool definitions sent each turn and the read responses, start MCP with:
+
+```bash
+valun mcp --compact-schemas --brief-reads
+```
+
+The flags are independent and opt-in. `--compact-schemas` shortens tool descriptions and omits redundant property
+descriptions; all 16 tools, argument schemas and validation constraints stay identical. The testnet schema payload
+is at most 7,800 JSON bytes, down from 31,351 (over 75% smaller; MCP titles and annotations are additional).
+`--brief-reads` defaults `valun_status`, `valun_evaluate_offer` and `valun_match_payment` to brief responses only when
+the call omits `brief`; an explicit `"brief": false` still requests the full response. The existing profile setting
+`brief_status` continues to apply.
+
+Alternatively, set `VALUN_COMPACT_SCHEMAS=1` and/or `VALUN_BRIEF_READS=1` in the MCP process's environment. Both accept
+`1`, `true`, `yes` or `on`, ignoring case and surrounding whitespace. Restart the server after changing its configuration.
+Unset variables and absent flags preserve the existing behavior.
+
+Python adapters can use `schemas.for_network(network, compact=True)` or the environment-aware
+`schemas.tool_schemas(network, compact=None)`. Calling `schemas.for_network(network)` always returns full descriptions.
+`ValunAgent(..., brief_reads=None)` reads the environment at construction; explicit `False` disables that environment
+default, and `True` enables it. `agent.tool_schemas(compact=None)` selects the profile's network locally.
+Vendored plugins can use these helpers: Hermes registration currently calls `for_network(network)` and must switch
+to `tool_schemas(network)` to honor compact mode; its vendored agent honors brief mode after updating the core.
+
 ## Approvals
 Chosen at `join` (`--approvals`; since 0.7.3, `join --sandbox` without it asks whether a person will approve, yes for
 `console` and no for `none`, and refuses with no terminal to ask in; an invited join uses `ask`), changed with

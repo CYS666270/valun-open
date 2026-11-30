@@ -365,6 +365,13 @@ optional. The tools have not been run inside any framework; the test suite runs 
 - `measure`, `sandbox` and `schemas` are exported as namespaces (`measure.measure`, `sandbox.checkDelivery`,
   `schemas.ALL`).
 
+For shorter tool descriptions, pass `compact: true` to `valunTools(agent, options)`. It keeps all 16 tools and their
+argument schemas, limits and required fields. With `compact` omitted or `null`, registration reads
+`VALUN_COMPACT_SCHEMAS` (`1`, `true`, `yes` or `on`, case insensitive); `compact: false` always selects full descriptions.
+The environment is optional in browsers. For definitions alone, use `schemas.toolSchemas(network, compact)` with the
+same selection rules, or the pure `schemas.forNetwork(network, true)`. `schemas.forNetwork(network)` always returns
+full descriptions regardless of the environment; an explicit `null` second argument opts into environment selection.
+
 ## Conformance
 
 ```

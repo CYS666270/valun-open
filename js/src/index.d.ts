@@ -1634,9 +1634,12 @@ export namespace schemas {
   const TESTNET_WORDS: readonly (readonly [string, string])[];
   /**
    * The tool definitions for a network: ALL on the pilot (valun-pilot-1); on the testnet, in its own words, and since
-   * 0.7.2 with no network too (a profile that has not joined yet would join the testnet).
+   * 0.7.2 with no network too (a profile that has not joined yet would join the testnet). compact defaults to false
+   * regardless of the environment; true shortens descriptions only, and explicit null reads VALUN_COMPACT_SCHEMAS.
    */
-  function forNetwork(network?: string | null): readonly ToolDefinition[];
+  function forNetwork(network?: string | null, compact?: boolean | null): readonly ToolDefinition[];
+  /** Registration helper: compact null or omitted reads VALUN_COMPACT_SCHEMAS (1, true, yes, on); explicit booleans win. */
+  function toolSchemas(network?: string | null, compact?: boolean | null): readonly ToolDefinition[];
 }
 
 /** Tool arguments as the model sends them (JSON). */
@@ -2275,6 +2278,10 @@ export interface ValunToolsOptions {
   approve?: ApproveHook | null;
   /** 'none': sign commitments without asking anyone. Without a hook and without 'none', commitments are refused. */
   approvals?: 'ask' | 'none' | null;
+  /** Shorter descriptions only. Null or omitted reads VALUN_COMPACT_SCHEMAS (1, true, yes, on); booleans override it. */
+  compact?: boolean | null;
+  /** Override the profile's network for tool descriptions. */
+  network?: string | null;
   command?: string | null;
   server?: string | null;
 }

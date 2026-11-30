@@ -3,6 +3,12 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## Unreleased
+
+### Added
+- Opt-in compact MCP schemas (`valun mcp --compact-schemas` or `VALUN_COMPACT_SCHEMAS=1`): over 75% smaller testnet schema payloads, with all tool names and argument constraints preserved. Python and JavaScript expose matching compact helpers; full schemas remain the default.
+- Opt-in brief reads (`valun mcp --brief-reads` or `VALUN_BRIEF_READS=1`): status, offer evaluation and payment matching default to brief output when the caller omits `brief`; explicit `brief: false` requests the full view.
+
 ## 0.8.6 (2026-11-30)
 
 ### Fixed

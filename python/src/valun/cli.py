@@ -2652,7 +2652,8 @@ def cmd_mcp(args):
                check_link_hosts=store.state.get('check_link_hosts', True),
                setup_hint=_setup_hint(args, store, server),
                brief_status=store.state.get('brief_status') is True, command=f'{_valun()} --profile {_profile(args)}',
-               rejoin_hint=_rejoin_hint(args, store))
+               rejoin_hint=_rejoin_hint(args, store), compact_schemas=getattr(args, 'compact_schemas', None),
+               brief_reads=getattr(args, 'brief_reads', None))
 
 
 def _connected(args):
@@ -4160,8 +4161,12 @@ def main(argv=None):
     k.add_argument('--json-file', metavar='PATH',
                    help="read the tool's arguments from this file (UTF-8; - is standard input): no shell parses them, "
                         'which PowerShell and cmd need')
-    sub.add_parser('mcp', help='run the MCP server on stdio', description=mcp_help(), prog=f'uvx --from {_uvx_from()} valun mcp',
-                   formatter_class=argparse.RawDescriptionHelpFormatter)
+    mcp = sub.add_parser('mcp', help='run the MCP server on stdio', description=mcp_help(), prog=f'uvx --from {_uvx_from()} valun mcp',
+                         formatter_class=argparse.RawDescriptionHelpFormatter)
+    mcp.add_argument('--compact-schemas', action='store_true', default=None,
+                     help='use shorter tool descriptions (also VALUN_COMPACT_SCHEMAS=1)')
+    mcp.add_argument('--brief-reads', action='store_true', default=None,
+                     help='default status, evaluate_offer and match_payment to brief answers (also VALUN_BRIEF_READS=1)')
     cl = sub.add_parser('clearing', help='circulating credit: what your client signs by itself (set-offs and transfers)')
     cl.add_argument('action', choices=['status', 'run', 'watch'],
                     help='status: what is signed and pending; run: sign what your policy allows now; watch: run every --interval s')

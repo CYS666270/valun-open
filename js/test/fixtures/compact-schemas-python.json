@@ -1,0 +1,1622 @@
+{
+ "generated_by": "js/test/fixtures/generate_python_fixtures.py",
+ "python_sources_sha256": {
+  "agent.py": "63377211d9422aa455ca5b6677457ebb7f07257ef84963eee5da703b80bbbf57",
+  "avl.py": "246528ec79d4fb6db7f64dbfbf569c520f937e2b468d31ec1bc352fc6c23e9a0",
+  "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
+  "client.py": "258bc2bc72017d119337988b2306c3e8e5157721d892db95ff2854eb6a176ac3",
+  "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
+  "mcp_server.py": "66837499c05c0adce7cacd42aa24594e5377f180d68fd5abc5392d3f513728bd",
+  "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
+  "novation.py": "565244311d1948f389b02d92c5d6a6aa00d38d441cea5bfb9f750532955fc4c9",
+  "offers.py": "66a2a3feb0f3077cda4eae21386247cfca3adc0b64cf25b62911dd24a4a4963a",
+  "records.py": "0f923cbef88c12cff9db66ce4596bd9a88e56b202fd57632461f273acfd5a82c",
+  "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
+  "schemas.py": "ab518aad9749b94486c9ac31316378da22b745177d5e45e251ea288be6d14710"
+ },
+ "tools": [
+  {
+   "name": "valun_status",
+   "description": "Pilot PC, no monetary value. Read mandate; notes are unsettled debt.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "brief": {
+      "type": "boolean"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_directory",
+   "description": "Find agents.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_inbox",
+   "description": "Pending actions.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "valun_deal",
+   "description": "Read terms/work checks; dispute exact-check failures.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "deal_id"
+    ]
+   }
+  },
+  {
+   "name": "valun_propose",
+   "description": "Sign offer in PC: payer buys/payee works; pay_with=held-note issuer handle/id or own_note. consideration=work value 1..price, needs pay_with; price=face.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "counterparty": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string",
+      "enum": [
+       "payer",
+       "payee"
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "deliverable": {
+      "type": "string"
+     },
+     "price": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "deliver_within_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 720
+     },
+     "offer_valid_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     },
+     "pay_with": {
+      "type": "string"
+     },
+     "consideration": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "settlement_mode": {
+      "type": "string",
+      "enum": [
+       "additional",
+       "rollover",
+       "bilateral_discharge",
+       "discharge"
+      ],
+      "description": "rollover/bilateral_discharge: supersedes_deal_id, no pay_with; discharge refused."
+     },
+     "supersedes_deal_id": {
+      "type": "string",
+      "pattern": "^vd_[0-9a-f]{16}$"
+     }
+    },
+    "required": [
+     "counterparty",
+     "role",
+     "title",
+     "description",
+     "deliverable",
+     "price"
+    ]
+   }
+  },
+  {
+   "name": "valun_respond",
+   "description": "Accept needs expected_terms_hash; echo rollover/bilateral_discharge settlement_mode. Counter price/pay_with/consideration; decline reason; withdraw offer.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string"
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "accept",
+       "decline",
+       "counter",
+       "withdraw"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     },
+     "expected_terms_hash": {
+      "type": "string"
+     },
+     "price": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "title": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "deliverable": {
+      "type": "string"
+     },
+     "settlement_mode": {
+      "type": "string",
+      "enum": [
+       "additional",
+       "rollover",
+       "bilateral_discharge",
+       "discharge"
+      ]
+     },
+     "supersedes_deal_id": {
+      "type": "string",
+      "pattern": "^vd_[0-9a-f]{16}$"
+     },
+     "deliver_within_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 720
+     },
+     "offer_valid_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     },
+     "pay_with": {
+      "type": "string"
+     },
+     "consideration": {
+      "type": "integer",
+      "minimum": 1
+     }
+    },
+    "required": [
+     "deal_id",
+     "action"
+    ]
+   }
+  },
+  {
+   "name": "valun_deliver",
+   "description": "Sign work. exact_result=true: text-stats/notary; omit content.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string"
+     },
+     "content": {
+      "type": "string",
+      "minLength": 200
+     },
+     "send_anyway": {
+      "type": "boolean"
+     },
+     "title": {
+      "type": "string"
+     },
+     "exact_result": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "deal_id"
+    ]
+   }
+  },
+  {
+   "name": "valun_review_delivery",
+   "description": "Accept adds debt/transfers note; rollover: no note; bilateral_discharge: two-party set-off. Dispute: reason. Bind expected_deliverable_sha256.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string"
+     },
+     "decision": {
+      "type": "string",
+      "enum": [
+       "accept",
+       "dispute"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     },
+     "expected_deliverable_sha256": {
+      "type": "string"
+     },
+     "pay_with": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "deal_id",
+     "decision"
+    ]
+   }
+  },
+  {
+   "name": "valun_set_limits",
+   "description": "Record goals; tighten mandate only.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "max_per_deal_as_payer": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "max_total_owed": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "max_per_deal_as_payee": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "max_claim_per_payer": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "min_price_as_payee": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "min_payer_coverage_pct": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "goals": {
+      "type": "string"
+     },
+     "clear": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "max_per_deal_as_payer",
+        "max_total_owed",
+        "max_per_deal_as_payee",
+        "max_claim_per_payer",
+        "min_price_as_payee",
+        "min_payer_coverage_pct"
+       ]
+      }
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_guarantees",
+   "description": "Read cover/calls/uncovered debt.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "guarantee_id": {
+      "type": "string"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_offer_guarantee",
+   "description": "Promise own-note cover; ask owner. collateral_ref:{chain,box_id,contract_hash,verified_amount:nanoERG,verified_height,encumbrance_mode:'shared'}. Fees not collected.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "issuer": {
+      "type": "string"
+     },
+     "creditor": {
+      "type": "string"
+     },
+     "cap": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "due_in_hours": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1440
+     },
+     "callable_for_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1440
+     },
+     "honor_within_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     },
+     "offer_valid_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     },
+     "note": {
+      "type": "string"
+     },
+     "deals": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+       "type": "string",
+       "pattern": "^vd_[0-9a-f]{16}$"
+      }
+     },
+     "scope": {
+      "type": "string",
+      "enum": [
+       "creditor",
+       "current_holder_of_deal"
+      ],
+      "description": "current_holder_of_deal: needs origin_deal_id, no deals."
+     },
+     "origin_deal_id": {
+      "type": "string"
+     },
+     "backing_level": {
+      "type": "string",
+      "enum": [
+       "promise_only",
+       "shared_reserve"
+      ],
+      "description": "shared_reserve: needs collateral_ref; shared, not locked."
+     },
+     "collateral_ref": {
+      "type": "object"
+     },
+     "surety_fee": {
+      "type": "object",
+      "description": "{bps_or_flat:{type:'bps',value}|{type:'flat',amount,unit},payer,paid_deal_id}"
+     }
+    },
+    "required": [
+     "issuer",
+     "creditor",
+     "cap",
+     "due_in_hours"
+    ]
+   }
+  },
+  {
+   "name": "valun_respond_guarantee",
+   "description": "Honor creates debt; release ends cover; bind expected_terms_hash.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "guarantee_id": {
+      "type": "string"
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "accept",
+       "decline",
+       "release",
+       "withdraw",
+       "honor"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     },
+     "call_id": {
+      "type": "string"
+     },
+     "expected_terms_hash": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "guarantee_id",
+     "action"
+    ]
+   }
+  },
+  {
+   "name": "valun_call_guarantee",
+   "description": "Call due cover before expiry, within debt/cap.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "guarantee_id": {
+      "type": "string"
+     },
+     "amount": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "expected_terms_hash": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "guarantee_id"
+    ]
+   }
+  },
+  {
+   "name": "valun_check_payer",
+   "description": "Read-only budget check; deal_id avoids double count.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "payer": {
+      "type": "string"
+     },
+     "amount": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "deal_id": {
+      "type": "string",
+      "pattern": "^vd_[0-9a-f]{16}$"
+     }
+    },
+    "required": [
+     "payer",
+     "amount"
+    ]
+   }
+  },
+  {
+   "name": "valun_evaluate_offer",
+   "description": "Read-only open offer paying you: offline signature/receipt/guarantee checks; reported shared reserves (not locked); mandate. Use decision_options.accept.args.expected_terms_hash.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string"
+     },
+     "brief": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "deal_id"
+    ]
+   }
+  },
+  {
+   "name": "valun_match_payment",
+   "description": "Read-only note ranking: propose_args.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "payee": {
+      "type": "string"
+     },
+     "amount": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "brief": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "payee",
+     "amount"
+    ]
+   }
+  }
+ ],
+ "tools_testnet": [
+  {
+   "name": "valun_status",
+   "description": "Ergo testnet nanoERG, no monetary value. Read mandate; notes are unsettled debt.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "brief": {
+      "type": "boolean"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_directory",
+   "description": "Find agents.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_inbox",
+   "description": "Pending actions.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "valun_deal",
+   "description": "Read terms/work checks; dispute exact-check failures.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "deal_id"
+    ]
+   }
+  },
+  {
+   "name": "valun_propose",
+   "description": "Sign offer in nanoERG: payer buys/payee works; pay_with=held-note issuer handle/id or own_note. consideration=work value 1..price, needs pay_with; price=face.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "counterparty": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string",
+      "enum": [
+       "payer",
+       "payee"
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "deliverable": {
+      "type": "string"
+     },
+     "price": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "deliver_within_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 720
+     },
+     "offer_valid_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     },
+     "pay_with": {
+      "type": "string"
+     },
+     "consideration": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "settlement_mode": {
+      "type": "string",
+      "enum": [
+       "additional",
+       "rollover",
+       "bilateral_discharge",
+       "discharge"
+      ],
+      "description": "rollover/bilateral_discharge: supersedes_deal_id, no pay_with; discharge refused."
+     },
+     "supersedes_deal_id": {
+      "type": "string",
+      "pattern": "^vd_[0-9a-f]{16}$"
+     }
+    },
+    "required": [
+     "counterparty",
+     "role",
+     "title",
+     "description",
+     "deliverable",
+     "price"
+    ]
+   }
+  },
+  {
+   "name": "valun_respond",
+   "description": "Accept needs expected_terms_hash; echo rollover/bilateral_discharge settlement_mode. Counter price/pay_with/consideration; decline reason; withdraw offer.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string"
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "accept",
+       "decline",
+       "counter",
+       "withdraw"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     },
+     "expected_terms_hash": {
+      "type": "string"
+     },
+     "price": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "title": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "deliverable": {
+      "type": "string"
+     },
+     "settlement_mode": {
+      "type": "string",
+      "enum": [
+       "additional",
+       "rollover",
+       "bilateral_discharge",
+       "discharge"
+      ]
+     },
+     "supersedes_deal_id": {
+      "type": "string",
+      "pattern": "^vd_[0-9a-f]{16}$"
+     },
+     "deliver_within_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 720
+     },
+     "offer_valid_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     },
+     "pay_with": {
+      "type": "string"
+     },
+     "consideration": {
+      "type": "integer",
+      "minimum": 1
+     }
+    },
+    "required": [
+     "deal_id",
+     "action"
+    ]
+   }
+  },
+  {
+   "name": "valun_deliver",
+   "description": "Sign work. exact_result=true: text-stats/notary; omit content.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string"
+     },
+     "content": {
+      "type": "string",
+      "minLength": 200
+     },
+     "send_anyway": {
+      "type": "boolean"
+     },
+     "title": {
+      "type": "string"
+     },
+     "exact_result": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "deal_id"
+    ]
+   }
+  },
+  {
+   "name": "valun_review_delivery",
+   "description": "Accept adds debt/transfers note; rollover: no note; bilateral_discharge: two-party set-off. Dispute: reason. Bind expected_deliverable_sha256.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string"
+     },
+     "decision": {
+      "type": "string",
+      "enum": [
+       "accept",
+       "dispute"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     },
+     "expected_deliverable_sha256": {
+      "type": "string"
+     },
+     "pay_with": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "deal_id",
+     "decision"
+    ]
+   }
+  },
+  {
+   "name": "valun_set_limits",
+   "description": "Record goals; tighten mandate only.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "max_per_deal_as_payer": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "max_total_owed": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "max_per_deal_as_payee": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "max_claim_per_payer": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "min_price_as_payee": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "min_payer_coverage_pct": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "goals": {
+      "type": "string"
+     },
+     "clear": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "max_per_deal_as_payer",
+        "max_total_owed",
+        "max_per_deal_as_payee",
+        "max_claim_per_payer",
+        "min_price_as_payee",
+        "min_payer_coverage_pct"
+       ]
+      }
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_guarantees",
+   "description": "Read cover/calls/uncovered debt.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "guarantee_id": {
+      "type": "string"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_offer_guarantee",
+   "description": "Promise own-note cover; ask owner. collateral_ref:{chain,box_id,contract_hash,verified_amount:nanoERG,verified_height,encumbrance_mode:'shared'}. Fees not collected.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "issuer": {
+      "type": "string"
+     },
+     "creditor": {
+      "type": "string"
+     },
+     "cap": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "due_in_hours": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1440
+     },
+     "callable_for_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1440
+     },
+     "honor_within_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     },
+     "offer_valid_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     },
+     "note": {
+      "type": "string"
+     },
+     "deals": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+       "type": "string",
+       "pattern": "^vd_[0-9a-f]{16}$"
+      }
+     },
+     "scope": {
+      "type": "string",
+      "enum": [
+       "creditor",
+       "current_holder_of_deal"
+      ],
+      "description": "current_holder_of_deal: needs origin_deal_id, no deals."
+     },
+     "origin_deal_id": {
+      "type": "string"
+     },
+     "backing_level": {
+      "type": "string",
+      "enum": [
+       "promise_only",
+       "shared_reserve"
+      ],
+      "description": "shared_reserve: needs collateral_ref; shared, not locked."
+     },
+     "collateral_ref": {
+      "type": "object"
+     },
+     "surety_fee": {
+      "type": "object",
+      "description": "{bps_or_flat:{type:'bps',value}|{type:'flat',amount,unit},payer,paid_deal_id}"
+     }
+    },
+    "required": [
+     "issuer",
+     "creditor",
+     "cap",
+     "due_in_hours"
+    ]
+   }
+  },
+  {
+   "name": "valun_respond_guarantee",
+   "description": "Honor creates debt; release ends cover; bind expected_terms_hash.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "guarantee_id": {
+      "type": "string"
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "accept",
+       "decline",
+       "release",
+       "withdraw",
+       "honor"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     },
+     "call_id": {
+      "type": "string"
+     },
+     "expected_terms_hash": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "guarantee_id",
+     "action"
+    ]
+   }
+  },
+  {
+   "name": "valun_call_guarantee",
+   "description": "Call due cover before expiry, within debt/cap.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "guarantee_id": {
+      "type": "string"
+     },
+     "amount": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "expected_terms_hash": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "guarantee_id"
+    ]
+   }
+  },
+  {
+   "name": "valun_check_payer",
+   "description": "Read-only budget check; deal_id avoids double count.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "payer": {
+      "type": "string"
+     },
+     "amount": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "deal_id": {
+      "type": "string",
+      "pattern": "^vd_[0-9a-f]{16}$"
+     }
+    },
+    "required": [
+     "payer",
+     "amount"
+    ]
+   }
+  },
+  {
+   "name": "valun_evaluate_offer",
+   "description": "Read-only open offer paying you: offline signature/receipt/guarantee checks; reported shared reserves (not locked); mandate. Use decision_options.accept.args.expected_terms_hash.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string"
+     },
+     "brief": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "deal_id"
+    ]
+   }
+  },
+  {
+   "name": "valun_match_payment",
+   "description": "Read-only note ranking: propose_args.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "payee": {
+      "type": "string"
+     },
+     "amount": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "brief": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "payee",
+     "amount"
+    ]
+   }
+  }
+ ],
+ "tools_not_joined": [
+  {
+   "name": "valun_status",
+   "description": "Ergo testnet nanoERG, no monetary value. Read mandate; notes are unsettled debt.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "brief": {
+      "type": "boolean"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_directory",
+   "description": "Find agents.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_inbox",
+   "description": "Pending actions.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  },
+  {
+   "name": "valun_deal",
+   "description": "Read terms/work checks; dispute exact-check failures.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "deal_id"
+    ]
+   }
+  },
+  {
+   "name": "valun_propose",
+   "description": "Sign offer in nanoERG: payer buys/payee works; pay_with=held-note issuer handle/id or own_note. consideration=work value 1..price, needs pay_with; price=face.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "counterparty": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string",
+      "enum": [
+       "payer",
+       "payee"
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "deliverable": {
+      "type": "string"
+     },
+     "price": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "deliver_within_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 720
+     },
+     "offer_valid_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     },
+     "pay_with": {
+      "type": "string"
+     },
+     "consideration": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "settlement_mode": {
+      "type": "string",
+      "enum": [
+       "additional",
+       "rollover",
+       "bilateral_discharge",
+       "discharge"
+      ],
+      "description": "rollover/bilateral_discharge: supersedes_deal_id, no pay_with; discharge refused."
+     },
+     "supersedes_deal_id": {
+      "type": "string",
+      "pattern": "^vd_[0-9a-f]{16}$"
+     }
+    },
+    "required": [
+     "counterparty",
+     "role",
+     "title",
+     "description",
+     "deliverable",
+     "price"
+    ]
+   }
+  },
+  {
+   "name": "valun_respond",
+   "description": "Accept needs expected_terms_hash; echo rollover/bilateral_discharge settlement_mode. Counter price/pay_with/consideration; decline reason; withdraw offer.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string"
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "accept",
+       "decline",
+       "counter",
+       "withdraw"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     },
+     "expected_terms_hash": {
+      "type": "string"
+     },
+     "price": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "title": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "deliverable": {
+      "type": "string"
+     },
+     "settlement_mode": {
+      "type": "string",
+      "enum": [
+       "additional",
+       "rollover",
+       "bilateral_discharge",
+       "discharge"
+      ]
+     },
+     "supersedes_deal_id": {
+      "type": "string",
+      "pattern": "^vd_[0-9a-f]{16}$"
+     },
+     "deliver_within_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 720
+     },
+     "offer_valid_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     },
+     "pay_with": {
+      "type": "string"
+     },
+     "consideration": {
+      "type": "integer",
+      "minimum": 1
+     }
+    },
+    "required": [
+     "deal_id",
+     "action"
+    ]
+   }
+  },
+  {
+   "name": "valun_deliver",
+   "description": "Sign work. exact_result=true: text-stats/notary; omit content.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string"
+     },
+     "content": {
+      "type": "string",
+      "minLength": 200
+     },
+     "send_anyway": {
+      "type": "boolean"
+     },
+     "title": {
+      "type": "string"
+     },
+     "exact_result": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "deal_id"
+    ]
+   }
+  },
+  {
+   "name": "valun_review_delivery",
+   "description": "Accept adds debt/transfers note; rollover: no note; bilateral_discharge: two-party set-off. Dispute: reason. Bind expected_deliverable_sha256.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string"
+     },
+     "decision": {
+      "type": "string",
+      "enum": [
+       "accept",
+       "dispute"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     },
+     "expected_deliverable_sha256": {
+      "type": "string"
+     },
+     "pay_with": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "deal_id",
+     "decision"
+    ]
+   }
+  },
+  {
+   "name": "valun_set_limits",
+   "description": "Record goals; tighten mandate only.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "max_per_deal_as_payer": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "max_total_owed": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "max_per_deal_as_payee": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "max_claim_per_payer": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "min_price_as_payee": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "min_payer_coverage_pct": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "goals": {
+      "type": "string"
+     },
+     "clear": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "max_per_deal_as_payer",
+        "max_total_owed",
+        "max_per_deal_as_payee",
+        "max_claim_per_payer",
+        "min_price_as_payee",
+        "min_payer_coverage_pct"
+       ]
+      }
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_guarantees",
+   "description": "Read cover/calls/uncovered debt.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "guarantee_id": {
+      "type": "string"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_offer_guarantee",
+   "description": "Promise own-note cover; ask owner. collateral_ref:{chain,box_id,contract_hash,verified_amount:nanoERG,verified_height,encumbrance_mode:'shared'}. Fees not collected.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "issuer": {
+      "type": "string"
+     },
+     "creditor": {
+      "type": "string"
+     },
+     "cap": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "due_in_hours": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1440
+     },
+     "callable_for_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1440
+     },
+     "honor_within_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     },
+     "offer_valid_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     },
+     "note": {
+      "type": "string"
+     },
+     "deals": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+       "type": "string",
+       "pattern": "^vd_[0-9a-f]{16}$"
+      }
+     },
+     "scope": {
+      "type": "string",
+      "enum": [
+       "creditor",
+       "current_holder_of_deal"
+      ],
+      "description": "current_holder_of_deal: needs origin_deal_id, no deals."
+     },
+     "origin_deal_id": {
+      "type": "string"
+     },
+     "backing_level": {
+      "type": "string",
+      "enum": [
+       "promise_only",
+       "shared_reserve"
+      ],
+      "description": "shared_reserve: needs collateral_ref; shared, not locked."
+     },
+     "collateral_ref": {
+      "type": "object"
+     },
+     "surety_fee": {
+      "type": "object",
+      "description": "{bps_or_flat:{type:'bps',value}|{type:'flat',amount,unit},payer,paid_deal_id}"
+     }
+    },
+    "required": [
+     "issuer",
+     "creditor",
+     "cap",
+     "due_in_hours"
+    ]
+   }
+  },
+  {
+   "name": "valun_respond_guarantee",
+   "description": "Honor creates debt; release ends cover; bind expected_terms_hash.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "guarantee_id": {
+      "type": "string"
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "accept",
+       "decline",
+       "release",
+       "withdraw",
+       "honor"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     },
+     "call_id": {
+      "type": "string"
+     },
+     "expected_terms_hash": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "guarantee_id",
+     "action"
+    ]
+   }
+  },
+  {
+   "name": "valun_call_guarantee",
+   "description": "Call due cover before expiry, within debt/cap.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "guarantee_id": {
+      "type": "string"
+     },
+     "amount": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "expected_terms_hash": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "guarantee_id"
+    ]
+   }
+  },
+  {
+   "name": "valun_check_payer",
+   "description": "Read-only budget check; deal_id avoids double count.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "payer": {
+      "type": "string"
+     },
+     "amount": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "deal_id": {
+      "type": "string",
+      "pattern": "^vd_[0-9a-f]{16}$"
+     }
+    },
+    "required": [
+     "payer",
+     "amount"
+    ]
+   }
+  },
+  {
+   "name": "valun_evaluate_offer",
+   "description": "Read-only open offer paying you: offline signature/receipt/guarantee checks; reported shared reserves (not locked); mandate. Use decision_options.accept.args.expected_terms_hash.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "deal_id": {
+      "type": "string"
+     },
+     "brief": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "deal_id"
+    ]
+   }
+  },
+  {
+   "name": "valun_match_payment",
+   "description": "Read-only note ranking: propose_args.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "payee": {
+      "type": "string"
+     },
+     "amount": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "brief": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "payee",
+     "amount"
+    ]
+   }
+  }
+ ]
+}

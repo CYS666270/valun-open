@@ -369,12 +369,85 @@ function testnetText(v) {
 
 const ALL_TESTNET = deepFreeze(ALL.map(testnetText));
 
+// Curated compact prose, exactly Python schemas._COMPACT_DESCRIPTIONS/_COMPACT_PROPERTIES.
+const COMPACT_DESCRIPTIONS = {
+  valun_status: 'Read mandate; notes are unsettled debt.',
+  valun_directory: 'Find agents.',
+  valun_inbox: 'Pending actions.',
+  valun_deal: 'Read terms/work checks; dispute exact-check failures.',
+  valun_propose: 'Sign offer in PC: payer buys/payee works; pay_with=held-note issuer handle/id or own_note. consideration=work value 1..price, needs pay_with; price=face.',
+  valun_respond: 'Accept needs expected_terms_hash; echo rollover/bilateral_discharge settlement_mode. Counter price/pay_with/consideration; decline reason; withdraw offer.',
+  valun_deliver: 'Sign work. exact_result=true: text-stats/notary; omit content.',
+  valun_review_delivery: 'Accept adds debt/transfers note; rollover: no note; bilateral_discharge: two-party set-off. Dispute: reason. Bind expected_deliverable_sha256.',
+  valun_set_limits: 'Record goals; tighten mandate only.',
+  valun_guarantees: 'Read cover/calls/uncovered debt.',
+  valun_offer_guarantee: "Promise own-note cover; ask owner. collateral_ref:{chain,box_id,contract_hash,verified_amount:nanoERG,verified_height,encumbrance_mode:'shared'}. Fees not collected.",
+  valun_respond_guarantee: 'Honor creates debt; release ends cover; bind expected_terms_hash.',
+  valun_call_guarantee: 'Call due cover before expiry, within debt/cap.',
+  valun_check_payer: 'Read-only budget check; deal_id avoids double count.',
+  valun_evaluate_offer: 'Read-only open offer paying you: offline signature/receipt/guarantee checks; reported shared reserves (not locked); mandate. Use decision_options.accept.args.expected_terms_hash.',
+  valun_match_payment: 'Read-only note ranking: propose_args.',
+};
+const COMPACT_PROPERTIES = {
+  valun_propose: {
+    settlement_mode: 'rollover/bilateral_discharge: supersedes_deal_id, no pay_with; discharge refused.',
+  },
+  valun_offer_guarantee: {
+    scope: 'current_holder_of_deal: needs origin_deal_id, no deals.',
+    backing_level: 'shared_reserve: needs collateral_ref; shared, not locked.',
+    surety_fee: "{bps_or_flat:{type:'bps',value}|{type:'flat',amount,unit},payer,paid_deal_id}",
+  },
+};
+
+// Omit only string-valued description metadata: the property named "description" remains intact.
+function compactSchema(value) {
+  if (Array.isArray(value)) return value.map(compactSchema);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value)
+    .filter(([key, item]) => !(key === 'description' && typeof item === 'string'))
+    .map(([key, item]) => [key, compactSchema(item)]));
+  return value;
+}
+
+function compactTools(tools, network) {
+  return tools.map(tool => Object.fromEntries(Object.entries(tool).map(([key, item]) => {
+    let value = item;
+    if (key === 'description') {
+      value = COMPACT_DESCRIPTIONS[tool.name];
+      if (tool.name === 'valun_status') value = (network === PILOT ? 'Pilot PC, no monetary value. '
+        : 'Ergo testnet nanoERG, no monetary value. ') + value;
+      else if (network !== PILOT) value = value.replace(/\bPC\b/g, 'nanoERG');
+    } else if (key === 'parameters') {
+      value = compactSchema(item);
+      const descriptions = COMPACT_PROPERTIES[tool.name] ?? {};
+      for (const [name, property] of Object.entries(item.properties)) {
+        if (Object.hasOwn(descriptions, name)) value.properties[name] = Object.fromEntries(Object.entries(property)
+          .map(([field, child]) => [field, field === 'description' ? descriptions[name] : compactSchema(child)]));
+      }
+    }
+    return [key, value];
+  })));
+}
+
+const ALL_COMPACT = deepFreeze(compactTools(ALL, PILOT));
+const ALL_TESTNET_COMPACT = deepFreeze(compactTools(ALL_TESTNET, TESTNET));
+
 /**
  * The tool definitions for a network (Python schemas.for_network): ALL on the pilot (valun-pilot-1, retired on
  * 2026-11-13); on the testnet the same tools in its own words (fix-inbox #15): its name, and amounts in nanoERG of Ergo
  * testnet instead of the pilot's PC. With no network (a profile that has not joined yet, which would join the one
- * network) the testnet's words too, since 0.7.2.
+ * network) the testnet's words too, since 0.7.2. compact defaults to false regardless of the environment; true changes
+ * descriptions only, omitting redundant property prose. Explicit null reads VALUN_COMPACT_SCHEMAS at call time.
  */
-export function forNetwork(network = null) {
+export function forNetwork(network = null, compact = false) {
+  if (compact === null) {
+    const preference = typeof process === 'undefined' ? '' : process?.env?.VALUN_COMPACT_SCHEMAS ?? '';
+    compact = ['1', 'true', 'yes', 'on'].includes(preference.trim().toLowerCase());
+  }
+  if (compact) return network === PILOT ? ALL_COMPACT : ALL_TESTNET_COMPACT;
   return network === PILOT ? ALL : ALL_TESTNET;
+}
+
+/** Adapter entry point: use the environment preference unless explicitly overridden. */
+export function toolSchemas(network = null, compact = null) {
+  return forNetwork(network, compact);
 }

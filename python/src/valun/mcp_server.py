@@ -190,13 +190,13 @@ ASK_WITHOUT_FORMS = ('Your owner chose to be asked in this app before each commi
                      'server.')
 
 
-def tool_list(approvals='ask', network=None):
-    """Tool definitions, in the words of the profile's network (schemas.for_network). destructiveHint is always explicit
+def tool_list(approvals='ask', network=None, compact=None):
+    """Tool definitions, in the words of the profile's network (schemas.tool_schemas). destructiveHint is always explicit
     (its default is true). In client-prompt mode the signing tools and valun_set_limits (which can loosen the owner's
     recorded limits) carry Claude Code's requiresUserInteraction flag, which makes it ask before every such call, and
-    destructiveHint."""
+    destructiveHint. compact=None reads VALUN_COMPACT_SCHEMAS; False explicitly keeps the full descriptions."""
     out = []
-    for t in schemas.for_network(network):
+    for t in schemas.tool_schemas(network=network, compact=compact):
         ro = t['name'] in READ_ONLY_TOOLS
         prompted = approvals == 'client-prompt' and t['name'] in CLIENT_PROMPTED
         tool = {'name': t['name'], 'title': TITLES[t['name']], 'description': t['description'], 'inputSchema': t['parameters'],
@@ -261,8 +261,9 @@ def _wait_words(s):
 class McpServer:
     approval_wait_s = APPROVAL_WAIT_S   # ask_owner's limit (seconds); a test may shorten it
 
-    def __init__(self, agent, approvals='ask', inp=None, out=None, log=None, command='valun'):
+    def __init__(self, agent, approvals='ask', inp=None, out=None, log=None, command='valun', compact_schemas=None):
         self.agent, self.approvals, self.command = agent, approvals, command
+        self.compact_schemas = compact_schemas
         self.approval_unavailable = approval_unavailable(command)     # its command names this profile (fix inbox #88)
         self.inp = inp or sys.stdin.buffer
         self.out = out or sys.stdout.buffer
@@ -330,7 +331,8 @@ class McpServer:
                 return self.ok(mid, {})
             if method == 'tools/list':
                 store = getattr(self.agent, 'store', None)
-                r = {'tools': tool_list(self.approvals, vc.profile_network(getattr(store, 'state', None)))}
+                r = {'tools': tool_list(self.approvals, vc.profile_network(getattr(store, 'state', None)),
+                                       compact=self.compact_schemas)}
                 if modern:
                     r.update({'resultType': 'complete', 'cacheScope': 'private', 'ttlMs': 3600000})
                 return self.ok(mid, r)
@@ -611,20 +613,21 @@ SETUP_HINT = 'run `valun join` in a terminal'
 
 def run(store, approvals='ask', server=None, check_link_hosts=True, consent_loop_s=CONSENT_LOOP_S,
         consent_loop_jitter_s=CONSENT_LOOP_JITTER_S, setup_hint=None, brief_status=False, command='valun',
-        rejoin_hint=None):
+        rejoin_hint=None, compact_schemas=None, brief_reads=None):
     """Serve MCP over stdio for this profile's store. setup_hint (None: SETUP_HINT) is what the tools tell the agent its
     owner must do while the profile is not joined; `valun --profile NAME mcp` passes one that names the profile, and
     `command`, what its owner runs in a terminal for it (approval_unavailable), and for a profile of the retired pilot
     network rejoin_hint, how its owner goes on (network_retired; None: the agent's default)."""
     agent = ValunAgent(store, approvals=APPROVAL_TEXT.get(approvals, ''), check_link_hosts=check_link_hosts,
                        setup_hint=setup_hint or SETUP_HINT, server=server, brief_status=brief_status,
-                       rejoin_hint=rejoin_hint, console_command=f'{command} console' if command else None)
+                       rejoin_hint=rejoin_hint, console_command=f'{command} console' if command else None,
+                       brief_reads=brief_reads)
     loop = None
     if (getattr(store, 'state', None) or {}).get('consent_loop') == 'on':
         loop = ConsentLoop(agent, consent_loop_s, consent_loop_jitter_s)
         loop.start()
     try:
-        return McpServer(agent, approvals, command=command).serve()
+        return McpServer(agent, approvals, command=command, compact_schemas=compact_schemas).serve()
     finally:
         if loop is not None:
             loop.stop()

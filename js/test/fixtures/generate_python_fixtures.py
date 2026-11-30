@@ -4,6 +4,7 @@
 
 Writes next to this file:
   schemas-python.json  python/src/valun/schemas.py ALL, exactly as Python holds it
+  compact-schemas-python.json  compact descriptions, with the same argument schemas, on both networks
   python-parity.json   outputs of measure.py, sandbox.py, records.py and agent.py helpers (and int()/repr()) for many
                        inputs, and the constants both clients must share (approval texts, labels, tool classes, ...);
                        since 0.4 also novation.py: every case of python/tests/test_novation.py CASES with its whole
@@ -3811,6 +3812,11 @@ def main():
     write('schemas-python.json', {'generated_by': 'js/test/fixtures/generate_python_fixtures.py', 'python_sources_sha256': hashes,
                                   'tools': schemas.ALL, 'tools_testnet': schemas.for_network(schemas.TESTNET),
                                   'tools_not_joined': schemas.for_network(None)})
+    write('compact-schemas-python.json', {'generated_by': 'js/test/fixtures/generate_python_fixtures.py',
+                                          'python_sources_sha256': hashes,
+                                          'tools': schemas.for_network(schemas.PILOT, compact=True),
+                                          'tools_testnet': schemas.for_network(schemas.TESTNET, compact=True),
+                                          'tools_not_joined': schemas.for_network(None, compact=True)})
     write('python-parity.json', {'generated_by': 'js/test/fixtures/generate_python_fixtures.py', 'python': sys.version.split()[0],
                                  'python_sources_sha256': hashes, 'python_tests_sha256': tests_sha, 't0_ms': T0_MS, 'nft': NFT,
                                  'denomination': DENOM,
