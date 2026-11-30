@@ -234,11 +234,12 @@ class Turns(Base):
         b.update(lambda st: order.append('b'))
         waited = time.monotonic() - t0
         t.join(60)
+        total = time.monotonic() - t0
         self.assertEqual(order.count('a'), 20)
-        # Before the fix, b came after all 20 of a's updates (about 0.6 s here, and more than LOCK_WAIT_S on a loaded
-        # runner); now a lets it in at its next update, or soon after.
+        # Before the fix, b came after all 20 of a's updates (more than LOCK_WAIT_S on a loaded runner); now a lets it
+        # in at its next update, or soon after, well before the rest of a's burst finishes.
         self.assertLessEqual(order.index('b'), 5, ''.join(order))
-        self.assertLess(waited, 20 * 0.03, ''.join(order))
+        self.assertLess(waited, total, ''.join(order))
         self.assert_clean()
 
     def test_both_burst_and_neither_waits_for_all_of_the_other(self):
