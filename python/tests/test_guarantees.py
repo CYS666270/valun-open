@@ -759,6 +759,51 @@ class PortableBacking195b(unittest.TestCase):
         self.assertEqual(d_summary['status'], 'note_issued')
         self.assertEqual(d_summary['portable_guarantees'][0]['guarantee_id'], gid)
 
+    def test_ended_portable_guarantee_reasons_survive_party_and_non_party_tools_m120(self):
+        w = World()
+        gid = offered(w, cap=5, scope='current_holder_of_deal', origin_deal_id=self.ORIGIN)
+        client(w, 'charlie').accept_guarantee(gid)
+        w.g[gid]['state'] = 'released'
+        # Dave previously held this note; the ended guarantee now shows him its non-party summary.
+        w.holder_covered = {'dave': 0}
+        reasons = {'release_reason': 'scope_exhausted',
+                   'status_note': 'This guarantee has ended because its covered origin note was fully discharged.'}
+        for who, role, visibility in (('bob', 'backer', None), ('charlie', 'creditor', None),
+                                      ('dave', 'none', 'non_party_summary')):
+            with self.subTest(who=who):
+                w.view_patch = {**reasons, 'your_role': role}
+                if visibility:
+                    w.view_patch['visibility'] = visibility
+                agent = self.agent(w, who)
+                full = agent.call('valun_guarantees', {'guarantee_id': gid})
+                brief, = agent.call('valun_guarantees', {})['guarantees']
+                for view in (full, brief):
+                    self.assertEqual(view['state'], 'released')
+                    self.assertEqual(view['your_role'], role)
+                    for field, value in reasons.items():
+                        self.assertEqual(view[field], value)
+                    if visibility:
+                        self.assertEqual(view['visibility'], visibility)
+                self.assertTrue(full['checked_by_your_client']['backer_signature_valid'])
+                self.assertIn('terms', full)
+                self.assertNotIn('terms', brief)
+
+    def test_non_party_deal_preserves_ended_portable_guarantees_m120(self):
+        w = World()
+        ended = [{'guarantee_id': 'vg_' + 'e' * 16, 'state': 'released', 'cap': 5,
+                  'release_reason': 'scope_exhausted',
+                  'status_note': 'This guarantee has ended because its covered origin note was fully discharged.'}]
+        w.deals[self.ORIGIN] = {
+            'id': self.ORIGIN, 'visibility': 'non_party_summary', 'exists': True, 'status': 'note_issued',
+            'your_role': 'none', 'summary': 'The origin note was fully discharged; its portable backing has ended.',
+            'settlement_state': 'discharged', 'portable_guarantees': [], 'ended_portable_guarantees': ended,
+        }
+        view = self.agent(w, 'dave').call('valun_deal', {'deal_id': self.ORIGIN})
+        self.assertEqual(view['visibility'], 'non_party_summary')
+        self.assertEqual(view['summary'], w.deals[self.ORIGIN]['summary'])
+        self.assertEqual(view['portable_guarantees'], [])
+        self.assertEqual(view['ended_portable_guarantees'], ended)
+
 
 if __name__ == '__main__':
     unittest.main()
