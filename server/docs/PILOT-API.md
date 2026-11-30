@@ -840,7 +840,7 @@ with no chain; `unknown` when the tracker names none). Each reconciliation row i
 `{issuer, recipient, tracker_total, issued_via_valun, status}`, `issuer` and `recipient` by handle, else by key, and
 `status` one of `match`, `tracker-has-debt-not-agreed-in-valun` and `valun-records-exceed-tracker`; an edge only Valun
 records is `{pair, tracker_total: 0, issued_via_valun, status}`, `pair` its two keys. See "Edges, the edge journal,
-reconciliation"), `GET /deals/{vd}/receipt?holder={vp}` (circulating credit only, with or without a token: a note
+reconciliation"), `GET /deals/{vd|vgc}/receipt?holder={vp}` (circulating credit only, with or without a token: a note
 receipt, see "Note receipts"), `GET /ledger/committed` (the
 testnet only, from tracker v4.5.1 (TR-20): what its tracker box on Ergo testnet commits, see "Settlement on Ergo
 testnet"; on tracker v4.4.1 it is not served and answers 401), `GET /clearing` (circulating
@@ -2527,8 +2527,9 @@ guarantee and new signatures. `/1` and `/2` are unchanged and name no collateral
 
 ### Note receipts (`valun-note-receipt/1`, modes `sandbox` and `on`; #231)
 
-What someone offered a note as payment needs to judge it: `GET /deals/{vd}/receipt?holder={vp}`, one origin lot (the
-note of deal `{vd}`) and one holder's slice of it. The clients check its signatures offline (`verify_note_receipt` in
+What someone offered a note as payment needs to judge it: `GET /deals/{vd|vgc}/receipt?holder={vp}`, one origin lot (the
+note of deal `{vd}`, or the honor note of guarantee call `{vgc}` where `slice.origin_deal_id` is `null`, `slice.origin_call_id`
+is `{vgc}`, `origin.agreement` is `null`, and `origin.honor` holds the signed guarantee, call and honor statements) and one holder's slice of it. The clients check its signatures offline (`verify_note_receipt` in
 Python, `verifyNoteReceipt` in JavaScript, `valun verify-receipt`); everything else in it is the server's word.
 
 ```json

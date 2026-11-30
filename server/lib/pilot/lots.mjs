@@ -40,6 +40,7 @@ const OPEN_CALL = new Set(['open', 'failed']);          // claimed, not paid
 const PAID_CALL = new Set(['issuing', 'honored']);      // paid or being paid: in paidOnPair, so held for backers
 const UNRESOLVED_TRANSFER = new Set(['outcome_unknown', 'inconsistent']);
 const DEAL_RE = /^vd_[0-9a-f]{16}$/;
+const CALL_RE = /^vgc_[0-9a-f]{16}$/;
 const DEAL_MODE = 'issuer_payment_for_deals';           // guarantees.mjs COVERS_DEALS (guarantees.mjs imports this module)
 
 const cmpStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -52,6 +53,14 @@ const bump = (map, k, n) => map.set(k, (map.get(k) ?? 0) + n);
 const guaranteesOf = pilot => Object.values(pilot.s.guarantees || {});
 const callHolder = (g, c) => c.holder ?? g.creditor;
 const unitsOf = (lot, holderId) => total(lot.slices.filter(s => s.holder_id === holderId).map(s => s.units));
+const honorCall = (pilot, id) => {
+  if (typeof id !== 'string' || !CALL_RE.test(id)) return null;
+  for (const g of guaranteesOf(pilot)) {
+    const c = (g.calls || []).find(x => x.id === id);
+    if (c) return {g, c};
+  }
+  return null;
+};
 
 export function isPortableGuarantee(g) {
   return (g?.terms?.protocol === 'valun-guarantee/2' || g?.terms?.protocol === 'valun-guarantee/3') && g?.terms?.scope === 'current_holder_of_deal';
@@ -214,6 +223,35 @@ export function portableOpenCallHold(pilot, issuerId, holderId) {
   return openHolds(pilot, issuerId, holderId).total;
 }
 
+// Fix inbox #271 (M-122): the calls behind the two holds on what `holderId` holds of `issuerId`'s note, each counted as
+// its hold counts it: a paid call (issuing, honored) for what of it is not subrogated yet (GuaranteeBook.paidOnPair:
+// held_for_backers), an open call (open, failed) as openHolds counts it (held_for_open_call). [{g, c, frozen_as, units}],
+// the oldest call first.
+export function freezingCalls(pilot, issuerId, holderId) {
+  const out = [];
+  if (!issuerId || !holderId || issuerId === holderId) return out;
+  for (const g of guaranteesOf(pilot)) {
+    if (g.issuer !== issuerId) continue;
+    const portable = isPortableGuarantee(g);
+    for (const c of g.calls || []) {
+      if (callHolder(g, c) !== holderId) continue;
+      let units = 0, as = null;
+      if (PAID_CALL.has(c.state)) {
+        units = Math.max(0, (c.amount ?? 0) - (c.subrogated_amount ?? 0));
+        as = 'held_for_backers';
+      } else if (OPEN_CALL.has(c.state) && portable) {
+        units = Array.isArray(c.lot_units) ? total(c.lot_units.map(p => p.units)) : c.amount;
+        as = 'held_for_open_call';
+      } else if (OPEN_CALL.has(c.state) && isDealModeGuarantee(g)) {
+        units = total((c.lot_units || []).filter(p => lotCarriesCover(pilot, pilot.s.origin_lots?.[p.lot_id])).map(p => p.units));
+        as = 'held_for_open_call';
+      }
+      if (units > 0) out.push({g, c, frozen_as: as, units});
+    }
+  }
+  return out.sort((a, b) => cmpStr(a.c.called_at ?? '', b.c.called_at ?? '') || cmpStr(a.c.id, b.c.id));
+}
+
 // Spreads a hold of `amount` over a pair's edges ([{edge, room}], in the order they fill): what calls recorded on an edge
 // (`bound`) stays on that edge, and the rest fills the edges in order. No edge takes more than its room.
 export function allocateHold(amount, bound, edges) {
@@ -359,10 +397,11 @@ function shrinkClaims(pilot, lot, holderId, holderPubkey, units) {
 
 // The lots a movement of `amount` of the holder's units on `issuerPubkey` would take, FIFO, as consumeTransferLots takes
 // them while nothing is forced: free units only, never the ones claiming calls hold (rule 5).
-// [{lot_id, origin_deal_id, units}]. Changes nothing (#231: what an offered payment would move).
+// [{lot_id, origin_deal_id, origin_call_id, units}]. Changes nothing (#231: what an offered payment would move).
 export function previewHolderLots(pilot, {issuerPubkey, holderId, holderPubkey = null, amount}) {
   const {takes} = planTake(holderLots(pilot, issuerPubkey, holderId, holderPubkey), amount);
-  return [...byLot(takes)].map(([lot, ts]) => ({lot_id: lot.lot_id, origin_deal_id: lot.origin_deal_id, units: total(ts.map(t => t.units))}));
+  return [...byLot(takes)].map(([lot, ts]) => ({lot_id: lot.lot_id, origin_deal_id: lot.origin_deal_id,
+    origin_call_id: lot.origin_call_id ?? null, units: total(ts.map(t => t.units))}));
 }
 
 // The holder's units of `lot` that a movement could take now: those no claiming call holds (rule 5).
@@ -373,6 +412,20 @@ export function holderLotMovable(pilot, lot, holderId, holderPubkey = null) {
 
 function createIssueLot(pilot, entry) {
   const ref = entry.ref;
+  const called = honorCall(pilot, ref);
+  if (called) {
+    const existing = Object.values(pilot.s.origin_lots).find(l => l.lot_id === ref || l.origin_call_id === ref);
+    if (existing) return existing;
+    const {g, c} = called;
+    const lot = {lot_id: ref, origin_deal_id: null, origin_call_id: ref, origin_guarantee_id: g.id,
+      issuer_id: participantIdForKey(pilot, entry.issuer_pubkey, g.backer),
+      original_creditor_id: participantIdForKey(pilot, entry.recipient_pubkey, callHolder(g, c)),
+      issuer_pubkey: entry.issuer_pubkey, created_seq: entry.seq, face: entry.delta,
+      slices: [{holder_id: participantIdForKey(pilot, entry.recipient_pubkey, callHolder(g, c)),
+        holder_pubkey: entry.recipient_pubkey, units: entry.delta}], cover: {}};
+    pilot.s.origin_lots[ref] = lot;
+    return lot;
+  }
   const isKnownDeal = typeof ref === 'string' && DEAL_RE.test(ref) && !!pilot.s.deals && Object.hasOwn(pilot.s.deals, ref);
   if (isKnownDeal && !Object.hasOwn(pilot.s.origin_lots, ref)) {
     const d = pilot.s.deals[ref];
@@ -399,7 +452,7 @@ function createIssueLot(pilot, entry) {
   const newestOnIssuer = Object.values(pilot.s.origin_lots)
     .filter(l => l.issuer_pubkey === entry.issuer_pubkey)
     .sort((a, b) => b.created_seq - a.created_seq)[0] ?? null;
-  if (newestOnIssuer && newestOnIssuer.origin_deal_id === null
+  if (newestOnIssuer && newestOnIssuer.origin_deal_id === null && !newestOnIssuer.origin_call_id
     && newestOnIssuer.slices.length === 1
     && newestOnIssuer.slices[0].holder_id === payeeId
     && newestOnIssuer.slices[0].holder_pubkey === entry.recipient_pubkey
@@ -422,6 +475,98 @@ function createIssueLot(pilot, entry) {
   };
   pilot.s.origin_lots[lotId] = lot;
   return lot;
+}
+
+// Honor notes used to share anonymous lots with other issues. Recover their identity without issuing anything or
+// changing what any holder owns. A standalone lot is proved by the call's journal sequence; a coalesced lot needs the
+// issue history and a replay whose face and current holder/key balances agree exactly with that old lot. Compacted,
+// incomplete or historically ambiguous records fail closed. No amount from a different origin lot is borrowed.
+export function ensureHonorCallLot(pilot, callId) {
+  const called = honorCall(pilot, callId);
+  if (!called || called.c.state !== 'honored') return null;
+  ensureOriginLots(pilot.s);
+  const lots = pilot.s.origin_lots;
+  const named = Object.values(lots).find(l => l.lot_id === callId || l.origin_call_id === callId);
+  if (named) return named;
+  const {g, c} = called, holder = callHolder(g, c);
+  const issuerKey = c.keys?.issuer ?? g.terms?.backer?.pubkey;
+  if (!issuerKey || !Number.isSafeInteger(c.journal_seq) || !(c.amount > 0)) return null;
+  const anonymous = l => l.origin_deal_id === null && !l.origin_call_id && l.issuer_pubkey === issuerKey
+    && Object.keys(l.cover || {}).length === 0;
+  const own = Object.values(lots).filter(l => l.issuer_pubkey === issuerKey).sort(lotOrder);
+  const source = own.filter(l => l.created_seq <= c.journal_seq).at(-1);
+  if (!source || !anonymous(source) || source.original_creditor_id !== holder || source.face < c.amount) return null;
+  const put = recovered => {
+    for (const [key, lot] of Object.entries(lots)) if (lot === source) delete lots[key];
+    for (const lot of recovered) lots[lot.lot_id] = lot;
+    return lots[callId] ?? null;
+  };
+  if (source.created_seq === c.journal_seq && source.face === c.amount) {
+    return put([{...source, lot_id: callId, origin_call_id: callId, origin_guarantee_id: g.id}]);
+  }
+
+  const entries = honorLotHistory(pilot, issuerKey);
+  if (!entries) return null;
+  const issued = entries.find(e => e.seq === c.journal_seq && e.ref === callId
+    && (e.kind === 'issue' || e.kind === 'backfill') && e.delta === c.amount
+    && (!c.keys?.recipient || e.recipient_pubkey === c.keys.recipient));
+  if (!issued) return null;
+  const next = own.find(l => l.created_seq > source.created_seq)?.created_seq ?? Infinity;
+  const groupIssues = entries.filter(e => e.seq >= source.created_seq && e.seq < next
+    && (e.kind === 'issue' || e.kind === 'backfill'));
+  if (total(groupIssues.map(e => e.delta)) !== source.face
+    || groupIssues.some(e => participantIdForKey(pilot, e.recipient_pubkey) !== holder)) return null;
+  // A redemption's time relative to a transfer is not recorded. Different orderings can leave identical aggregate
+  // slices but put different issue units with a later holder, so that history cannot prove a coalesced call's owner.
+  if (entries.some(e => e.seq > source.created_seq && (e.kind === 'transfer_out' || e.kind === 'transfer_in'))
+    && Object.entries(pilot.s.origin_lots_meta.redeemed_by_edge).some(([key, n]) => key.startsWith(`${issuerKey}>`) && n > 0)) return null;
+
+  // Replay on an isolated copy: movements and their cover/claim bookkeeping cannot touch the live state. Redemptions
+  // have cumulative cursors rather than journal entries; accept their replay only when the current slices agree.
+  const shadow = Object.create(pilot);
+  Object.defineProperty(shadow, 's', {value: structuredClone(pilot.s)});
+  shadow.s.origin_lots = {};
+  shadow.s.origin_lots_meta = {last_seq: 0, redeemed_by_edge: {}};
+  shadow.store = null;
+  shadow.log = null;
+  applyJournalEntriesToLots(shadow, entries);
+  for (const [key, amount] of Object.entries(pilot.s.origin_lots_meta.redeemed_by_edge)) {
+    const [issuer, recipient] = key.split('>');
+    if (issuer === issuerKey) applyRedemption(shadow, issuer, recipient, amount);
+  }
+  const recovered = Object.values(shadow.s.origin_lots).filter(l => l.created_seq >= source.created_seq && l.created_seq < next);
+  if (!recovered.some(l => l.origin_call_id === callId) || recovered.some(l => l.origin_deal_id)
+    || total(recovered.map(l => l.face)) !== source.face || !sameLotBalances([source], recovered)
+    || recovered.some(l => lots[l.lot_id] && lots[l.lot_id] !== source)) return null;
+  return put(recovered);
+}
+
+// All of this issuer's applied entries, with complete history. The in-memory tail can prove completeness on its own
+// for small/test stores; otherwise use the journal index, which flags gaps and dropped entries on each edge.
+function honorLotHistory(pilot, issuerKey) {
+  const last = pilot.s.origin_lots_meta.last_seq, tail = new Map();
+  for (const e of [...(pilot.s.edge_log_tail || []), ...(pilot.edgeLogQueue || [])]) {
+    if (Number.isSafeInteger(e.seq) && e.seq > 0 && e.seq <= last) tail.set(e.seq, e);
+  }
+  if (tail.size === last) return [...tail.values()].filter(e => e.issuer_pubkey === issuerKey).sort((a, b) => a.seq - b.seq);
+  const out = new Map();
+  for (const key of Object.keys(pilot.s.edges || {}).filter(k => k.startsWith(`${issuerKey}>`))) {
+    const entries = edgeEntries(pilot, key);
+    if (entries.partial) return null;
+    const [issuer, recipient] = key.split('>');
+    for (const e of entries) if (e.seq <= last) out.set(e.seq, {...e, issuer_pubkey: issuer, recipient_pubkey: recipient});
+  }
+  return out.size ? [...out.values()].sort((a, b) => a.seq - b.seq) : null;
+}
+
+function sameLotBalances(before, after) {
+  const balances = list => {
+    const out = new Map();
+    for (const lot of list) for (const s of lot.slices) if (s.units > 0) bump(out, JSON.stringify([s.holder_id, s.holder_pubkey ?? null]), s.units);
+    return out;
+  };
+  const a = balances(before), b = balances(after);
+  return a.size === b.size && [...a].every(([key, amount]) => b.get(key) === amount);
 }
 
 // Consume `amount` from `fromHolderId` (`fromPubkey`) to `toHolderId` (`toPubkey`) on `issuerPubkey` in FIFO order.
@@ -764,6 +909,12 @@ export function migrateOriginLots(pilot) {
       applyJournalEntriesToLots(pilot, [...bySeq.values()].sort((a, b) => a.seq - b.seq));
       changed = true;
     }
+  }
+  const calls = guaranteesOf(pilot).flatMap(g => (g.calls || []).filter(c => c.state === 'honored'))
+    .sort((a, b) => (a.journal_seq ?? Infinity) - (b.journal_seq ?? Infinity) || cmpStr(a.id, b.id));
+  for (const c of calls) {
+    if (Object.values(pilot.s.origin_lots).some(l => l.lot_id === c.id || l.origin_call_id === c.id)) continue;
+    if (ensureHonorCallLot(pilot, c.id)) changed = true;
   }
   if (backfillClaimSlices(pilot)) changed = true;
   if (repairBroken(pilot)) changed = true;

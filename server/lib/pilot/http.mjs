@@ -682,7 +682,7 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     // holder, the agent it offers it to, or anyone when the holder's owner chose so; every other request gets one 404.
     // With an agent or owner token it is answered to that participant (counted on its read budget, never cached); a HEAD
     // with a token is refused, never authenticated.
-    if (R && pilot.circulating && (m = /^\/deals\/(vd_[0-9a-f]{16})\/receipt$/.exec(p))) {
+    if (R && pilot.circulating && (m = /^\/deals\/((?:vd|vgc)_[0-9a-f]{16})\/receipt$/.exec(p))) {
       const holderId = url.searchParams.get('holder') ?? '', token = bearer(req);
       if (!/^vp_[0-9a-f]{12}$/.test(holderId)) throw new PilotError('invalid_field', 'holder: the participant id (vp_ + 12 hex) whose slice of this deal\'s note to show');
       if (H && token) return headRefused(res, send, 'GET');

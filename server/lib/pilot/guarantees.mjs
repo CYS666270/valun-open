@@ -1571,6 +1571,11 @@ export class GuaranteeBook {
       issuer_owed_at_call: c.owed_at_call, ...(canSeeNoteSigs || role === 'issuer' ? {signature: c.signature} : {}),
       ...(c.creditor_pubkey && c.creditor_pubkey !== g.terms.creditor.pubkey && (role === 'backer' || viewerId === holderId || !portable) ? {creditor_pubkey: c.creditor_pubkey} : {}),
       ...(c.honored_at ? {honored_at: c.honored_at, late: !!c.late} : {}),
+      ...(c.state === 'honored' && (role === 'backer' || viewerId === holderId || (!portable && role === 'creditor'))
+        ? {honor_receipt_url: `/pilot/v1/deals/${c.id}/receipt?holder=${holderId}`} : {}),
+      ...(c.settlement_state ? {settlement_state: c.settlement_state, discharged_amount: c.discharged_amount,
+        discharged_setoff_id: c.discharged_setoff_id,
+        ...((role === 'backer' || viewerId === holderId) && c.discharged_by_deal_id ? {discharged_by_deal_id: c.discharged_by_deal_id} : {})} : {}),
       // The backer's note and honor signatures: the backer's and the calling creditor/holder's to see, not the issuer's or unrelated holders'.
       ...(c.tracker_note && (!portable || role === 'backer' || role === 'issuer' || viewerId === holderId)
         ? {note: {issuer_pubkey: c.keys.issuer, recipient_pubkey: c.keys.recipient, total: c.tracker_note.amount_collected, timestamp: c.tracker_note.timestamp,
@@ -1778,7 +1783,8 @@ export class GuaranteeBook {
       exists: true, your_role: null, visibility: 'non_party_summary', covers_you: false,
       effective_cover_for_you: 0,
       state: g.state, backer: who(g.backer), issuer: who(g.issuer), ...publicKeyState, unit: P.unit, cap: t.cap.amount,
-      claimed, honored, ...(portable && g.acceptance ? {subrogated_to_backer: subrogated} : {}),
+      claimed, honored, honor_discharged: g.calls.reduce((n, c) => n + (c.discharged_amount > 0 ? c.discharged_amount : 0), 0),
+      ...(portable && g.acceptance ? {subrogated_to_backer: subrogated} : {}),
       remaining_cap: Math.max(0, t.cap.amount - claimed),
       ...(g.release?.reason ? {release_reason: g.release.reason} : {}),
       callable_for_you: 0, ...(portable ? {total_callable_across_holders: callable} : {}),

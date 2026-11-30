@@ -27,7 +27,7 @@ import {SHIELD_FIELDS, SHIELD_DEFAULTS, SHIELD_KINDS, isShieldField, shieldValue
 import {GuaranteeBook, guaranteeStatements} from './guarantees.mjs';
 // Subrogation (fix inbox #139): the transfer that moves what a backer paid for to the backer (lib/pilot/subrogation.mjs,
 // which imports PilotError from here and uses it only inside functions, so the import cycle is safe).
-import {proposeSubrogations, subrogationRoleCheck, subrogationApplyBlock, subrogationApplied, subrogationContext, liveSubrogationsOn, unsubrogated} from './subrogation.mjs';
+import {proposeSubrogations, subrogationRoleCheck, subrogationApplyBlock, subrogationApplied, subrogationContext, liveSubrogationsOn, unsubrogated, subrogationView} from './subrogation.mjs';
 import {RECEIPT_DISCLOSURE_LEVELS, receiptPointer, dischargedInFull} from './receipts.mjs';
 // Ergo testnet reserves on the views an agent reads (QUEUE 388; no import of this module), and the redemption floor
 // beside them (QUEUE 400).
@@ -40,11 +40,11 @@ import {payeeLoopFit, annotateTenders, TENDER_CLASSES} from './loop-fit.mjs';
 // safe).
 import {isRollover, addedDebt, validateSettlement, assertSettlementIntent, assertRolloverTarget, rolloverTakesNoNote, additiveDebtWarning, rolloverView, additionalEffect,
   isDischarge, dischargeOpen, assertDischargeTarget, dischargeTakesOwnNote, dischargeNotice, dischargePlan, dischargeFields, dischargeActions, dischargeSetoffView,
-  claimKeysOf, noteDischarge, dischargedElsewhereWords} from './rollover.mjs';
+  claimKeysOf, resolveDischargeTarget, noteDischarge, dischargedElsewhereWords} from './rollover.mjs';
 import {
   migrateOriginLots, portableOpenCallHold, portableOpenCallHoldOnEdge,
   previewPortableTransfer, applySubmittedRedemption, syncOriginLotRedemptions, isPortableGuarantee,
-  paidSliceHolds, allocateHold, activeCoveredHolders,
+  paidSliceHolds, allocateHold, activeCoveredHolders, freezingCalls,
 } from './lots.mjs';
 import {grounded} from './grounding.mjs';
 import {tabStatement, tabReceipts, recordTabReceipt} from './tabs.mjs';
@@ -2577,9 +2577,9 @@ export class Pilot {
   // claim it is to cancel (its payer's, QUEUE 420) are superseded (the clearing engine then keeps off its price of that
   // claim: dischargeHolds).
   holdForDischarge(d) {
-    const prior = this.s.deals[d.agreement.terms.supersedes_deal_id];
+    const target = resolveDischargeTarget(this, d.agreement.terms.supersedes_deal_id), prior = target.deal ?? target.c;
     prior.discharge_deals = [...new Set([...(prior.discharge_deals ?? []), d.id])];
-    const n = claimKeysOf(this, prior, d.payer);
+    const n = claimKeysOf(this, target, d.payer);
     if (this.circulating) this.supersedeSetoffsOn([edgeKey(n.issuer, n.recipient)], 'discharge');
   }
 
@@ -3644,10 +3644,14 @@ export class Pilot {
     const fromNote = A?.pubkey && B?.pubkey ? await this.basis.note(A.pubkey, B.pubkey) : null;
     const held = fromNote ? Math.max(0, Number(fromNote.amount_collected ?? 0) - Number(fromNote.amount_redeemed ?? 0)) : 0;
     const spendable = fromNote ? this.spendableNote(B, A, fromNote) : 0;
+    // #271 (M-122): what of it guarantee calls hold (held for backers, frozen by an open call), which spendable leaves out.
+    const k = fromNote ? edgeKey(A.pubkey, B.pubkey) : null;
+    const heldForBackers = k ? this.heldForBackersOnEdge(k, null, fromNote) : 0, heldForOpenCall = k ? this.portableCallHoldOnEdge(k, null, fromNote) : 0;
     const discharging = this.dischargingClaim(B.id, issuerId, {excludeDealId});
     const committed_elsewhere = this.committedNamedIssuerDeals(B.id, issuerId, {excludeDealId}) + discharging;
     const available = Math.max(0, spendable - committed_elsewhere);
-    return {enough: available >= price, held, spendable, committed_elsewhere, available, ...(discharging ? {discharging} : {}), as_of: iso(this.now())};
+    return {enough: available >= price, held, spendable, committed_elsewhere, available, ...(discharging ? {discharging} : {}),
+      ...(heldForBackers ? {held_for_backers: heldForBackers} : {}), ...(heldForOpenCall ? {held_for_open_call: heldForOpenCall} : {}), as_of: iso(this.now())};
   }
   async assertNamedIssuerHeld(t, {excludeDealId = null} = {}) {
     if (!t?.payment_issuer) return;
@@ -3655,9 +3659,13 @@ export class Pilot {
     const h = await this.namedIssuerHolding(B, A.id, price, {excludeDealId});
     if (!h.enough) {
       const promised = h.committed_elsewhere > 0 ? `, minus ${amt(h.committed_elsewhere)} already promised in other agreed/delivered deals${h.discharging ? '' : ` naming ${A.handle}`}` : '';
+      // #271 (M-122): a hold of guarantee calls is said, so a payee is not left to read 0 as a note never covered.
+      const frozen = [...(h.held_for_backers ? [`${amt(h.held_for_backers)} of it held because backers paid guarantee calls on it`] : []),
+        ...(h.held_for_open_call ? [`${amt(h.held_for_open_call)} frozen by an open guarantee call`] : [])].join(' and ');
       throw new PilotError('insufficient_claim',
-        `${B.handle} cannot commit ${amt(price)} of ${A.handle}'s (${A.id}) note: spendable claim is ${amt(h.spendable)} (held ${amt(h.held)})${promised}, leaving ${amt(h.available)} available; nothing was signed or agreed`,
-        409, {payment_issuer: {id: A.id, handle: A.handle}, required: price, held: h.held, spendable: h.spendable, committed_elsewhere: h.committed_elsewhere, available: h.available});
+        `${B.handle} cannot commit ${amt(price)} of ${A.handle}'s (${A.id}) note: spendable claim is ${amt(h.spendable)} (held ${amt(h.held)}${frozen ? `, ${frozen}` : ''})${promised}, leaving ${amt(h.available)} available; nothing was signed or agreed`,
+        409, {payment_issuer: {id: A.id, handle: A.handle}, required: price, held: h.held, spendable: h.spendable, committed_elsewhere: h.committed_elsewhere, available: h.available,
+          ...(h.held_for_backers ? {held_for_backers: h.held_for_backers} : {}), ...(h.held_for_open_call ? {held_for_open_call: h.held_for_open_call} : {})});
     }
   }
   // In mode sandbox, every party of a transfer is a sandbox agent or a sandbox_only participant.
@@ -4308,16 +4316,22 @@ export class Pilot {
       if (b) why = b.code;
     }
     if (!why) { try { this.novatingIssuerCheck(A, C); } catch (e) { why = code(e); } }
+    // What guarantee calls hold of the payer's note (#107, #216 §2; #195b), and what it could spend without those holds.
+    const heldForBackers = l ? this.heldForBackersOnEdge(edgeKey(l.issuer_pubkey, l.recipient_pubkey), ledger, note) : this.heldForBackers(A.id, B.id);
+    const pcHold = l ? this.portableCallHoldOnEdge(edgeKey(l.issuer_pubkey, l.recipient_pubkey), ledger, note) : this.portableCallHold(A.id, B.id);
+    const gross = this.spendableNote(B, A, note, {lessHeld: false, ledger});
+    // #271 (M-122): a payment that only those holds stop is frozen, and that is said before the payee's own rules and a
+    // busy edge: nothing the payee consents to moves what backers paid for or an open call claims.
+    const freeze = spendable >= price ? null : pcHold && gross - heldForBackers >= price ? 'held_for_open_call'
+      : heldForBackers && gross >= price ? 'held_for_backers' : null;
+    if (!why && freeze) why = freeze;
     if (payeePolicy && !why && !payeeAccepts) why = detailedPayee ? (payeeWhy ?? 'payment_not_accepted:payee') : 'payment_not_accepted:payee';
     // edge_busy: whatever the route refuses with it (assertTransferEdgeFree): a live transfer, a set-off or note wait.
     const busy = x => { try { this.assertTransferEdgeFree(x); return false; } catch (e) { if (e instanceof PilotError && e.code === 'edge_busy') return true; throw e; } };
     if (!why && k && (busy(k) || busy(edgeKey(A.pubkey, C.pubkey)))) why = 'edge_busy';
-    const heldForBackers = l ? this.heldForBackersOnEdge(edgeKey(l.issuer_pubkey, l.recipient_pubkey), ledger, note) : this.heldForBackers(A.id, B.id);   // #107, #216 §2
-    const pcHold = l ? this.portableCallHoldOnEdge(edgeKey(l.issuer_pubkey, l.recipient_pubkey), ledger, note) : this.portableCallHold(A.id, B.id);
-    if (!why && spendable < price) why = pcHold && this.spendableNote(B, A, note, {lessHeld: false, ledger}) - heldForBackers >= price ? 'held_for_open_call'
-      : heldForBackers && this.spendableNote(B, A, note, {lessHeld: false, ledger}) >= price ? 'held_for_backers'
-        : spendable === 0 && (l?.outstanding ?? 0) > 0 && !this.transfersOnEdge(k).length ? 'not_reconciled' : 'insufficient_claim';
-    return {held: l?.outstanding ?? 0, reserved: onActivePair && k ? this.transferReserved(k) : 0, heldForBackers, spendable, enough: spendable >= price,
+    if (!why && spendable < price) why = spendable === 0 && (l?.outstanding ?? 0) > 0 && !this.transfersOnEdge(k).length ? 'not_reconciled' : 'insufficient_claim';
+    return {held: l?.outstanding ?? 0, reserved: onActivePair && k ? this.transferReserved(k) : 0, heldForBackers, heldForOpenCall: pcHold,
+      freeze, frozen: freeze ? Math.max(0, gross - spendable) : 0, spendable, enough: spendable >= price,
       payeeAccepts, issuer_consents: this.consentSpeed(A, 'issuer'), payee_consents: this.consentSpeed(C, 'creditor'), why_not: why};
   }
 
@@ -4335,7 +4349,36 @@ export class Pilot {
     const row = activeRow ?? ledger.find(l => l.issuer === A?.id && l.recipient === B?.id && l.outstanding > 0) ?? null;
     const c = await this.evalTransferCandidate({issuer: A, payer: B, payee: C, price, deal: d, row, ledger, payerWhy, named: A, detailedPayee: true});
     return {movable: !c.why_not, payer_holds: c.held, spendable_by_payer: c.spendable, enough: c.enough,
-      issuer_consents: c.issuer_consents, payee_consents: c.payee_consents, why_not: c.why_not};
+      issuer_consents: c.issuer_consents, payee_consents: c.payee_consents, why_not: c.why_not,
+      ...(c.freeze ? {note_freeze: this.noteFreeze(A, B, price, c)} : {})};
+  }
+
+  // Fix inbox #271 (M-122): what the deal view says when guarantee calls froze the payer's units of the payment issuer's
+  // note (evalTransferCandidate's freeze): the frozen units, the holds, the calls behind them and what that means, so a
+  // payee offered the note can tell a note covered, called and held (#107) from one never covered. Only the
+  // payer's own calls on what it offers are named (a note receipt shows an offeree that slice, #231): a portable
+  // guarantee with its backer and call (an accepted one is any participant's to read, M-108), a creditor-bound one only
+  // by kind, as a receipt names it (#231).
+  noteFreeze(A, B, price, c) {
+    const who = id => ({id, handle: this.s.participants[id]?.handle ?? null});
+    const calls = freezingCalls(this, A.id, B.id).map(({g, c: call, frozen_as, units}) => {
+      const sub = call.state === 'honored' ? subrogationView(this, g, call, null)?.state ?? null : null;
+      const shown = {call_state: call.state, amount: call.amount, frozen_as, frozen_units: units, ...(sub ? {subrogation_state: sub} : {})};
+      return isPortableGuarantee(g)
+        ? {guarantee_id: g.id, scope: 'current_holder_of_deal', origin_deal_id: g.terms.origin_deal_id, backer: who(g.backer), call_id: call.id, ...shown}
+        : {scope: 'creditor', ...shown};
+    });
+    const name = x => (x.call_id ? `call ${x.call_id} (${x.call_state}) on portable guarantee ${x.guarantee_id} (backer ${x.backer.handle ?? x.backer.id})`
+      : `a creditor-bound guarantee's ${x.call_state} call`);
+    const list = xs => (xs.length ? xs.map(name).join(', ') : `guarantee calls of ${B.handle}`);
+    const paid = calls.filter(x => x.frozen_as === 'held_for_backers'), open = calls.filter(x => x.frozen_as === 'held_for_open_call');
+    const holds = [
+      ...(c.heldForBackers ? [`${amt(c.heldForBackers)} of it is held: ${list(paid)} already paid ${B.handle} for that much of what ${A.handle} owes it, so it stays held until a subrogation moves it to the backer (passing it on would pay one debt twice).`] : []),
+      ...(c.heldForOpenCall ? [`${amt(c.heldForOpenCall)} of it is frozen by an open call: ${list(open)} ${open.length > 1 ? 'claim' : 'claims'} it, and called units stay with ${B.handle} until the backer honors the call or it lapses.`] : []),
+    ];
+    return {reason: c.freeze, unit: this.unit, price, payer_holds: c.held, spendable_by_payer: c.spendable, frozen_units: c.frozen,
+      held_for_backers: c.heldForBackers, held_for_open_call: c.heldForOpenCall, calls,
+      means: `${amt(c.frozen)} of ${A.handle}'s note held by ${B.handle} is frozen (${c.freeze}). ${holds.join(' ')} ${B.handle} can spend ${amt(c.spendable)} of ${A.handle}'s note now, less than the ${amt(price)} this deal moves: this payment cannot move, whatever the payee consents to, until that changes.`};
   }
 
   // Fix inbox #230 (M-088) and #216: when the active-key pair (A.pubkey > B.pubkey) holds less than `requiredAmount`, check
@@ -5989,7 +6032,7 @@ export class Pilot {
       this.sweep(d);
       const committed = !!statusClass(d.status)?.committed;
       if (!committed && !(d.discharge?.state === 'pending' && !this.dischargeSetoffLive(d))) continue;
-      const claim = claimKeysOf(this, this.s.deals[t.supersedes_deal_id], d.payer);
+      const claim = claimKeysOf(this, resolveDischargeTarget(this, t.supersedes_deal_id), d.payer);
       add(edgeKey(claim.issuer, claim.recipient), committed ? t.price.amount : d.discharge.amount);
       if (!committed) { const n = this.noteKeysOf(d); add(edgeKey(n.issuer, n.recipient), d.discharge.amount); }
     }
@@ -6037,18 +6080,24 @@ export class Pilot {
   dischargeApplied(o) {
     const d = this.s.deals[o.discharge.deal_id];
     if (!d?.discharge || d.discharge.state === 'applied') return;
-    const prior = this.s.deals[d.discharge.original_deal_id], amount = o.edges[0].decrease, at = o.applied_at;
+    const target = resolveDischargeTarget(this, d.discharge.original_deal_id), prior = target.deal ?? target.c;
+    const amount = o.edges[0].decrease, at = o.applied_at;
     const owed = ({issuer, recipient}) => { const k = edgeKey(issuer, recipient), st = o.tracker_after?.[k]; return st ? Math.max(0, st.total - (o.redeemed_read?.[k] ?? 0)) : 0; };
-    const total = (prior.discharged_amount ?? 0) + amount, full = total >= prior.agreement.terms.price.amount;
-    const mine = this.noteKeysOf(d), claim = {issuer: this.noteKeysOf(prior).issuer, recipient: mine.issuer};
+    const total = target.discharged + amount, full = total >= target.face;
+    const mine = this.noteKeysOf(d), claim = {issuer: target.noteKeys.issuer, recipient: mine.issuer};
     const {waiting, ...rest} = d.discharge;
     d.discharge = {...rest, state: 'applied', setoff_id: o.id, discharged_amount: amount, total_after: total, full,
       balance_after: {payee_owes_payer: owed(claim), payer_owes_payee: owed(mine)}, applied_at: at, ended_at: at};
     Object.assign(prior, {settlement_state: full ? 'discharged' : 'partially_discharged', discharged_by_deal_id: d.id, discharged_setoff_id: o.id, discharged_amount: total});
     prior.discharges = [...(prior.discharges ?? []), {deal_id: d.id, setoff_id: o.id, amount, at}];
     this.event(d, 'valun', 'discharge_applied', {original_deal_id: prior.id, setoff_id: o.id, amount});
-    this.event(prior, 'valun', 'discharged', {...(d.payer === prior.payee ? {by_deal_id: d.id} : {}), setoff_id: o.id, amount, settlement_state: prior.settlement_state});
-    this.store.audit({type: 'deal.discharged', deal: prior.id, by_deal: d.id, setoff: o.id, amount, total, state: prior.settlement_state});
+    if (target.kind === 'call') {
+      this.guarantees.event(target.g, 'valun', 'honor_note_discharged', {call_id: prior.id, setoff_id: o.id, amount, settlement_state: prior.settlement_state});
+      this.store.audit({type: 'guarantee.honor_note_discharged', guarantee: target.g.id, call: prior.id, by_deal: d.id, setoff: o.id, amount, total, state: prior.settlement_state});
+    } else {
+      this.event(prior, 'valun', 'discharged', {...(d.payer === prior.payee ? {by_deal_id: d.id} : {}), setoff_id: o.id, amount, settlement_state: prior.settlement_state});
+      this.store.audit({type: 'deal.discharged', deal: prior.id, by_deal: d.id, setoff: o.id, amount, total, state: prior.settlement_state});
+    }
   }
   // Pending discharges with no live set-off get one again: those of p (its consent poll), or all (the engine's ticks and
   // runs). As for the engine's own proposals, one is opened only while every member the server does not run is present;
@@ -6229,9 +6278,18 @@ export class Pilot {
       const hold = await this.namedIssuerHolding(this.s.participants[d.payer], v.payment_issuer.id, this.current(d).terms.price.amount, {excludeDealId: d.id})
         .catch(e => { if (e instanceof BasisError) return null; throw e; });
       if (hold) {
-        v.payment_issuer = {...v.payment_issuer, payer_holds_enough: {enough: hold.enough, spendable: hold.spendable, committed_elsewhere: hold.committed_elsewhere, as_of: hold.as_of}};
+        v.payment_issuer = {...v.payment_issuer, payer_holds_enough: {enough: hold.enough, spendable: hold.spendable, committed_elsewhere: hold.committed_elsewhere,
+          ...(hold.held_for_backers ? {held_for_backers: hold.held_for_backers} : {}), ...(hold.held_for_open_call ? {held_for_open_call: hold.held_for_open_call} : {}), as_of: hold.as_of}};
         if (!hold.enough && !v.movability.why_not) v.movability = {...v.movability, movable: false, enough: false, why_not: 'insufficient_claim'};
         if (!hold.enough && v.next_actions.includes('accept')) v.next_actions = v.next_actions.filter(a => a !== 'accept');
+      }
+      // #271 (M-122): the freeze, on payment_issuer (valun 0.7.8's valun_deal passes its keys on) and in warnings (released
+      // clients' valun_evaluate_offer passes them on, full and brief). A frozen payment cannot be accepted (#259).
+      const freeze = v.movability.note_freeze;
+      if (freeze) {
+        v.payment_issuer = {...v.payment_issuer, note_freeze: freeze};
+        v.warnings = [...(v.warnings ?? []), freeze.means];
+        if (v.next_actions.includes('accept')) v.next_actions = v.next_actions.filter(a => a !== 'accept');
       }
       // #231: while the payer offers this payment, the origin lots it would move and their receipts.
       const pointer = receiptPointer(this, {holderId: d.payer, payeeId: d.payee, issuerId: v.payment_issuer.id, dealId: d.id});

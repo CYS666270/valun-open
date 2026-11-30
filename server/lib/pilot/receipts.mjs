@@ -1,41 +1,46 @@
 // Per-note offline verifiable receipt (#231, protocol valun-note-receipt/1): what a stranger C needs to judge one slice
-// of one origin lot before taking it as payment (pay_with): the deal agreement both parties signed, the issuer's Basis
-// signature of the note, any portable guarantee (valun-guarantee/2 or /3) with its signatures, and this server's own
-// unsigned statement about the slice (for a /3 one, also its fresh read of the collateral the terms name). The clients
+// of one origin lot before taking it as payment (pay_with): the signed deal agreement or guarantee call and honor,
+// the issuer's Basis signature of the note, any portable guarantee (valun-guarantee/2 or /3) with its signatures, and
+// this server's own unsigned statement about the slice (for a /3 one, its fresh collateral read too). The clients
 // check the signatures offline (valun.verify_note_receipt, verifyNoteReceipt); everything else is the server's word.
 //
-// One receipt: one origin lot (lib/pilot/lots.mjs; the lot of a deal's issued note) and one holder's slice of it.
+// One receipt: one origin lot (lib/pilot/lots.mjs; a deal's issued note or a guarantee's honor note) and one holder's
+// slice of it. An honor's vgc_ id uses the same route: origin.agreement is null, origin.honor holds the guarantee's
+// terms and two signatures plus the call and honor signatures, and slice.origin_call_id names the call. Deal receipts
+// have no origin.honor field. receiptPointer includes both deal and honor lots on pass-on offers (note_receipt).
 //
 // Who gets one (GET /pilot/v1/deals/{origin}/receipt?holder={id}); every other request gets the same 404:
 //   holder   the holder itself, with its agent or owner token;
+//   backer   an honor note's backer reading the calling holder's nonempty slice;
 //   offeree  the payee of a live offer of the holder that pays with the issuer's note (a deal naming payment_issuer that
 //            the holder signed, or a live transfer), for the lots that offer would move (FIFO);
 //   public   anyone, when the holder's owner set the mandate field receipt_disclosure 'public'.
-// Which signed proofs are in it. A signed object (the agreement; a guarantee) is in a receipt only when the asker sees it
-// already in its own views, or every other participant it names allows it: receipt_disclosure 'offerees' (to holders and
-// offerees; the holder's own request or offer is its consent) or 'public' (to anyone). Default 'parties': the proof
+// Which signed proofs are in it. A signed object (the agreement; a guarantee; the call and honor) is in a receipt only
+// when the asker sees it already in its own views, or every other participant it names allows it: receipt_disclosure
+// 'offerees' (to holders and offerees; the holder's own request or offer is its consent) or 'public' (to anyone). Default 'parties': the proof
 // fields are null and the receipt says it is incomplete. A signed JSON object cannot be redacted, so it is whole or
 // absent. Outside this, a deal's terms are seen by its two parties only (and the operator), and a check deal's
 // description holds the work it pasted.
 // The issuer's note (origin.issuance) says nothing of the deal: the two keys, the pair's cumulative total and time when
 // the tracker recorded it, the tracker and unit it is signed for, and the issuer's signature. So the holder and an
-// offeree always get it (M-115); a public receipt has it only with the agreement.
+// offeree always get it (M-115); a public receipt has it only with the agreement or disclosed call and honor.
 // An accepted portable guarantee's terms and signatures are in GET /guarantees/{id} for any participant guarantees are
 // available to (M-108), so the holder and an offeree see them already. Its non-party summary names no box in its
 // collateral observation (#266), so a receipt that holds a /3 proof for that reason alone holds no observation.
 // A /3 guarantee's terms also name its fee payer, whose consent is needed like a signer's.
-// Never in a receipt: delivery content, owner decisions, mandates, tokens, other holders' slices or calls.
+// Never in a receipt: delivery content, owner decisions, mandates, tokens, or unrelated holders' slices or calls.
 //
 // A note discharged in full (M-116, QUEUE 407 and 422): once bilateral discharges cancelled all of a deal's note and no
 // units of its lot are left with anyone, a request for a holder that holds none of it is 409 note_discharged (movable 0,
 // the set-off, which is public) instead of the 404, for any authenticated asker, or anyone when that holder's
 // receipt_disclosure is public: the answer is the same for every holder, so it says nothing of who held it. A note not
-// discharged, or only in part, keeps the one 404.
+// discharged, or only in part, keeps the one 404. An honor also reports a partial discharge when the requested holder
+// has no movable units left, under that holder's ordinary receipt access.
 import {NETWORK, amt} from './units.mjs';
 import {statusClass} from './status.mjs';
 import {PilotError} from './core.mjs';
 import {edgeKey} from './journal.mjs';
-import {isPortableGuarantee, holderUnclaimedCovered, syncOriginLotRedemptions, previewHolderLots, holderLotMovable, reconciledPair} from './lots.mjs';
+import {isPortableGuarantee, holderUnclaimedCovered, syncOriginLotRedemptions, previewHolderLots, holderLotMovable, reconciledPair, ensureHonorCallLot} from './lots.mjs';
 import {COVERS, COVERS_DEALS} from './guarantees.mjs';
 import {isSurety, observeCollateral} from './surety.mjs';
 import {noteDischarge} from './rollover.mjs';
@@ -44,7 +49,7 @@ export const RECEIPT_PROTOCOL = 'valun-note-receipt/1';
 export const RECEIPT_DISCLOSURE_LEVELS = Object.freeze(['parties', 'offerees', 'public']);
 export const RECEIPT_NOT_FOUND = 'no note receipt is available for this deal and holder';
 
-const DEAL_RE = /^vd_[0-9a-f]{16}$/, PID_RE = /^vp_[0-9a-f]{12}$/;
+const DEAL_RE = /^vd_[0-9a-f]{16}$/, CALL_RE = /^vgc_[0-9a-f]{16}$/, PID_RE = /^vp_[0-9a-f]{12}$/;
 // A transfer is the holder's offer once the holder signed it and it collects the others' signatures; one waiting for the
 // holder's owner (awaiting_owner) offers nothing yet.
 const OFFERING_TRANSFER = new Set(['collecting', 'applying']);
@@ -61,8 +66,19 @@ export function receiptDisclosureOf(pilot, participantId) {
 
 export const receiptPath = (dealId, holderId) => `/pilot/v1/deals/${dealId}/receipt?holder=${holderId}`;
 
-// The lot of a deal's issued note, or null (no such deal, no recorded note, or a lot no deal issued).
+// A recorded honor is a note of the backer to the calling holder; the guarantee's issuer did not issue that note.
+function honorOrigin(pilot, callId) {
+  if (typeof callId !== 'string' || !CALL_RE.test(callId)) return null;
+  for (const g of Object.values(pilot.s.guarantees || {})) {
+    const c = g.calls?.find(c => c.id === callId && c.state === 'honored');
+    if (c) return {g, c};
+  }
+  return null;
+}
+
+// The lot of a deal's issued note or a recorded guarantee honor, or null.
 function originLot(pilot, dealId) {
+  if (honorOrigin(pilot, dealId)) return ensureHonorCallLot(pilot, dealId);
   if (typeof dealId !== 'string' || !DEAL_RE.test(dealId) || !Object.hasOwn(pilot.s.deals || {}, dealId)) return null;
   const lots = pilot.s.origin_lots || {}, lot = Object.hasOwn(lots, dealId) ? lots[dealId] : null;
   return lot && lot.origin_deal_id === dealId && lot.issuer_id && pilot.s.deals[dealId].agreement ? lot : null;
@@ -76,7 +92,21 @@ export function dischargedInFull(pilot, dealId) {
 }
 
 // The 409 for a holder with no slice of a note discharged in full (the header of this file), or null.
-function dischargedRefusal(pilot, {dealId, holderId, viewer}) {
+function dischargedRefusal(pilot, {dealId, holderId, viewer, ledger = null}) {
+  const honor = honorOrigin(pilot, dealId);
+  if (honor) {
+    const {g, c} = honor, lot = originLot(pilot, dealId);
+    if (!lot) return null;
+    const whole = c.settlement_state === 'discharged', slice = holderSlice(pilot, lot, holderId);
+    const empty = !slice || (ledger && movableUnits(pilot, {lot, holderId, slice, ledger}) === 0);
+    // A full discharge is the same public fact for every holder. A partial one can reveal a holder's slice, so it
+    // stays behind that holder's normal receipt access even when their slice is now empty.
+    const allowed = whole ? viewer || receiptDisclosureOf(pilot, holderId) === 'public' : receiptAccess(pilot, {lot, holderId, viewer});
+    if (!allowed || !(whole || (c.discharged_amount > 0 && empty))) return null;
+    return new PilotError('note_discharged', `call ${c.id}'s honor note has no movable units for this holder after bilateral set-off ${c.discharged_setoff_id}`,
+      409, {settlement_state: c.settlement_state, discharged_amount: c.discharged_amount, discharged_setoff_id: c.discharged_setoff_id,
+        movable_units: 0, guarantee_id: g.id, call_id: c.id});
+  }
   const x = dischargedInFull(pilot, dealId);
   if (!x || !(viewer || receiptDisclosureOf(pilot, holderId) === 'public')) return null;
   const {lot, ...gone} = x;
@@ -135,9 +165,12 @@ function offeredLots(pilot, {holderId, payeeId, issuerId, dealId = null}) {
   return {amount, lots: previewHolderLots(pilot, {issuerPubkey: A.pubkey, holderId, holderPubkey: H.pubkey, amount})};
 }
 
-// How the asker may get the holder's receipt of this lot ('holder', 'offeree', 'public'), or null.
+// How the asker may get the holder's receipt of this lot ('holder', 'backer', 'offeree', 'public'), or null.
 function receiptAccess(pilot, {lot, holderId, viewer}) {
   if (viewer && viewer.id === holderId) return 'holder';
+  const honor = honorOrigin(pilot, lot.origin_call_id);
+  if (viewer && honor && viewer.id === honor.g.backer && holderId === (honor.c.holder ?? honor.g.creditor)
+    && holderSlice(pilot, lot, holderId)) return 'backer';
   if (viewer && offeredLots(pilot, {holderId, payeeId: viewer.id, issuerId: lot.issuer_id}).lots.some(x => x.lot_id === lot.lot_id)) return 'offeree';
   return receiptDisclosureOf(pilot, holderId) === 'public' ? 'public' : null;
 }
@@ -167,6 +200,14 @@ function issuanceNote(pilot, d) {
   if (!t || !Number.isSafeInteger(t.total) || !Number.isSafeInteger(t.timestamp)) return null;
   const {issuer, recipient} = pilot.noteKeysOf(d), {tracker_nft_id, denomination} = d.agreement.terms;
   return {issuer_pubkey: issuer, recipient_pubkey: recipient, total: t.total, timestamp: t.timestamp, tracker_nft_id, denomination, signature: t.signature};
+}
+
+function honorIssuance({g, c}) {
+  const n = c.tracker_note?.signature ? {total: Number(c.tracker_note.amount_collected), timestamp: c.tracker_note.timestamp, signature: c.tracker_note.signature}
+    : c.note?.signature ? {total: c.note.total, timestamp: c.note.timestamp, signature: c.note.signature} : null;
+  if (!n || !c.keys?.issuer || !c.keys?.recipient || !Number.isSafeInteger(n.total) || !Number.isSafeInteger(n.timestamp)) return null;
+  return {issuer_pubkey: c.keys.issuer, recipient_pubkey: c.keys.recipient, ...n,
+    tracker_nft_id: g.terms.tracker_nft_id, denomination: g.terms.denomination};
 }
 
 // The backing of this slice: the portable guarantee covering the most of it (server-attested FIFO units); else whether a
@@ -234,24 +275,55 @@ function buildReceipt(pilot, {dealId, holderId, viewer, ledger, trackerState}) {
   const slice = holderSlice(pilot, lot, holderId);
   const access = slice && receiptAccess(pilot, {lot, holderId, viewer});
   if (!access || !reconciledPair(pilot, lot.issuer_id, holderId, ledger)) return null;
-  const d = pilot.s.deals[dealId], A = pilot.s.participants[lot.issuer_id], H = pilot.s.participants[holderId];
+  const honor = honorOrigin(pilot, dealId), d = honor ? null : pilot.s.deals[dealId];
+  const A = pilot.s.participants[lot.issuer_id], H = pilot.s.participants[holderId];
   if (!A || !H) return null;
-  const seesAgreement = !!viewer && (viewer.id === d.payer || viewer.id === d.payee) && pilot.visibleTo(d, viewer);
-  const openOrigin = mayDisclose(pilot, {signers: [d.payer, d.payee], seesAlready: seesAgreement, access, holderId});
-  const showsNote = openOrigin || access === 'holder' || access === 'offeree';          // M-115 (the header of this file)
-  const agreement = openOrigin ? signedAgreement(d) : null, issuance = showsNote ? issuanceNote(pilot, d) : null;
+  const seesAgreement = !!viewer && !!d && (viewer.id === d.payer || viewer.id === d.payee) && pilot.visibleTo(d, viewer);
+  const openOrigin = !!d && mayDisclose(pilot, {signers: [d.payer, d.payee], seesAlready: seesAgreement, access, holderId});
+  let originHonor = null, openCall = false;
+  if (honor) {
+    const book = pilot.guarantees;
+    const callHolder = honor.c.holder ?? honor.g.creditor;
+    const callerPubkey = honor.c.creditor_pubkey ?? honor.c.keys?.recipient ?? null;
+    const gSigners = [honor.g.backer, honor.g.issuer, honor.g.creditor, ...(isSurety(honor.g.terms) ? [honor.g.terms.surety_fee.payer] : [])];
+    const seesGuarantee = !!viewer && !!book && (book.visibleTo(honor.g, viewer)
+      || ((access === 'holder' || access === 'offeree') && book.summaryShowsTerms(honor.g, viewer)));
+    const openGuarantee = mayDisclose(pilot, {signers: gSigners, seesAlready: seesGuarantee, access, holderId});
+    const seesCall = !!viewer && (viewer.id === honor.g.backer || viewer.id === callHolder);
+    openCall = mayDisclose(pilot, {signers: [honor.g.backer, callHolder], seesAlready: seesCall, access, holderId});
+    if (openGuarantee && openCall && honor.g.terms && honor.g.terms_hash && honor.g.offer?.signature
+      && honor.g.acceptance?.signature && honor.c.signature && honor.c.honor_signature && callerPubkey) {
+      originHonor = {
+        guarantee: {
+          terms: structuredClone(honor.g.terms),
+          terms_hash: honor.g.terms_hash,
+          offer_signature: honor.g.offer.signature,
+          accept_signature: honor.g.acceptance.signature,
+        },
+        call_id: honor.c.id,
+        amount: honor.c.amount,
+        caller: {id: callHolder, pubkey: callerPubkey},
+        call_signature: honor.c.signature,
+        honor_signature: honor.c.honor_signature,
+      };
+    }
+  }
+  const showsNote = (honor ? openCall : openOrigin) || access === 'holder' || access === 'offeree'; // M-115
+  // An honor has its own signed origin proof, never a manufactured two-party deal agreement.
+  const agreement = openOrigin && d ? signedAgreement(d) : null, issuance = showsNote ? (honor ? honorIssuance(honor) : issuanceNote(pilot, d)) : null;
   const b = backingOf(pilot, {lot, holderId, slice, viewer, access});
-  const undisclosed = [...(openOrigin ? [] : ['origin.agreement']), ...(showsNote ? [] : ['origin.issuance']),
+  const undisclosed = [...(honor ? (originHonor ? [] : ['origin.honor']) : (openOrigin ? [] : ['origin.agreement'])), ...(showsNote ? [] : ['origin.issuance']),
     ...(b.backing.type.startsWith('portable_guarantee_') && !b.backing.terms ? ['backing'] : [])];
   const row = ledger.find(l => l.issuer_pubkey === lot.issuer_pubkey && l.recipient_pubkey === slice.pubkey) ?? null;
   const receipt = {
     protocol: RECEIPT_PROTOCOL,
     network: NETWORK,
-    complete: !!agreement && !!issuance && !undisclosed.includes('backing'),
+    complete: Boolean((honor ? originHonor : agreement) && issuance && !undisclosed.includes('backing')),
     issuer: {id: A.id, handle: A.handle, pubkey: lot.issuer_pubkey},
     holder: {id: H.id, handle: H.handle, pubkey: slice.pubkey},
-    slice: {lot_id: lot.lot_id, origin_deal_id: dealId, amount: slice.units, unit: d.agreement.terms.price.unit},
-    origin: {agreement, issuance},
+    slice: {lot_id: lot.lot_id, origin_deal_id: honor ? null : dealId, ...(honor ? {origin_call_id: dealId} : {}),
+      amount: slice.units, unit: honor ? honor.g.terms.cap.unit : d.agreement.terms.price.unit},
+    origin: honor ? {agreement: null, honor: originHonor, issuance} : {agreement, issuance},
     // Which transfers carried these units here is not recorded lot by lot, so none is claimed (never a made-up proof).
     transfer_chain: [],
     backing: b.backing,
@@ -284,6 +356,8 @@ export async function noteReceipt(pilot, {dealId, holderId, viewer = null}) {
   const assertAvailable = () => {
     const lot = originLot(pilot, dealId);
     if (!lot || typeof holderId !== 'string' || !PID_RE.test(holderId) || !Object.hasOwn(pilot.s.participants, holderId)) throw missing();
+    const gone = dischargedRefusal(pilot, {dealId, holderId, viewer});
+    if (gone) throw gone;
     if (!holderSlice(pilot, lot, holderId)) throw noSlice();
     if (!receiptAccess(pilot, {lot, holderId, viewer})) throw missing();
   };
@@ -294,6 +368,8 @@ export async function noteReceipt(pilot, {dealId, holderId, viewer = null}) {
     const ledger = await pilot.ledger();
     if (syncOriginLotRedemptions(pilot, ledger)) pilot.save();
     pilot.guarantees?.lapseStale(ledger);
+    const gone = dischargedRefusal(pilot, {dealId, holderId, viewer, ledger});
+    if (gone) throw gone;
     const built = buildReceipt(pilot, {dealId, holderId, viewer, ledger, trackerState});
     if (!built) { const lot = originLot(pilot, dealId); throw lot && !holderSlice(pilot, lot, holderId) ? noSlice() : missing(); }
     return built;
@@ -311,8 +387,16 @@ export function receiptPointer(pilot, {holderId, payeeId, issuerId, dealId}) {
   const {amount, lots} = offeredLots(pilot, {holderId, payeeId, issuerId, dealId});
   if (!lots.length) return null;
   const who = id => ({id, handle: pilot.s.participants[id]?.handle ?? null});
-  const receipts = lots.filter(x => originLot(pilot, x.origin_deal_id))
-    .map(x => ({origin_deal_id: x.origin_deal_id, units: x.units, receipt_url: receiptPath(x.origin_deal_id, holderId)}));
+  const receipts = lots.filter(x => originLot(pilot, x.origin_deal_id ?? x.origin_call_id))
+    .map(x => {
+      const oid = x.origin_deal_id ?? x.origin_call_id;
+      return {
+        origin_deal_id: x.origin_deal_id,
+        ...(x.origin_call_id ? {origin_call_id: x.origin_call_id} : {}),
+        units: x.units,
+        receipt_url: receiptPath(oid, holderId),
+      };
+    });
   return {protocol: RECEIPT_PROTOCOL, holder: who(holderId), issuer: who(issuerId), offered_units: amount, receipts,
     units_without_receipt: amount - receipts.reduce((a, x) => a + x.units, 0), means: POINTER_MEANS};
 }
