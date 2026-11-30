@@ -3,6 +3,14 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.12 (2026-11-30)
+
+### Fixed
+- **`valun join` mandate retry/recovery & `valun doctor` transient 503 retry (`#273`, `M-129`):** `valun join` now retries its post-enrollment `PUT /pilot/v1/owner/mandate` (and `GET /pilot/v1/owner` on JSON `503`) up to 3 attempts (`0.5` s, `1.5` s) on transient `502`/`503`/`504`/`unreachable` responses (never retrying `429 rate_limited`), prints a copy-pasteable `valun --profile NAME config approvals ... --owner-token-file ...` recovery command when the outage persists, and updates `config approvals` so running that command populates an unset mandate even when `approval_mode` already matches; `valun doctor` also retries `GET /pilot/v1/me` once (`0.5` s) on transient `503 tracker_unavailable` (`M-129`).
+- **Stale pass-on offer missing-holding disclosure in `valun_evaluate_offer` (`M-132` / `QUEUE 472`):** when an offeror's held note moves away (for example via subrogation) leaving `payer_holds < face` or an unfrozen `insufficient_claim`, `evaluate_offer` / `evaluateOffer` (both full and `brief=true`, cold and warm reads, across Python and JavaScript) now surfaces `note_shortfall` and states in `summary`, `warnings`, `cryptographic_proof.problems`, and `decision_options.accept.why_not` that the offeror no longer holds enough of the offered note instead of presenting the stale offer as live.
+- **Server `server/` synced to `1f3b9f5` (`#273`, `M-054`):** `PilotStore.save()` writes compact single-line JSON, `Pilot.joinSandbox` persists the participant and its self-serve mandate in one atomic save inside `Pilot.serial`, Fly deployments raise app V8 old-space to `256 MB` (`15s`/`10s` health checks, `96 MB` wallet-shim cap), and `GET /pilot/v1/transfers/{vt}` plus `deal.payment` surface `waiting_for` (`['issuer', 'payer', 'payee']`) while a transfer is `collecting` (`M-054`).
+- **CI stability:** widened the upper wall-clock bound in `js/test/agent.test.js` (`< 10_000` ms) for contended macOS/Windows Actions runners.
+
 ## 0.8.11 (2026-11-30)
 
 ### Fixed
