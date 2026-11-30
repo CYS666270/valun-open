@@ -14,8 +14,8 @@
 //            or write it: no pair key can equal 'paid_deals'.
 // EdgeState  {total, timestamp, signature}: the edge's note as last confirmed applied on the Basis tracker. The
 //            signature is the issuer's: the tracker stores the issuer's new signature for notes, transfers and set-offs.
-//            A confirmed state drops its signature 30 days after its timestamp (the client's pruning, design 11): it is
-//            then {total, timestamp}, which is all that is compared later.
+//            Latest confirmed and anchored state signatures are retained for the own-edge anchor monitor. Older
+//            unanchored history can be pruned after 30 days.
 // entry      {total, timestamp, kind, ref, direction, signed_at}: something this client signed for the edge whose
 //            outcome is not known yet. kind: 'note' (a credit note) or a novation kind such as 'transfer' or 'setoff';
 //            ref: the deal, transfer or set-off id; direction: 'out' when this client is the edge's issuer, 'in' when it
@@ -66,7 +66,9 @@ export function edgeState(s) {
   if (!isDict(s) || !nat(pyGet(s, 'total')) || !nat(pyGet(s, 'timestamp')) || typeof pyGet(s, 'signature') !== 'string' || !s.signature) {
     throw valueError('an edge state is {total, timestamp, signature}: two whole numbers and a signature');
   }
-  return {total: s.total, timestamp: s.timestamp, signature: s.signature};
+  const a = s.anchored;
+  return {total: s.total, timestamp: s.timestamp, signature: s.signature,
+    ...(isDict(a) && typeof a.box_id === 'string' && /^[0-9a-f]{64}$/.test(a.box_id) && nat(a.height) ? {anchored: {...a}} : {})};
 }
 
 /** One edge's record, without adding it: {confirmed: EdgeState | null, pending: [entries]}. */
@@ -155,6 +157,23 @@ function apply(recs, pair, st) {
   for (const p of e.pending) {
     if (isDict(p) && nat(pyGet(p, 'timestamp')) && p.timestamp > st.timestamp) keep.push(p);   // may still apply later
     else if (p !== match) dropped.push(p);       // at or before the confirmed state: it can never apply
+  }
+  if (cur && (cur.timestamp !== st.timestamp || cur.total !== st.total)) {
+    if (e.history === undefined) e.history = [];
+    if (!Array.isArray(e.history)) throw valueError('an edge history is a list of confirmed states');
+    if (!e.history.some(x => isDict(x) && x.timestamp === cur.timestamp && x.total === cur.total)) e.history.push({...cur});
+  } else if (cur && isDict(cur.anchored) && !st.anchored) st.anchored = {...cur.anchored};
+  for (const p of e.pending) {
+    const a = isDict(p) ? p.anchored : null;
+    if (!isDict(a) || typeof a.box_id !== 'string' || !/^[0-9a-f]{64}$/.test(a.box_id) || !nat(a.height)
+        || !nat(p.total) || !nat(p.timestamp) || p.timestamp > st.timestamp || typeof p.signature !== 'string' || !p.signature) continue;
+    if (p.total === st.total && p.timestamp === st.timestamp) {
+      if (!st.anchored) st.anchored = {...a};
+    } else {
+      if (e.history === undefined) e.history = [];
+      if (!Array.isArray(e.history)) throw valueError('an edge history is a list of confirmed states');
+      if (!e.history.some(x => isDict(x) && x.timestamp === p.timestamp && x.total === p.total)) e.history.push(edgeState(p));
+    }
   }
   e.confirmed = st;
   e.pending = keep;

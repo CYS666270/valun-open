@@ -3,6 +3,15 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.4 (2026-11-29)
+
+### Added
+- Own-edge continuous monitor (`#66` item 3): Python `valun.anchor_monitor.monitor` / `Client.monitor_anchors` and JavaScript `monitor` / `Client.monitorAnchors` verify snapshot digests, compare verified local edge timelines and signed novation packages, report all six alarm classes, and distinguish anchoring lag from overdue states. Latest confirmed signatures and previously anchored signatures and metadata survive 30-day pruning.
+- Bilateral tab statements and preimage receipts (`#94` Phase 2): Python `tab`, `tab_receipts`, `record_tab_receipt` and their JavaScript counterparts verify canonical statement hashes, creditor identity, and preimages before signing locally. `valun tab HANDLE`, `valun tab HANDLE --receipts`, and `valun tab receipt HANDLE --amount N --rail RAIL` expose the same flow. Mainnet rails are refused locally; acknowledgments leave tracker claims unchanged. Receipt signatures use the existing server contract's `valun-pilot/tab-receipt/1\n` domain.
+- Card proof & commitment hardening (`#90` Phase 2): `verify_card_packet` / `verifyCardPacket` enforce exact card version `1`, validate each edge's `owes` / `holds` direction against `agent_pubkeys`, verify optional `valun-card-commitment/1` state commitments covering `mandate`, `room`, and `backing`, and harden `avl.prove_key` against malformed or cyclic tree nodes.
+- `valun_deal` passes `what_happened` through on discharged `non_party_summary` responses (`M-118`).
+- [Client examples and evidence boundaries](docs/OWN-EDGE-MONITOR-AND-TABS.md).
+
 ## 0.8.3 (2026-11-29)
 
 **Zero-trust single-card AVL+ lookup proofs & `valun card verify` (fix inbox #90 Phase 1), public backer underwriting records & `valun backer` (fix inbox #93), `offer_open` & `evaluated_terms_source` on `valun_evaluate_offer` (`QUEUE 418`), and `server/` synced to valun-app `3679ec8` (`#90`, `#93`, `#94` bilateral tab statements & preimage receipts, `#95` shared floating-cap check clarity, and `#178` practice buy decline formatting).**

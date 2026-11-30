@@ -2,16 +2,16 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
-  "agent.py": "83cc677a7034926f919950c28de290e25ec8a3ae88e9d654acc8e5baf09b927a",
-  "avl.py": "e4f5c1fb95e6590426e2ea9c5bc8fa353da635488946fd3d44918f13dbef57ed",
+  "agent.py": "636e015b67ffa2b47369dbebde4ae0712098f72e143aeeaee744cb22a653723c",
+  "avl.py": "246528ec79d4fb6db7f64dbfbf569c520f937e2b468d31ec1bc352fc6c23e9a0",
   "basis.py": "994db7dd38ff4d9badbb0e3a65825dd8635704b3309e0fcfef1ca14db3c67338",
-  "client.py": "68363ce45cc389ca818932ccbae113a6fffc3b8134f9a4b85846f69fd46f0127",
+  "client.py": "258bc2bc72017d119337988b2306c3e8e5157721d892db95ff2854eb6a176ac3",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "mcp_server.py": "9f0d749ba407b5eae3b8f1d52a1aa32c8500b0b27f283559f2e36b23185dcb2c",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "565244311d1948f389b02d92c5d6a6aa00d38d441cea5bfb9f750532955fc4c9",
   "offers.py": "66a2a3feb0f3077cda4eae21386247cfca3adc0b64cf25b62911dd24a4a4963a",
-  "records.py": "4f99fe9e64ac829efa49bd6327a4daa763b79fabc41a6531d7ac4fe9f03d6d67",
+  "records.py": "0f923cbef88c12cff9db66ce4596bd9a88e56b202fd57632461f273acfd5a82c",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
   "schemas.py": "51abeaded61865ccf3222b0e392bb14c1d6d6dd1e8b89583386c88cb409ebffe"
  },
@@ -26412,7 +26412,13 @@
        "total": 30,
        "timestamp": 1793966398500
       },
-      "pending": []
+      "pending": [],
+      "history": [
+       {
+        "total": 10,
+        "timestamp": 1793965800000
+       }
+      ]
      },
      "paid_deals": {
       "vd_7777777777777777": {
@@ -32275,6 +32281,69 @@
     },
     "approved_payments": {
      "vd_4444444444444444": "2097ebb7ab264fe7db9bf427b9825e425838699ab5387f2b357127e077347adb"
+    },
+    "anchor_consents": {
+     "vt_1212121212121212": {
+      "kind": "transfer",
+      "id": "vt_1212121212121212",
+      "edges": [
+       {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 30,
+        "total": 10,
+        "timestamp": 1793966397999
+       },
+       {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 0,
+        "total": 20,
+        "timestamp": 1793966397999
+       }
+      ],
+      "before_states": [
+       {
+        "total": 30,
+        "timestamp": 1793965500001
+       },
+       null
+      ],
+      "signer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "to_sign": [
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:prior",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        30,
+        1793966397999,
+        1793965500001
+       ],
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        10,
+        1793966397999
+       ],
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        20,
+        1793966397999
+       ]
+      ],
+      "signatures": {
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:prior": "<signature>",
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new": "<signature>",
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new": "<signature>"
+      }
+     }
     }
    },
    "is_commitment": true,
@@ -33467,6 +33536,69 @@
     },
     "approved_payments": {
      "vd_4444444444444444": "2097ebb7ab264fe7db9bf427b9825e425838699ab5387f2b357127e077347adb"
+    },
+    "anchor_consents": {
+     "vt_1212121212121212": {
+      "kind": "transfer",
+      "id": "vt_1212121212121212",
+      "edges": [
+       {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 30,
+        "total": 10,
+        "timestamp": 1793966397999
+       },
+       {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 0,
+        "total": 20,
+        "timestamp": 1793966397999
+       }
+      ],
+      "before_states": [
+       {
+        "total": 30,
+        "timestamp": 1793965500001
+       },
+       null
+      ],
+      "signer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "to_sign": [
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:prior",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        30,
+        1793966397999,
+        1793965500001
+       ],
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        10,
+        1793966397999
+       ],
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        20,
+        1793966397999
+       ]
+      ],
+      "signatures": {
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:prior": "<signature>",
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new": "<signature>",
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new": "<signature>"
+      }
+     }
     }
    },
    "is_commitment": true,
@@ -34158,7 +34290,8 @@
     },
     "approved_payments": {
      "vd_4444444444444444": "2097ebb7ab264fe7db9bf427b9825e425838699ab5387f2b357127e077347adb"
-    }
+    },
+    "anchor_consents": {}
    },
    "is_commitment": true,
    "prepare": {
@@ -34743,7 +34876,8 @@
     },
     "approved_payments": {
      "vd_4444444444444444": "2097ebb7ab264fe7db9bf427b9825e425838699ab5387f2b357127e077347adb"
-    }
+    },
+    "anchor_consents": {}
    },
    "is_commitment": true,
    "prepare": {
@@ -35337,6 +35471,69 @@
     },
     "approved_payments": {
      "vd_4444444444444444": "2097ebb7ab264fe7db9bf427b9825e425838699ab5387f2b357127e077347adb"
+    },
+    "anchor_consents": {
+     "quote:2097ebb7ab264fe7db9bf427b9825e425838699ab5387f2b357127e077347adb:1793966397999": {
+      "kind": "transfer",
+      "id": "quote:2097ebb7ab264fe7db9bf427b9825e425838699ab5387f2b357127e077347adb:1793966397999",
+      "edges": [
+       {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 30,
+        "total": 10,
+        "timestamp": 1793966397999
+       },
+       {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 0,
+        "total": 20,
+        "timestamp": 1793966397999
+       }
+      ],
+      "before_states": [
+       {
+        "total": 30,
+        "timestamp": 1793965500001
+       },
+       null
+      ],
+      "signer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "to_sign": [
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:prior",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        30,
+        1793966397999,
+        1793965500001
+       ],
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        10,
+        1793966397999
+       ],
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        20,
+        1793966397999
+       ]
+      ],
+      "signatures": {
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:prior": "<signature>",
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new": "<signature>",
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new": "<signature>"
+      }
+     }
     }
    },
    "is_commitment": true,
@@ -57789,6 +57986,63 @@
      }
     },
     "transfer_attempts": {},
+    "anchor_consents": {
+     "vs_5e70ff5e70ff5e70": {
+      "kind": "setoff",
+      "id": "vs_5e70ff5e70ff5e70",
+      "edges": [
+       {
+        "issuer_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "recipient_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 6,
+        "total": 0,
+        "timestamp": 1793966397998
+       },
+       {
+        "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 10,
+        "total": 4,
+        "timestamp": 1793966397998
+       }
+      ],
+      "before_states": [
+       {
+        "total": 6,
+        "timestamp": 1793965600002
+       },
+       {
+        "total": 10,
+        "timestamp": 1793965500001
+       }
+      ],
+      "signer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "to_sign": [
+       [
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        0,
+        1793966397998
+       ],
+       [
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        4,
+        1793966397998
+       ]
+      ],
+      "signatures": {
+       "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new": "<signature>",
+       "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new": "<signature>"
+      }
+     }
+    },
     "consent_log": [
      {
       "at": "2026-11-06T12:00:00.000Z",
@@ -58345,6 +58599,60 @@
      }
     },
     "transfer_attempts": {},
+    "anchor_consents": {
+     "vt_7a7a7a7a7a7a7a7a": {
+      "kind": "transfer",
+      "id": "vt_7a7a7a7a7a7a7a7a",
+      "edges": [
+       {
+        "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 10,
+        "total": 6,
+        "timestamp": 1793966397999
+       },
+       {
+        "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "recipient_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 0,
+        "total": 4,
+        "timestamp": 1793966397999
+       }
+      ],
+      "before_states": [
+       {
+        "total": 10,
+        "timestamp": 1793965500001
+       },
+       null
+      ],
+      "signer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "to_sign": [
+       [
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        6,
+        1793966397999
+       ],
+       [
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297:new",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        4,
+        1793966397999
+       ]
+      ],
+      "signatures": {
+       "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new": "<signature>",
+       "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297:new": "<signature>"
+      }
+     }
+    },
     "consent_log": [
      {
       "at": "2026-11-06T12:00:00.000Z",
@@ -59572,6 +59880,7 @@
      }
     },
     "transfer_attempts": {},
+    "anchor_consents": {},
     "consent_log": [
      {
       "at": "2026-11-06T12:00:00.000Z",
@@ -60574,6 +60883,63 @@
      }
     },
     "transfer_attempts": {},
+    "anchor_consents": {
+     "vs_5e70ff5e70ff5e70": {
+      "kind": "setoff",
+      "id": "vs_5e70ff5e70ff5e70",
+      "edges": [
+       {
+        "issuer_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "recipient_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 6,
+        "total": 0,
+        "timestamp": 1793966397998
+       },
+       {
+        "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 10,
+        "total": 4,
+        "timestamp": 1793966397998
+       }
+      ],
+      "before_states": [
+       {
+        "total": 6,
+        "timestamp": 1793965600002
+       },
+       {
+        "total": 10,
+        "timestamp": 1793965500001
+       }
+      ],
+      "signer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "to_sign": [
+       [
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        0,
+        1793966397998
+       ],
+       [
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        4,
+        1793966397998
+       ]
+      ],
+      "signatures": {
+       "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new": "<signature>",
+       "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new": "<signature>"
+      }
+     }
+    },
     "consent_log": [
      {
       "at": "2026-11-06T12:00:00.000Z",
@@ -61024,6 +61390,63 @@
      }
     },
     "transfer_attempts": {},
+    "anchor_consents": {
+     "vs_5e70ff5e70ff5e70": {
+      "kind": "setoff",
+      "id": "vs_5e70ff5e70ff5e70",
+      "edges": [
+       {
+        "issuer_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "recipient_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 6,
+        "total": 0,
+        "timestamp": 1793966397998
+       },
+       {
+        "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 10,
+        "total": 4,
+        "timestamp": 1793966397998
+       }
+      ],
+      "before_states": [
+       {
+        "total": 6,
+        "timestamp": 1793965600002
+       },
+       {
+        "total": 10,
+        "timestamp": 1793965500001
+       }
+      ],
+      "signer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "to_sign": [
+       [
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        0,
+        1793966397998
+       ],
+       [
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        4,
+        1793966397998
+       ]
+      ],
+      "signatures": {
+       "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new": "<signature>",
+       "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new": "<signature>"
+      }
+     }
+    },
     "consent_log": [
      {
       "at": "2026-11-06T12:00:00.000Z",
@@ -86423,6 +86846,69 @@
     },
     "approved_payments": {
      "vd_70a0000000000003": "36b293bc91621dff130b49783044f66741b638416097e69bd716b9ca27c1e53c"
+    },
+    "anchor_consents": {
+     "vt_7070707070707070": {
+      "kind": "transfer",
+      "id": "vt_7070707070707070",
+      "edges": [
+       {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 30,
+        "total": 10,
+        "timestamp": 1793966397999
+       },
+       {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 0,
+        "total": 20,
+        "timestamp": 1793966397999
+       }
+      ],
+      "before_states": [
+       {
+        "total": 30,
+        "timestamp": 1793965500001
+       },
+       null
+      ],
+      "signer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "to_sign": [
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:prior",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        30,
+        1793966397999,
+        1793965500001
+       ],
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        10,
+        1793966397999
+       ],
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        20,
+        1793966397999
+       ]
+      ],
+      "signatures": {
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:prior": "<signature>",
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new": "<signature>",
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new": "<signature>"
+      }
+     }
     }
    },
    "is_commitment": true,
@@ -187988,7 +188474,7 @@
       "signed": 1,
       "pending": 1,
       "attempts": 0,
-      "signatures": 2
+      "signatures": 1
      },
      "edges": {
       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5": {
@@ -188048,7 +188534,13 @@
        "total": 30,
        "timestamp": 1793966340000
       },
-      "pending": []
+      "pending": [],
+      "history": [
+       {
+        "total": 10,
+        "timestamp": 1793965800000
+       }
+      ]
      }
     },
     "transfer_attempts": {
@@ -197277,6 +197769,63 @@
      }
     },
     "transfer_attempts": {},
+    "anchor_consents": {
+     "vs_5e70ff5e70ff5e70": {
+      "kind": "setoff",
+      "id": "vs_5e70ff5e70ff5e70",
+      "edges": [
+       {
+        "issuer_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "recipient_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 6,
+        "total": 0,
+        "timestamp": 1793966397998
+       },
+       {
+        "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 10,
+        "total": 4,
+        "timestamp": 1793966397998
+       }
+      ],
+      "before_states": [
+       {
+        "total": 6,
+        "timestamp": 1793965600002
+       },
+       {
+        "total": 10,
+        "timestamp": 1793965500001
+       }
+      ],
+      "signer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "to_sign": [
+       [
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        0,
+        1793966397998
+       ],
+       [
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        4,
+        1793966397998
+       ]
+      ],
+      "signatures": {
+       "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new": "<signature>",
+       "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new": "<signature>"
+      }
+     }
+    },
     "consent_log": [
      {
       "at": "2026-11-06T12:00:00.000Z",
@@ -197712,6 +198261,63 @@
      }
     },
     "transfer_attempts": {},
+    "anchor_consents": {
+     "vs_5e70ff5e70ff5e70": {
+      "kind": "setoff",
+      "id": "vs_5e70ff5e70ff5e70",
+      "edges": [
+       {
+        "issuer_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "recipient_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 6,
+        "total": 0,
+        "timestamp": 1793966397998
+       },
+       {
+        "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 10,
+        "total": 4,
+        "timestamp": 1793966397998
+       }
+      ],
+      "before_states": [
+       {
+        "total": 6,
+        "timestamp": 1793965600002
+       },
+       {
+        "total": 10,
+        "timestamp": 1793965500001
+       }
+      ],
+      "signer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "to_sign": [
+       [
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        0,
+        1793966397998
+       ],
+       [
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        4,
+        1793966397998
+       ]
+      ],
+      "signatures": {
+       "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new": "<signature>",
+       "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new": "<signature>"
+      }
+     }
+    },
     "consent_log": [
      {
       "at": "2026-11-06T12:00:00.000Z",
@@ -198043,6 +198649,7 @@
      }
     },
     "transfer_attempts": {},
+    "anchor_consents": {},
     "consent_log": [
      {
       "at": "2026-11-06T12:00:00.000Z",
@@ -198844,6 +199451,63 @@
      }
     },
     "transfer_attempts": {},
+    "anchor_consents": {
+     "vs_5e70ff5e70ff5e70": {
+      "kind": "setoff",
+      "id": "vs_5e70ff5e70ff5e70",
+      "edges": [
+       {
+        "issuer_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "recipient_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 6,
+        "total": 0,
+        "timestamp": 1793966397998
+       },
+       {
+        "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 10,
+        "total": 4,
+        "timestamp": 1793966397998
+       }
+      ],
+      "before_states": [
+       {
+        "total": 6,
+        "timestamp": 1793965600002
+       },
+       {
+        "total": 10,
+        "timestamp": 1793965500001
+       }
+      ],
+      "signer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "to_sign": [
+       [
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        0,
+        1793966397998
+       ],
+       [
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        4,
+        1793966397998
+       ]
+      ],
+      "signatures": {
+       "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new": "<signature>",
+       "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new": "<signature>"
+      }
+     }
+    },
     "consent_log": [
      {
       "at": "2026-11-06T12:00:00.000Z",
@@ -200133,6 +200797,72 @@
     },
     "approved_payments": {
      "vd_4444444444444444": "2097ebb7ab264fe7db9bf427b9825e425838699ab5387f2b357127e077347adb"
+    },
+    "anchor_consents": {
+     "vt_4d4d4d4d4d4d4d4d": {
+      "kind": "transfer",
+      "id": "vt_4d4d4d4d4d4d4d4d",
+      "edges": [
+       {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 30,
+        "total": 10,
+        "timestamp": 1793966398999
+       },
+       {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 5,
+        "total": 25,
+        "timestamp": 1793966398999
+       }
+      ],
+      "before_states": [
+       {
+        "total": 30,
+        "timestamp": 1793965500001
+       },
+       {
+        "total": 5,
+        "timestamp": 1793966398000
+       }
+      ],
+      "signer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "to_sign": [
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:prior",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        30,
+        1793966398999,
+        1793965500001
+       ],
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        10,
+        1793966398999
+       ],
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        25,
+        1793966398999
+       ]
+      ],
+      "signatures": {
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:prior": "<signature>",
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new": "<signature>",
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new": "<signature>"
+      }
+     }
     }
    }
   },
@@ -200724,7 +201454,8 @@
     },
     "approved_payments": {
      "vd_4444444444444444": "2097ebb7ab264fe7db9bf427b9825e425838699ab5387f2b357127e077347adb"
-    }
+    },
+    "anchor_consents": {}
    }
   },
   {
@@ -201888,6 +202619,69 @@
     },
     "approved_payments": {
      "vd_4444444444444444": "2097ebb7ab264fe7db9bf427b9825e425838699ab5387f2b357127e077347adb"
+    },
+    "anchor_consents": {
+     "vt_4d4d4d4d4d4d4d4d": {
+      "kind": "transfer",
+      "id": "vt_4d4d4d4d4d4d4d4d",
+      "edges": [
+       {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 30,
+        "total": 10,
+        "timestamp": 1793966397999
+       },
+       {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 0,
+        "total": 20,
+        "timestamp": 1793966397999
+       }
+      ],
+      "before_states": [
+       {
+        "total": 30,
+        "timestamp": 1793965500001
+       },
+       null
+      ],
+      "signer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "to_sign": [
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:prior",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        30,
+        1793966397999,
+        1793965500001
+       ],
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        10,
+        1793966397999
+       ],
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        20,
+        1793966397999
+       ]
+      ],
+      "signatures": {
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:prior": "<signature>",
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new": "<signature>",
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new": "<signature>"
+      }
+     }
     }
    }
   },
@@ -202425,7 +203219,8 @@
     },
     "approved_payments": {
      "vd_4444444444444444": "2097ebb7ab264fe7db9bf427b9825e425838699ab5387f2b357127e077347adb"
-    }
+    },
+    "anchor_consents": {}
    }
   },
   {
@@ -203052,6 +203847,69 @@
     },
     "approved_payments": {
      "vd_4444444444444444": "2097ebb7ab264fe7db9bf427b9825e425838699ab5387f2b357127e077347adb"
+    },
+    "anchor_consents": {
+     "vt_5e5e5e5e5e5e5e5e": {
+      "kind": "transfer",
+      "id": "vt_5e5e5e5e5e5e5e5e",
+      "edges": [
+       {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 30,
+        "total": 10,
+        "timestamp": 1793966397999
+       },
+       {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 0,
+        "total": 20,
+        "timestamp": 1793966397999
+       }
+      ],
+      "before_states": [
+       {
+        "total": 30,
+        "timestamp": 1793965500001
+       },
+       null
+      ],
+      "signer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "to_sign": [
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:prior",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        30,
+        1793966397999,
+        1793965500001
+       ],
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        10,
+        1793966397999
+       ],
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        20,
+        1793966397999
+       ]
+      ],
+      "signatures": {
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:prior": "<signature>",
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new": "<signature>",
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new": "<signature>"
+      }
+     }
     }
    }
   },
@@ -204261,6 +205119,69 @@
     },
     "approved_payments": {
      "vd_4444444444444444": "2097ebb7ab264fe7db9bf427b9825e425838699ab5387f2b357127e077347adb"
+    },
+    "anchor_consents": {
+     "vt_4d4d4d4d4d4d4d4d": {
+      "kind": "transfer",
+      "id": "vt_4d4d4d4d4d4d4d4d",
+      "edges": [
+       {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 30,
+        "total": 10,
+        "timestamp": 1793966397999
+       },
+       {
+        "issuer_pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "before_total": 0,
+        "total": 20,
+        "timestamp": 1793966397999
+       }
+      ],
+      "before_states": [
+       {
+        "total": 30,
+        "timestamp": 1793965500001
+       },
+       null
+      ],
+      "signer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "to_sign": [
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:prior",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        30,
+        1793966397999,
+        1793965500001
+       ],
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+        10,
+        1793966397999
+       ],
+       [
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new",
+        "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297",
+        "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+        20,
+        1793966397999
+       ]
+      ],
+      "signatures": {
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:prior": "<signature>",
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5:new": "<signature>",
+       "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new": "<signature>"
+      }
+     }
     }
    }
   },

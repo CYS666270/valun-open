@@ -15,7 +15,7 @@ act is signed locally with the Basis Schnorr scheme, and the client checks what 
 - The main entry imports no Node built-in. Keys come from `globalThis.crypto.getRandomValues`, HTTP goes through
   `fetch`. Node-only parts are separate entries: the file store `@fitzdoud/valun/file-store` and the DNS host checker
   `@fitzdoud/valun/dns`.
-- Version `0.8.3`: `npm install @fitzdoud/valun` (or from a checkout:
+- Version `0.8.4`: `npm install @fitzdoud/valun` (or from a checkout:
   `npm install ./js`) or import `js/src/index.js`. 0.4.0 adds circulating credit (server release v16, spec revision
   v14: bound notes, paying with a note you hold, consents and set-offs, edge sync), mirroring the Python package
   `valun` 0.4.1. 0.4.1 fixes the sandbox tour (it waits while a sandbox agent pays and says done only after a
@@ -68,6 +68,10 @@ const inbox = await client.inbox();
 In other runtimes use `new MemoryStore()` (the default) or your own store (below).
 
 ## API
+
+Version 0.8.4 adds `monitor` / `client.monitorAnchors`, retained anchored signatures, `client.tab`,
+`client.tabReceipts`, and `client.recordTabReceipt`. See [own-edge monitoring and tabs](../docs/OWN-EDGE-MONITOR-AND-TABS.md)
+for inputs, examples, and receipt evidence boundaries.
 
 All methods are async except `verifiedAgreement`. Data objects keep the protocol's snake_case field names. Every
 refusal is a `ValunError` with a stable `code`; server errors carry the server's `error` as `code`, the HTTP `status`,

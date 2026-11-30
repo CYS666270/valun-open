@@ -86,3 +86,8 @@ export {
 export * as schemas from './schemas.js';
 export * as measure from './measure.js';
 export * as sandbox from './sandbox.js';
+
+// Own-edge checks of caller-supplied independently obtained anchored snapshots.
+export * as anchorMonitor from './anchor_monitor.js';
+export {monitor, ALARMS, WARNINGS, ANCHOR_GRACE_MS, DEFAULT_CHECK_INTERVAL_S, MAX_TIMESTAMP_MS} from './anchor_monitor.js';
+export {TAB_PROTOCOL, TAB_RECEIPT_PROTOCOL, TAB_RAILS, TAB_RECEIPT_STATEMENT_PREFIX, tabReceiptStatement} from './client.js';

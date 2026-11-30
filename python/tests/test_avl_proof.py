@@ -196,6 +196,100 @@ class ProofTests(unittest.TestCase):
             with self.assertRaises(avl.AvlError):
                 avl.prove_key(tree, key(7))
 
+    def test_producer_refuses_mutated_children_and_missing_node_fields(self):
+        for child in ('left', 'right'):
+            for replacement in (None, {}, [], False, 7, b'node', object()):
+                tree = avl.insert_tree(entries([(7, 4)]))
+                setattr(tree['root'], child, replacement)
+                for query in (key(1), key(7)):
+                    with self.subTest(child=child, replacement=replacement, query=query), self.assertRaises(avl.AvlError):
+                        avl.prove_key(tree, query)
+        for location, fields in (('root', ('key', 'left', 'right', 'balance', 'label')),
+                                 ('left', ('key', 'value', 'next', 'label')),
+                                 ('right', ('key', 'value', 'next', 'label'))):
+            for field in fields:
+                tree = avl.insert_tree(entries([(7, 4)]))
+                node = tree['root'] if location == 'root' else getattr(tree['root'], location)
+                delattr(node, field)
+                with self.subTest(location=location, field=field), self.assertRaises(avl.AvlError):
+                    avl.prove_key(tree, key(7))
+
+    def test_producer_refuses_malformed_node_fields_on_path_and_siblings(self):
+        fields = {'key': (None, {}, '', b'', key(7)[:-1], bytearray(key(7))),
+                  'label': (False, {}, '', b'', b'\x00' * 31)}
+        for location in ('root', 'left', 'right'):
+            for field, values in fields.items():
+                for value in values:
+                    tree = avl.insert_tree(entries([(7, 4)]))
+                    node = tree['root'] if location == 'root' else getattr(tree['root'], location)
+                    setattr(node, field, value)
+                    with self.subTest(location=location, field=field, value=value), self.assertRaises(avl.AvlError):
+                        avl.prove_key(tree, key(7))
+        for field, values in {'key': (bytes(32), b'\xff' * 32),
+                              'balance': (None, {}, False, True, -2, 2, 0.0, '0')}.items():
+            for value in values:
+                tree = avl.insert_tree(entries([(7, 4)]))
+                setattr(tree['root'], field, value)
+                with self.subTest(field=field, value=value), self.assertRaises(avl.AvlError):
+                    avl.prove_key(tree, key(7))
+        for location in ('left', 'right'):
+            fields = {'next': (None, {}, '', b'', key(7)[:-1], bytes(32), key(7) if location == 'right' else bytes(32)),
+                      'value': (None, {}, '', False, b'\x00', b'\x00' * 9,
+                                b'\x00' * 8 if location == 'left' else b'')}
+            for field, values in fields.items():
+                for value in values:
+                    tree = avl.insert_tree(entries([(7, 4)]))
+                    setattr(getattr(tree['root'], location), field, value)
+                    with self.subTest(location=location, field=field, value=value), self.assertRaises(avl.AvlError):
+                        avl.prove_key(tree, key(7))
+
+    def test_producer_checks_descendants_behind_cached_sibling_labels(self):
+        for field, value in (('key', None), ('next', {}), ('value', None), ('label', False)):
+            tree = avl.insert_tree(entries([(number, number) for number in range(1, 16)]))
+            sibling = tree['root'].right
+            self.assertIsNotNone(sibling.label)
+            descendant = sibling
+            while not descendant.leaf:
+                descendant = descendant.left
+            setattr(descendant, field, value)
+            with self.subTest(field=field), self.assertRaises(avl.AvlError):
+                avl.prove_key(tree, key(1))
+        for location, field, value in (('root', 'label', b'\x00' * 32),
+                                       ('right', 'value', (5).to_bytes(8, 'big'))):
+            tree = avl.insert_tree(entries([(7, 4)]))
+            node = tree['root'] if location == 'root' else tree['root'].right
+            setattr(node, field, value)
+            with self.subTest(location=location, field=field), self.assertRaisesRegex(avl.AvlError, 'cached label'):
+                avl.prove_key(tree, key(1))
+
+    def test_producer_refuses_path_and_cached_sibling_cycles(self):
+        for child, query in (('left', key(1)), ('right', key(100))):
+            tree = avl.insert_tree(entries([(7, 4)]))
+            setattr(tree['root'], child, tree['root'])
+            with self.subTest(child=child), self.assertRaisesRegex(avl.AvlError, 'cycles'):
+                avl.prove_key(tree, query)
+        for link_to_root in (False, True):
+            tree = avl.insert_tree(entries([(number, number) for number in range(1, 16)]))
+            sibling = tree['root'].right
+            sibling.left = tree['root'] if link_to_root else sibling
+            with self.subTest(link_to_root=link_to_root), self.assertRaisesRegex(avl.AvlError, 'cycles'):
+                avl.prove_key(tree, key(1))
+
+    def test_producer_path_depth_boundary_including_sibling_subtrees(self):
+        # A synthetic spine reaches the byte-sized depth limit without allocating an enormous balanced tree.
+        root = avl._Leaf(bytes(32), b'', key(8))
+        sibling = avl._Leaf(key(8), (4).to_bytes(8, 'big'), b'\xff' * 32)
+        for _ in range(255):
+            root = avl._Internal(key(8), root, sibling, 0)
+        proof = avl.prove_key({'root': root}, key(7))
+        self.assertEqual(len(proof['steps']), 255)
+        self.valid(proof, fold_unchecked(proof), key(7).hex())
+        self.assertIsNone(root.label, 'proof validation must not fill or change cached labels')
+        root = avl._Internal(key(8), root, sibling, 0)
+        for query in (key(7), key(8)):
+            with self.subTest(query=query), self.assertRaisesRegex(avl.AvlError, '255'):
+                avl.prove_key({'root': root}, query)
+
     def test_malformed_top_level_fields_and_expected_commitments_never_raise(self):
         tree = avl.insert_tree(entries([(7, 4), (12, 0), (19, 25)]))
         proof = avl.prove_key(tree, key(12))

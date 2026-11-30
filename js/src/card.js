@@ -6,9 +6,12 @@ import {canonical, sha256Hex} from './protocol.js';
 
 const HEX64 = /^[0-9a-f]{64}(?![\s\S])/, DIGEST = /^[0-9a-f]{66}(?![\s\S])/, PUBLIC_KEY = /^0[23][0-9a-f]{64}(?![\s\S])/;
 const LIMITS = Object.freeze(['that unlisted edges are absent', 'redemptions or outstanding balances', 'mandate authenticity', 'solvency']);
+const COMMITMENT_PROTOCOL = 'valun-card-commitment/1';
+const COMMITMENT_COVERS = ['mandate', 'room', 'backing'];
 const plain = value => value !== null && typeof value === 'object'
   && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
 const text = (value, re) => typeof value === 'string' && re.test(value);
+const hasFields = (value, fields) => plain(value) && fields.every(field => Object.hasOwn(value, field));
 
 function asDigest(value) {
   if (text(value, DIGEST)) return value;
@@ -17,18 +20,51 @@ function asDigest(value) {
   return null;
 }
 
-/** Verify a card hash and the included AVL witnesses. Does not perform network or chain I/O. Never throws. */
+// This commitment binds the displayed state to its hash; it does not authenticate that state or anchor it on chain.
+function verifyCommitment(card, cardHash) {
+  try {
+    const commitment = card.card_commitment;
+    if (!hasFields(commitment, ['protocol', 'state_hash', 'covers', 'card_hash', 'room', 'backing'])
+        || commitment.protocol !== COMMITMENT_PROTOCOL || !text(commitment.state_hash, HEX64)
+        || commitment.card_hash !== cardHash || !Array.isArray(commitment.covers)
+        || canonical(commitment.covers) !== canonical(COMMITMENT_COVERS) || typeof card.unit !== 'string'
+        || !hasFields(card.room, ['outstanding', 'room_left'])
+        || !hasFields(card.backing, ['active', 'total_cap', 'remaining', 'public'])
+        || !Array.isArray(card.backing.public)) return false;
+    const room = {outstanding: card.room.outstanding, room_left: card.room.room_left};
+    const publicGuarantees = [];
+    for (const guarantee of card.backing.public) {
+      if (!hasFields(guarantee, ['guarantee_id', 'backer', 'cap', 'remaining', 'expires_at'])
+          || !hasFields(guarantee.backer, ['id'])) return false;
+      publicGuarantees.push({guarantee_id: guarantee.guarantee_id, backer_id: guarantee.backer.id,
+        cap: guarantee.cap, remaining: guarantee.remaining, expires_at: guarantee.expires_at});
+    }
+    const backing = {active: card.backing.active, total_cap: card.backing.total_cap, remaining: card.backing.remaining,
+      public_guarantees: publicGuarantees};
+    if (canonical(commitment.room) !== canonical(room) || canonical(commitment.backing) !== canonical(backing)) return false;
+    const state = {protocol: COMMITMENT_PROTOCOL, card: 1, network: card.network, unit: card.unit,
+      agent_id: card.agent.id, card_hash: cardHash, mandate: card.mandate,
+      room: commitment.room, backing: commitment.backing};
+    return sha256Hex(canonical(state)) === commitment.state_hash;
+  } catch {
+    return false;
+  }
+}
+
+/** Verify a card hash, optional state commitment and included AVL witnesses. No network or chain I/O. Never throws. */
 export function verifyCardPacket(card, options = {}) {
   const coverage = () => ({edge_coverage: 'server_supplied_only', does_not_prove: [...LIMITS]});
   const fail = (code, reason) => ({valid: false, code, reason, ...coverage()});
   try {
     if (!plain(options)) return fail('invalid_card', 'verification options must be a plain object');
     const {expectedDigest = null, expectedTrackerNft = null} = options;
-    if (!plain(card) || !plain(card.agent) || !plain(card.mandate) || !Number.isSafeInteger(card.card)
+    if (!plain(card) || !plain(card.agent) || !plain(card.mandate) || card.card !== 1
         || typeof card.network !== 'string' || typeof card.agent.id !== 'string') {
       return fail('invalid_card', 'card must include its version, network, agent, mandate and lowercase card_hash');
     }
     const cardHash = sha256Hex(canonical({card: card.card, network: card.network, agent: card.agent.id, mandate: card.mandate}));
+    const commitmentVerified = Object.hasOwn(card, 'card_commitment');
+    if (commitmentVerified && !verifyCommitment(card, cardHash)) return fail('card_commitment_mismatch', 'card_commitment_mismatch');
     if (cardHash !== card.card_hash) return fail('card_hash_mismatch', 'card_hash does not match the card mandate');
     const anchor = card.anchor_proof;
     if (!plain(anchor) || anchor.protocol !== 'valun-card-proof/1' || anchor.construction !== 'basis-avl/1'
@@ -50,7 +86,8 @@ export function verifyCardPacket(card, options = {}) {
       const edge = anchor.edges[index];
       if (!plain(edge) || !text(edge.debt_key, HEX64) || seen.has(edge.debt_key)) return fail('invalid_edge', `edge ${index} has an invalid or duplicate debt key`);
       seen.add(edge.debt_key);
-      if (!agentKeys.has(edge.issuer_pubkey) && !agentKeys.has(edge.recipient_pubkey)) return fail('invalid_edge', `edge ${index} does not involve an agent public key`);
+      const direction = agentKeys.has(edge.issuer_pubkey) ? 'owes' : agentKeys.has(edge.recipient_pubkey) ? 'holds' : null;
+      if (direction === null || edge.direction !== direction) return fail('edge_direction_invalid', 'edge_direction_invalid');
       let key;
       try { key = bytesToHex(debtKey(edge.issuer_pubkey, edge.recipient_pubkey, anchor.denomination)); }
       catch { return fail('invalid_edge', `edge ${index} has invalid public keys or denomination`); }
@@ -60,7 +97,8 @@ export function verifyCardPacket(card, options = {}) {
       if ((result.found ? result.total : null) !== edge.recorded_total) return fail('recorded_total_mismatch', `edge ${index} recorded_total does not match its AVL proof`);
       edges.push({debt_key: edge.debt_key, ...result});
     }
-    return {valid: true, card_hash: cardHash, tracker_nft_id: anchor.tracker_nft_id, digest: anchor.tree_digest,
+    return {valid: true, card_hash: cardHash, commitment_verified: commitmentVerified,
+      tracker_nft_id: anchor.tracker_nft_id, digest: anchor.tree_digest,
       edge_count: edges.length, edges, ...coverage()};
   } catch {
     return fail('invalid_card', 'malformed card proof packet');
