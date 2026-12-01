@@ -17,6 +17,13 @@
 //   tag      = HMAC-SHA256(mac_key, aad || uint32_be(len(ciphertext)) || ciphertext)   encrypt-then-MAC
 // decrypt() checks the header against what the caller expects, then the tag in constant time (an XOR accumulator), and
 // only then decrypts. Browser-safe: no Node built-in (the nonce comes from globalThis.crypto via random.js).
+//
+// Membership, not direction: static-static ECDH gives both parties the same encryption and MAC keys, so a valid tag shows
+// that one of the pair {sender, recipient} made the envelope (confidentiality and integrity against any third party, the
+// coordinating server included), never which of the two. Either party can write the other's key as sender_pubkey, so
+// the header's sender (and decrypt's expectedSender) is a routing assertion, not proof of origin: directional
+// non-repudiation between the two comes only from the outer signed message that carries the envelope (the payer's and
+// payee's signatures over terms_hash, the payee's signed delivery over deliverable_sha256).
 
 import {ecdh, publicKey, validatePublicKey} from './basis.js';
 import {bytesToHex, equalBytes, hexToBytes, utf8} from './bytes.js';
@@ -307,11 +314,18 @@ export function encrypt(plaintext, secret, recipientPubkey, network, fieldKind, 
 
 /**
  * The text of a valun-private/1 envelope, opened with the key of `secret` (Python decrypt). The caller says what it
- * expects: the network, the field kind, the other party's key (peerPubkey) and, optionally, which of the two sent it
- * (options.expectedSender: the caller's key or the peer's). The header must name exactly these; the tag is then checked
- * in constant time before anything is decrypted. Throws PrivateEnvelopeError (bad_arguments, no_key, bad_key,
- * bad_envelope, wrong_network, wrong_field_kind, not_a_party, wrong_peer, wrong_sender, bad_tag, bad_plaintext, in that
- * order).
+ * expects: the network, the field kind, the other party's key (peerPubkey) and, optionally, which of the two the header
+ * names as sender (options.expectedSender: the caller's key or the peer's). The header must name exactly these; the tag
+ * is then checked in constant time before anything is decrypted. Throws PrivateEnvelopeError (bad_arguments, no_key,
+ * bad_key, bad_envelope, wrong_network, wrong_field_kind, not_a_party, wrong_peer, wrong_sender, bad_tag, bad_plaintext,
+ * in that order).
+ *
+ * What a successful decrypt proves: the envelope was made by one of the two parties, {sender, recipient}, and nobody else
+ * changed it (confidentiality and integrity against any third party, the server included). It does not prove which of
+ * the two made it: static-static ECDH gives both the same MAC key, so either can write either key as the header's
+ * sender, and expectedSender checks that header assertion only (the caller itself could have written it). Directional
+ * non-repudiation between the two endpoints comes from the outer signed message that carries the envelope (terms both
+ * signed; the payee's signed delivery statement over deliverable_sha256), never from this symmetric HMAC tag alone.
  */
 export function decrypt(envelope, secret, network, fieldKind, peerPubkey, {expectedSender = null} = {}) {
   checkNetwork(network);
@@ -385,7 +399,12 @@ export function termsArePrivate(terms) {
  * private field its text (null where it could not be opened): description, deliverable_spec (the agreed deliverable),
  * deliverable (the delivery)}, with errors {field: {code, message}} for those not opened. The parties are the payer and
  * payee keys the current terms name (both signed them): myPubkey must be one, the envelope must be between the two, and
- * a delivery must have been sent by the payee. The terms and the delivery are never changed.
+ * a delivery's header must name the payee as its sender. That is a check of the header, not proof that the payee wrote
+ * the text: the tag authenticates membership in the {payer, payee} pair (nobody else, the server included, can make or
+ * change the envelope), but both parties hold the same MAC key, so the payer could write an envelope naming the payee
+ * as sender. That the payee delivered this envelope is shown by the payee's signed delivery statement over
+ * deliverable_sha256 (the hash of the envelope exactly as delivered), which this function does not verify. The terms
+ * and the delivery are never changed.
  */
 export function decryptDealFields(deal, secret, myPubkey, network) {
   const found = privateTexts(deal);
@@ -399,6 +418,8 @@ export function decryptDealFields(deal, secret, myPubkey, network) {
         throw refuse('not_a_party', "this agent's key is not a party key of these terms");
       }
       const peer = myPubkey === keys.payer ? keys.payee : keys.payer;
+      // The header of a delivery must name the payee. A header check only: either party can name either key as sender
+      // (static-static ECDH), so the payee's signed delivery, not this, proves who delivered it.
       out[kind] = decrypt(envelope, secret, network, kind, peer, {expectedSender: kind === 'deliverable' ? keys.payee : null});
     } catch (e) {
       if (!(e instanceof PrivateEnvelopeError)) throw e;

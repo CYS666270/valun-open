@@ -21,6 +21,8 @@ export class FileStore implements ValunStore {
   state: ClientState;
   secret(): string | null;
   token(): string | null;
+  /** The state is kept in the private file with the key: Client.enroll keeps a key there before its answer (fix inbox #131). */
+  readonly privateState: true;
   save(): void;
   saveCredentials(secretHex: string, token: string): void;
   /**

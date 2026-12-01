@@ -13,7 +13,7 @@ except ImportError:  # pragma: no cover
     ClientSession = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_mcp_server import CARD_TOOLS, FAKE, GUARANTEE_TOOLS, MANDATE_TOOLS, ONE_CALL_TOOLS, ORIGINAL_ORDER, SRC  # noqa: E402
+from test_mcp_server import CARD_TOOLS, FAKE, FORUM_TOOLS, GUARANTEE_TOOLS, MANDATE_TOOLS, ONE_CALL_TOOLS, ORIGINAL_ORDER, SRC  # noqa: E402
 
 # Every argument valun_propose's schema requires: valun 0.7.1 refuses an incomplete commitment by name before it asks the
 # owner anything (fix inbox #58), so an approval flow needs a complete one.
@@ -45,8 +45,9 @@ class OfficialSdk(unittest.TestCase):
     def test_handshake_tools_and_approved_commitment(self):
         init, tools, status, propose, asked = self.run_session(approve=True)
         self.assertEqual(init.server_info.name, 'valun')
-        self.assertEqual(len(tools), 17)                 # 0.7.0: valun_check_payer; then the one-call reads
-        self.assertEqual([t.name for t in tools], ORIGINAL_ORDER + GUARANTEE_TOOLS + CARD_TOOLS + ONE_CALL_TOOLS + MANDATE_TOOLS)
+        self.assertEqual(len(tools), 24)                 # 0.7.0: valun_check_payer; then the one-call reads; 0.8.18: .forum
+        self.assertEqual([t.name for t in tools], ORIGINAL_ORDER + GUARANTEE_TOOLS + CARD_TOOLS + ONE_CALL_TOOLS + MANDATE_TOOLS
+                         + FORUM_TOOLS)
         self.assertTrue(all(isinstance(t.title, str) and t.title.startswith('Valun: ') for t in tools))
         ann = {t.name: t.annotations for t in tools}
         self.assertTrue(ann['valun_deal'].read_only_hint)
@@ -95,7 +96,7 @@ class OfficialSdk20260728(unittest.TestCase):
 
     def test_modern_approved(self):
         tools, status, propose, version, asked = self.run_modern(approve=True)
-        self.assertEqual(len(tools), 17)                 # 0.7.0: valun_check_payer; then the one-call reads
+        self.assertEqual(len(tools), 24)                 # 0.7.0: valun_check_payer; then the one-call reads; 0.8.18: .forum
         self.assertTrue(all(isinstance(t.title, str) and t.title.startswith('Valun: ') for t in tools))
         self.assertFalse(status.is_error)
         self.assertEqual(len(asked), 1)

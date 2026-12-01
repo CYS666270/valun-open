@@ -88,6 +88,10 @@ export class FileStore {
   secret() { return this.#secret; }
   token() { return this.#token; }
 
+  /** The state is kept in the same private file as the key (0600; on Windows, in the user's own folder), so a Client may
+   *  keep a key there before its enrollment is confirmed (Client.enroll, fix inbox #131): a lost answer loses no key. */
+  get privateState() { return true; }
+
   saveCredentials(secretHex, token) {
     this.#secret = secretHex;
     this.#token = token;

@@ -33,6 +33,8 @@ function packet({committed = true} = {}) {
         public_guarantees: [{guarantee_id: 'vg_0123456789abcdef', backer_id: 'vp_b0b0b0b0b0b0',
           cap: 10, remaining: 3, expires_at: '2026-12-31T00:00:00.000Z'}]}};
     card.card_commitment.state_hash = hashState(card);
+    // As the server's budgetCardProof: the anchor proof names the committed state it was served with.
+    card.anchor_proof.card_state_hash = card.card_commitment.state_hash;
   }
   return card;
 }
@@ -228,4 +230,20 @@ test('malformed source and commitment projections are rejected without throwing'
   }
   const cycle = packet(); cycle.card_commitment.room.outstanding = cycle.card_commitment;
   rejects(cycle, 'card_commitment_mismatch', 'cyclic commitment');
+});
+
+test('anchor_proof.card_state_hash must name the committed state the proofs were served with', () => {
+  assert.equal(verifyCardPacket(packet()).valid, true);
+  for (const value of [undefined, null, '00'.repeat(32), 1, 'upper']) {
+    const card = packet();
+    if (value === undefined) delete card.anchor_proof.card_state_hash;
+    else card.anchor_proof.card_state_hash = value === 'upper' ? card.anchor_proof.card_state_hash.toUpperCase() : value;
+    rejects(card, 'card_state_hash_mismatch', String(value));
+  }
+  // A proof that names a committed state beside a card that shows none was copied, or its commitment stripped.
+  const stripped = packet();
+  delete stripped.card_commitment;
+  rejects(stripped, 'card_state_hash_mismatch', 'stripped commitment');
+  // The legacy packet (no commitment, no card_state_hash) still verifies, without a state commitment.
+  assert.equal(verifyCardPacket(packet({committed: false})).commitment_verified, false);
 });

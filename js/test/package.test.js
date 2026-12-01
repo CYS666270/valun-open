@@ -12,7 +12,7 @@ const pkg = JSON.parse(read('package.json'));
 
 test('package.json: name, version, ESM, MIT, node >= 18, no dependencies of any kind', () => {
   assert.equal(pkg.name, '@fitzdoud/valun');
-  assert.equal(pkg.version, '0.8.17');
+  assert.equal(pkg.version, '0.8.18');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.license, 'MIT');
   assert.equal(pkg.engines.node, '>=18');
@@ -57,6 +57,11 @@ test('every runtime export is declared in the TypeScript types', () => {
   assert.ok(dts.includes('export namespace novation {'), 'index.d.ts declares the novation namespace');
   for (const name of Object.keys(api.novation)) {
     assert.match(nv, new RegExp(`(?:function|const|class) ${name}\\b`), `index.d.ts declares novation.${name}`);
+  }
+  assert.ok(dts.includes('export namespace forum {'), 'index.d.ts declares the forum namespace');
+  const fo = dts.slice(dts.indexOf('export namespace forum {'));
+  for (const name of Object.keys(api.forum)) {
+    assert.match(fo, new RegExp(`(?:function|const|class) ${name}\\b`), `index.d.ts declares forum.${name}`);
   }
   const fsDts = read('src/file-store.d.ts');
   for (const name of Object.keys(fileStore)) assert.match(fsDts, new RegExp(`export class ${name}\\b`));

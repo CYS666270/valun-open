@@ -25,8 +25,10 @@ BOX, NEW_BOX, TX = 'b5' * 32, 'b6' * 32, 'e7' * 32
 ME = 'vp_a1a1a1a1a1a1'
 A, OLD, B, C = '02' + '11' * 32, '03' + '22' * 32, '02' + '33' * 32, '03' + '44' * 32
 HEIGHT = 645189
+KEY_OWNERSHIP = ('that agent_pubkeys a verified signed mandate does not name (unproved_agent_pubkeys: earlier or '
+                 'unrelated keys) belong to this agent')
 DOES_NOT_PROVE = ['that unlisted edges are absent', 'redemptions or outstanding balances',
-                  'mandate authenticity', 'solvency']
+                  'mandate authenticity', KEY_OWNERSHIP, 'solvency']
 EXPLORER_LAG_HINT = ('if the public explorer lags /pilot/v1/chain, re-run with --node <ergo-node-url> '
                      'to read from an indexed Ergo node')
 
@@ -98,6 +100,8 @@ def committed_packet():
         ]},
     }
     card['card_commitment']['state_hash'] = hashed_commitment(card)
+    # As the server's budgetCardProof: the anchor proof names the committed state it was served with.
+    card['anchor_proof']['card_state_hash'] = card['card_commitment']['state_hash']
     return card
 
 
@@ -199,13 +203,51 @@ class PacketVerification(unittest.TestCase):
         self.assertEqual(result['does_not_prove'], DOES_NOT_PROVE)
         self.assertIs(result['commitment_verified'], False)
 
-    def test_card_version_is_exactly_integer_one(self):
-        for version in (0, 2, -1, True, False, 1.0, '1', None):
+    def test_card_version_is_exactly_the_number_one(self):
+        for version in (0, 2, -1, True, False, 1.5, '1', None):
             card = packet()
             card['card'] = version
             card['card_hash'] = hashed_card(card)
             with self.subTest(version=version, type=type(version).__name__):
                 self.assert_invalid(card)
+        # JSON 1.0 is the number 1 to JSON.parse, so to the server and the JavaScript client: the same card, the same hash
+        # (fuzz case 1484). Refusing it here alone would make one card valid in one client and invalid in the other.
+        card = packet()
+        card['card'] = 1.0
+        self.assertIs(card_verify.verify_card_packet(card)['valid'], True)
+
+    def test_card_state_hash_binds_the_proof_to_the_committed_state(self):
+        card = committed_packet()
+        self.assertIs(card_verify.verify_card_packet(card)['valid'], True)
+        for value in (None, '00' * 32, card['anchor_proof']['card_state_hash'].upper(), 1, 'missing'):
+            card = committed_packet()
+            if value == 'missing':
+                del card['anchor_proof']['card_state_hash']
+            else:
+                card['anchor_proof']['card_state_hash'] = value
+            with self.subTest(card_state_hash=value):
+                result = self.assert_invalid(card)
+                self.assertEqual((result['code'], result['reason']),
+                                 ('card_state_hash_mismatch', 'card_state_hash_mismatch'))
+        # A proof that names a committed state beside a card that shows none was copied, or its commitment stripped.
+        card = committed_packet()
+        del card['card_commitment']
+        result = self.assert_invalid(card)
+        self.assertEqual(result['code'], 'card_state_hash_mismatch')
+
+    def test_without_a_signed_mandate_no_agent_key_is_bound(self):
+        result = card_verify.verify_card_packet(packet())
+        self.assertIs(result['valid'], True, result)
+        self.assertEqual((result['mandate_verified'], result['mandate_in_force'], result['mandate_agent_pubkey']),
+                         (False, False, None))
+        self.assertEqual(result['unproved_agent_pubkeys'], [A, OLD])
+        self.assertEqual([(e['direction'], e['key_bound']) for e in result['edges']],
+                         [('owes', False), ('holds', False), ('owes', False), ('owes', False)])
+        self.assertIn(KEY_OWNERSHIP, result['does_not_prove'])
+        strict = card_verify.verify_card_packet(packet(), strict_identity=True)
+        self.assertEqual((strict['valid'], strict['code']), (False, 'unbound_agent_pubkeys'))
+        for flag in (1, 'yes', 0):
+            self.assertEqual(card_verify.verify_card_packet(packet(), strict_identity=flag)['code'], 'invalid_card')
 
     def test_edge_direction_must_match_the_agent_keys(self):
         for index in range(len(packet()['anchor_proof']['edges'])):

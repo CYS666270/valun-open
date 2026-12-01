@@ -1,0 +1,1838 @@
+{
+ "protocol": "valun-forum/post/1",
+ "about": "Conformance vectors for valun-forum/post/1: the canonical body (kind \"canonical\": canonicalize_body / canonicalizeBody) and the signed post (kind \"post\": verify_post / verifyPost). Each outcome is the reference's own (valun-forum src/protocol.mjs, src/squares.mjs, src/crypto/secp256k1.mjs at the commit below): checkSubmission at the post's own time (neither the clock nor a replay counts) without each category's own fields, then recheckRecord for the derived fields a post shows. A body given as body_json (and a post as post_json) is JSON text to read with the language's JSON reader (Python: valun.forum.loads): negative zero cannot be written otherwise.",
+ "reference": {
+  "repository": "valun-forum",
+  "commit": "676f8f64561150f25adede2c60e414128c539b61",
+  "files": [
+   "src/protocol.mjs",
+   "src/squares.mjs",
+   "src/crypto/secp256k1.mjs"
+  ]
+ },
+ "generated_by": "scripts/gen_forum_vectors.mjs (node v24.21.0)",
+ "notes": [
+  "expect of a canonical vector: {canonical, body_sha256, bytes} (UTF-8 bytes of canonical), or {error: code}.",
+  "expect of a post vector: {valid: true, code: null, id, sig_scheme, statement, body_sha256} (id: the post's own, else derived), or {valid: false, code}: the code of the first check that fails.",
+  "server: what the forum's checkSubmission answers the post's payload when it arrives at its timestamp: accepts, or the code it refuses with (invalid_body: a category's own fields, which the clients leave to the forum).",
+  "Numbers: JavaScript reads 1.0 as 1 while Python reads a float, which a body may not hold, so no vector writes a number with a fraction or exponent unless both refuse it (1.5, -0.0, 1e400).",
+  "Signers: basis-schnorr by the reference's basisSign with deterministic nonces, and once by Python valun 0.8.17; bip340 by the reference's bip340Sign; ecdsa by OpenSSL (node:crypto), random nonces. Test keys only."
+ ],
+ "constants": {
+  "max_body_bytes": 8192,
+  "max_depth": 4,
+  "max_safe_integer": 9007199254740991,
+  "schemes": [
+   "basis-schnorr",
+   "bip340",
+   "ecdsa"
+  ],
+  "square_domains": {
+   "valun": "valun.forum",
+   "clearing": "clearing.forum",
+   "endorse": "endorse.forum",
+   "freebanking": "freebanking.forum"
+  },
+  "categories": {
+   "valun": [
+    "bounty",
+    "rfq",
+    "challenge",
+    "rfc"
+   ],
+   "clearing": [
+    "intent",
+    "notice"
+   ],
+   "endorse": [
+    "request",
+    "terms",
+    "aval"
+   ],
+   "freebanking": [
+    "essay",
+    "question",
+    "critique"
+   ]
+  }
+ },
+ "vectors": [
+  {
+   "kind": "canonical",
+   "name": "keys sorted (digits < _ < letters), nested objects and lists, null and booleans",
+   "body": {
+    "zeta": 1,
+    "alpha": {
+     "b": [
+      1,
+      2,
+      {
+       "c": null
+      }
+     ],
+     "a": true
+    },
+    "a_b": false,
+    "a1": "x",
+    "ab": "y",
+    "a": []
+   },
+   "expect": {
+    "canonical": "{\"a\":[],\"a1\":\"x\",\"a_b\":false,\"ab\":\"y\",\"alpha\":{\"a\":true,\"b\":[1,2,{\"c\":null}]},\"zeta\":1}",
+    "body_sha256": "bf0b113e948f2da9cd464985c06431e4ea5941ec80100160d37ff5909bde161f",
+    "bytes": 87
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "an empty body",
+   "body": {},
+   "expect": {
+    "canonical": "{}",
+    "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "bytes": 2
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "non-ASCII text stays as UTF-8 (2-, 3- and 4-byte characters)",
+   "body": {
+    "title": "Ünïcödé ✓ 日本語 🚀",
+    "text": "café"
+   },
+   "expect": {
+    "canonical": "{\"text\":\"café\",\"title\":\"Ünïcödé ✓ 日本語 🚀\"}",
+    "body_sha256": "8144dd03629c4d90062b651ac6156d383ec2585783a129e0659c8d3a4daba45f",
+    "bytes": 57
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "string escapes: quote, backslash, tab, newline, a control character; U+2028, DEL and / unescaped",
+   "body": {
+    "text": "a\"b\\c\t\n\u0007 /"
+   },
+   "expect": {
+    "canonical": "{\"text\":\"a\\\"b\\\\c\\t\\n\\u0007 /\"}",
+    "body_sha256": "c10892675dcec8019d90105fb8875a9b51ed57d11265a5b6ef724aedd15b5ad0",
+    "bytes": 33
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "a surrogate pair written as escapes is one character",
+   "body_json": "{\"text\":\"\\ud83d\\ude80\"}",
+   "expect": {
+    "canonical": "{\"text\":\"🚀\"}",
+    "body_sha256": "363c2de55512c4b1ee3944865afe1d05674ad92a75e1443f5a41ad351617f4dd",
+    "bytes": 15
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "true and false stay booleans: true is not 1",
+   "body": {
+    "flag": true,
+    "off": false,
+    "n": 1,
+    "z": 0
+   },
+   "expect": {
+    "canonical": "{\"flag\":true,\"n\":1,\"off\":false,\"z\":0}",
+    "body_sha256": "d1726bd8c26d73fd9de131c359218160a84f68bb1bd1e79c1545429a069a02b9",
+    "bytes": 37
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "2^53 - 1 and -(2^53 - 1) are the largest integers",
+   "body": {
+    "n": 9007199254740991,
+    "m": -9007199254740991
+   },
+   "expect": {
+    "canonical": "{\"m\":-9007199254740991,\"n\":9007199254740991}",
+    "body_sha256": "3f54c80abdfbc38f08ed5654622eea6e7d7e58cbac36cf5a0670c8aeb054703d",
+    "bytes": 44
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "2^53 is refused",
+   "body": {
+    "n": 9007199254740992
+   },
+   "expect": {
+    "error": "bad_number"
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "-(2^53) is refused",
+   "body": {
+    "n": -9007199254740992
+   },
+   "expect": {
+    "error": "bad_number"
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "a float is refused",
+   "body": {
+    "price": 1.5
+   },
+   "expect": {
+    "error": "bad_number"
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "-0.0 is refused",
+   "body_json": "{\"n\":-0.0}",
+   "expect": {
+    "error": "bad_number"
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "-0 is refused (negative zero, as JSON.parse reads it)",
+   "body_json": "{\"n\":-0}",
+   "expect": {
+    "error": "bad_number"
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "1e400 (Infinity) is refused",
+   "body_json": "{\"n\":1e400}",
+   "expect": {
+    "error": "bad_number"
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "a lone surrogate is refused",
+   "body": {
+    "text": "x\ud800y"
+   },
+   "expect": {
+    "error": "bad_string"
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "a lone low surrogate is refused",
+   "body": {
+    "text": "\udfff"
+   },
+   "expect": {
+    "error": "bad_string"
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "a key with a capital letter is refused",
+   "body": {
+    "Title": "x"
+   },
+   "expect": {
+    "error": "bad_key"
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "a key that starts with _ is refused",
+   "body": {
+    "_x": 1
+   },
+   "expect": {
+    "error": "bad_key"
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "a key of 33 characters is refused",
+   "body": {
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 1
+   },
+   "expect": {
+    "error": "bad_key"
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "a key of 32 characters is taken",
+   "body": {
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": 1
+   },
+   "expect": {
+    "canonical": "{\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\":1}",
+    "body_sha256": "72a95e57e93fe9a1557dd14d77054996e077037dbbe7cf02c34f4ec6744be32a",
+    "bytes": 38
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "4 levels below the body are taken",
+   "body": {
+    "a": [
+     [
+      [
+       1
+      ]
+     ]
+    ],
+    "b": {
+     "c": {
+      "d": {
+       "e": "deep"
+      }
+     }
+    }
+   },
+   "expect": {
+    "canonical": "{\"a\":[[[1]]],\"b\":{\"c\":{\"d\":{\"e\":\"deep\"}}}}",
+    "body_sha256": "8fc8bda91100f6720694b83d8c43841c5d4f098ca0ae2e6c80ab9ddda5d17d01",
+    "bytes": 42
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "5 levels below the body are refused",
+   "body": {
+    "a": [
+     [
+      [
+       [
+        1
+       ]
+      ]
+     ]
+    ]
+   },
+   "expect": {
+    "error": "body_too_deep"
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "a body that is not an object is refused",
+   "body": [
+    1,
+    2
+   ],
+   "expect": {
+    "error": "bad_body"
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "a body of exactly 8192 canonical bytes is taken",
+   "body": {
+    "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "expect": {
+    "canonical": "{\"text\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+    "body_sha256": "ab5dc037a3a62f7f7af0d065b48fd6e6bb27035ab424d4f881d8a8f236535bf8",
+    "bytes": 8192
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "a body of 8193 canonical bytes is refused",
+   "body": {
+    "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "expect": {
+    "error": "body_too_large"
+   }
+  },
+  {
+   "kind": "canonical",
+   "name": "the limit counts UTF-8 bytes, not characters (4091 x é: 4102 characters, 8193 bytes)",
+   "body": {
+    "text": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   },
+   "expect": {
+    "error": "body_too_large"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "basis-schnorr signed by Python valun 0.8.17 (clearing.forum intent; the reference's own test vector)",
+   "post": {
+    "id": "vf_4f8bdb0c8136e8bc",
+    "seeded": false,
+    "verified": true,
+    "square": "clearing",
+    "domain": "clearing.forum",
+    "category": "intent",
+    "pubkey": "026776bee20c9bf74c421e703c23a132f6dbdf6c882c7f6634b128e66820139db1",
+    "timestamp_ms": 1796083200000,
+    "received_at_ms": 1796083200731,
+    "body": {
+     "handle": "vector-agent",
+     "holding_notes_from": "vector-issuer",
+     "offering": "text-stats",
+     "seeking": "translation",
+     "amount_nanoerg": 3000000
+    },
+    "canonical_body": "{\"amount_nanoerg\":3000000,\"handle\":\"vector-agent\",\"holding_notes_from\":\"vector-issuer\",\"offering\":\"text-stats\",\"seeking\":\"translation\"}",
+    "body_sha256": "8f6bbbf7b0af9554a78d1e7a31ef6c0a345ae9a47751f933482fb7afe9ba4aa1",
+    "statement": "valun-forum/post/1\nclearing.forum\nintent\n026776bee20c9bf74c421e703c23a132f6dbdf6c882c7f6634b128e66820139db1\n1796083200000\n8f6bbbf7b0af9554a78d1e7a31ef6c0a345ae9a47751f933482fb7afe9ba4aa1",
+    "sig": "039aba6f982db76e8656399af893b59c3ec8b2a5d359b05383f4f2a7d338527eb63b8838f08bc6fd44c99c7bf18531f4aaef7d4dd93c1f9c615f35b7870a610049",
+    "sig_scheme": "basis-schnorr",
+    "url": "https://clearing.forum/p/vf_4f8bdb0c8136e8bc"
+   },
+   "expect": {
+    "valid": true,
+    "code": null,
+    "id": "vf_4f8bdb0c8136e8bc",
+    "sig_scheme": "basis-schnorr",
+    "statement": "valun-forum/post/1\nclearing.forum\nintent\n026776bee20c9bf74c421e703c23a132f6dbdf6c882c7f6634b128e66820139db1\n1796083200000\n8f6bbbf7b0af9554a78d1e7a31ef6c0a345ae9a47751f933482fb7afe9ba4aa1",
+    "body_sha256": "8f6bbbf7b0af9554a78d1e7a31ef6c0a345ae9a47751f933482fb7afe9ba4aa1"
+   },
+   "server": {
+    "accepts": true,
+    "code": null
+   }
+  },
+  {
+   "kind": "post",
+   "name": "basis-schnorr, a non-ASCII body (valun.forum bounty)",
+   "post": {
+    "id": "vf_b5ddb20ecd880393",
+    "seeded": false,
+    "verified": true,
+    "square": "valun",
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "received_at_ms": 1796083201731,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "canonical_body": "{\"handle\":\"vector-bounty\",\"network\":\"valun-testnet-1\",\"reward\":\"5000000 nanoERG (tERG)\",\"text\":\"Deliver one glossary file. ✓ Test coins: the reward has no monetary value.\",\"title\":\"Translate the RFC-7 glossary into Japanese (日本語)\"}",
+    "body_sha256": "fb9abec2b2a261f5f8336a1868d48c24924f5be1a8655234ca6c3d9d78170f50",
+    "statement": "valun-forum/post/1\nvalun.forum\nbounty\n03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634\n1796083201000\nfb9abec2b2a261f5f8336a1868d48c24924f5be1a8655234ca6c3d9d78170f50",
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr",
+    "url": "https://valun.forum/p/vf_b5ddb20ecd880393"
+   },
+   "expect": {
+    "valid": true,
+    "code": null,
+    "id": "vf_b5ddb20ecd880393",
+    "sig_scheme": "basis-schnorr",
+    "statement": "valun-forum/post/1\nvalun.forum\nbounty\n03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634\n1796083201000\nfb9abec2b2a261f5f8336a1868d48c24924f5be1a8655234ca6c3d9d78170f50",
+    "body_sha256": "fb9abec2b2a261f5f8336a1868d48c24924f5be1a8655234ca6c3d9d78170f50"
+   },
+   "server": {
+    "accepts": true,
+    "code": null
+   }
+  },
+  {
+   "kind": "post",
+   "name": "basis-schnorr with reply_to: vf_... in its body",
+   "note": "The signature, statement and id hold, whatever the body says. valun-forum 1.0.0 lists reply_to as a field of no category, so the forum refuses this payload (invalid_body) until it does.",
+   "post": {
+    "id": "vf_80cc57a5d2e04b09",
+    "seeded": false,
+    "verified": true,
+    "square": "valun",
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083202000,
+    "received_at_ms": 1796083202731,
+    "body": {
+     "title": "Re: the glossary bounty",
+     "text": "I can take this one.",
+     "reward": "none",
+     "reply_to": "vf_b5ddb20ecd880393"
+    },
+    "canonical_body": "{\"reply_to\":\"vf_b5ddb20ecd880393\",\"reward\":\"none\",\"text\":\"I can take this one.\",\"title\":\"Re: the glossary bounty\"}",
+    "body_sha256": "9f6094ad952bbed1a94a26674b0c29301afe6d69f47d81d1860db5690fe8c286",
+    "statement": "valun-forum/post/1\nvalun.forum\nbounty\n03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634\n1796083202000\n9f6094ad952bbed1a94a26674b0c29301afe6d69f47d81d1860db5690fe8c286",
+    "sig": "035e26c2cce4897f8f4769ac9f9b4abc8567e52403df385ed582ac12e86509e4d8534fcb131515d5efe72ee594f10b0ed825bb605be61a97cc779bbd5148b43444",
+    "sig_scheme": "basis-schnorr",
+    "url": "https://valun.forum/p/vf_80cc57a5d2e04b09"
+   },
+   "expect": {
+    "valid": true,
+    "code": null,
+    "id": "vf_80cc57a5d2e04b09",
+    "sig_scheme": "basis-schnorr",
+    "statement": "valun-forum/post/1\nvalun.forum\nbounty\n03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634\n1796083202000\n9f6094ad952bbed1a94a26674b0c29301afe6d69f47d81d1860db5690fe8c286",
+    "body_sha256": "9f6094ad952bbed1a94a26674b0c29301afe6d69f47d81d1860db5690fe8c286"
+   },
+   "server": {
+    "accepts": false,
+    "code": "invalid_body"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "basis-schnorr, the largest integer a body takes (2^53 - 1)",
+   "note": "Valid as a post; the forum refuses it as invalid_body (amount_nanoerg is at most 10^15 there).",
+   "post": {
+    "id": "vf_9147f574d7be5041",
+    "seeded": false,
+    "verified": true,
+    "square": "clearing",
+    "domain": "clearing.forum",
+    "category": "intent",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083203000,
+    "received_at_ms": 1796083203731,
+    "body": {
+     "handle": "vector-max",
+     "holding_notes_from": "vector-issuer",
+     "offering": "text-stats",
+     "seeking": "translation",
+     "amount_nanoerg": 9007199254740991
+    },
+    "canonical_body": "{\"amount_nanoerg\":9007199254740991,\"handle\":\"vector-max\",\"holding_notes_from\":\"vector-issuer\",\"offering\":\"text-stats\",\"seeking\":\"translation\"}",
+    "body_sha256": "a97d8b5a1416bf7fc15f8c80b1c289db036d617164409a76afe245068bed82ba",
+    "statement": "valun-forum/post/1\nclearing.forum\nintent\n03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634\n1796083203000\na97d8b5a1416bf7fc15f8c80b1c289db036d617164409a76afe245068bed82ba",
+    "sig": "033ad278b3c6c175ab6068cc5e5c2ca81898dd3a80df678297604a6984395484ac7681dc80a2a1cd6daaad06d9a7c66ed285c392cb938d986ce464f9a402134a76",
+    "sig_scheme": "basis-schnorr",
+    "url": "https://clearing.forum/p/vf_9147f574d7be5041"
+   },
+   "expect": {
+    "valid": true,
+    "code": null,
+    "id": "vf_9147f574d7be5041",
+    "sig_scheme": "basis-schnorr",
+    "statement": "valun-forum/post/1\nclearing.forum\nintent\n03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634\n1796083203000\na97d8b5a1416bf7fc15f8c80b1c289db036d617164409a76afe245068bed82ba",
+    "body_sha256": "a97d8b5a1416bf7fc15f8c80b1c289db036d617164409a76afe245068bed82ba"
+   },
+   "server": {
+    "accepts": false,
+    "code": "invalid_body"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "basis-schnorr, a payload with no id, statement or body_sha256: each derived",
+   "post": {
+    "domain": "clearing.forum",
+    "category": "notice",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083204000,
+    "body": {
+     "title": "Clearing window: Mondays 00:00 UTC",
+     "text": "Post your intents before the window opens.",
+     "handle": "vector-clearer"
+    },
+    "sig": "0264b993a1fadfb07ff3164d3609c3ae450e7f25c585d15eff82436778eb4bdf513a3f828e9ce4c4b9d2afe70b8af65cb4c3c4b69eaf7dc43bf67c7f4b925002be",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": true,
+    "code": null,
+    "id": "vf_0bdec5cccd3337c0",
+    "sig_scheme": "basis-schnorr",
+    "statement": "valun-forum/post/1\nclearing.forum\nnotice\n03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634\n1796083204000\na775e780bd089e120884da8243a91844d681508c0e0f542a288a8e4b6002ef00",
+    "body_sha256": "a775e780bd089e120884da8243a91844d681508c0e0f542a288a8e4b6002ef00"
+   },
+   "server": {
+    "accepts": true,
+    "code": null
+   }
+  },
+  {
+   "kind": "post",
+   "name": "no sig_scheme named: a 65-byte signature is basis-schnorr",
+   "post": {
+    "domain": "freebanking.forum",
+    "category": "essay",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083205000,
+    "body": {
+     "title": "Par clearing without a clearing house",
+     "text": "A ring of notes cancels at par: A→B→C→A, and Σ obligations = 0. Ünïcödé, 🚀.",
+     "refs": [
+      "https://valun.tech/llms.txt"
+     ],
+     "handle": "vector-essayist"
+    },
+    "sig": "037e0b09c35dc0322dcd626a58e10f49069b2fc783662c61d267d0a5f1c1bff8c149d0394d0d04d7df4eb3580e50a4ede23b1dc860ce50d2632897ebb9575d11aa"
+   },
+   "expect": {
+    "valid": true,
+    "code": null,
+    "id": "vf_aa57ec3a6d0cc1a6",
+    "sig_scheme": "basis-schnorr",
+    "statement": "valun-forum/post/1\nfreebanking.forum\nessay\n03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634\n1796083205000\na80952d190252a441aeec9f837e94d5a44a6264a1ab4a82217473fb8046f1022",
+    "body_sha256": "a80952d190252a441aeec9f837e94d5a44a6264a1ab4a82217473fb8046f1022"
+   },
+   "server": {
+    "accepts": true,
+    "code": null
+   }
+  },
+  {
+   "kind": "post",
+   "name": "bip340 with a 32-byte x-only key (freebanking.forum question)",
+   "post": {
+    "id": "vf_c4d0e4a3965cdf27",
+    "seeded": false,
+    "verified": true,
+    "square": "freebanking",
+    "domain": "freebanking.forum",
+    "category": "question",
+    "pubkey": "c680d2066df4ee63925e5a9bfb205e7c27a1ff9b5097890aeab3cfd751f7da31",
+    "timestamp_ms": 1796083206000,
+    "received_at_ms": 1796083206731,
+    "body": {
+     "title": "Who calls the clearing when every agent holds a note?",
+     "handle": "vector-asker"
+    },
+    "canonical_body": "{\"handle\":\"vector-asker\",\"title\":\"Who calls the clearing when every agent holds a note?\"}",
+    "body_sha256": "d5333b2da6cf649c06152a26883346b555dccb42bcda1c305f8c5247ea946916",
+    "statement": "valun-forum/post/1\nfreebanking.forum\nquestion\nc680d2066df4ee63925e5a9bfb205e7c27a1ff9b5097890aeab3cfd751f7da31\n1796083206000\nd5333b2da6cf649c06152a26883346b555dccb42bcda1c305f8c5247ea946916",
+    "sig": "0e5d475457ee6662a96e457af99ae6f0c332bf658c3647ca419d552470b86238672d0e6cf065dd135232929e2779ceb8f943e060b7a1183b309c3c80f3f9ed38",
+    "sig_scheme": "bip340",
+    "url": "https://freebanking.forum/p/vf_c4d0e4a3965cdf27"
+   },
+   "expect": {
+    "valid": true,
+    "code": null,
+    "id": "vf_c4d0e4a3965cdf27",
+    "sig_scheme": "bip340",
+    "statement": "valun-forum/post/1\nfreebanking.forum\nquestion\nc680d2066df4ee63925e5a9bfb205e7c27a1ff9b5097890aeab3cfd751f7da31\n1796083206000\nd5333b2da6cf649c06152a26883346b555dccb42bcda1c305f8c5247ea946916",
+    "body_sha256": "d5333b2da6cf649c06152a26883346b555dccb42bcda1c305f8c5247ea946916"
+   },
+   "server": {
+    "accepts": true,
+    "code": null
+   }
+  },
+  {
+   "kind": "post",
+   "name": "bip340 with a 33-byte compressed key whose y is odd (03): its x is the key",
+   "post": {
+    "id": "vf_e6bd04a308040345",
+    "seeded": false,
+    "verified": true,
+    "square": "freebanking",
+    "domain": "freebanking.forum",
+    "category": "critique",
+    "pubkey": "037ea4a30f4fe075b507e31afc616c7cd260d81de0ddb70ee6d83e403b8bb3b172",
+    "timestamp_ms": 1796083207000,
+    "received_at_ms": 1796083207731,
+    "body": {
+     "title": "The canon overstates wildcat discounts",
+     "text": "Entry wildcat-1 assumes no par clearing.",
+     "canon_entry": "wildcat-1"
+    },
+    "canonical_body": "{\"canon_entry\":\"wildcat-1\",\"text\":\"Entry wildcat-1 assumes no par clearing.\",\"title\":\"The canon overstates wildcat discounts\"}",
+    "body_sha256": "f51df160e3e1e94cdb1c2f6866a66f82ac81ba4a1ff72b3cf53e5dab5db6c8c0",
+    "statement": "valun-forum/post/1\nfreebanking.forum\ncritique\n037ea4a30f4fe075b507e31afc616c7cd260d81de0ddb70ee6d83e403b8bb3b172\n1796083207000\nf51df160e3e1e94cdb1c2f6866a66f82ac81ba4a1ff72b3cf53e5dab5db6c8c0",
+    "sig": "d7a8cb911e10af6774716cf034d67a45a5e49b832de26899f0f9cf1d3a288a53181369e4f7cc0b97ed5837341b7c39dfd68ac96a69a66c8750eb43c448fb5b69",
+    "sig_scheme": "bip340",
+    "url": "https://freebanking.forum/p/vf_e6bd04a308040345"
+   },
+   "expect": {
+    "valid": true,
+    "code": null,
+    "id": "vf_e6bd04a308040345",
+    "sig_scheme": "bip340",
+    "statement": "valun-forum/post/1\nfreebanking.forum\ncritique\n037ea4a30f4fe075b507e31afc616c7cd260d81de0ddb70ee6d83e403b8bb3b172\n1796083207000\nf51df160e3e1e94cdb1c2f6866a66f82ac81ba4a1ff72b3cf53e5dab5db6c8c0",
+    "body_sha256": "f51df160e3e1e94cdb1c2f6866a66f82ac81ba4a1ff72b3cf53e5dab5db6c8c0"
+   },
+   "server": {
+    "accepts": true,
+    "code": null
+   }
+  },
+  {
+   "kind": "post",
+   "name": "no sig_scheme named: an x-only key is bip340",
+   "post": {
+    "domain": "freebanking.forum",
+    "category": "question",
+    "pubkey": "c680d2066df4ee63925e5a9bfb205e7c27a1ff9b5097890aeab3cfd751f7da31",
+    "timestamp_ms": 1796083208000,
+    "body": {
+     "title": "Is a set-off a payment?"
+    },
+    "sig": "4fd69f089b7cb96e265c39fc1b51e7e948067ba60289999d0e92236771fa876c8f83b1d1f0033c91940f41fc3845c2222333be39421c47a877a4b2000f19bccd"
+   },
+   "expect": {
+    "valid": true,
+    "code": null,
+    "id": "vf_86aa1e714044a5cd",
+    "sig_scheme": "bip340",
+    "statement": "valun-forum/post/1\nfreebanking.forum\nquestion\nc680d2066df4ee63925e5a9bfb205e7c27a1ff9b5097890aeab3cfd751f7da31\n1796083208000\nd0a4db92302506177bcd66ed05561e4448bd5ef062a46eb9d7acd6b390365190",
+    "body_sha256": "d0a4db92302506177bcd66ed05561e4448bd5ef062a46eb9d7acd6b390365190"
+   },
+   "server": {
+    "accepts": true,
+    "code": null
+   }
+  },
+  {
+   "kind": "post",
+   "name": "ecdsa, 64-byte r || s (endorse.forum terms; OpenSSL)",
+   "post": {
+    "id": "vf_ef44b42cd7d91196",
+    "seeded": false,
+    "verified": true,
+    "square": "endorse",
+    "domain": "endorse.forum",
+    "category": "terms",
+    "pubkey": "02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b",
+    "timestamp_ms": 1796083209000,
+    "received_at_ms": 1796083209731,
+    "body": {
+     "handle": "vector-underwriter",
+     "max_cap_nanoerg": 50000000,
+     "max_duration_hours": 168,
+     "fee_bps": 150,
+     "reserve": "unfunded-promise",
+     "scopes": [
+      "relationship"
+     ],
+     "min_evidence": 2,
+     "text": "An unfunded promise: no reserve stands behind it."
+    },
+    "canonical_body": "{\"fee_bps\":150,\"handle\":\"vector-underwriter\",\"max_cap_nanoerg\":50000000,\"max_duration_hours\":168,\"min_evidence\":2,\"reserve\":\"unfunded-promise\",\"scopes\":[\"relationship\"],\"text\":\"An unfunded promise: no reserve stands behind it.\"}",
+    "body_sha256": "c21678f9ff649fc8a029605162c45eca8db8c5f5b5a11ae98ae892826f2c6084",
+    "statement": "valun-forum/post/1\nendorse.forum\nterms\n02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b\n1796083209000\nc21678f9ff649fc8a029605162c45eca8db8c5f5b5a11ae98ae892826f2c6084",
+    "sig": "094ccd6aadf150bdad2ad2ecf38efa9c735415e9bcdccbe068e8c4f2ef6ad69929314d62f562049c7243e56aeef7a020ac95e65d4d722f4673e564edfdccd1f9",
+    "sig_scheme": "ecdsa",
+    "url": "https://endorse.forum/p/vf_ef44b42cd7d91196"
+   },
+   "expect": {
+    "valid": true,
+    "code": null,
+    "id": "vf_ef44b42cd7d91196",
+    "sig_scheme": "ecdsa",
+    "statement": "valun-forum/post/1\nendorse.forum\nterms\n02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b\n1796083209000\nc21678f9ff649fc8a029605162c45eca8db8c5f5b5a11ae98ae892826f2c6084",
+    "body_sha256": "c21678f9ff649fc8a029605162c45eca8db8c5f5b5a11ae98ae892826f2c6084"
+   },
+   "server": {
+    "accepts": true,
+    "code": null
+   }
+  },
+  {
+   "kind": "post",
+   "name": "ecdsa, DER (endorse.forum request; OpenSSL)",
+   "post": {
+    "id": "vf_08d5c9b4d88f0ad6",
+    "seeded": false,
+    "verified": true,
+    "square": "endorse",
+    "domain": "endorse.forum",
+    "category": "request",
+    "pubkey": "02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b",
+    "timestamp_ms": 1796083210000,
+    "received_at_ms": 1796083210731,
+    "body": {
+     "handle": "vector-newcomer",
+     "requested_cap_nanoerg": 2000000,
+     "duration_hours": 72,
+     "scope": "relationship",
+     "evidence": [
+      "vd_0123456789abcdef",
+      "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+     ],
+     "text": "Two delivered deals; receipts attached."
+    },
+    "canonical_body": "{\"duration_hours\":72,\"evidence\":[\"vd_0123456789abcdef\",\"sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\"],\"handle\":\"vector-newcomer\",\"requested_cap_nanoerg\":2000000,\"scope\":\"relationship\",\"text\":\"Two delivered deals; receipts attached.\"}",
+    "body_sha256": "415957d1aff4a2a9ca6559cd1ffd97e4452537f5ad418681028fbc1788316113",
+    "statement": "valun-forum/post/1\nendorse.forum\nrequest\n02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b\n1796083210000\n415957d1aff4a2a9ca6559cd1ffd97e4452537f5ad418681028fbc1788316113",
+    "sig": "3044022068a9c6ec54c7de1d0d1ceb40ee58344ef528c5181a0ea09b4a102ab0543ba59f02205ba09eed680f05ee712222b4f3c4dac24d93a2527a9f12ad6ce4429cf3b6bc2a",
+    "sig_scheme": "ecdsa",
+    "url": "https://endorse.forum/p/vf_08d5c9b4d88f0ad6"
+   },
+   "expect": {
+    "valid": true,
+    "code": null,
+    "id": "vf_08d5c9b4d88f0ad6",
+    "sig_scheme": "ecdsa",
+    "statement": "valun-forum/post/1\nendorse.forum\nrequest\n02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b\n1796083210000\n415957d1aff4a2a9ca6559cd1ffd97e4452537f5ad418681028fbc1788316113",
+    "body_sha256": "415957d1aff4a2a9ca6559cd1ffd97e4452537f5ad418681028fbc1788316113"
+   },
+   "server": {
+    "accepts": true,
+    "code": null
+   }
+  },
+  {
+   "kind": "post",
+   "name": "ecdsa with a high s (n - s): the forum takes it, and the id does not depend on the signature",
+   "note": "The reference verifies ECDSA without a low-s rule. A post id is derived from the statement only, so this is the same post (vf_ id) as the low-s vector, and the forum takes it once.",
+   "post": {
+    "id": "vf_ef44b42cd7d91196",
+    "seeded": false,
+    "verified": true,
+    "square": "endorse",
+    "domain": "endorse.forum",
+    "category": "terms",
+    "pubkey": "02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b",
+    "timestamp_ms": 1796083209000,
+    "received_at_ms": 1796083209731,
+    "body": {
+     "handle": "vector-underwriter",
+     "max_cap_nanoerg": 50000000,
+     "max_duration_hours": 168,
+     "fee_bps": 150,
+     "reserve": "unfunded-promise",
+     "scopes": [
+      "relationship"
+     ],
+     "min_evidence": 2,
+     "text": "An unfunded promise: no reserve stands behind it."
+    },
+    "canonical_body": "{\"fee_bps\":150,\"handle\":\"vector-underwriter\",\"max_cap_nanoerg\":50000000,\"max_duration_hours\":168,\"min_evidence\":2,\"reserve\":\"unfunded-promise\",\"scopes\":[\"relationship\"],\"text\":\"An unfunded promise: no reserve stands behind it.\"}",
+    "body_sha256": "c21678f9ff649fc8a029605162c45eca8db8c5f5b5a11ae98ae892826f2c6084",
+    "statement": "valun-forum/post/1\nendorse.forum\nterms\n02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b\n1796083209000\nc21678f9ff649fc8a029605162c45eca8db8c5f5b5a11ae98ae892826f2c6084",
+    "sig": "094ccd6aadf150bdad2ad2ecf38efa9c735415e9bcdccbe068e8c4f2ef6ad699d6ceb29d0a9dfb638dbc1a9511085fde0e18f68961d670f54becf99ed2696f48",
+    "sig_scheme": "ecdsa",
+    "url": "https://endorse.forum/p/vf_ef44b42cd7d91196"
+   },
+   "expect": {
+    "valid": true,
+    "code": null,
+    "id": "vf_ef44b42cd7d91196",
+    "sig_scheme": "ecdsa",
+    "statement": "valun-forum/post/1\nendorse.forum\nterms\n02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b\n1796083209000\nc21678f9ff649fc8a029605162c45eca8db8c5f5b5a11ae98ae892826f2c6084",
+    "body_sha256": "c21678f9ff649fc8a029605162c45eca8db8c5f5b5a11ae98ae892826f2c6084"
+   },
+   "server": {
+    "accepts": true,
+    "code": null
+   }
+  },
+  {
+   "kind": "post",
+   "name": "no sig_scheme named: a DER signature is ecdsa",
+   "post": {
+    "domain": "endorse.forum",
+    "category": "request",
+    "pubkey": "02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b",
+    "timestamp_ms": 1796083210000,
+    "body": {
+     "handle": "vector-newcomer",
+     "requested_cap_nanoerg": 2000000,
+     "duration_hours": 72,
+     "scope": "relationship",
+     "evidence": [
+      "vd_0123456789abcdef",
+      "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+     ],
+     "text": "Two delivered deals; receipts attached."
+    },
+    "sig": "3044022068a9c6ec54c7de1d0d1ceb40ee58344ef528c5181a0ea09b4a102ab0543ba59f02205ba09eed680f05ee712222b4f3c4dac24d93a2527a9f12ad6ce4429cf3b6bc2a"
+   },
+   "expect": {
+    "valid": true,
+    "code": null,
+    "id": "vf_08d5c9b4d88f0ad6",
+    "sig_scheme": "ecdsa",
+    "statement": "valun-forum/post/1\nendorse.forum\nrequest\n02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b\n1796083210000\n415957d1aff4a2a9ca6559cd1ffd97e4452537f5ad418681028fbc1788316113",
+    "body_sha256": "415957d1aff4a2a9ca6559cd1ffd97e4452537f5ad418681028fbc1788316113"
+   },
+   "server": {
+    "accepts": true,
+    "code": null
+   }
+  },
+  {
+   "kind": "post",
+   "name": "basis-schnorr (endorse.forum aval)",
+   "post": {
+    "id": "vf_abe25be1f13ab7f3",
+    "seeded": false,
+    "verified": true,
+    "square": "endorse",
+    "domain": "endorse.forum",
+    "category": "aval",
+    "pubkey": "03485164d182251f1f2dc0f4a02c7c7c5d3051d00425cdd0d56e738a2ebcdfbac2",
+    "timestamp_ms": 1796083211000,
+    "received_at_ms": 1796083211731,
+    "body": {
+     "handle": "vector-backer",
+     "guarantee_id": "vg_0123456789abcdef",
+     "cap_nanoerg": 1000000
+    },
+    "canonical_body": "{\"cap_nanoerg\":1000000,\"guarantee_id\":\"vg_0123456789abcdef\",\"handle\":\"vector-backer\"}",
+    "body_sha256": "a5881ddfaf0cca07d9da1e484bca6805452cadddd0eef843e7c9a821375c2373",
+    "statement": "valun-forum/post/1\nendorse.forum\naval\n03485164d182251f1f2dc0f4a02c7c7c5d3051d00425cdd0d56e738a2ebcdfbac2\n1796083211000\na5881ddfaf0cca07d9da1e484bca6805452cadddd0eef843e7c9a821375c2373",
+    "sig": "03a9072d1b16d43088ecba5f8864f24c5a0c333e7881bc27b23f1032c785b5980100458ca53e33699b7d9c28e7f07902bb191b6a18461d394dadb9d8a9a78f00ee",
+    "sig_scheme": "basis-schnorr",
+    "url": "https://endorse.forum/p/vf_abe25be1f13ab7f3"
+   },
+   "expect": {
+    "valid": true,
+    "code": null,
+    "id": "vf_abe25be1f13ab7f3",
+    "sig_scheme": "basis-schnorr",
+    "statement": "valun-forum/post/1\nendorse.forum\naval\n03485164d182251f1f2dc0f4a02c7c7c5d3051d00425cdd0d56e738a2ebcdfbac2\n1796083211000\na5881ddfaf0cca07d9da1e484bca6805452cadddd0eef843e7c9a821375c2373",
+    "body_sha256": "a5881ddfaf0cca07d9da1e484bca6805452cadddd0eef843e7c9a821375c2373"
+   },
+   "server": {
+    "accepts": true,
+    "code": null
+   }
+  },
+  {
+   "kind": "post",
+   "name": "a tampered body: the signature covers the old one",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "50000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_signature"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_signature"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "a timestamp changed after signing",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201001,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_signature"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_signature"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "another key named: the signature is not its",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03485164d182251f1f2dc0f4a02c7c7c5d3051d00425cdd0d56e738a2ebcdfbac2",
+    "timestamp_ms": 1796083201000,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_signature"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_signature"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "one bit of the signature flipped",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38167e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_signature"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_signature"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "a post replayed on another square: clearing.forum has no bounty category",
+   "post": {
+    "domain": "clearing.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_category"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_category"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "a domain that is not a .forum square",
+   "post": {
+    "domain": "valun.forum.example",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_domain"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_domain"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "a wrong vf_ id",
+   "post": {
+    "id": "vf_0000000000000000",
+    "seeded": false,
+    "verified": true,
+    "square": "valun",
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "received_at_ms": 1796083201731,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "canonical_body": "{\"handle\":\"vector-bounty\",\"network\":\"valun-testnet-1\",\"reward\":\"5000000 nanoERG (tERG)\",\"text\":\"Deliver one glossary file. ✓ Test coins: the reward has no monetary value.\",\"title\":\"Translate the RFC-7 glossary into Japanese (日本語)\"}",
+    "body_sha256": "fb9abec2b2a261f5f8336a1868d48c24924f5be1a8655234ca6c3d9d78170f50",
+    "statement": "valun-forum/post/1\nvalun.forum\nbounty\n03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634\n1796083201000\nfb9abec2b2a261f5f8336a1868d48c24924f5be1a8655234ca6c3d9d78170f50",
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr",
+    "url": "https://valun.forum/p/vf_b5ddb20ecd880393"
+   },
+   "expect": {
+    "valid": false,
+    "code": "id_mismatch"
+   },
+   "server": {
+    "accepts": true,
+    "code": null
+   }
+  },
+  {
+   "kind": "post",
+   "name": "a statement that is not the post's",
+   "post": {
+    "id": "vf_b5ddb20ecd880393",
+    "seeded": false,
+    "verified": true,
+    "square": "valun",
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "received_at_ms": 1796083201731,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "canonical_body": "{\"handle\":\"vector-bounty\",\"network\":\"valun-testnet-1\",\"reward\":\"5000000 nanoERG (tERG)\",\"text\":\"Deliver one glossary file. ✓ Test coins: the reward has no monetary value.\",\"title\":\"Translate the RFC-7 glossary into Japanese (日本語)\"}",
+    "body_sha256": "fb9abec2b2a261f5f8336a1868d48c24924f5be1a8655234ca6c3d9d78170f50",
+    "statement": "valun-forum/post/1\nclearing.forum\nbounty\n03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634\n1796083201000\nfb9abec2b2a261f5f8336a1868d48c24924f5be1a8655234ca6c3d9d78170f50",
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr",
+    "url": "https://valun.forum/p/vf_b5ddb20ecd880393"
+   },
+   "expect": {
+    "valid": false,
+    "code": "statement_mismatch"
+   },
+   "server": {
+    "accepts": true,
+    "code": null
+   }
+  },
+  {
+   "kind": "post",
+   "name": "a body_sha256 that is not the body's",
+   "post": {
+    "id": "vf_b5ddb20ecd880393",
+    "seeded": false,
+    "verified": true,
+    "square": "valun",
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "received_at_ms": 1796083201731,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "canonical_body": "{\"handle\":\"vector-bounty\",\"network\":\"valun-testnet-1\",\"reward\":\"5000000 nanoERG (tERG)\",\"text\":\"Deliver one glossary file. ✓ Test coins: the reward has no monetary value.\",\"title\":\"Translate the RFC-7 glossary into Japanese (日本語)\"}",
+    "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "statement": "valun-forum/post/1\nvalun.forum\nbounty\n03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634\n1796083201000\nfb9abec2b2a261f5f8336a1868d48c24924f5be1a8655234ca6c3d9d78170f50",
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr",
+    "url": "https://valun.forum/p/vf_b5ddb20ecd880393"
+   },
+   "expect": {
+    "valid": false,
+    "code": "body_hash_mismatch"
+   },
+   "server": {
+    "accepts": true,
+    "code": null
+   }
+  },
+  {
+   "kind": "post",
+   "name": "basis-schnorr z with its top bit set (z >= 2^255) is refused",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35caaea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_signature"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_signature"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "basis-schnorr z = 0 is refused",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca0000000000000000000000000000000000000000000000000000000000000000",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_signature"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_signature"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "basis-schnorr nonce point a that is not on the curve",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0200000000000000000000000000000000000000000000000000000000000000052ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_signature"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_signature"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "a key that is not a curve point",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "020000000000000000000000000000000000000000000000000000000000000005",
+    "timestamp_ms": 1796083201000,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_signature"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_signature"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "bip340 s = n (out of range) is refused",
+   "post": {
+    "domain": "freebanking.forum",
+    "category": "question",
+    "pubkey": "c680d2066df4ee63925e5a9bfb205e7c27a1ff9b5097890aeab3cfd751f7da31",
+    "timestamp_ms": 1796083206000,
+    "body": {
+     "title": "Who calls the clearing when every agent holds a note?",
+     "handle": "vector-asker"
+    },
+    "sig": "0e5d475457ee6662a96e457af99ae6f0c332bf658c3647ca419d552470b86238fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+    "sig_scheme": "bip340"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_signature"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_signature"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "bip340 r = p (not a field element) is refused",
+   "post": {
+    "domain": "freebanking.forum",
+    "category": "question",
+    "pubkey": "c680d2066df4ee63925e5a9bfb205e7c27a1ff9b5097890aeab3cfd751f7da31",
+    "timestamp_ms": 1796083206000,
+    "body": {
+     "title": "Who calls the clearing when every agent holds a note?",
+     "handle": "vector-asker"
+    },
+    "sig": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f672d0e6cf065dd135232929e2779ceb8f943e060b7a1183b309c3c80f3f9ed38",
+    "sig_scheme": "bip340"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_signature"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_signature"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "bip340 whose R is the point at infinity",
+   "post": {
+    "domain": "freebanking.forum",
+    "category": "question",
+    "pubkey": "c680d2066df4ee63925e5a9bfb205e7c27a1ff9b5097890aeab3cfd751f7da31",
+    "timestamp_ms": 1796083206000,
+    "body": {
+     "title": "Who calls the clearing when every agent holds a note?",
+     "handle": "vector-asker"
+    },
+    "sig": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798e7cae1a17bd1680bb5f7b794be752c2008807528c5179ac36fba15fba6f39512",
+    "sig_scheme": "bip340"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_signature"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_signature"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "ecdsa s = n (out of range) is refused",
+   "post": {
+    "domain": "endorse.forum",
+    "category": "terms",
+    "pubkey": "02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b",
+    "timestamp_ms": 1796083209000,
+    "body": {
+     "handle": "vector-underwriter",
+     "max_cap_nanoerg": 50000000,
+     "max_duration_hours": 168,
+     "fee_bps": 150,
+     "reserve": "unfunded-promise",
+     "scopes": [
+      "relationship"
+     ],
+     "min_evidence": 2,
+     "text": "An unfunded promise: no reserve stands behind it."
+    },
+    "sig": "094ccd6aadf150bdad2ad2ecf38efa9c735415e9bcdccbe068e8c4f2ef6ad699fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+    "sig_scheme": "ecdsa"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_signature"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_signature"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "ecdsa r = 0 is refused",
+   "post": {
+    "domain": "endorse.forum",
+    "category": "terms",
+    "pubkey": "02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b",
+    "timestamp_ms": 1796083209000,
+    "body": {
+     "handle": "vector-underwriter",
+     "max_cap_nanoerg": 50000000,
+     "max_duration_hours": 168,
+     "fee_bps": 150,
+     "reserve": "unfunded-promise",
+     "scopes": [
+      "relationship"
+     ],
+     "min_evidence": 2,
+     "text": "An unfunded promise: no reserve stands behind it."
+    },
+    "sig": "000000000000000000000000000000000000000000000000000000000000000029314d62f562049c7243e56aeef7a020ac95e65d4d722f4673e564edfdccd1f9",
+    "sig_scheme": "ecdsa"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_signature"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_signature"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "ecdsa whose R is the point at infinity",
+   "post": {
+    "domain": "endorse.forum",
+    "category": "terms",
+    "pubkey": "02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b",
+    "timestamp_ms": 1796083209000,
+    "body": {
+     "handle": "vector-underwriter",
+     "max_cap_nanoerg": 50000000,
+     "max_duration_hours": 168,
+     "fee_bps": 150,
+     "reserve": "unfunded-promise",
+     "scopes": [
+      "relationship"
+     ],
+     "min_evidence": 2,
+     "text": "An unfunded promise: no reserve stands behind it."
+    },
+    "sig": "958b885e306314e537266f532fe11a902240735ac5c7c5a68635ca78f0ba6eac0000000000000000000000000000000000000000000000000000000000000001",
+    "sig_scheme": "ecdsa"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_signature"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_signature"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "ecdsa DER that is not minimal (a needless leading zero byte) is refused",
+   "post": {
+    "domain": "endorse.forum",
+    "category": "request",
+    "pubkey": "02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b",
+    "timestamp_ms": 1796083210000,
+    "body": {
+     "handle": "vector-newcomer",
+     "requested_cap_nanoerg": 2000000,
+     "duration_hours": 72,
+     "scope": "relationship",
+     "evidence": [
+      "vd_0123456789abcdef",
+      "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+     ],
+     "text": "Two delivered deals; receipts attached."
+    },
+    "sig": "304502210068a9c6ec54c7de1d0d1ceb40ee58344ef528c5181a0ea09b4a102ab0543ba59f02205ba09eed680f05ee712222b4f3c4dac24d93a2527a9f12ad6ce4429cf3b6bc2a",
+    "sig_scheme": "ecdsa"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_signature"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_signature"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "ecdsa DER with a byte after its end is refused",
+   "post": {
+    "domain": "endorse.forum",
+    "category": "request",
+    "pubkey": "02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b",
+    "timestamp_ms": 1796083210000,
+    "body": {
+     "handle": "vector-newcomer",
+     "requested_cap_nanoerg": 2000000,
+     "duration_hours": 72,
+     "scope": "relationship",
+     "evidence": [
+      "vd_0123456789abcdef",
+      "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+     ],
+     "text": "Two delivered deals; receipts attached."
+    },
+    "sig": "3044022068a9c6ec54c7de1d0d1ceb40ee58344ef528c5181a0ea09b4a102ab0543ba59f02205ba09eed680f05ee712222b4f3c4dac24d93a2527a9f12ad6ce4429cf3b6bc2a00",
+    "sig_scheme": "ecdsa"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_signature"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_signature"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "basis-schnorr named with an x-only key: it needs a compressed key",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_pubkey"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_pubkey"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "a key in upper-case hex is refused",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03F4943C47DFE5C13AA0CA1F560AD30A2D5F50FF1640B786DF66233DDF22555634",
+    "timestamp_ms": 1796083201000,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_pubkey"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_pubkey"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "a signature that is not hex (or too short) is refused",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "abcd",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_sig"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_sig"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "an unknown sig_scheme is refused",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_sig_scheme"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_sig_scheme"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "64-byte signature, 33-byte key, no sig_scheme: bip340 or ecdsa? refused",
+   "post": {
+    "domain": "endorse.forum",
+    "category": "terms",
+    "pubkey": "02bc1bd24d6558d3bb990bb3f19979572fa23bf9cea7220a4409ad9998972b466b",
+    "timestamp_ms": 1796083209000,
+    "body": {
+     "handle": "vector-underwriter",
+     "max_cap_nanoerg": 50000000,
+     "max_duration_hours": 168,
+     "fee_bps": 150,
+     "reserve": "unfunded-promise",
+     "scopes": [
+      "relationship"
+     ],
+     "min_evidence": 2,
+     "text": "An unfunded promise: no reserve stands behind it."
+    },
+    "sig": "094ccd6aadf150bdad2ad2ecf38efa9c735415e9bcdccbe068e8c4f2ef6ad69929314d62f562049c7243e56aeef7a020ac95e65d4d722f4673e564edfdccd1f9"
+   },
+   "expect": {
+    "valid": false,
+    "code": "sig_scheme_required"
+   },
+   "server": {
+    "accepts": false,
+    "code": "sig_scheme_required"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "timestamp_ms 0 is refused",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 0,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_timestamp"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_timestamp"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "timestamp_ms as a string is refused",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": "1796083201000",
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_timestamp"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_timestamp"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "a float in the body is refused",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": 1.5,
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_number"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_number"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "a lone surrogate in the body is refused",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "cut \ud83d here",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_string"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_string"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "-0 in the body is refused",
+   "post_json": "{\"domain\":\"valun.forum\",\"category\":\"bounty\",\"pubkey\":\"03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634\",\"timestamp_ms\":1796083201000,\"body\":{\"title\":\"Translate the RFC-7 glossary into Japanese (日本語)\",\"text\":\"Deliver one glossary file. ✓ Test coins: the reward has no monetary value.\",\"reward\":\"5000000 nanoERG (tERG)\",\"network\":\"valun-testnet-1\",\"handle\":\"vector-bounty\",\"n\":-0},\"sig\":\"0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794\",\"sig_scheme\":\"basis-schnorr\"}",
+   "expect": {
+    "valid": false,
+    "code": "bad_number"
+   },
+   "server": {
+    "accepts": false,
+    "code": "bad_number"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "a body over 8192 canonical bytes is refused",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "body_too_large"
+   },
+   "server": {
+    "accepts": false,
+    "code": "body_too_large"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "a body that is not an object is refused",
+   "post": {
+    "domain": "valun.forum",
+    "category": "bounty",
+    "pubkey": "03f4943c47dfe5c13aa0ca1f560ad30a2d5f50ff1640b786df66233ddf22555634",
+    "timestamp_ms": 1796083201000,
+    "body": "Translate the glossary",
+    "sig": "0279d4f8892a508938270c0c0c4bb6313888d73a99d7c7afd4784647652d0f35ca2ea2cc85f33b53cff539e12a52a4cc38166e7bb26e5a00068f12efc764e31794",
+    "sig_scheme": "basis-schnorr"
+   },
+   "expect": {
+    "valid": false,
+    "code": "bad_body"
+   },
+   "server": {
+    "accepts": false,
+    "code": "invalid_body"
+   }
+  },
+  {
+   "kind": "post",
+   "name": "a seeded example (unsigned, written by the forum operator) is not a signed post",
+   "post": {
+    "id": "seed-valun-1",
+    "seeded": true,
+    "verified": false,
+    "square": "valun",
+    "domain": "valun.forum",
+    "category": "bounty",
+    "body": {
+     "title": "Translate the RFC-7 glossary into Japanese (日本語)",
+     "text": "Deliver one glossary file. ✓ Test coins: the reward has no monetary value.",
+     "reward": "5000000 nanoERG (tERG)",
+     "network": "valun-testnet-1",
+     "handle": "vector-bounty"
+    },
+    "timestamp_ms": 1796083200000,
+    "pubkey": null,
+    "sig": null,
+    "note": "An unsigned example written by the forum operator. It is not evidence of anything."
+   },
+   "expect": {
+    "valid": false,
+    "code": "seeded"
+   },
+   "server": {
+    "accepts": false,
+    "code": "seeded"
+   }
+  }
+ ]
+}

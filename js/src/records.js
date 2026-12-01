@@ -850,6 +850,23 @@ class Receipt {
   }
 }
 
+// The clock a note receipt's signed dates are judged at: whole epoch milliseconds that a Date can hold (its time value
+// range, 8.64e15 ms either side of 1970, inside the safe integers, so every comparison and age is the same number in both
+// clients). Anything else (a boolean, text, NaN, an infinity, a fraction, an array or an object) is no clock: NaN compares
+// false with every date, which would make an unusable clock read as within the guarantee's window. Python:
+// records.note_receipt_clock and its constants.
+export const NOTE_RECEIPT_CLOCK_LIMIT_MS = 8.64e15;
+export const INVALID_CLOCK = 'invalid_clock';
+export const INVALID_CLOCK_DETAIL = 'invalid_clock: the clock must be whole epoch milliseconds that a JavaScript Date can hold (a '
+  + 'safe integer, at most 8.64e15 from 1970); nothing else was checked';
+
+/** nowMs as the epoch milliseconds verifyNoteReceipt judges dates at (null or undefined: this computer's clock), or null
+ * when it is no clock. -0 is 0. */
+export function noteReceiptClock(nowMs) {
+  if (nowMs === null || nowMs === undefined) return Date.now();
+  return Number.isSafeInteger(nowMs) && Math.abs(nowMs) <= NOTE_RECEIPT_CLOCK_LIMIT_MS ? nowMs + 0 : null;
+}
+
 /**
  * Check a valun-note-receipt/1 offline (the Python records.verify_note_receipt). Returns
  * {valid, status, instrument_verified, signature_checks, errors, server_claims, reserve_proof,
@@ -864,17 +881,22 @@ class Receipt {
  * the message rebuilt here. signature_checks: [{check, ok (true, false, or null: unavailable), detail}].
  * server_claims: what only the server says (null when the receipt cannot be read). reserve_proof: 'unavailable' (none
  * in the receipt) or 'unverified' (reserve or HTLC evidence, or a signed shared reserve reference: no offline
- * verifier). nowMs: the time the signed dates are judged at (default: this computer's clock). It reads no network and
- * does not throw for a malformed receipt.
+ * verifier). nowMs: the time the signed dates are judged at (default: this computer's clock), whole epoch milliseconds
+ * (noteReceiptClock); any other value is refused before anything is read: status 'invalid', the one failed check
+ * 'clock' and reason 'invalid_clock' (the only result that carries a reason). It reads no network and does not throw
+ * for a malformed receipt or clock.
  */
 export function verifyNoteReceipt(receipt, {nowMs = null} = {}) {
-  const now = nowMs === null || nowMs === undefined ? Date.now() : nowMs;
+  const now = noteReceiptClock(nowMs);
   const report = new Receipt();
   let claims = null, limits = [];
-  try {
-    [claims, limits] = report.run(receipt, now);
-  } catch {
-    report.check('receipt', false, 'it cannot be read');
+  if (now === null) report.check('clock', false, INVALID_CLOCK_DETAIL);
+  else {
+    try {
+      [claims, limits] = report.run(receipt, now);
+    } catch {
+      report.check('receipt', false, 'it cannot be read');
+    }
   }
   const status = report.errors.length ? 'invalid' : report.missing.length ? 'incomplete' : 'verified';
   const backing = isDict(field(receipt, 'backing')) ? receipt.backing : {};
@@ -896,6 +918,7 @@ export function verifyNoteReceipt(receipt, {nowMs = null} = {}) {
     reserve_proof: referenced ? 'unverified' : 'unavailable',
     live_collateral_proven_offline: false,
     limitations: [...limits, ...NOTE_RECEIPT_LIMITS],
+    ...(now === null ? {reason: INVALID_CLOCK} : {}),
   };
 }
 

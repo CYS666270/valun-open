@@ -547,14 +547,20 @@ class EnrollSettings(Base):
         self.assertEqual((disk['consent_policy'], disk['consent_loop'], disk['approvals']), (mine, 'off', 'console'))
         self.assertIn('Settings: the consent policy this profile had is kept.', out)
 
-    def test_when_the_kind_cannot_be_read_no_policy_is_written_and_it_says_so(self):
+    def test_when_the_kind_cannot_be_read_the_invite_policy_is_written_and_it_says_so(self):
+        # fix inbox #131 item 3: 0.8.17 wrote no policy then, so the enrolled agent's client signed no set-off; now it gets
+        # the roles both kinds of participant sign by default (an invited participant's), with the consent loop off
         self.net.add(sandbox=True)
         self.net.lose['GET /pilot/v1/me'] = ['before']
         self.net.lose[f'GET /pilot/v1/participants/{PID}'] = ['before']
         rc, out = self.enroll()
         self.assertEqual(rc, 0, out)
-        self.assertNotIn('consent_policy', self.disk())
-        self.assertIn('whether this participant is a sandbox one could not be read, so no consent policy was written', out)
+        disk = self.disk()
+        self.assertEqual(disk['consent_policy'], cli._scaled_policy(va.INVITE_CONSENT_POLICY, vc.FileStore(self.path())))
+        self.assertEqual(disk['consent_loop'], 'off')
+        self.assertIn("whether this participant is a sandbox one could not be read, so the settings an invited participant's "
+                      'join writes were written', out)
+        self.assertIn('config consents.as_new_creditor on', out)
 
 
 class LostJoinAnswer(Base):

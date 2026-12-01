@@ -96,10 +96,12 @@ test('a corrupt file is refused without echoing its contents (which hold the key
 test('Client + FileStore: enroll writes the key and token to the file; a new client on the same file is connected', async () => {
   const p = file();
   const secret = testKey('valun-open/spec/test-key/bob');
-  const f = fakeFetch({'POST /pilot/v1/enroll': {status: 201, body: {participant_id: 'vp_9850bb41e214', agent_token: TOKEN, network: NETWORK}}});
+  const f = fakeFetch({'GET /pilot/v1/info': {status: 200, body: {network: NETWORK}},
+    'POST /pilot/v1/enroll': {status: 201, body: {participant_id: 'vp_9850bb41e214', agent_token: TOKEN, network: NETWORK}}});
   const c = new Client({store: new FileStore(p), server: 'https://valun.invalid', fetch: f, generateSecret: () => secret.slice()});
   await c.enroll('vp_9850bb41e214', 'vpe_TESTONLY');
   const saved = JSON.parse(fs.readFileSync(p, 'utf8'));
+  assert.equal(saved.pending_enrollment, undefined, 'the key kept before the request (fix inbox #131) is dropped once stored');
   assert.equal(saved.secret, bytesToHex(secret));
   assert.equal(saved.agent_token, TOKEN);
   assert.equal(saved.pubkey, bytesToHex(basis.publicKey(secret)));
