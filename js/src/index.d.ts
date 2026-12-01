@@ -152,7 +152,30 @@ export interface DealView {
   discharged_by_deal_id?: string;
   discharged_setoff_id?: string;
   discharged_amount?: number;
+  /**
+   * Fix inbox #148: on the view Client.propose, counter or accept returns when the answer to that commitment was lost and
+   * the client read the deal back (it never sends a commitment again) and found what it signed there: that view is the
+   * answer, and this says what was lost.
+   */
+  read_back?: ReadBack;
   [field: string]: unknown;
+}
+
+/**
+ * What a commitment's read-back found (fix inbox #148): Client.propose, counter and accept read GET /deals/{deal_id} when
+ * the answer to their POST was lost (outcome unknown, or a 5xx), instead of sending it again.
+ */
+export interface ReadBack {
+  deal_id: string;
+  kind: 'propose' | 'counter' | 'accept';
+  /** true: the server holds what was signed; false: it did not when read right after (it may still arrive), and the
+   *  error is thrown again; null: that read failed too, and the error is thrown again. */
+  found: boolean | null;
+  /** found true: the lost answer's error code and cause. */
+  error?: string;
+  cause?: string | null;
+  /** found null: the read's own error code. */
+  read_error?: string;
 }
 
 /** GET /deals/{id}/credit-note-template (spec 9.2). */
@@ -1828,6 +1851,8 @@ export interface ToolError {
   retry_after_seconds?: unknown;
   template?: unknown;
   fallback_after?: unknown;
+  /** Fix inbox #148: a commitment whose answer was lost, read back and not found then (found false), or not read. */
+  read_back?: ReadBack;
 }
 
 export type HostStatus = 'public' | 'private' | 'not_found' | 'unknown (lookup timed out)';

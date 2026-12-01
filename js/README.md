@@ -106,6 +106,17 @@ SHOULD pin). On `503 signer_unavailable` nothing was recorded. With `signerRetri
 request** again with doubling back-off. By default it throws, as the Python client does. Do not re-enroll because of
 this error. `now`, `randomBytes` and `generateSecret` are test hooks.
 
+A lost answer to a commitment (fix inbox #148): no write is ever sent again by the client. When the answer to `propose`,
+`counter` or `accept` is lost (a cut connection, no answer in time, an answer that is not JSON, a proxy's own 502, 503
+or 504, or another 5xx but `signer_unavailable`), the client reads the deal it signed (`GET /deals/{deal_id}`). When
+the server holds what it signed, that deal view is the answer, with `read_back: {deal_id, kind, found: true, error,
+cause}`. Otherwise it throws the error again, its `extra.read_back` saying `found: false` (not there when read right
+after: it may not have arrived, or the server may still be working on it) or `found: null` (that read failed too). Read
+that deal before sending the commitment again: a new proposal gets a new deal id. The agent tools say it in words:
+`answer_lost` in what `valun_propose` and `valun_respond` answer, and `read_back` with `what_this_means` in an error.
+A write that a proxy answered 502, 503 or 504 itself is `http_error` with that status, cause `proxy_answered`,
+outcome `unknown`, as in Python.
+
 Transport: the server URL, the `server` option or a profile's `state.server`, is `http://` or `https://`, a host, an
 optional port and path, and no user name, password, query or fragment; for any other (`http://`, which has no host,
 say) nothing is sent: `unreachable`, cause `not_connected`, in words that name the setting. The client follows no

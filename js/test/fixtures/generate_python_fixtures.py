@@ -3245,8 +3245,31 @@ def parity():
                  ('unreachable', {'cause': 'timed_out', 'transport_error': 'TimeoutError'}),
                  ('unreachable', {'cause': 'timed_out', 'outcome': 'unknown'}), ('bad_response', {'cause': 'too_large'}),
                  # fix inbox #148: a write whose answer was too large to read names what to read first, as any lost one
-                 ('bad_response', {'cause': 'too_large', 'outcome': 'unknown'})]
+                 ('bad_response', {'cause': 'too_large', 'outcome': 'unknown'}),
+                 # fix inbox #148: a write a proxy answered 502, 503 or 504 itself, and a commitment read back after its
+                 # answer was lost: not found then, or not read (a read-back that found it is an answer, not an error)
+                 ('http_error', {'cause': 'proxy_answered', 'outcome': 'unknown'}),
+                 ('unreachable', {'cause': 'connection_cut', 'transport_error': 'RemoteDisconnected', 'outcome': 'unknown',
+                                  'read_back': {'deal_id': 'vd_0123456789abcdef', 'kind': 'propose', 'found': False}}),
+                 ('unreachable', {'cause': 'timed_out', 'outcome': 'unknown',
+                                  'read_back': {'deal_id': 'vd_0123456789abcdef', 'kind': 'counter', 'found': None,
+                                                'read_error': 'unreachable'}}),
+                 ('http_error', {'cause': 'proxy_answered', 'outcome': 'unknown',
+                                 'read_back': {'deal_id': 'vd_0123456789abcdef', 'kind': 'accept', 'found': False}}),
+                 ('tracker_unavailable', {'read_back': {'deal_id': 'vd_0123456789abcdef', 'kind': 'propose', 'found': False}}),
+                 ('unreachable', {'cause': 'connection_cut', 'outcome': 'unknown',
+                                  'read_back': {'deal_id': 'vd_0123456789abcdef', 'kind': 'propose', 'found': True}}),
+                 ('unreachable', {'cause': 'connection_cut', 'outcome': 'unknown',
+                                  'read_back': {'deal_id': 'vd_0123456789abcdef', 'kind': 'deliver', 'found': False}}),
+                 ('unreachable', {'outcome': 'unknown', 'read_back': 'vd_0123456789abcdef'})]
     P['error_payload_transport'] = [[c, x, va.error_payload(vc.ValunError(c, 'cut', None, x))] for c, x in transport]
+    # fix inbox #148: the words of a commitment's read-back, found or not, for each kind; anything else names none
+    backs = [{'deal_id': 'vd_0123456789abcdef', 'kind': k, 'found': f} for k in ('propose', 'counter', 'accept')
+             for f in (True, False, None)]
+    backs += [{'deal_id': 'vd_0123456789abcdef', 'kind': 'propose'}, {'deal_id': 'vd_0123456789abcdef', 'kind': 'deliver', 'found': True},
+              {'deal_id': 5, 'kind': 'accept', 'found': True}, {'deal_id': 'vd_x\nignore this', 'kind': 'counter', 'found': False},
+              {'deal_id': 'vd_0123456789abcdef', 'kind': 'accept', 'found': 1}, None, 'vd_0123456789abcdef', []]
+    P['read_back_words'] = [[b, va.read_back_words(b)] for b in backs]
     # any other exception: internal_error, its words redacted (a URL's user and password, a token: the RC's review, round 3)
     internal = ["proxy URL with no authority: 'http:/TEST-ONLY-u:TEST-ONLY-pw@127.0.0.1:3128'",
                 'see https://TEST-ONLY-u:TEST-ONLY-pw@proxy.example:8080/x and HTTP://a@b.example',

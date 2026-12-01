@@ -172,6 +172,9 @@ test('agent helpers: recently_active, limits_body, loosens, terms_text and error
     assert.deepEqual(errorPayload(e), out, `${code} ${JSON.stringify(extra)}`);
     assert.equal(JSON.stringify(errorPayload(e)), JSON.stringify(out), 'key order');
   }
+  // fix inbox #148: what a commitment's read-back found, word for word (an answer_lost, or what to read before sending again)
+  assert.ok(P.read_back_words.length >= 15, 'fix inbox #148: read-back words by kind and finding');
+  for (const [back, words] of P.read_back_words) assert.equal(agentModule.readBackWords(back), words, JSON.stringify(back));
   assert.deepEqual(errorPayload(new TypeError('boom')), {error: 'internal_error', message: 'TypeError: boom'});
   assert.deepEqual(errorPayload('thrown text'), {error: 'internal_error', message: 'Error: thrown text'});
   // the RC's review, round 3: an exception's words never carry a URL's user and password or a token, as in Python

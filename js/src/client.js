@@ -353,6 +353,46 @@ function transient(e) {
 export const READ_RETRY_WAITS_MS = Object.freeze([500, 1500]);
 const SAFE_METHODS = new Set(['GET', 'HEAD']);
 const PROXY_STATUSES = new Set([502, 503, 504]);
+// What every failure of a write whose answer was not read ends with (its outcome is unknown), as the Python client's.
+const WRITE_SENT = '. The request was sent, so the server may have done it: read what it holds before sending it again';
+
+// Fix inbox #148 (the first-tester readiness assessment of 2026-11-18), as the Python client's Client._commit: when the
+// answer to a commitment (a proposal, a counter-offer, an acceptance) was lost, 0.7.1 said internal_error, and the natural
+// retry made a second commitment. The client never sends a write again (#132); it reads back the deal it signed instead
+// (GET /pilot/v1/deals/{dealId}). When the server holds what was signed (holdsOffer: a version of the deal, or the
+// counter-offer that waits for this agent's owner, with the signed terms' hash; holdsAcceptance: this agent's acceptance,
+// by its signature), that deal view is the answer, with read_back {deal_id, kind, found: true, error, cause}: what was
+// lost. Otherwise the error itself is thrown again, its extra naming read_back {deal_id, kind, found: false} (not held
+// when read right after: it may not have arrived, or the server may still be working on it) or {..., found: null,
+// read_error} (that read failed too).
+export const READ_BACK_KINDS = Object.freeze(['propose', 'counter', 'accept']);
+// The server's 5xx answers that say nothing was recorded (PROTOCOL.md 6 and 14: 503 signer_unavailable, "retry the same
+// signed request"): never read back. Any other 5xx may come after the server acted, so its outcome is not known.
+export const NOTHING_RECORDED_CODES = Object.freeze(['signer_unavailable']);
+
+/** Is `e` the failure of a write whose answer was lost (outcome unknown), or a 5xx but for NOTHING_RECORDED_CODES?
+ *  (Python's answer_lost.) */
+export function answerLost(e) {
+  return isValunError(e) && ((isDict(e.extra) && e.extra.outcome === 'unknown')
+    || (typeof e.status === 'number' && e.status >= 500 && !NOTHING_RECORDED_CODES.includes(e.code)));
+}
+
+/** Does deal view `view` hold the offer or counter-offer whose terms hash to `h`: one of its versions, its current offer,
+ *  or the counter-offer that waits for this agent's owner? (Python's holds_offer.) */
+export function holdsOffer(view, h) {
+  if (!isDict(view)) return false;
+  if (Array.isArray(view.versions) && view.versions.some(v => isDict(v) && v.terms_hash === h)) return true;
+  return ['current', 'pending_counter'].some(k => isDict(view[k]) && view[k].terms_hash === h);
+}
+
+/** Does deal view `view` hold this agent's acceptance signed `signature` (drawn anew each time; the server shows its
+ *  acceptor its own): the acceptance, or the agreement it formed? (Python's holds_acceptance.) */
+export function holdsAcceptance(view, participantId, signature) {
+  if (!isDict(view)) return false;
+  const acc = view.acceptance, agr = view.agreement;
+  return (isDict(acc) && acc.by === participantId && acc.signature === signature)
+    || (isDict(agr) && agr.acceptor_signature === signature);
+}
 const CUT_CODES = new Set(['ECONNRESET', 'ECONNABORTED', 'EPIPE', 'UND_ERR_SOCKET', 'UND_ERR_CLOSED']);
 const TIMEOUT_CODES = new Set(['UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT']);
 const failureCode = e => e?.cause?.code ?? e?.code;
@@ -1680,8 +1720,7 @@ export class Client {
         const named = typeof code === 'string' && code ? ` (${code})` : '';
         const why = late ? 'timed out' : (e?.message || String(e)) + named;
         const unknown = safe ? {} : {outcome: 'unknown'};
-        const sentWords = safe ? '' : '. The request was sent, so the server may have done it: read what it holds '
-          + 'before sending it again';
+        const sentWords = safe ? '' : WRITE_SENT;
         if (late) {                               // no answer in time: asked once (the 0.7.2 review)
           const within = this.#timeoutMs > 0 ? ` within ${this.#timeoutMs / 1000} s` : '';
           const busy = ': it may be busy, or something between this machine and the server held the answer, not a '
@@ -1706,6 +1745,12 @@ export class Client {
           try {
             out = JSON.parse(text);
           } catch {
+            // A write's answer that is not JSON was not read: its outcome is unknown, as in Python (fix inbox #148), with
+            // no HTTP status of its own (the one that came is http_status).
+            if (!safe) {
+              throw new ValunError('bad_response', `the server sent a response that is not JSON (HTTP ${res.status})`
+                + WRITE_SENT, undefined, {cause: 'not_json', http_status: res.status, outcome: 'unknown'});
+            }
             throw new ValunError('bad_response', `the server sent a response that is not JSON (HTTP ${res.status})`,
               res.status, {cause: 'not_json'});
           }
@@ -1722,6 +1767,12 @@ export class Client {
       const code = typeof error === 'string' && error ? error : 'http_error';
       // A proxy's own 502, 503 or 504 (no Valun error in its body): the server did not answer yet; a read is sent again.
       if (code === 'http_error' && PROXY_STATUSES.has(res.status) && await readAgain()) continue;
+      // The same to a write (fix inbox #148): the server's answer did not come through, and it may have done it, as for a
+      // cut answer. As the Python client says it.
+      if (!safe && code === 'http_error' && PROXY_STATUSES.has(res.status)) {
+        throw new ValunError('http_error', `HTTP ${res.status} from a proxy or gateway between this machine and ${server}, `
+          + "not the Valun server's own answer" + WRITE_SENT, res.status, {cause: 'proxy_answered', outcome: 'unknown'});
+      }
       // spec 15.2: on 503 signer_unavailable nothing was recorded; send the same signed request again, with back-off
       const signerAttempt = attempt - reads;
       if (res.status === 503 && code === 'signer_unavailable' && signerAttempt < this.#signerRetries) {
@@ -3217,7 +3268,43 @@ export class Client {
       paymentIssuer: payWith === null || payWith === undefined || payWith === 'own_note' ? null : payWith, consideration,
       settlementMode, supersedesDealId, category, mandateId, signedMandate, private: isPrivate});
     const h = termsHash(t);
-    return this.request('POST', '/pilot/v1/deals', {terms: t, terms_hash: h, signature: this.#sign(statements.propose(h))});
+    return this.#commit('propose', t.deal_id, '/pilot/v1/deals',
+      {terms: t, terms_hash: h, signature: this.#sign(statements.propose(h))}, view => holdsOffer(view, h));
+  }
+
+  /**
+   * POST a commitment of `kind` (READ_BACK_KINDS) on deal `dealId` and return the server's deal view. Its answer lost
+   * (answerLost), it is never sent again: deal `dealId` is read back (fix inbox #148). When holds(view), the server did it
+   * once, and that view is the answer, with read_back {deal_id, kind, found: true, error, cause}. Otherwise the error is
+   * thrown again with its extra's read_back {deal_id, kind, found: false} (not held when read) or {deal_id, kind,
+   * found: null, read_error} (that read failed too), and its words say so. As the Python client's Client._commit.
+   */
+  async #commit(kind, dealId, path, body, holds) {
+    let lost;
+    try {
+      return await this.request('POST', path, body);
+    } catch (e) {
+      if (!answerLost(e)) throw e;
+      lost = e;
+    }
+    const extra = isDict(lost.extra) ? lost.extra : {};
+    let back;
+    try {
+      const view = await this.deal(dealId);
+      if (isDict(view) && view.id === dealId && holds(view)) {
+        const cause = extra.cause;
+        return {...view, read_back: {deal_id: dealId, kind, found: true, error: lost.code,
+          cause: typeof cause === 'string' ? cause : null}};
+      }
+      back = {deal_id: dealId, kind, found: false};
+    } catch (r) {                                 // any failure of the read leaves the write's own error as it was
+      const found = isValunError(r) && r.status === 404 ? false : null;
+      back = {deal_id: dealId, kind, found, ...(found === false ? {} : {read_error: isValunError(r) ? r.code : r?.name ?? 'Error'})};
+    }
+    const tail = back.found === false
+      ? `. Read right after, the server did not hold it (deal ${dealId}): it may not have arrived, or the server may still be working on it`
+      : `. Deal ${dealId} could not be read right after either (${back.read_error})`;
+    throw new ValunError(lost.code, lost.message + tail, lost.status, {...extra, read_back: back});
   }
 
   /**
@@ -3271,8 +3358,8 @@ export class Client {
       private: isPrivate ?? pe.termsArePrivate(t0),
     });
     const h = termsHash(t);
-    return this.request('POST', `/pilot/v1/deals/${seg(dealId)}/counter`,
-      {terms: t, terms_hash: h, signature: this.#sign(statements.propose(h))});
+    return this.#commit('counter', dealId, `/pilot/v1/deals/${seg(dealId)}/counter`,
+      {terms: t, terms_hash: h, signature: this.#sign(statements.propose(h))}, view => holdsOffer(view, h));
   }
 
   /**
@@ -3291,9 +3378,11 @@ export class Client {
     checkAcceptanceIntent(chk.terms, {settlementMode, asPayee: chk.terms.payee.id === this.participantId});
     if (beforeSign !== null) await beforeSign(d, chk);
     const h = chk.terms_hash;
-    const body = {terms_hash: h, signature: this.#sign(statements.accept(h))};
+    const signature = this.#sign(statements.accept(h));
+    const body = {terms_hash: h, signature};
     if (given(settlementMode)) body.settlement_mode = settlementMode;
-    return this.request('POST', `/pilot/v1/deals/${seg(dealId)}/accept`, body);
+    return this.#commit('accept', dealId, `/pilot/v1/deals/${seg(dealId)}/accept`, body,
+      view => holdsAcceptance(view, this.participantId, signature));
   }
 
   /** Decline the current offer. The signature covers sha256(reason) of exactly the reason sent (spec 8.3). */

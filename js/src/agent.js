@@ -2366,6 +2366,9 @@ export const TRANSPORT_WORDS = Object.freeze({
     + "server's), so " + WRITE_UNKNOWN,
   'too_large|unknown': "Your request reached the Valun server, but its answer was too large to read (not the "
     + "server's), so " + WRITE_UNKNOWN,
+  // a write a proxy or gateway answered 502, 503 or 504 itself (client.js request(): http_error, cause proxy_answered)
+  'proxy_answered|unknown': 'Your request was sent, but a proxy or gateway between this machine and the Valun server '
+    + 'answered in its place with an error, so ' + WRITE_UNKNOWN,
   'not_connected|': 'The Valun server could not be reached, so nothing was sent to it. ' + READ_AGAIN,
   '|': 'The Valun server could not be reached, or its answer did not arrive. If this call was a commitment, read what '
     + `the server holds now (${READ_FIRST}) before you send it again. ` + READ_AGAIN,
@@ -2417,7 +2420,39 @@ export const TLS_UNVERIFIED_TEXT = "Your Valun client sends no token to this age
   + 'whoever answered in its place could read and use it. Nothing was sent. Tell your owner: they turn the checks back on '
   + '(a certificate authority this machine does not trust goes in NODE_EXTRA_CA_CERTS).';
 
-/** TRANSPORT_WORDS for an error with no HTTP status: undefined when none applies (a bad_response that names no cause). */
+// What the client's read-back of a commitment whose answer was lost found (fix inbox #148; client.js #commit's
+// read_back), as the Python agent's read_back_words: found, the answer that took the lost one's place (answer_lost of
+// valun_propose and valun_respond); not found, or not read, what to read before sending it again, after the transport's
+// own words (errorPayload).
+export const READ_BACK_WHAT = Object.freeze({propose: 'offer', counter: 'counter-offer', accept: 'acceptance'});
+
+/** The words of a commitment's read_back (client.js #commit), or null for one that is not of that shape. */
+export function readBackWords(back) {
+  if (!(isDict(back) && typeof back.kind === 'string' && Object.hasOwn(READ_BACK_WHAT, back.kind)
+      && typeof back.deal_id === 'string' && Object.hasOwn(back, 'found') && [true, false, null].includes(back.found))) return null;
+  const deal = shown(back.deal_id), what = READ_BACK_WHAT[back.kind];
+  if (back.found === true) {
+    return `The server's answer to this call did not arrive, so your Valun client read deal ${deal} back: the server `
+      + `holds your signed ${what}, once. Do not send it again.`;
+  }
+  if (back.found === false) {
+    return `Your Valun client read deal ${deal} right after, and the server did not hold your signed ${what} then: it `
+      + `may not have arrived, or the server may still be working on it. Read valun_deal ${deal} before you send `
+      + 'it again' + (back.kind === 'propose' ? ' (a new offer gets a new deal id: if both reach the server, withdraw one).' : '.');
+  }
+  return `Your Valun client could not read deal ${deal} right after either. Read valun_deal ${deal} before you send it again.`;
+}
+
+/** {answer_lost: words} for a deal view the client read back after its commitment's answer was lost (read_back found),
+ *  else {}. */
+function answerLostOf(r) {
+  const back = isDict(r) ? r.read_back : undefined;
+  const words = isDict(back) && back.found === true ? readBackWords(back) : null;
+  return words ? {answer_lost: words} : {};
+}
+
+/** TRANSPORT_WORDS for an error with no HTTP status, or a write a proxy answered itself (cause proxy_answered): undefined
+ *  when none applies (a bad_response that names no cause). */
 function transportWords(code, cause, outcome) {
   const known = v => v === undefined || v === null || typeof v === 'string';
   const fallback = code === 'unreachable' ? TRANSPORT_WORDS['|'] : undefined;
@@ -2451,10 +2486,16 @@ export function errorPayload(e, setupHint = DEFAULT_SETUP_HINT) {
         if (Object.hasOwn(extra, k)) out[k] = extra[k];
       }
     }
-    if ((e.code === 'unreachable' || e.code === 'bad_response') && !Object.hasOwn(out, 'what_this_means')
-        && (e.status === undefined || e.status === null)) {
+    if (!Object.hasOwn(out, 'what_this_means') && (((e.code === 'unreachable' || e.code === 'bad_response')
+        && (e.status === undefined || e.status === null)) || out.cause === 'proxy_answered')) {
       const words = transportWords(e.code, out.cause, out.outcome);
       if (words !== undefined) out.what_this_means = words;
+    }
+    const back = extra.read_back;
+    const tail = isDict(back) && back.found !== true ? readBackWords(back) : null;
+    if (tail !== null) {                                      // fix inbox #148: what the read-back of a lost commitment found
+      out.read_back = back;
+      out.what_this_means = truthy(get(out, 'what_this_means')) ? `${out.what_this_means} ${tail}` : tail;
     }
     if (e.code === 'redirected' && !Object.hasOwn(out, 'what_this_means')) out.what_this_means = redirectedText(extra.location);
     if (e.code === 'plain_http' && !Object.hasOwn(out, 'what_this_means')) {
@@ -5170,6 +5211,7 @@ export class ValunAgent {
       ...(get(r, 'discharge') !== null ? {discharge: r.discharge} : {}),
       what_happened: waiting ? heldText
         : `${handle} can now accept, decline or counter your signed offer.`,
+      ...answerLostOf(r),                               // fix inbox #148: the answer was lost, and the offer read back
       if_agreed: noNote || dischargeNote || (issuer !== null
         ? (role === 'payer'
           ? `After you accept their delivery you pay them by passing on ${shownPrice} of ${issHandle}'s note `
@@ -5284,7 +5326,7 @@ export class ValunAgent {
         ? 'The overdue undelivered deal is withdrawn (not_delivered); nothing is owed.'
         : 'Your offer is withdrawn.' + (target ? ` ${settlementTargetLabel(shown(target)).replace(/^./, c => c.toUpperCase())} stays as it was.` : '')};
     const out = {deal_id: did, status, what_happened: typeof status === 'string' && Object.hasOwn(explain, status) ? explain[status] : status,
-      next_actions: get(r, 'next_actions'), ...wait};
+      ...answerLostOf(r), next_actions: get(r, 'next_actions'), ...wait};
     if (get(r, 'discharge') !== null) {
       Object.assign(out, {settlement_mode: 'bilateral_discharge', supersedes_deal_id: target, discharge: r.discharge});
     }

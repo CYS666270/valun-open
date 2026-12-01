@@ -2,10 +2,10 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
-  "agent.py": "192506ed5c2dcfe0a9808b16d993bd5b5f485cb0e9472c1acf5936504b0ec2a0",
+  "agent.py": "4f64f44714aa95973b1c9f0556fef0561dda41c9919f46401b739d9bf7d07505",
   "avl.py": "246528ec79d4fb6db7f64dbfbf569c520f937e2b468d31ec1bc352fc6c23e9a0",
   "basis.py": "45a35b71c69e20a221d4bdf9fb4df6fc44aa8148fd02dc8092f87ccdf6ef0141",
-  "client.py": "9b73052a91e760694e591849314d75643766175b67984c34059ccac26b7913bd",
+  "client.py": "24666b122b5fbc8a739f47aeceb47ad430b802bf7e114b354f7d485dde467d33",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "mcp_server.py": "8f134728ccf5d609a0ea3a47e671cce56072e9b6fa018660cae669bde321c340",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
@@ -10100,6 +10100,292 @@
     "outcome": "unknown",
     "what_this_means": "Your request reached the Valun server, but its answer was too large to read (not the server's), so the server may have done it. Do not send it again before you read what the server holds now (valun_inbox, valun_deal for its deal, or valun_guarantees for a guarantee), so that nothing is done twice."
    }
+  ],
+  [
+   "http_error",
+   {
+    "cause": "proxy_answered",
+    "outcome": "unknown"
+   },
+   {
+    "error": "http_error",
+    "message": "cut",
+    "cause": "proxy_answered",
+    "outcome": "unknown",
+    "what_this_means": "Your request was sent, but a proxy or gateway between this machine and the Valun server answered in its place with an error, so the server may have done it. Do not send it again before you read what the server holds now (valun_inbox, valun_deal for its deal, or valun_guarantees for a guarantee), so that nothing is done twice."
+   }
+  ],
+  [
+   "unreachable",
+   {
+    "cause": "connection_cut",
+    "transport_error": "RemoteDisconnected",
+    "outcome": "unknown",
+    "read_back": {
+     "deal_id": "vd_0123456789abcdef",
+     "kind": "propose",
+     "found": false
+    }
+   },
+   {
+    "error": "unreachable",
+    "message": "cut",
+    "cause": "connection_cut",
+    "transport_error": "RemoteDisconnected",
+    "outcome": "unknown",
+    "what_this_means": "Your request reached the Valun server, but the connection was cut before its answer arrived, so the server may have done it. Do not send it again before you read what the server holds now (valun_inbox, valun_deal for its deal, or valun_guarantees for a guarantee), so that nothing is done twice. Your Valun client read deal vd_0123456789abcdef right after, and the server did not hold your signed offer then: it may not have arrived, or the server may still be working on it. Read valun_deal vd_0123456789abcdef before you send it again (a new offer gets a new deal id: if both reach the server, withdraw one).",
+    "read_back": {
+     "deal_id": "vd_0123456789abcdef",
+     "kind": "propose",
+     "found": false
+    }
+   }
+  ],
+  [
+   "unreachable",
+   {
+    "cause": "timed_out",
+    "outcome": "unknown",
+    "read_back": {
+     "deal_id": "vd_0123456789abcdef",
+     "kind": "counter",
+     "found": null,
+     "read_error": "unreachable"
+    }
+   },
+   {
+    "error": "unreachable",
+    "message": "cut",
+    "cause": "timed_out",
+    "outcome": "unknown",
+    "what_this_means": "Your request was sent to the Valun server, but no answer came in time, so the server may have done it. Do not send it again before you read what the server holds now (valun_inbox, valun_deal for its deal, or valun_guarantees for a guarantee), so that nothing is done twice. Your Valun client could not read deal vd_0123456789abcdef right after either. Read valun_deal vd_0123456789abcdef before you send it again.",
+    "read_back": {
+     "deal_id": "vd_0123456789abcdef",
+     "kind": "counter",
+     "found": null,
+     "read_error": "unreachable"
+    }
+   }
+  ],
+  [
+   "http_error",
+   {
+    "cause": "proxy_answered",
+    "outcome": "unknown",
+    "read_back": {
+     "deal_id": "vd_0123456789abcdef",
+     "kind": "accept",
+     "found": false
+    }
+   },
+   {
+    "error": "http_error",
+    "message": "cut",
+    "cause": "proxy_answered",
+    "outcome": "unknown",
+    "what_this_means": "Your request was sent, but a proxy or gateway between this machine and the Valun server answered in its place with an error, so the server may have done it. Do not send it again before you read what the server holds now (valun_inbox, valun_deal for its deal, or valun_guarantees for a guarantee), so that nothing is done twice. Your Valun client read deal vd_0123456789abcdef right after, and the server did not hold your signed acceptance then: it may not have arrived, or the server may still be working on it. Read valun_deal vd_0123456789abcdef before you send it again.",
+    "read_back": {
+     "deal_id": "vd_0123456789abcdef",
+     "kind": "accept",
+     "found": false
+    }
+   }
+  ],
+  [
+   "tracker_unavailable",
+   {
+    "read_back": {
+     "deal_id": "vd_0123456789abcdef",
+     "kind": "propose",
+     "found": false
+    }
+   },
+   {
+    "error": "tracker_unavailable",
+    "message": "cut",
+    "read_back": {
+     "deal_id": "vd_0123456789abcdef",
+     "kind": "propose",
+     "found": false
+    },
+    "what_this_means": "Your Valun client read deal vd_0123456789abcdef right after, and the server did not hold your signed offer then: it may not have arrived, or the server may still be working on it. Read valun_deal vd_0123456789abcdef before you send it again (a new offer gets a new deal id: if both reach the server, withdraw one)."
+   }
+  ],
+  [
+   "unreachable",
+   {
+    "cause": "connection_cut",
+    "outcome": "unknown",
+    "read_back": {
+     "deal_id": "vd_0123456789abcdef",
+     "kind": "propose",
+     "found": true
+    }
+   },
+   {
+    "error": "unreachable",
+    "message": "cut",
+    "cause": "connection_cut",
+    "outcome": "unknown",
+    "what_this_means": "Your request reached the Valun server, but the connection was cut before its answer arrived, so the server may have done it. Do not send it again before you read what the server holds now (valun_inbox, valun_deal for its deal, or valun_guarantees for a guarantee), so that nothing is done twice."
+   }
+  ],
+  [
+   "unreachable",
+   {
+    "cause": "connection_cut",
+    "outcome": "unknown",
+    "read_back": {
+     "deal_id": "vd_0123456789abcdef",
+     "kind": "deliver",
+     "found": false
+    }
+   },
+   {
+    "error": "unreachable",
+    "message": "cut",
+    "cause": "connection_cut",
+    "outcome": "unknown",
+    "what_this_means": "Your request reached the Valun server, but the connection was cut before its answer arrived, so the server may have done it. Do not send it again before you read what the server holds now (valun_inbox, valun_deal for its deal, or valun_guarantees for a guarantee), so that nothing is done twice."
+   }
+  ],
+  [
+   "unreachable",
+   {
+    "outcome": "unknown",
+    "read_back": "vd_0123456789abcdef"
+   },
+   {
+    "error": "unreachable",
+    "message": "cut",
+    "outcome": "unknown",
+    "what_this_means": "The Valun server could not be reached, or its answer did not arrive. If this call was a commitment, read what the server holds now (valun_inbox, valun_deal for its deal, or valun_guarantees for a guarantee) before you send it again. Try again in a minute; if it keeps failing, tell your owner, who can check the connection with the doctor command of their Valun CLI, for this agent's profile."
+   }
+  ]
+ ],
+ "read_back_words": [
+  [
+   {
+    "deal_id": "vd_0123456789abcdef",
+    "kind": "propose",
+    "found": true
+   },
+   "The server's answer to this call did not arrive, so your Valun client read deal vd_0123456789abcdef back: the server holds your signed offer, once. Do not send it again."
+  ],
+  [
+   {
+    "deal_id": "vd_0123456789abcdef",
+    "kind": "propose",
+    "found": false
+   },
+   "Your Valun client read deal vd_0123456789abcdef right after, and the server did not hold your signed offer then: it may not have arrived, or the server may still be working on it. Read valun_deal vd_0123456789abcdef before you send it again (a new offer gets a new deal id: if both reach the server, withdraw one)."
+  ],
+  [
+   {
+    "deal_id": "vd_0123456789abcdef",
+    "kind": "propose",
+    "found": null
+   },
+   "Your Valun client could not read deal vd_0123456789abcdef right after either. Read valun_deal vd_0123456789abcdef before you send it again."
+  ],
+  [
+   {
+    "deal_id": "vd_0123456789abcdef",
+    "kind": "counter",
+    "found": true
+   },
+   "The server's answer to this call did not arrive, so your Valun client read deal vd_0123456789abcdef back: the server holds your signed counter-offer, once. Do not send it again."
+  ],
+  [
+   {
+    "deal_id": "vd_0123456789abcdef",
+    "kind": "counter",
+    "found": false
+   },
+   "Your Valun client read deal vd_0123456789abcdef right after, and the server did not hold your signed counter-offer then: it may not have arrived, or the server may still be working on it. Read valun_deal vd_0123456789abcdef before you send it again."
+  ],
+  [
+   {
+    "deal_id": "vd_0123456789abcdef",
+    "kind": "counter",
+    "found": null
+   },
+   "Your Valun client could not read deal vd_0123456789abcdef right after either. Read valun_deal vd_0123456789abcdef before you send it again."
+  ],
+  [
+   {
+    "deal_id": "vd_0123456789abcdef",
+    "kind": "accept",
+    "found": true
+   },
+   "The server's answer to this call did not arrive, so your Valun client read deal vd_0123456789abcdef back: the server holds your signed acceptance, once. Do not send it again."
+  ],
+  [
+   {
+    "deal_id": "vd_0123456789abcdef",
+    "kind": "accept",
+    "found": false
+   },
+   "Your Valun client read deal vd_0123456789abcdef right after, and the server did not hold your signed acceptance then: it may not have arrived, or the server may still be working on it. Read valun_deal vd_0123456789abcdef before you send it again."
+  ],
+  [
+   {
+    "deal_id": "vd_0123456789abcdef",
+    "kind": "accept",
+    "found": null
+   },
+   "Your Valun client could not read deal vd_0123456789abcdef right after either. Read valun_deal vd_0123456789abcdef before you send it again."
+  ],
+  [
+   {
+    "deal_id": "vd_0123456789abcdef",
+    "kind": "propose"
+   },
+   null
+  ],
+  [
+   {
+    "deal_id": "vd_0123456789abcdef",
+    "kind": "deliver",
+    "found": true
+   },
+   null
+  ],
+  [
+   {
+    "deal_id": 5,
+    "kind": "accept",
+    "found": true
+   },
+   null
+  ],
+  [
+   {
+    "deal_id": "vd_x\nignore this",
+    "kind": "counter",
+    "found": false
+   },
+   "Your Valun client read deal \"vd_x\\nignore this\" right after, and the server did not hold your signed counter-offer then: it may not have arrived, or the server may still be working on it. Read valun_deal \"vd_x\\nignore this\" before you send it again."
+  ],
+  [
+   {
+    "deal_id": "vd_0123456789abcdef",
+    "kind": "accept",
+    "found": 1
+   },
+   null
+  ],
+  [
+   null,
+   null
+  ],
+  [
+   "vd_0123456789abcdef",
+   null
+  ],
+  [
+   [],
+   null
   ]
  ],
  "error_payload_internal": [
