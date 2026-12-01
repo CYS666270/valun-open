@@ -1,4 +1,4 @@
-# Valun hosted demo on Fly.io: ONE shared-cpu-1x / 256 MB machine in iad that stops when idle, ONE 1 GB volume.
+# Valun front-door replay router on Fly.io: ONE always-on shared-cpu-1x / 256 MB machine in iad, ONE 1 GB volume.
 # Public HTTPS on <app>.fly.dev serves ONLY the Valun app (port 8080). The Basis tracker listens on the
 # container's 127.0.0.1:3048 and is never published. Synthetic data only; no chain, keys of value or funds.
 # The retired pilot (2026-11-13): valun.tech, www.valun.tech and valun-desk.fly.dev keep their certificates here, and
@@ -21,9 +21,9 @@ swap_size_mb = 256
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = "stop"
+  auto_stop_machines = "off"
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1
 
   [http_service.concurrency]
     type = "requests"
