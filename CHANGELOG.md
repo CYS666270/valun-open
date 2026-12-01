@@ -3,6 +3,14 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.17 (2026-11-30)
+
+### Added
+- **Reproducible tracker `v4.4.1` build kit (`server/basis/BUILD.md`, `server/basis/reproduce-v441.sh`, `#99`):** links the public [`fitzss/basis-tracker` tag `v4.4.1`](https://github.com/fitzss/basis-tracker/tree/v4.4.1) (`7c3c0db`) across `SKILL.md` and `/trust`, and ships the standalone Docker reproduction recipe verifying the pinned `linux/amd64` and `linux/arm64` `basis_server` and `valun_signer` `sha256` hashes byte-for-byte.
+
+### Fixed
+- **Lost-answer commitment read-back without duplicate sends (`#148`):** when the answer to `propose`, `counter`, or `accept` (`valun_propose`, `valun_respond`) is lost (cut connection, timeout, non-JSON response, proxy `502`/`503`/`504`, or any `5xx` except `503 signer_unavailable`), both Python and JavaScript clients now read back `GET /pilot/v1/deals/<deal_id>` without ever resending the write — returning the recorded deal with `read_back` (`found: true`) and `answer_lost` guidance when present, or preserving `outcome: "unknown"` with explicit `valun_deal <deal_id>` read-first instructions when not found; `server/` synced to `12c5335`.
+
 ## 0.8.16 (2026-11-30)
 
 ### Added
