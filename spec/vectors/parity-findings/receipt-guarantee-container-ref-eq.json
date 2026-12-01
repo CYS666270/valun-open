@@ -1,0 +1,93 @@
+{
+  "kind": "receipt",
+  "args": {
+    "receipt": {
+      "protocol": "valun-note-receipt/1",
+      "network": "valun-testnet-1",
+      "issuer": {
+        "id": "vp_fe1f48bb4634",
+        "pubkey": "03b1832f8c1fc3eef73478392375b8fbaec1747fa49a3eaae0895fdb579436c66d"
+      },
+      "holder": {
+        "id": "vp_03e27359411d",
+        "pubkey": "029605954ef86b6e54213b6fabda8a879d27ddb1eb2d3bf983cc1b525d80746519"
+      },
+      "slice": {
+        "lot_id": "vd_0000000000000001",
+        "origin_deal_id": "vd_0000000000000001",
+        "amount": 1,
+        "unit": "nanoERG"
+      },
+      "origin": {
+        "agreement": {
+          "terms": {
+            "protocol": "valun-deal/1",
+            "network": "valun-testnet-1",
+            "deal_id": "vd_0000000000000001",
+            "proposer": "vp_fe1f48bb4634",
+            "payer": {
+              "id": "vp_fe1f48bb4634",
+              "pubkey": "03b1832f8c1fc3eef73478392375b8fbaec1747fa49a3eaae0895fdb579436c66d"
+            },
+            "payee": {
+              "id": "vp_03e27359411d",
+              "pubkey": "029605954ef86b6e54213b6fabda8a879d27ddb1eb2d3bf983cc1b525d80746519"
+            },
+            "price": {
+              "amount": 1,
+              "unit": "nanoERG"
+            },
+            "tracker_nft_id": [],
+            "denomination": "erg"
+          },
+          "terms_hash": "6a984206cad95a5e4dc87c0d465385db072911bf4cadd4647b8a91eba151b249",
+          "proposer_signature": "03a355a3621ce7d64871107e39ab84522ff0ac80c5b32ba09cd5f48ff913461261550901c9d9dabc59180a3cd3965ba326f03379b36575bdd84fda1537d3bb6b74",
+          "acceptor_signature": "0309a624bb3e0d9aee244470a78d2fae0ee033b43fa0354310efc88f726e021b535868c969293ef2219117a2450c8cb1d35f59d1b86d462e417aeec837ebe218e1"
+        }
+      },
+      "backing": {
+        "type": "portable_guarantee_v2",
+        "covered_units": 1,
+        "terms": {
+          "protocol": "valun-guarantee/2",
+          "network": "valun-testnet-1",
+          "scope": "current_holder_of_deal",
+          "covers": "issuer_payment_for_deal",
+          "allocation": "fifo",
+          "origin_deal_id": "vd_0000000000000001",
+          "backer": {
+            "id": "vp_73a5365db2ac",
+            "pubkey": "0307db77ae406d8bc12da062e7ed354171da98ebdd122258bcedf1e9d449623ae5"
+          },
+          "issuer": {
+            "id": "vp_fe1f48bb4634",
+            "pubkey": "03b1832f8c1fc3eef73478392375b8fbaec1747fa49a3eaae0895fdb579436c66d"
+          },
+          "creditor": {
+            "id": "vp_03e27359411d",
+            "pubkey": "029605954ef86b6e54213b6fabda8a879d27ddb1eb2d3bf983cc1b525d80746519"
+          },
+          "cap": {
+            "amount": 1,
+            "unit": "nanoERG"
+          },
+          "due_at": "2026-11-28T00:00:00Z",
+          "expires_at": "2026-11-29T00:00:00Z",
+          "tracker_nft_id": [],
+          "denomination": "erg"
+        },
+        "terms_hash": "93c464f50e92b9f06a593b4623ac1d68ca39fddacb9d8feae73edd071bcdae40",
+        "offer_signature": "02b063f9e21164371ccb25596ce1c891b81cd40ed7624c577736a834e74b60e8715dda19554c9632f29ece53910baaf18b097127feadf9867988191ee280cf1681",
+        "accept_signature": "02621fd78d6bed649b3145f1ebbfb78fd2d959873510435fe5b34c68bef1cb057d2cd2b45ae91bea4d42d088b7d06d5c55933e47989f913e6596dfe1607b0465d6"
+      },
+      "server_attestation": {
+        "as_of": "2026-11-28T00:00:00Z",
+        "journal_seq": 0,
+        "movable_units": 1,
+        "covered_units": 1,
+        "guarantee_state": "active"
+      }
+    },
+    "now_ms": 1795824000000
+  }
+}
