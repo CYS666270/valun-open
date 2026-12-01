@@ -591,6 +591,20 @@ class MandateClientTests(unittest.TestCase):
         result = card_verify.verify_card_packet(card, mandate_record_pubkey=KEYS['server'][1])
         self.assertTrue(result['valid'], result)
         self.assertTrue(result['signed_mandate']['ok'])
+        # The anchor lists only the key the mandate names: nothing is left unproved, and authenticity is not a limit.
+        self.assertEqual((result['mandate_verified'], result['mandate_agent_pubkey'], result['unproved_agent_pubkeys']),
+                         (True, KEYS['agent'][1], []))
+        self.assertIs(result['mandate_in_force'], result['signed_mandate']['in_force'])
+        self.assertNotIn('mandate authenticity', result['does_not_prove'])
+        self.assertNotIn(card_verify.KEY_OWNERSHIP, result['does_not_prove'])
+        # An earlier key the server lists is the server's word: reported as unproved, refused under strict_identity.
+        other = copy.deepcopy(card)
+        other['anchor_proof']['agent_pubkeys'].append(KEYS['attacker'][1])
+        loose = card_verify.verify_card_packet(other, mandate_record_pubkey=KEYS['server'][1])
+        self.assertEqual((loose['valid'], loose['unproved_agent_pubkeys']), (True, [KEYS['attacker'][1]]))
+        self.assertIn(card_verify.KEY_OWNERSHIP, loose['does_not_prove'])
+        strict = card_verify.verify_card_packet(other, mandate_record_pubkey=KEYS['server'][1], strict_identity=True)
+        self.assertEqual(strict['code'], 'unbound_agent_pubkeys')
         unpinned = card_verify.verify_card_packet(card, mandate_record_pubkey=None)
         self.assertFalse(unpinned['valid'])
         self.assertEqual(unpinned['code'], 'mandate_key_not_pinned')

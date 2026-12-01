@@ -1,24 +1,33 @@
 """Offline checks of supplied card edges, and a read-only check against a pinned tracker on Ergo.
 
 A packet proves only the edges the server includes. Its hashes bind the mandate's text and any committed public
-state claims, not their authenticity; redemptions, balances and solvency require other evidence. No helper signs
-or saves anything.
+state claims, not their authenticity; redemptions, balances and solvency require other evidence. A verified signed
+mandate binds one agent key to the agent, the one it names: an edge is attributed to the agent through that key only
+(key_bound); the other keys of anchor_proof.agent_pubkeys are the server's unsigned word (unproved_agent_pubkeys). No
+helper signs or saves anything. The JavaScript client's verifyCardPacket (js/src/card.js) returns the same verdicts and
+the same fields; spec/vectors/verifier-parity.json pins the two.
 """
 import re
 import time
 
 from . import audit, avl, records
-from .client import ValunError, canonical, sha256_hex
+from .client import ValunError, canonical_strict, js_safe_int, sha256_hex
 
 CARD_PROOF_PROTOCOL = 'valun-card-proof/1'
 CARD_COMMITMENT_PROTOCOL = 'valun-card-commitment/1'
 DEFAULT_EXPLORER = 'https://api-testnet.ergoplatform.com'
 EXPLORER_LAG_HINT = ('if the public explorer lags /pilot/v1/chain, re-run with --node <ergo-node-url> '
                      'to read from an indexed Ergo node')
+MANDATE_AUTHENTICITY = 'mandate authenticity'
+# anchor_proof.agent_pubkeys is the server's unsigned list (the agent's current key and its earlier ones). A verified
+# signed mandate binds the one key it names; nothing in a packet shows who holds any other (no signed key history).
+KEY_OWNERSHIP = ('that agent_pubkeys a verified signed mandate does not name (unproved_agent_pubkeys: earlier or '
+                 'unrelated keys) belong to this agent')
 DOES_NOT_PROVE = (
     'that unlisted edges are absent',
     'redemptions or outstanding balances',
-    'mandate authenticity',
+    MANDATE_AUTHENTICITY,
+    KEY_OWNERSHIP,
     'solvency',
 )
 _HEX64 = re.compile(r'[0-9a-f]{64}')
@@ -60,37 +69,57 @@ def _verify_card_commitment(card, card_hash):
                 'cap': guarantee['cap'], 'remaining': guarantee['remaining'], 'expires_at': guarantee['expires_at'],
             })
         # Canonical comparisons distinguish JSON booleans from numbers, unlike Python's container equality.
-        if canonical(commitment['room']) != canonical(room) or canonical(commitment['backing']) != canonical(backing):
+        if (canonical_strict(commitment['room']) != canonical_strict(room)
+                or canonical_strict(commitment['backing']) != canonical_strict(backing)):
             return False
         state = {'protocol': CARD_COMMITMENT_PROTOCOL, 'card': 1, 'network': card['network'], 'unit': card['unit'],
                  'agent_id': card['agent']['id'], 'card_hash': card_hash, 'mandate': card['mandate'],
                  'room': commitment['room'], 'backing': commitment['backing']}
-        return commitment['state_hash'] == sha256_hex(canonical(state))
+        return commitment['state_hash'] == sha256_hex(canonical_strict(state))
     except Exception:  # noqa: BLE001 - all malformed commitments, including unsupported canonical values
         return False
 
 
-def verify_card_packet(card, expected_r5_or_digest=None, expected_tracker_nft=None, mandate_record_pubkey=None):
+def verify_card_packet(card, expected_r5_or_digest=None, expected_tracker_nft=None, mandate_record_pubkey=None, *,
+                       now=None, strict_identity=False):
     """Verify a card's hash, optional public state commitment and supplied AVL+ edges, without I/O.
 
     Malformed packets return valid=False. Without an independently obtained expected digest, a valid packet is
-    internally consistent only. The optional commitment binds display claims without authenticating balances.
-    An empty edges list establishes no facts about the tree; no supplied list establishes coverage.
+    internally consistent only. The optional commitment binds display claims without authenticating balances; with
+    it, anchor_proof.card_state_hash must be its state_hash (the state the proofs were served with), and a
+    card_state_hash without a commitment is refused too (card_state_hash_mismatch). An empty edges list establishes no
+    facts about the tree; no supplied list establishes coverage. Hashes are over canonical_strict (client.py): the one
+    value domain the Python and JavaScript clients read identically from the same JSON text.
+
+    A signed_mandate is verified against the pinned mandate_record_pubkey with its dates judged at `now`
+    (records.verify_mandate_offline: None is this computer's clock). mandate_verified is its authenticity;
+    mandate_in_force whether it is active at `now` (an authentic mandate may have expired or been revoked). Only the
+    agent key it names (mandate_agent_pubkey) is bound to the agent: each verified edge says whether the endpoint its
+    direction attributes to the agent (the issuer of an `owes` edge, the recipient of a `holds` one) is that key
+    (key_bound), and unproved_agent_pubkeys lists every other key of anchor_proof.agent_pubkeys, all of them when no
+    mandate verified. Their edges are reported, never attributed to the agent as mandate-authenticated; with
+    strict_identity=True such a packet is refused instead (unbound_agent_pubkeys).
     """
     try:
-        return _verify_card_packet(card, expected_r5_or_digest, expected_tracker_nft, mandate_record_pubkey)
+        return _verify_card_packet(card, expected_r5_or_digest, expected_tracker_nft, mandate_record_pubkey, now,
+                                   strict_identity)
     except Exception:  # noqa: BLE001 - untrusted JSON, including cycles and unsupported canonical values
         return _failure('invalid_card', 'the card packet is malformed')
 
 
-def _verify_card_packet(card, expected, expected_tracker, mandate_record_pubkey=None):
+def _verify_card_packet(card, expected, expected_tracker, mandate_record_pubkey, now, strict_identity):
+    if strict_identity is None:
+        strict_identity = False         # as the JavaScript client reads a null option: not given
+    if strict_identity is not True and strict_identity is not False:
+        return _failure('invalid_card', 'strict_identity must be true or false')
+    # The version as JSON.parse reads it (1.0 is the number 1, as in the JavaScript client); never a bool.
     if (type(card) is not dict or type(card.get('agent')) is not dict or type(card.get('mandate')) is not dict
-            or type(card.get('card')) is not int or card['card'] != 1
+            or js_safe_int(card.get('card')) != 1
             or not isinstance(card.get('network'), str) or not isinstance(card['agent'].get('id'), str)):
         return _failure('invalid_card', 'the card and its agent must be objects')
     try:
-        card_hash = sha256_hex(canonical({'card': card['card'], 'network': card['network'],
-                                         'agent': card['agent']['id'], 'mandate': card['mandate']}))
+        card_hash = sha256_hex(canonical_strict({'card': card['card'], 'network': card['network'],
+                                                'agent': card['agent']['id'], 'mandate': card['mandate']}))
     except Exception:  # noqa: BLE001 - canonical input is untrusted
         return _failure('invalid_card', 'the card hash fields are malformed')
     commitment_verified = 'card_commitment' in card
@@ -108,11 +137,11 @@ def _verify_card_packet(card, expected, expected_tracker, mandate_record_pubkey=
     if expected_tracker is not None:
         if not isinstance(expected_tracker, str) or not _HEX64.fullmatch(expected_tracker) or nft != expected_tracker:
             return _failure('tracker_mismatch', 'the anchor proof names another tracker NFT')
-    mandate_report = None
+    mandate_report, mandate_key = None, None
     if card.get('signed_mandate') is not None:
         if mandate_record_pubkey is None:
             return _failure('mandate_key_not_pinned', 'the card carries a signed_mandate, so a pinned mandate_record_pubkey is required to verify it')
-        mandate_report = records.verify_mandate_offline(card['signed_mandate'], mandate_record_pubkey)
+        mandate_report = records.verify_mandate_offline(card['signed_mandate'], mandate_record_pubkey, now=now)
         if not mandate_report['ok']:
             return {**_failure('invalid_signed_mandate', 'the signed mandate failed verification'), 'signed_mandate': mandate_report}
         body = card['signed_mandate']['body']
@@ -120,6 +149,7 @@ def _verify_card_packet(card, expected, expected_tracker, mandate_record_pubkey=
                 or body['tracker_nft_id'] != nft or card.get('unit', body['unit']) != body['unit']
                 or 'pubkey' in card['agent'] and card['agent']['pubkey'] != body['agent']['pubkey']):
             return _failure('signed_mandate_mismatch', 'the signed mandate names another agent, network, tracker or unit')
+        mandate_key = body['agent']['pubkey']       # the one key the owner, the agent and the record bind to it
     try:
         r5 = avl.r5_hex(anchor.get('tree_digest'))
     except avl.AvlError:
@@ -132,10 +162,27 @@ def _verify_card_packet(card, expected, expected_tracker, mandate_record_pubkey=
     # claim success against a different or malformed root.
     if expected is not None and expected not in (anchor['tree_digest'], r5):
         return _failure('invalid_proof', 'the anchor proof digest does not match the expected digest')
+    # The proof names the committed state it was served with (the server's budgetCardProof: card_state_hash =
+    # card_commitment.state_hash), so a proof copied beside another card's state, or another agent's card, no longer
+    # matches. With a commitment it must be exactly that state_hash; without one it must be absent (a proof that names a
+    # state the card does not show). Unsigned, like the commitment: it ties the two together, nothing more.
+    if commitment_verified:
+        link = anchor.get('card_state_hash')
+        if type(link) is not str or not _HEX64.fullmatch(link) or link != card['card_commitment']['state_hash']:
+            return _failure('card_state_hash_mismatch', 'card_state_hash_mismatch')
+    elif 'card_state_hash' in anchor:
+        return _failure('card_state_hash_mismatch', 'card_state_hash_mismatch')
     edges, keys = anchor.get('edges'), anchor.get('agent_pubkeys')
     if (not isinstance(edges, list) or not isinstance(keys, list)
             or any(not isinstance(k, str) or not _PUBKEY.fullmatch(k) for k in keys)):
         return _failure('invalid_edges', 'the anchor proof must supply edges and agent public keys')
+    unproved = []
+    for k in keys:
+        if k != mandate_key and k not in unproved:
+            unproved.append(k)
+    if strict_identity and unproved:
+        return _failure('unbound_agent_pubkeys',
+                        'agent_pubkeys names keys that no verified signed mandate binds to this agent')
     verified, seen = [], set()
     for i, edge in enumerate(edges):
         if type(edge) is not dict:
@@ -156,13 +203,21 @@ def _verify_card_packet(card, expected, expected_tracker, mandate_record_pubkey=
             return _failure('invalid_proof', f'edges[{i}]: {proof["reason"]}')
         if 'recorded_total' not in edge or (proof['total'] if proof['found'] else None) != edge['recorded_total']:
             return _failure('recorded_total_mismatch', f'edges[{i}] recorded total does not match its proof')
-        verified.append({'debt_key': key, **proof})
+        # The agent's side of the edge is the issuer of what it owes and the recipient of what it holds; only that key
+        # being the mandate's binds the edge to the agent (for an edge between two listed keys, the other side does not).
+        agent_side = edge['issuer_pubkey'] if direction == 'owes' else edge['recipient_pubkey']
+        verified.append({'debt_key': key, **proof, 'direction': direction,
+                         'key_bound': mandate_key is not None and agent_side == mandate_key})
+    limits = [x for x in DOES_NOT_PROVE
+              if mandate_key is None or not (x == MANDATE_AUTHENTICITY or (x == KEY_OWNERSHIP and not unproved))]
     result = {'valid': True, 'card_hash': card_hash, 'tracker_nft_id': nft, 'digest': anchor['tree_digest'],
-              'edge_count': len(verified), 'edges': verified, 'commitment_verified': commitment_verified, **_honesty()}
+              'edge_count': len(verified), 'edges': verified, 'commitment_verified': commitment_verified,
+              'mandate_verified': mandate_key is not None,
+              'mandate_in_force': mandate_key is not None and mandate_report['in_force'] is True,
+              'mandate_agent_pubkey': mandate_key, 'unproved_agent_pubkeys': unproved,
+              'edge_coverage': 'server_supplied_only', 'does_not_prove': limits}
     if mandate_report is not None:
         result['signed_mandate'] = mandate_report
-        result['mandate_verified'] = True
-        result['does_not_prove'].remove('mandate authenticity')
     return result
 
 

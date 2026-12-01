@@ -505,7 +505,13 @@ authenticity or solvency.
 
 In Python, `client.card(who, proof=True)` requests the proof packet, `client.backer(who)` reads the public backer
 record, and `valun.card_verify.verify_card_packet(card, expected_r5_or_digest, expected_tracker_nft)` checks a saved
-packet offline. `verify_card_on_chain(client, who, explorer=..., node=..., tracker_nft=...)` obtains the independent
+packet offline. With a `card_commitment`, `anchor_proof.card_state_hash` must name its `state_hash`
+(`card_state_hash_mismatch` otherwise). A signed mandate (pass `mandate_record_pubkey`; `now=` sets the clock) binds
+one key to the agent, the one it names (`mandate_agent_pubkey`): each edge says whether its agent side is that key
+(`key_bound`), every other listed key is in `unproved_agent_pubkeys`, and `mandate_in_force` is separate from
+`mandate_verified` (authenticity); `strict_identity=True` refuses a packet with unproved keys
+(`unbound_agent_pubkeys`). Hashes use `valun.client.canonical_strict`, the value domain the Python and JavaScript
+clients read identically from the same JSON; `spec/vectors/verifier-parity.json` pins both verifiers. `verify_card_on_chain(client, who, explorer=..., node=..., tracker_nft=...)` obtains the independent
 chain evidence. `valun.avl` exposes `build_tree`, `insert_tree`, `prove_key`, `verify_key_proof` and `r5_hex` for
 `valun-avl-proof/1` witnesses; malformed witnesses return `valid=False` without raising.
 

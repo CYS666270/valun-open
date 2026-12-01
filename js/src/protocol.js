@@ -145,6 +145,49 @@ export function canonical(v) {
   }
 }
 
+/** The deepest nesting canonicalStrict (and the Python client's canonical_strict) takes. */
+export const CANONICAL_STRICT_DEPTH = 32;
+const LONE_SURROGATE = /\p{Surrogate}/u;   // with the u flag a valid pair is one code point, so only a lone half matches
+
+function strictText(s) {
+  if (LONE_SURROGATE.test(s)) throw new ValunError('bad_terms', 'unsupported value: text with a lone surrogate');
+  return JSON.stringify(s);
+}
+
+/**
+ * canonical(v) over the one value domain the JavaScript and the Python clients read identically from the same JSON text,
+ * and the server hashes identically; anything outside it is refused (ValunError bad_terms), never guessed: numbers that
+ * are safe integers only (JSON.parse reads 30.0 as 30, and Python's canonical_strict takes 30.0 as 30 too; -0 is 0, as
+ * the server's canonical() and RFC 8785 write it; a fraction, NaN, an infinity or an unsafe integer is refused, since
+ * Python would hold a value JavaScript rounds); well-formed text only, in values and keys (a lone surrogate is refused:
+ * JavaScript would escape it, Python cannot encode it); keys sorted by UTF-16 code units, exactly as canonical() sorts
+ * them; and nesting no deeper than CANONICAL_STRICT_DEPTH, the same depth in both clients. The Python client's
+ * client.canonical_strict is the same function; spec/vectors/verifier-parity.json pins the two.
+ */
+export function canonicalStrict(v, depth = 0) {
+  if (depth > CANONICAL_STRICT_DEPTH) throw new ValunError('bad_terms', 'unsupported value: nested too deeply');
+  if (v === null) return 'null';
+  // Array.from visits a hole of a sparse array as undefined, which is refused below (map would skip it).
+  if (Array.isArray(v)) return '[' + Array.from(v, x => canonicalStrict(x, depth + 1)).join(',') + ']';
+  switch (typeof v) {
+    case 'boolean':
+      return v ? 'true' : 'false';
+    case 'number':
+      if (!Number.isSafeInteger(v)) throw new ValunError('bad_terms', 'unsupported value: a number that is not a safe whole number');
+      return String(v);   // String(-0) is '0'
+    case 'string':
+      return strictText(v);
+    case 'object': {
+      if (!isPlainObject(v)) throw new ValunError('bad_terms', 'unsupported value: a non-plain object');
+      const keys = Object.keys(v);
+      for (const k of keys) strictText(k);
+      return '{' + keys.sort().map(k => JSON.stringify(k) + ':' + canonicalStrict(v[k], depth + 1)).join(',') + '}';
+    }
+    default:
+      throw new ValunError('bad_terms', `unsupported value: ${typeof v}`);
+  }
+}
+
 /** terms_hash = sha256hex(canonical(terms)). */
 export function termsHash(terms) {
   return sha256Hex(canonical(terms));

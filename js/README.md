@@ -240,7 +240,14 @@ const underwriting = await client.backer('bob');
 `verifyCardPacket` (also exported as `verifyCardProof`) is offline. Obtain the trusted R5 and tracker NFT separately;
 without them, success establishes internal consistency. It checks the card hash and each supplied edge's key and
 proof, reports `edge_coverage: 'server_supplied_only'`, and cannot prove unlisted edges are absent, redemptions,
-mandate authenticity or solvency. Python's `valun card verify WHO` adds independent chain reads and tracker pins.
+mandate authenticity or solvency. With a `card_commitment`, `anchor_proof.card_state_hash` must name its `state_hash`
+(`card_state_hash_mismatch` otherwise). A signed mandate (pin `mandate_record_pubkey`; `now` sets the clock) binds one
+key to the agent, the one it names (`mandate_agent_pubkey`): each edge says whether its agent side is that key
+(`key_bound`), every other listed key is in `unproved_agent_pubkeys`, and `mandate_in_force` is separate from
+`mandate_verified` (authenticity). `strictIdentity: true` refuses a packet with unproved keys
+(`unbound_agent_pubkeys`). Hashes use `canonicalStrict`, the value domain both clients read identically from the same
+JSON (safe integers, well-formed text, UTF-16 key order); `spec/vectors/verifier-parity.json` pins the Python and
+JavaScript verdicts. Python's `valun card verify WHO` adds independent chain reads and tracker pins.
 
 ## What the client checks before it signs (spec 15.2)
 

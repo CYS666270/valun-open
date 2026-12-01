@@ -18,6 +18,8 @@ export {ValunError, SignatureError} from './errors.js';
 export {
   NETWORK, PROTOCOL, UNIT, amountText, CONSIDERATION, PILOT_TOKEN_ID, PILOT_DENOMINATION, DEFAULT_SERVER,
   canonical, termsHash, sha256Hex, statement, statements, cleanText, neutralize, reasonProblem, REASON_UNSAFE, hasUnsafeText,
+  // the value domain both clients read identically (card hashes; spec/vectors/verifier-parity.json)
+  canonicalStrict, CANONICAL_STRICT_DEPTH,
   // the one network (fix inbox #15, #30): the network a profile is on, and a profile of the retired pilot network
   profileNetwork, retiredPilot, PILOT_RETIRED_ON,
 } from './protocol.js';

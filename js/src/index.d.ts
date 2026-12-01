@@ -1083,6 +1083,15 @@ export namespace records {
   /** The limitation of an honor note's receipt without its guarantee call's honor record (M-124). */
   const NOTE_RECEIPT_NO_HONOR: string;
   function verifyNoteReceipt(receipt: unknown, options?: {nowMs?: number | null}): NoteReceiptVerification;
+  /** The largest |nowMs| verifyNoteReceipt takes: a Date's time value range (8.64e15 ms). */
+  const NOTE_RECEIPT_CLOCK_LIMIT_MS: number;
+  /** The reason of a note receipt result whose clock was refused. */
+  const INVALID_CLOCK: 'invalid_clock';
+  /** The detail of the failed 'clock' check (the Python client's words, exactly). */
+  const INVALID_CLOCK_DETAIL: string;
+  /** nowMs as the epoch milliseconds verifyNoteReceipt judges dates at (null/undefined: this computer's clock), or null
+   * when it is not a safe integer within NOTE_RECEIPT_CLOCK_LIMIT_MS of 1970. */
+  function noteReceiptClock(nowMs: unknown): number | null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1159,6 +1168,9 @@ export interface NoteReceiptVerification {
   /** Always false: signatures never show a box's state. */
   live_collateral_proven_offline: false;
   limitations: string[];
+  /** Only when nowMs is not whole epoch milliseconds a Date can hold (a safe integer, |nowMs| <= 8.64e15): then nothing
+   * else is checked, status is 'invalid' and the one failed check is 'clock'. */
+  reason?: 'invalid_clock';
 }
 /**
  * Check a valun-note-receipt/1 offline (the Python verify_note_receipt): every signature over a message rebuilt from the
@@ -1203,6 +1215,14 @@ export const DEFAULT_SERVER: string;
 export function canonical(value: unknown): string;
 /** sha256hex(canonical(terms)). */
 export function termsHash(terms: unknown): string;
+/** The deepest nesting canonicalStrict takes (the Python client's CANONICAL_STRICT_DEPTH). */
+export const CANONICAL_STRICT_DEPTH: number;
+/**
+ * canonical() over the value domain the JavaScript and Python clients read identically from the same JSON text: safe
+ * integers only (-0 is 0), well-formed text in values and keys, keys sorted by UTF-16 code units, at most
+ * CANONICAL_STRICT_DEPTH levels deep. Throws ValunError('bad_terms') for anything else. Python: client.canonical_strict.
+ */
+export function canonicalStrict(value: unknown): string;
 /** Lowercase hex SHA-256 of a string's UTF-8 bytes, or of bytes. */
 export function sha256Hex(input: string | Uint8Array): string;
 /** "valun-pilot/<kind>/1" and the parts, joined by LF. */
@@ -1594,12 +1614,27 @@ export interface CardProofCoverage {
 }
 export type CardPacketResult = CardProofCoverage & ({valid: false; code: string; reason: string}
   | {valid: true; card_hash: string; tracker_nft_id: string; digest: string; edge_count: number;
-      commitment_verified: boolean; signed_mandate?: MandateVerification; mandate_verified?: boolean;
-      edges: Array<Extract<avl.ProofResult, {valid: true}> & {debt_key: string}>});
-/** Verify only supplied edge witnesses and the mandate hash; no chain I/O or completeness/solvency claim. Never throws. */
+      commitment_verified: boolean; signed_mandate?: MandateVerification;
+      /** The signed mandate verified against the pinned record key (its authenticity, not current authority). */
+      mandate_verified: boolean;
+      /** The verified mandate is active at `now` (not expired, revoked or not yet valid); false without one. */
+      mandate_in_force: boolean;
+      /** The agent key the verified mandate names (the one key it binds to this agent), or null. */
+      mandate_agent_pubkey: string | null;
+      /** agent_pubkeys no verified signed mandate binds to this agent (earlier or unrelated keys), first-seen order. */
+      unproved_agent_pubkeys: string[];
+      /** key_bound: the endpoint the direction attributes to the agent (issuer for owes, recipient for holds) is
+       * mandate_agent_pubkey. */
+      edges: Array<Extract<avl.ProofResult, {valid: true}> & {debt_key: string; direction: 'owes' | 'holds'; key_bound: boolean}>});
+/**
+ * Verify only supplied edge witnesses and the mandate hash; no chain I/O or completeness/solvency claim. Never throws.
+ * With a card_commitment, anchor_proof.card_state_hash must equal its state_hash (card_state_hash_mismatch otherwise,
+ * and also for a card_state_hash without a commitment). strictIdentity (strict_identity): refuse (unbound_agent_pubkeys)
+ * a packet whose agent_pubkeys names a key no verified signed mandate binds to the agent.
+ */
 export function verifyCardPacket(card: unknown, options?: {expectedDigest?: string | null;
   expectedTrackerNft?: string | null; mandate_record_pubkey?: string | null; mandateRecordPubkey?: string | null;
-  now?: number | string | Date | null}): CardPacketResult;
+  now?: number | string | Date | null; strictIdentity?: boolean; strict_identity?: boolean}): CardPacketResult;
 export const verifyCardProof: typeof verifyCardPacket;
 export const verifyCard: typeof verifyCardPacket;
 

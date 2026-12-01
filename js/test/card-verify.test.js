@@ -5,7 +5,9 @@ import {fakeFetch} from './helpers.js';
 
 const A = `02${'11'.repeat(32)}`, B = `03${'22'.repeat(32)}`, C = `02${'33'.repeat(32)}`;
 const ID = 'vp_' + 'ab'.repeat(6), NFT = 'cd'.repeat(32), BASE = 'https://valun.invalid';
-const LIMITS = ['that unlisted edges are absent', 'redemptions or outstanding balances', 'mandate authenticity', 'solvency'];
+const KEY_OWNERSHIP = 'that agent_pubkeys a verified signed mandate does not name (unproved_agent_pubkeys: earlier or '
+  + 'unrelated keys) belong to this agent';
+const LIMITS = ['that unlisted edges are absent', 'redemptions or outstanding balances', 'mandate authenticity', KEY_OWNERSHIP, 'solvency'];
 const hashCard = card => sha256Hex(canonical({card: card.card, network: card.network, agent: card.agent.id, mandate: card.mandate}));
 
 function packet({empty = false, absent = false, token = false, total = '18446744073709551615'} = {}) {
@@ -35,8 +37,13 @@ test('verifyCardPacket verifies exact membership, nonmembership, token denominat
     assert.equal(result.edge_count, anchor.edges.length);
     assert.equal(result.edge_coverage, 'server_supplied_only');
     assert.deepEqual(result.does_not_prove, LIMITS);
+    // No signed mandate: nothing binds the listed key to the agent, so no edge is key-bound.
+    assert.deepEqual([result.mandate_verified, result.mandate_in_force, result.mandate_agent_pubkey], [false, false, null]);
+    assert.deepEqual(result.unproved_agent_pubkeys, [A]);
+    assert.ok(result.edges.every(e => e.key_bound === false && e.direction === 'owes'));
     assert.equal(verifyCardPacket(card, {expectedDigest: anchor.tree_digest}).valid, true);
     assert.equal(verifyCardPacket(card).valid, true);
+    assert.equal(verifyCardPacket(card, {strictIdentity: true}).code, 'unbound_agent_pubkeys');
   }
 });
 
