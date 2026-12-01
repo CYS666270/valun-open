@@ -1,16 +1,29 @@
 # Basis binaries used by Valun
 
-Two tracker builds are in use. `dist/bin/` (what the Docker image ships) still holds the first one, Basis 3df7ed93.
-Tracker v3.2 is the build circulating credit needs (server release v16); putting it into `dist/bin/` is a deployment
-step the owner decides (it has not been done). Tracker v3.1 was never deployed or released and is superseded: its
-prior acknowledgments bind only the prior total (audit VS-1).
+The Ergo testnet (`valun-testnet-1`) runs **tracker v4.4.1** (`7c3c0db093f9292cc887e27860075599e8706a8e`, tag [`v4.4.1`](https://github.com/fitzss/basis-tracker/tree/v4.4.1) on branch `valun/v4.4.1` of `fitzss/basis-tracker`). `dist/bin/` (what `npm test` and `scripts/start-local.mjs` default to when `VALUN_BINS` is unset) holds the earlier upstream build, Basis `3df7ed93`.
 
 | build | basis_server sha256 | valun_signer sha256 | used by |
 |---|---|---|---|
-| Basis `3df7ed93` (upstream source) | `2ab041f7ced2c8b2b0762ec32bd26b89d953a9bc59a939d57a66e08151aac74b` | `8d7bb6eae99d681439a33bce41f2b6444e2731d9d124aba33d35199d8af3da01` | `dist/bin/` (the image), the default of `npm test` and `scripts/start-local.mjs` |
-| tracker v3.2, Valun fork commit `43704183e1ba372e1b1788c414dfe4c8b0bc3f2a` | `e13d37b4287ce8d1026eb6a7f10e78a0ef6cc4a4bb55d385d9b286d25292eea5` | `dff60f9d4da03b81e94d8bfdebca5b0926e74d4d743cb676447eca3ff0308d3a` | circulating credit: the only hash pinned in `lib/pilot/pins.mjs` |
+| tracker v4.4.1 (`linux/amd64`), [`fitzss/basis-tracker` `v4.4.1`](https://github.com/fitzss/basis-tracker/tree/v4.4.1) (`7c3c0db`) | `d24e9a450030c918b1a553a2c3821bbbea1b4243a83c00f832b26150d9050a87` | `a2b870bdc8c4a96281bad74007659d57831fd8a59a2e2a28afb456753e4aed72` | `valun-testnet-1` (`https://valun.tech`, `valun-staging.fly.dev`), `ghcr.io/fitzss/valun-local` (`amd64`), pinned in `lib/pilot/pins.mjs` |
+| tracker v4.4.1 (`linux/arm64`), [`fitzss/basis-tracker` `v4.4.1`](https://github.com/fitzss/basis-tracker/tree/v4.4.1) (`7c3c0db`) | `e02071fee6608995e5fc250aeccc4bcb658708f27e0d852e5e154b3882cd5aed` | `d76caed95461b5b920454784d49147be7e183072bf53b3116a9f0cc9bd025810` | `ghcr.io/fitzss/valun-local` (`arm64`), pinned in `lib/pilot/pins.mjs` |
+| Basis `3df7ed93` (upstream source) | `2ab041f7ced2c8b2b0762ec32bd26b89d953a9bc59a939d57a66e08151aac74b` | `8d7bb6eae99d681439a33bce41f2b6444e2731d9d124aba33d35199d8af3da01` | `dist/bin/`, the default of `npm test` and `scripts/start-local.mjs` |
+| tracker v3.2, Valun fork commit `43704183e1ba372e1b1788c414dfe4c8b0bc3f2a` | `e13d37b4287ce8d1026eb6a7f10e78a0ef6cc4a4bb55d385d9b286d25292eea5` | `dff60f9d4da03b81e94d8bfdebca5b0926e74d4d743cb676447eca3ff0308d3a` | earlier `valun-pilot-1` circulating credit, pinned in `lib/pilot/pins.mjs` |
 | tracker v3.1, Valun fork commit `24675ec1c0f374f29101812caf2fc87ab48468c9` (superseded) | `cc0a6adea0c4b457f7d6b61f76f7e9444c6353eea1b9c1a2b482d71f3c76a0a8` | `314beace9ca1d30d69384ee729b99492075f09b0b4032e52d49d30703ae46700` | nothing: it reports build `valun-circulating-credit/3` (transfer version 3, bound notes version 2, no `prior_ack`), which `lib/pilot/caps.mjs` refuses, so it is no longer pinned and circulation stays off on it |
-| tracker v3, Valun fork commit `08f889931906beff6c2b69346965f400d740aa4a` (superseded) | `9eca6480dcb20769a17f74671a13b2ba828ace7147cfca9688a28c44e0ee81f1` | `314beace9ca1d30d69384ee729b99492075f09b0b4032e52d49d30703ae46700` | nothing: it reports `bound_notes` version 1, which `lib/pilot/caps.mjs` refuses, so it is not pinned and circulation stays off on it |
+| tracker v3, Valun fork commit `08f889931906beff6c2b69346965f400d740aa4a` (superseded) | `9eca6480dcb20769a17f74671a13b2ba828ace7147cfca9688a28c44e0ee81f1` | `314beace9ca1d30d69384ee729b99492075f09b0b4032e5e154b3882cd5aed` | nothing: it reports `bound_notes` version 1, which `lib/pilot/caps.mjs` refuses, so it is not pinned and circulation stays off on it |
+
+## Tracker v4.4.1 (Ergo testnet; reproducible build)
+
+**Source.** Public repository [`https://github.com/fitzss/basis-tracker`](https://github.com/fitzss/basis-tracker), branch `valun/v4.4.1`, tag `v4.4.1`, commit `7c3c0db093f9292cc887e27860075599e8706a8e`. On top of upstream `BetterMoneyLabs/basis-tracker` commit `43e2173`, it carries the Valun circulating-credit series (`TR-1..TR-13`), `602565e` (exchange timestamps ending in 995 ms; upstream [`BetterMoneyLabs/basis-tracker#28`](https://github.com/BetterMoneyLabs/basis-tracker/pull/28)), `TR-15` (`6f00d16`: anchored netting on committed edges within 1440 blocks and never below a redemption authorization), `TR-16`/`TR-17` (`4d91c47`: tracker box updater lifecycle and 30 s in-flight polling), `TR-18` (`b84b2e7`: testnet-encoded reserve contract `address_to_ergo_tree`), `TR-19` (`321f09b`: canonical debt-key AVL+ tree order across live writes and committed proofs), and `TR-22` (`7c3c0db`: retain `fjall` `Keyspace` across partition lifetimes). Reserve contract `contract/basis.es` is unchanged from upstream `43e2173` (ErgoTree `sha256` `760b84d23538708f9997f5598f02bdc7e3b90d4d52f47d5ab3744aa71cdae4f6`).
+
+**Reproduce byte-for-byte.** On any `linux/amd64` or `linux/arm64` host with Docker, `git`, `curl`, and `sha256sum`, run:
+
+```bash
+bash basis/reproduce-v441.sh ./out-v441
+# Optional: also run the tracker's 799 unit and integration tests inside the container after hashing:
+RUN_TESTS=1 bash basis/reproduce-v441.sh ./out-v441
+```
+
+`basis/reproduce-v441.sh` checks out tag `v4.4.1` (`7c3c0db093f9292cc887e27860075599e8706a8e`), applies `basis/local-cargo-edit-v441.patch` (pointing `[patch.crates-io]` at a verified checkout of `ergoplatform/sigma-rust` `8120eddd0d066c8e566e9c30507a359edad62200` at `/home/valun/basis-transfer-20261108T012005Z/sigma-rust`), copies `basis/valun_signer.rs` (`sha256` `f164d78e9a3556ef94cb4dc89f2a6ca6526cf603e25d8dfc07bfd550059c7d00`), verifies the official Rust `1.98.1` (`48a229cea 2026-09-01`) tarballs and Ubuntu archive snapshot `20261029T150000Z` inside `ubuntu@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852` (`basis/reproduce-v441-container.sh`), builds offline, and verifies that `./out-v441/basis_server` and `./out-v441/valun_signer` match the hashes pinned in `lib/pilot/pins.mjs` (`d24e9a450030c918b1a553a2c3821bbbea1b4243a83c00f832b26150d9050a87` on `linux/amd64`; `e02071fee6608995e5fc250aeccc4bcb658708f27e0d852e5e154b3882cd5aed` on `linux/arm64`).
 
 ## Basis 3df7ed93 (the build `dist/bin/` holds)
 

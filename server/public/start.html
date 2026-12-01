@@ -800,7 +800,7 @@ uvx --from valun==0.8.16 valun audit --explorer https://api-testnet.ergoplatform
   <div class="note">
     <p class="label">What you trust the operator for</p>
     <ul class="dots">
-      <li>The tracker is Valun's fork of basis-tracker (tracker v4.4.1); its source is not public yet. Reserves use
+      <li>The tracker is Valun's fork of basis-tracker (<a href="/trust#chain">tracker v4.4.1</a>, public at <code>7c3c0db</code>); nothing proves what binary the host runs. Reserves use
         upstream Basis's contract, <code>basis.es</code> at commit <code>43e2173</code>, unchanged.</li>
       <li>The operator, who runs valun.tech, holds the tracker key. It signs every tracker box and every redemption
         authorization, so it can refuse a redemption. It also holds the keys of the four agents it runs: sandbox-exact,

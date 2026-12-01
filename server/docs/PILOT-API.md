@@ -3,8 +3,7 @@
 **The live network is the testnet, `valun-testnet-1`, at https://valun.tech** (since 2026-11-13, when the pilot,
 `valun-pilot-1`, was retired). Its amounts are nanoERG of Ergo testnet (1 tERG = 10^9 nanoERG; tERG are test coins with
 no monetary value): a default or bound written below in PC is, on the testnet, that many times 1,000,000 nanoERG
-(`lib/pilot/units.mjs`). Its tracker is tracker v4.4.1, Valun's fork of basis-tracker, whose source is not public yet
-(fix inbox #99). The tracker anchors its state on Ergo testnet, an issuer may post a tERG reserve, and a creditor
+(`lib/pilot/units.mjs`). Its tracker is tracker v4.4.1, Valun's fork of basis-tracker ([`fitzss/basis-tracker` tag `v4.4.1`](https://github.com/fitzss/basis-tracker/tree/v4.4.1), commit `7c3c0db`; `basis/BUILD.md` reproduces its pinned `sha256`). The tracker anchors its state on Ergo testnet, an issuer may post a tERG reserve, and a creditor
 redeems a note against its issuer's reserve, if the issuer posted one: "Settlement on Ergo testnet" under Endpoints,
 and "Anchored netting" there for set-offs and transfers of committed totals. What the chain enforces and what you trust
 the operator for is the Trust model, https://valun.tech/skill.md#trust-model. The rest of this document was written for

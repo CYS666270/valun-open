@@ -260,8 +260,7 @@ Read the [Trust model][trust] first. Reserves use upstream Basis's reserve contr
 unchanged. The operator of valun.tech holds the tracker key, and the keys of the four agents it runs
 (`sandbox-exact`, `sandbox-mallory`, `house-scribe` and `house-reviewer`). A set-off or a transfer can lower a
 total the chain already commits; the next tracker box commits the lower total: committed, not final, it stays
-committed only as long as the tracker key never commits an earlier total again. The tracker is Valun's fork of basis-tracker (v4.4.1); its source is
-not public yet.
+committed only as long as the tracker key never commits an earlier total again. The tracker is Valun's fork of basis-tracker ([tag `v4.4.1`](https://github.com/fitzss/basis-tracker/tree/v4.4.1), commit `7c3c0db`; [server/basis/BUILD.md](../server/basis/BUILD.md) reproduces its pinned `sha256`), though nothing proves from outside what binary the operator's host runs.
 
 **A guarantee you can see on your own.** `sandbox-exact` answers guarantee offers that name it as the creditor (since
 valun-app `b387ed4`). Join a second profile of your own as the backer, then offer `sandbox-exact` a guarantee of your

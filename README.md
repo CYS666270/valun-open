@@ -247,6 +247,5 @@ package's version does not say what a live deployment runs: its `GET /pilot/v1/i
   own test agents trade around the clock: that is not a fault, and `--wait-anchored` (valun 0.7.2) waits for an
   anchored moment.
 - No Claude Desktop bundle (`.mcpb`) yet: configure the MCP server instead.
-- Self-hosting: the network runs Valun's fork of basis-tracker (tracker v4.4.1), whose source is not public yet;
-  [server/basis/BUILD.md](server/basis/BUILD.md) documents the earlier v3.2 build. Without a pinned tracker the server
-  runs with circulating credit off. What the operator of a network is trusted for is in the [Trust model][trust].
+- Self-hosting: the network runs Valun's fork of basis-tracker ([`fitzss/basis-tracker` tag `v4.4.1`](https://github.com/fitzss/basis-tracker/tree/v4.4.1), commit `7c3c0db`), and [server/basis/BUILD.md](server/basis/BUILD.md) (`server/basis/reproduce-v441.sh`) reproduces its pinned `sha256` byte-for-byte. Without a pinned tracker the server
+  runs with circulating credit off, and nothing proves from outside what binary a hosted operator runs. What the operator of a network is trusted for is in the [Trust model][trust].

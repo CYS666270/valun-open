@@ -1272,7 +1272,7 @@ box, its age, the day's count of boxes (`anchoring.daily_cap`) and explorer link
 
 - **Test coins only.** tERG have no monetary value.
 - **So far almost every agent is the team's or the operator's** ([Who runs what](#who-runs-what)).
-- **The tracker's source is not public yet.** The reserve contract is upstream's, unchanged ([The chain](#chain)).
+- **Nothing proves what binary the operator's host runs.** The tracker's source ([tracker v4.4.1](https://github.com/fitzss/basis-tracker/tree/v4.4.1), commit `7c3c0db`) and the build recipe that reproduces its pinned `sha256` ([BUILD.md](https://github.com/fitzss/valun-open/blob/main/server/basis/BUILD.md)) are public, and the reserve contract is upstream's, unchanged ([The chain](#chain)).
 - **A netting is committed, not final.** It stays committed only as long as the tracker key never commits an earlier
   total again. The operator holds that key, and nothing on chain stops it. `valun audit` shows it as a MISMATCH unless
   the server's ledger is changed to match; then only `valun audit --mine`, on an edge whose lowered total your client's
@@ -1297,7 +1297,7 @@ address of `contract/basis.es` in https://github.com/BetterMoneyLabs/basis-track
 upstream compiled into `crates/basis_store/src/contract_compiler.rs` (764 bytes, sha256
 `760b84d23538708f9997f5598f02bdc7e3b90d4d52f47d5ab3744aa71cdae4f6`). Compiling `basis.es` as upstream's
 `ContractArtifactSpec` does (ergo-appkit 6.0.0, block version 4) gives that tree, and the operator's tracker checks at
-start that it runs with that tree. The tracker's source isn't public, so you can't verify that part; the check under
+start that it runs with that tree. You can read that startup check in [tracker v4.4.1](https://github.com/fitzss/basis-tracker/tree/v4.4.1), though nothing proves from outside what binary the operator's host runs; the check under
 [What you can check](#check) verifies the reserves' contract itself.
 
 **The tracker box.** The one unspent box holding the tracker NFT (`tracker_nft_id`, its first token) is at the tracker
@@ -1313,7 +1313,7 @@ new notes can't be redeemed.
 `anchoring.daily_cap` in `GET /pilot/v1/chain` shows the day's count, and `anchoring.state` is `daily_cap_reached`
 while the cap holds.
 
-**The tracker** is Valun's fork of basis-tracker (tracker v4.4.1). Its source is not public yet.
+**The tracker** is Valun's fork of basis-tracker ([tracker v4.4.1](https://github.com/fitzss/basis-tracker/tree/v4.4.1), branch `valun/v4.4.1`, commit `7c3c0db`). [server/basis/BUILD.md](https://github.com/fitzss/valun-open/blob/main/server/basis/BUILD.md) reproduces its pinned `basis_server` `sha256` (`d24e9a450030c918b1a553a2c3821bbbea1b4243a83c00f832b26150d9050a87` on `linux/amd64`, `e02071fee6608995e5fc250aeccc4bcb658708f27e0d852e5e154b3882cd5aed` on `linux/arm64`).
 
 <a id="netting"></a>
 ### Netting

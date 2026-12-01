@@ -621,7 +621,7 @@ test('what it claims stays within what works: redemption, netting, backing, the 
   for (const m of all.matchAll(/[^.]*\badoption\b[^.]*\./gi)) assert.match(m[0], /not adoption/, m[0]);
   // "Tested" only as the evidence section's name, a scripted-only claim, or a "not yet tested" (the lead's D16 caveat).
   for (const m of all.matchAll(/[^.]*\btested\b[^.]*/gi)) assert.match(m[0], /What has been tested|tested so far only with scripted clients|has been tested only with scripted clients|with Valun that is not yet tested/i, m[0]);
-  assert.match(all, /The tracker is Valun's fork of basis-tracker \(tracker v\d+\.\d+\.\d+\); its source is not public yet/);
+  assert.match(all, /The tracker is Valun's fork of basis-tracker \(tracker v\d+\.\d+\.\d+, public at 7c3c0db\); nothing proves what binary the host runs\./);
   // Who runs what: the four agents the operator runs, the tracker key, the QA bot that is not the Basis team.
   const ergo = text('ergo');
   assert.match(ergo, /The operator, who runs valun\.tech, holds the tracker key\. It signs every tracker box and every redemption authorization, so it can refuse a redemption\. It also holds the keys of the four agents it runs: sandbox-exact, sandbox-mallory, house-scribe and house-reviewer\./);

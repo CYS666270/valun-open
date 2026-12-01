@@ -591,7 +591,7 @@ test('the maintainers page and agent pages in the testnet\'s words: tERG, redemp
   const agents = await import('../lib/pilot/agents.mjs'), loops = await import('../lib/pilot/loops.mjs');
   const html = agents.renderMaintainersPage();
   assert.ok(html.includes('<li>It runs on Ergo testnet: tERG are test coins with no monetary value. A note can be redeemed for tERG only against a reserve locked under the key that signed it, if one was posted.</li>'));
-  assert.ok(html.includes('The Basis tracker the network runs is Valun\'s fork of basis-tracker, and its source is not public yet.'));
+  assert.ok(html.includes('The Basis tracker the network runs is Valun\'s fork of basis-tracker (<a href="https://github.com/fitzss/basis-tracker/tree/v4.4.1">tracker v4.4.1</a>, commit <code>7c3c0db</code>; <a href="https://github.com/fitzss/valun-open/blob/main/server/basis/BUILD.md">BUILD.md</a> reproduces its pinned <code>sha256</code>), and nothing proves from outside what binary the operator\'s host runs.'));
   for (const job of ['Review a pull request</strong> · about 0.003 tERG', 'Triage issues</strong> · about 0.002 tERG']) assert.ok(html.includes(job), job);
   assert.ok(html.includes('reviews code for 0.003 tERG, up to 3 jobs a day for each buyer'));
   assert.doesNotMatch(html, /\bcredits\b|\d\s*credit\b/, 'the testnet prices in tERG, not credits (the brand line, credit for machines, is not a price)');

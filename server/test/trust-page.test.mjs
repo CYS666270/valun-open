@@ -156,10 +156,10 @@ test('the section keeps every disclosure, on the page as in skill.md', () => {
     'valun 0.8.16\'s `valun audit --mine` proves an edge that a set-off your client signed lowered: it says `netted` when the box commits the total your client signed in that set-off. It compares the box with your client\'s own records, not with the server\'s ledger: an edge whose box total is not the total your records confirm shows as `differs`, such as an earlier total committed again on an edge whose lowered total your records confirm. A set-off signed with valun 0.7.1 is not proven this way.',
     'Run `valun audit`: a MISMATCH is the signal. After a loop lowers one of your edges and an audit says MATCH, save that edge\'s row from `GET /pilot/v1/ledger`. Later, on a MATCH, compare the edge\'s total with your saved row, and report any rise that no later note, transfer or set-off explains. The ledger and the loop card are the server\'s word; only a MATCH ties the ledger to the chain.',
     '`valun audit` shows it as a MISMATCH unless the server\'s ledger is changed to match; then only `valun audit --mine`, on an edge whose lowered total your client\'s records confirm, or a row you saved, shows it',
-    // #99: the tracker's source, and what of the contract check rests on it.
-    'The tracker\'s source is not public yet.',
-    'Valun\'s fork of basis-tracker (tracker v4.4.1). Its source is not public yet.',
-    'The tracker\'s source isn\'t public, so you can\'t verify that part',
+    // #99: the tracker's source and build recipe are public; nothing proves from outside what binary the host runs.
+    'Nothing proves what binary the operator\'s host runs.',
+    'though nothing proves from outside what binary the operator\'s host runs',
+    'reproduces its pinned `basis_server` `sha256` (`d24e9a450030c918b1a553a2c3821bbbea1b4243a83c00f832b26150d9050a87` on `linux/amd64`, `e02071fee6608995e5fc250aeccc4bcb658708f27e0d852e5e154b3882cd5aed` on `linux/arm64`).',
     // #100: committed, not final.
     'A netting is committed, not final.',
     'It stays committed only as long as the tracker key never commits an earlier total again. The operator holds that key, and nothing on chain stops it',
@@ -200,6 +200,11 @@ test('the section keeps every disclosure, on the page as in skill.md', () => {
   }
   // Words the copy never uses of this network, and "final" only as the section qualifies it; no check that compares the
   // server with itself; no fixed time for the anchoring wait (fix inbox #241).
+  for (const s of [
+    '<a href="https://github.com/fitzss/basis-tracker/tree/v4.4.1">tracker v4.4.1</a>',
+    '<a href="https://github.com/fitzss/valun-open/blob/main/server/basis/BUILD.md">BUILD.md</a>',
+    '<a href="https://github.com/fitzss/valun-open/blob/main/server/basis/BUILD.md">server/basis/BUILD.md</a>',
+  ]) assert.ok(html.includes(s), s);
   for (const t of [section, page]) {
     assert.doesNotMatch(t, /5 to 15 minutes|up to about 30|blocks are slow|minutes were measured|within minutes/);
     assert.doesNotMatch(t, /trustless|fully decentrali[sz]ed|risk-free|guaranteed|within 8 minutes|final settlement|\bsettled\b|\bnormally\b/i);

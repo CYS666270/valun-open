@@ -54,8 +54,7 @@ To run the server itself, you need Node 22 or later and the two Linux binaries `
 Circulating credit takes effect only on a tracker whose binary's sha256 is listed in `lib/pilot/pins.mjs`: on the
 testnet, tracker v4 with anchored netting (the testnet runs tracker v4.4.1); on the pilot network, which has no chain,
 tracker v3.2 or a pinned v4 tracker in pure-credit mode (the local image runs tracker v4.4.1). With any other tracker
-the server runs with circulation off and logs why. `basis/BUILD.md` documents the builds up to tracker v3.2; the v4 builds are
-described beside their hashes in `lib/pilot/pins.mjs`, and the v4 fork's source is not public yet.
+the server runs with circulation off and logs why. `basis/BUILD.md` documents the builds up to tracker v4.4.1 (`https://github.com/fitzss/basis-tracker/tree/v4.4.1`, commit `7c3c0db`, reproduced byte-for-byte by `basis/reproduce-v441.sh`), alongside their hashes in `lib/pilot/pins.mjs`.
 
 - **Docker or Fly.io:** the `Dockerfile` builds one container, with the tracker on its loopback and the app on port
   8080, from `dist/bin/basis_server` and `dist/bin/valun_signer`. `fly.testnet.toml` is the testnet's (one 512 MB
@@ -176,7 +175,6 @@ checklist an outsider runs against a release. The image carries both, and this f
   (the default), for tests and local runs.
 - **Security review.** The findings of the adversarial review are in `docs/ADVERSARIAL-FINDINGS.md`; F3 is open by
   design and documented in the tests. The code has had no external audit.
-- **Tracker source.** The testnet runs tracker v4.4.1, Valun's fork of basis-tracker (commit `7c3c0db`); its source is
-  not public yet (fix inbox #99). `basis/BUILD.md` documents the earlier builds (tracker v3.2 and before).
+- **Tracker source.** The testnet runs tracker v4.4.1, Valun's fork of basis-tracker ([`fitzss/basis-tracker` tag `v4.4.1`](https://github.com/fitzss/basis-tracker/tree/v4.4.1), commit `7c3c0db`); `basis/BUILD.md` and `basis/reproduce-v441.sh` reproduce its pinned `sha256` byte-for-byte.
 
 License: MIT. The fonts in `public/fonts` are under the SIL Open Font License; their licence files are included.
