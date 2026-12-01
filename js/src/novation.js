@@ -95,7 +95,19 @@ export const REFUSAL_CODES = Object.freeze([
   // fix inbox #139, a subrogation: its guarantee, call, honor or honor note does not check out; the call is
   // subrogated already
   'bad_proof', 'already_subrogated',
+  // Wave 32, two-phase set-offs: a slot schedule that does not check out; an edge my pre-signed set-off slots hold
+  'bad_slot_schedule', 'setoff_reserved',
 ]);
+/**
+ * Two-phase set-off clearing (Wave 32, Boardy #3; the Python module's docstring says the rules): a set-off's
+ * slot_schedule holds at most SLOT_SCHEDULE_MAX timestamps ending in 998 ms, the server spaces them SLOT_SPACING_MS apart,
+ * and none is signed more than SLOT_HORIZON_MS ahead; state[SETOFF_RESERVATIONS_KEY][edge] is what my pre-signed slots
+ * hold, until max_slot + MAX_AGE_MS + FALLBACK_MARGIN_MS (setoff_reserved for any other operation on that edge).
+ */
+export const SLOT_SCHEDULE_MAX = 16;
+export const SLOT_SPACING_MS = 2_400_000;
+export const SLOT_HORIZON_MS = 16 * 3_600_000;
+export const SETOFF_RESERVATIONS_KEY = 'setoff_reservations';
 /** A deal, transfer or set-off id, the only ids a summary carries. */
 export const ID_RE = /^v[dts]_[0-9a-f]{16}$/;
 /** = Client RECORDS_KEEP_MS: R4 records are kept this long (provenDead). */
@@ -459,6 +471,8 @@ class Run {
     this.signed = {};
     this.attempts = {};
     this.novated = new Set();
+    this.reservations = {};                    // edge -> what my pre-signed set-off slots hold there (Wave 32)
+    this.slotToSign = [];                      // a two-phase set-off's later slots: [{slot_timestamp, to_sign}]
     this.seen = [];                            // [route, edge, total, timestamp] of the deal's attempts weighed (D-1)
     this.summary = {
       role: null, kind: null, id: null, deal_id: null, timestamp: null, amount: null, edges: [],
@@ -492,7 +506,9 @@ class Run {
       this.summary.your_total_owed_change_PC = owed;
       this.summary.your_net_change_PC = sum(edges.filter(e => e.your_role === 'creditor').map(e => e.change)) - owed;
     }
-    return {ok, code, to_sign: toSign, summary: this.summary, write_ahead: writeAhead};
+    const out = {ok, code, to_sign: toSign, summary: this.summary, write_ahead: writeAhead};
+    if (ok && this.slotToSign.length) out.slot_to_sign = this.slotToSign;
+    return out;
   }
 
   refuse(code, reason) {
@@ -523,11 +539,14 @@ class Run {
     else if (isDict(nov)) nov = new Set(Object.keys(nov));
     else if (Array.isArray(nov) && nov.every(x => typeof x === 'string')) nov = new Set(nov);
     else this.unreadable();
+    const res = get(c, SETOFF_RESERVATIONS_KEY) === null ? {} : c[SETOFF_RESERVATIONS_KEY];
+    if (!isDict(res) || !Object.values(res).every(v => reservationOk(v))) this.unreadable();
     this.recs = recs;
     this.paid = paid;
     this.signed = signed;
     this.attempts = attempts;
     this.novated = nov;
+    this.reservations = res;
   }
 
   /** [confirmed, pending] of this client's record of `pair`. */
@@ -959,13 +978,30 @@ class Run {
   }
 
   /**
+   * Wave 32 (ADR-024 2): setoff_reserved when set-off slots I pre-signed hold one of `edges` for another operation than
+   * `op` (null: any operation), now: until the reservation's end (max_slot + MAX_AGE_MS + FALLBACK_MARGIN_MS), whatever
+   * the edge shows. An edge at or below the set-off's new total ends nothing: it is there right after the set-off
+   * applies at one of its slots, while each later slot can still apply over what is signed after it.
+   */
+  notReserved(edges, op = null) {
+    for (const edge of new Set(edges)) {
+      const held = get(this.reservations, edge);
+      if (held !== null && held.op !== op && held.until >= this.now) {
+        this.refuse('setoff_reserved', `set-off slots you pre-signed hold this edge until ${held.until} (ms since the epoch): nothing else is signed on it before`);
+      }
+    }
+  }
+
+  /**
    * R4: refuse when my record holds, at one of the (edge, timestamp) of `slots`, another operation or other totals, or
    * (tracker v3.2) a prior acknowledgment of another prior state: a group with a prior slot records the state its PA
    * acknowledges (prior_state {total, timestamp}), and a second PA at the same (edge, timestamp, op) over another state
    * is refused, as the server's sandbox signer refuses it. A record without prior_state (written before it was
-   * recorded) is compared on op and totals only. Returns write_ahead.signed.
+   * recorded) is compared on op and totals only. First, an edge my pre-signed set-off slots hold for another operation
+   * is refused (notReserved). Returns write_ahead.signed.
    */
   noReuse(op, slots) {
+    this.notReserved(slots.map(x => edgeKey(x[1], x[2])), op);
     const groups = new Map(), order = [], priors = new Map();
     for (const x of slots) {
       const [s, i, r, total, ts] = x;
@@ -1428,6 +1464,37 @@ function consentEdges(run, it) {
 const beforeTotal = e => (e.before !== null ? e.before.total : 0);
 const doneSlots = es => new Set(es.flatMap(e => [...e.done].map(x => slotKey(e.edge, x))));
 
+const reservationOk = v => isDict(v) && typeof get(v, 'op') === 'string' && u64(get(v, 'new_total')) && nat(get(v, 'max_slot'))
+  && nat(get(v, 'until')) && nat(get(v, 'at'));
+
+/** A two-phase set-off's slot_schedule, checked (bad_slot_schedule), or null when it is signed as before. */
+function slotSchedule(run, it, edges) {
+  const raw = get(it, 'slot_schedule');
+  if (raw === null) return null;
+  const p = get(run.ctx, 'consent_policy');
+  if (isDict(p) && get(p, 'presign_slots') === false) return null;
+  if (!(Array.isArray(raw) && raw.length >= 1 && raw.length <= SLOT_SCHEDULE_MAX && raw.every(t => nat(t) && t <= MAX_SAFE_INTEGER))) {
+    run.refuse('bad_slot_schedule', `the slot schedule is not a list of 1 to ${SLOT_SCHEDULE_MAX} timestamps`);
+  }
+  if (raw.some(t => t % 1000 !== SETOFF_MS)) run.refuse('bad_slot_schedule', 'a slot of the schedule does not end in 998 ms');
+  for (let i = 1; i < raw.length; i++) {
+    if (raw[i] <= raw[i - 1]) run.refuse('bad_slot_schedule', 'the slots of the schedule do not strictly increase');
+  }
+  if (new Set(edges.map(e => e.ts)).size !== 1) return null;
+  if (!raw.includes(edges[0].ts)) run.refuse('bad_slot_schedule', "the slot schedule does not hold the set-off's own timestamp");
+  if (raw.some(t => edges.some(e => t <= e.before.timestamp))) run.refuse('bad_slot_schedule', 'a slot of the schedule is not later than the state it changes');
+  if (raw.some(t => t > run.now + SLOT_HORIZON_MS)) run.refuse('bad_slot_schedule', 'a slot of the schedule is more than 16 hours ahead');
+  return raw;
+}
+
+/** R5 for a two-phase set-off: the later slots to sign as well (t > T, not stale); see the Python _schedule_slots. */
+function scheduleSlots(run, edges, schedule) {
+  const T = edges[0].ts;
+  const live = schedule.filter(t => t > T && t >= run.now - run.windowMs);
+  if (T > run.now + FUTURE_SKEW_MS || (T < run.now - run.windowMs && !live.length)) run.fresh(T, edges.map(e => e.before.timestamp));
+  return live;
+}
+
 function member(run, it, edges, context) {
   const me = run.me, s = run.summary;
   if (edges.some(e => !arrEq(e.slots, ['new']) || e.before === null)) run.bad('a set-off edge is an existing edge with one slot, new');
@@ -1449,7 +1516,13 @@ function member(run, it, edges, context) {
   for (const e of edges) {
     if (!run.verified(e.I, e.R, e.before)) run.refuse('bad_prior_signature', "an edge state shown is not its issuer's signature");
   }
-  for (const e of edges) run.fresh(e.ts, [e.before.timestamp]);
+  const schedule = slotSchedule(run, it, edges);       // Wave 32: a two-phase set-off
+  let later = [];
+  if (schedule === null) {
+    for (const e of edges) run.fresh(e.ts, [e.before.timestamp]);
+  } else {
+    later = scheduleSlots(run, edges, schedule);
+  }
   for (const e of edges) {
     run.show(e.edge, e.before, true);
     run.addEdge(e.edge, e.I === me ? 'issuer' : 'creditor', e.before.total, e.new, e.ts);
@@ -1462,10 +1535,19 @@ function member(run, it, edges, context) {
   run.noBoundNoteRestored(edges.filter(e => e.I === me).map(e => [e.edge, e.new, e.ts]));
   const op = 'setoff:' + it.id;
   const slots = edges.map(e => [slotKey(e.edge, 'new'), e.I, e.R, e.new, e.ts]);
-  const signed = run.noReuse(op, slots);
+  const extra = later.flatMap(t => edges.map(e => [slotKey(e.edge, 'new'), e.I, e.R, e.new, t]));
+  const signed = run.noReuse(op, [...slots, ...extra]);
   const done = doneSlots(edges);
   const pending = edges.map(e => pendingEntry(e.edge, e.new, e.ts, 'setoff', it.id, e.I === me ? 'out' : 'in'));
-  return [slots.filter(x => !done.has(x[0])), {op, signed, pending, attempt: null, attempts_seen: []}];
+  const writeAhead = {op, signed, pending, attempt: null, attempts_seen: []};
+  if (later.length) {
+    const maxSlot = Math.max(...later), until = maxSlot + MAX_AGE_MS + FALLBACK_MARGIN_MS;
+    writeAhead.reservations = edges.map(e => ({edge: e.edge, op, new_total: e.new, max_slot: maxSlot, until, at: run.now}));
+    run.slotToSign = later.map(t => ({slot_timestamp: t, to_sign: extra.filter(x => x[4] === t && !done.has(x[0]))}));
+    s.slot_schedule = [...later];
+    s.reserved_until = until;
+  }
+  return [slots.filter(x => !done.has(x[0])), writeAhead];
 }
 
 function issuer(run, it, edges, context) {
@@ -1698,10 +1780,25 @@ function sub(state, k) {
  * state.signed (R4), the pending entries in state.records and the payment attempt in state.transfer_attempts[deal_id]
  * (D-1). Run it inside the store's update(), on the state the evaluation read. Idempotent. It writes nothing when the
  * state changed since the evaluation (WriteAheadConflict timestamp_reused: another operation, or a prior acknowledgment
- * of another prior state, at one of its (edge, timestamp); already_paid or transfer_window_open).
+ * of another prior state, at one of its (edge, timestamp); already_paid or transfer_window_open), nor when an edge of its
+ * signed groups is held by set-off slots I pre-signed for another operation at nowMs (ms since the epoch), until the
+ * reservation's end (setoff_reserved, Wave 32: ADR-024 2, for every signing path; nowMs null: every reservation on
+ * record holds, fail closed, as this module reads no clock).
  * ValueError (records_unreadable) for a record that is not of its shape.
  */
-export function applyWriteAhead(state, writeAhead, signedAt = null) {
+export function applyWriteAhead(state, writeAhead, signedAt = null, nowMs = null) {
+  const heldNow = get(state, SETOFF_RESERVATIONS_KEY);
+  if (heldNow !== null && item(writeAhead, 'signed').length) {
+    if (!isDict(heldNow)) throw valueError(`records_unreadable: state['${SETOFF_RESERVATIONS_KEY}'] is not a JSON object`);
+    for (const g of item(writeAhead, 'signed')) {
+      const have = get(heldNow, g.edge);
+      if (have === null) continue;
+      if (!reservationOk(have)) throw valueError("records_unreadable: state['setoff_reservations'] holds an edge that is not of its shape");
+      if (have.op !== g.op && (nowMs === null || have.until >= nowMs)) {
+        throw new WriteAheadConflict('setoff_reserved', `set-off slots you pre-signed hold this edge until ${have.until} (ms since the epoch); nothing was signed`);
+      }
+    }
+  }
   const signed = sub(state, 'signed'), recs = sub(state, 'records'), attempts = sub(state, 'transfer_attempts');
   for (const g of item(writeAhead, 'signed')) {
     const per = get(signed, g.edge);
@@ -1730,6 +1827,18 @@ export function applyWriteAhead(state, writeAhead, signedAt = null) {
       }
     }
   }
+  const held = get(writeAhead, 'reservations');   // Wave 32: what my pre-signed set-off slots will hold
+  let book = null;
+  if (truthy(held)) {
+    book = sub(state, SETOFF_RESERVATIONS_KEY);
+    for (const r of held) {
+      const have = get(book, r.edge);
+      if (have !== null && !reservationOk(have)) throw valueError("records_unreadable: state['setoff_reservations'] holds an edge that is not of its shape");
+      if (have !== null && have.op !== r.op && have.until >= r.at) {
+        throw new WriteAheadConflict('setoff_reserved', 'set-off slots you pre-signed hold this edge; nothing was signed');
+      }
+    }
+  }
   const sw = get(writeAhead, 'subrogation');      // fix inbox #139: this client's attempt at the call's subrogation
   let subs = null;
   if (truthy(sw)) {
@@ -1752,6 +1861,15 @@ export function applyWriteAhead(state, writeAhead, signedAt = null) {
   }
   for (const p of item(writeAhead, 'pending')) {
     records.addPending(recs, p.pair, p.total, p.timestamp, p.kind, p.ref, p.direction, signedAt);
+  }
+  for (const r of truthy(held) ? held : []) {
+    const have = get(book, r.edge);
+    const {edge, ...keep} = r;
+    if (have !== null && have.op === r.op) {
+      keep.until = Math.max(keep.until, have.until);
+      keep.max_slot = Math.max(keep.max_slot, have.max_slot);
+    }
+    put(book, edge, keep);
   }
   if (truthy(a)) {
     const lst = Array.isArray(get(attempts, a.deal_id)) ? attempts[a.deal_id] : put(attempts, a.deal_id, []);
@@ -1891,6 +2009,7 @@ export function checkPayment(dealId, price, route, edge, prior, ctx) {
     // no timestamps: never the same transfer signed again, never the same-prior exemption (an ordinary note
     // acknowledges no prior state)
     run.oneLiveAttempt(dealId, price, route, edge, prior);
+    run.notReserved([edge]);
     return [[], null];
   };
   const r = new Run(ctx, 'bad_template', INITIATE_WINDOW_MS).execute(go, null);

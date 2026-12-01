@@ -4,13 +4,64 @@
 // only (key_bound); the other keys of anchor_proof.agent_pubkeys are the server's unsigned word (unproved_agent_pubkeys).
 // The Python client's card_verify.verify_card_packet returns the same verdicts and fields
 // (spec/vectors/verifier-parity.json pins the two).
+//
+// Wave 32 (Boardy #7): a card may carry agent_attestation, the agent's own signature (its key, basis-schnorr) over
+// cardAttestStatement (valun-pilot/card-attest/1: participant id, key, card hash, tracker box id or 'unanchored', tracker
+// digest or 'none'). verifyCardPacket checks it when present and fails closed (invalid_agent_attestation) when it does not
+// verify, names another card, or is signed by a key that is not one of the card's agent_pubkeys; a card without one
+// verifies as before, with agent_signed false. tracker_commitment is checked for its shape only.
 import {debtKey, PROOF_PROTOCOL, r5Hex, R5_PREFIX, R5_SUFFIX, verifyKeyProof} from './avl.js';
-import {bytesToHex} from './bytes.js';
+import {verifyHex} from './basis.js';
+import {bytesToHex, utf8} from './bytes.js';
 import {canonicalStrict, sha256Hex} from './protocol.js';
 import {verifyMandateOffline} from './records.js';
 
 const HEX64 = /^[0-9a-f]{64}(?![\s\S])/, DIGEST = /^[0-9a-f]{66}(?![\s\S])/, PUBLIC_KEY = /^0[23][0-9a-f]{64}(?![\s\S])/;
 const MANDATE_AUTHENTICITY = 'mandate authenticity';
+const PID = /^vp_[0-9a-f]{12}(?![\s\S])/, SIG = /^0[23][0-9a-f]{128}(?![\s\S])/;
+export const CARD_ATTEST_PREFIX = 'valun-pilot/card-attest/1';
+export const CARD_ATTEST_PATH = '/pilot/v1/me/card-attest';
+
+/**
+ * The statement an agent signs to attest its own budget card (WIRE-SPEC section 7): valun-pilot/card-attest/1, then one
+ * per line: participant id, pubkey, card hash, tracker box id (or 'unanchored') and tracker digest (or 'none'). Each part
+ * must be of its shape, so that no part can carry a line of its own: TypeError otherwise.
+ */
+export function cardAttestStatement(participantId, pubkey, cardHash, trackerBoxId = null, trackerDigest = null) {
+  if (!text(participantId, PID)) throw new TypeError('participant_id is vp_ and 12 hex digits');
+  if (!text(pubkey, PUBLIC_KEY)) throw new TypeError('pubkey is a compressed public key (66 lowercase hex)');
+  if (!text(cardHash, HEX64)) throw new TypeError('card_hash is 64 lowercase hex');
+  if (trackerBoxId !== null && trackerBoxId !== undefined && !text(trackerBoxId, HEX64)) throw new TypeError('tracker_box_id is null or a box id (64 lowercase hex)');
+  if (trackerDigest !== null && trackerDigest !== undefined && !text(trackerDigest, DIGEST)) throw new TypeError('tracker_digest is null or an AVL+ digest (66 lowercase hex)');
+  return [CARD_ATTEST_PREFIX, participantId, pubkey, cardHash, trackerBoxId ?? 'unanchored', trackerDigest ?? 'none'].join('\n');
+}
+
+/** A card's tracker_commitment as checked here ({box_id, digest, confirmed_height}), null when none, false when malformed. */
+export function trackerCommitmentOf(card) {
+  if (!plain(card) || card.tracker_commitment === undefined || card.tracker_commitment === null) return null;
+  const tc = card.tracker_commitment;
+  if (!plain(tc)) return false;
+  const box = tc.box_id ?? null, digest = tc.digest ?? null, height = tc.confirmed_height ?? null;
+  if (!((box === null || text(box, HEX64)) && (digest === null || text(digest, DIGEST))
+      && (height === null || (Number.isSafeInteger(height) && height >= 0)))) return false;
+  return {box_id: box, digest, confirmed_height: height};
+}
+
+function attestationOf(att, card, cardHash, agentKeys, tracker) {
+  if (!plain(att)) return null;
+  const {pubkey, card_hash: h, signature: sig} = att;
+  const box = att.tracker_box_id ?? null, digest = att.tracker_digest ?? null;
+  if (!(typeof pubkey === 'string' && agentKeys.includes(pubkey) && typeof h === 'string' && h === cardHash && text(sig, SIG))) return null;
+  try {
+    if (verifyHex(sig, utf8(cardAttestStatement(card.agent.id, pubkey, h, box, digest)), pubkey) !== true) return null;
+  } catch {
+    return null;
+  }
+  const signedAt = typeof att.signed_at === 'string' && att.signed_at.length > 0 && att.signed_at.length <= 40 ? att.signed_at : null;
+  const matches = tracker ? tracker.box_id === box && tracker.digest === digest : null;
+  return {pubkey, card_hash: h, tracker_box_id: box, tracker_digest: digest, signed_at: signedAt, signature: sig,
+    matches_tracker_commitment: matches};
+}
 // anchor_proof.agent_pubkeys is the server's unsigned list (the agent's current key and its earlier ones). A verified
 // signed mandate binds the one key it names; nothing in a packet shows who holds any other (no signed key history).
 const KEY_OWNERSHIP = 'that agent_pubkeys a verified signed mandate does not name (unproved_agent_pubkeys: earlier or '
@@ -161,11 +212,23 @@ export function verifyCardPacket(card, options = {}) {
       const agentSide = direction === 'owes' ? edge.issuer_pubkey : edge.recipient_pubkey;
       edges.push({debt_key: edge.debt_key, ...result, direction, key_bound: agentKey !== null && agentSide === agentKey});
     }
+    const tracker = trackerCommitmentOf(card);
+    if (tracker === false) return fail('invalid_tracker_commitment', 'the tracker_commitment is not {box_id, digest, confirmed_height}');
+    let attestation = null;
+    if (card.agent_attestation !== undefined && card.agent_attestation !== null) {
+      attestation = attestationOf(card.agent_attestation, card, cardHash, Array.from(anchor.agent_pubkeys), tracker);
+      if (attestation === null) return fail('invalid_agent_attestation', "the agent_attestation is not the agent's own signature over this card (valun-pilot/card-attest/1)");
+      attestation.key_bound = agentKey !== null && attestation.pubkey === agentKey;
+    }
     const bound = agentKey !== null;
     return {valid: true, card_hash: cardHash, commitment_verified: commitmentVerified,
       ...(signedMandate === null ? {} : {signed_mandate: signedMandate}),
       mandate_verified: bound, mandate_in_force: bound && signedMandate.in_force === true,
       mandate_agent_pubkey: agentKey, unproved_agent_pubkeys: unproved,
+      agent_signed: attestation !== null,
+      tracker_box_bound: attestation !== null && attestation.tracker_box_id !== null && attestation.tracker_digest !== null,
+      tracker_commitment: tracker,
+      ...(attestation === null ? {} : {agent_attestation: attestation}),
       tracker_nft_id: anchor.tracker_nft_id, digest: anchor.tree_digest,
       edge_count: edges.length, edges, edge_coverage: 'server_supplied_only',
       does_not_prove: LIMITS.filter(x => !bound || !(x === MANDATE_AUTHENTICITY || (x === KEY_OWNERSHIP && unproved.length === 0)))};

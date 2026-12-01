@@ -1186,9 +1186,10 @@ class ExactResult(Base):
         self.assertIn('exact_result works only', va.error_payload(vc.ValunError('not_exact_service', 'x'))['what_this_means'])
 
 
+# Wave 32 (Boardy #4): permissions_summary, what the agent signs by itself per action, follows approvals
 LEGACY_STATUS_KEYS = ['connected', 'server', 'network', 'unit', 'you', 'objective_from_your_owner', 'goals_your_owner_told_you',
-                      'limits_you_recorded', 'limits_in_force', 'mandate', 'mandate_version', 'approvals', 'position', 'authority',
-                      'settlement', 'honest_labels', 'real_vs_simulated']
+                      'limits_you_recorded', 'limits_in_force', 'mandate', 'mandate_version', 'approvals', 'permissions_summary',
+                      'position', 'authority', 'settlement', 'honest_labels', 'real_vs_simulated']
 CIRCULATION_STATUS_KEYS = ['summary', 'money_view', 'notes_you_can_spend', 'payments_in_progress', 'clearing',
                            'consent_policy_in_force']
 # A self-serve participant's (sandbox_only: true): what that means, after `you` (the Nov 18 fresh-join run, finding 5).

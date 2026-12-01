@@ -107,6 +107,8 @@ jobs:
       - name: The regenerated fixtures equal the committed ones
         run: |
           git diff --exit-code -I '"python": "3\.14\.[0-9]*",$' -- js/test/fixtures
+      - name: The Wave 32 vectors (spec/vectors/wave32.json) are what the Python reference writes
+        run: python spec/vectors/generate_wave32.py --check
 
   js:
     # Node 26, the current LTS (its undici 8 keeps the global dispatcher elsewhere than Node 18 to 25: the RC's review,

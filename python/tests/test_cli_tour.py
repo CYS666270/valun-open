@@ -112,8 +112,8 @@ class Cli(unittest.TestCase):
         return out
 
     def disk(self):
-        with open(os.path.join(self.home.name, 'profiles', 's.json'), encoding='utf-8') as f:
-            return json.load(f)
+        # the profile as valun reads it (Wave 32: a keychain profile's secrets are read back from the OS keychain)
+        return vc.FileStore(os.path.join(self.home.name, 'profiles', 's.json')).state
 
     def main(self, argv, env=None, tty=False, answers=None):
         """cli.main(argv) as given (no --profile added), with VALUN_PROFILE and VALUN_SERVER unset (then `env` set), as a
@@ -3185,8 +3185,7 @@ class CodePageStdout(unittest.TestCase):
         """The join's later steps ran (the agent's key saved, the mandate set, its last lines printed), and status,
         doctor and console printed theirs: no command carries an escape, and the paths' characters are printed as
         their code page has them or as \\u escapes."""
-        with open(os.path.join(self.uhome, 'profiles', 's.json'), encoding='utf-8') as f:
-            disk = json.load(f)
+        disk = vc.FileStore(os.path.join(self.uhome, 'profiles', 's.json')).state      # as valun reads it (Wave 32)
         self.assertEqual((disk['participant_id'], bool(disk.get('secret')), disk['approvals']), (S_ID, True, 'none'))
         self.assertEqual(puts, 1, 'the mandate was set')
         self.assertEqual(len(rcs), 4, out)

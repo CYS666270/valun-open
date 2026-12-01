@@ -179,8 +179,8 @@ class Base(unittest.TestCase):
         return os.path.join(self.home, 'profiles', f'{name}.json')
 
     def disk(self, name='m'):
-        with open(self.path(name), encoding='utf-8') as f:
-            return json.load(f)
+        # the profile as valun reads it (Wave 32: a keychain profile's secrets are read back from the OS keychain)
+        return vc.FileStore(self.path(name)).state
 
     def write(self, state, name='m'):
         os.makedirs(os.path.dirname(self.path(name)), exist_ok=True)

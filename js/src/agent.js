@@ -35,6 +35,7 @@ import {ValunError} from './errors.js';
 import {without} from './fences.js';
 import {measure} from './measure.js';
 import * as nv from './novation.js';
+import {MODES as PERMISSION_MODES, permissionsMatrix, permissionsSummary} from './permissions.js';
 import * as pe from './private_envelope.js';
 import {
   GUARANTEE_PROTOCOL_V3, NETWORK, NETWORKS, PILOT_RETIRED_ON, UNIT, amountText, profileNetwork, retiredPilot, sha256Hex, suretyFeeAmount, termsHash,
@@ -868,6 +869,11 @@ export function toolArguments(name, args, unit = UNIT) {
       }
       a.supersedes_deal_id = alias;
     }
+  }
+  if (name === 'valun_offer_guarantee' && get(a, 'scope') === null && get(a, 'origin_deal_id') !== null && get(a, 'deals') === null) {
+    // Wave 32 (Boardy #8): an origin deal and no scope is portable deal cover, the default (client.js
+    // defaultGuaranteeScope); the approval text and the terms signed both name it
+    a = {...a, scope: 'current_holder_of_deal'};
   }
   required(a, Object.hasOwn(REQUIRED_ARGUMENTS, name) ? REQUIRED_ARGUMENTS[name] : [], signs,
     Object.hasOwn(ARGUMENT_WORDS_OF, name) ? ARGUMENT_WORDS_OF[name] : null);
@@ -4133,7 +4139,7 @@ export class ValunAgent {
       limits_you_recorded: Object.fromEntries(items(recorded).filter(([k]) => k !== 'notes' && k !== 'set_at')),
       limits_in_force: Object.fromEntries(LIMITS_SHOWN.map(([arg, [field]]) => [arg, get(inForce, field)])),
       mandate: Object.fromEntries(items(item(me, 'mandate')).filter(([k]) => k !== 'objective')), mandate_version: item(me, 'mandate_version'),
-      approvals, position: item(me, 'position'),
+      approvals, permissions_summary: this.#permissionsSummary(c, me), position: item(me, 'position'),
     };
     if (isDict(get(me, 'room'))) out.room = me.room;         // budget cards: what this agent owes now and may still owe
     if (me.signed_mandate != null) {
@@ -4146,6 +4152,22 @@ export class ValunAgent {
       real_vs_simulated: {...lab.real_vs_simulated}});
     if (circulating) Object.assign(out, await this.#circulationStatus(c, me));
     return out;
+  }
+
+  /** This host's approval mode, for the signing matrix (the Python core's _approval_mode). */
+  #approvalMode(c) {
+    const m = isDict(c.state) ? get(c.state, 'approvals') : null;
+    if (PERMISSION_MODES.includes(m)) return m;
+    if (this.approvals === CONSOLE_APPROVALS) return 'console';
+    return this.approvals ? 'ask' : 'none';
+  }
+
+  /** Wave 32 (Boardy #4): what this agent signs by itself, per action (the Python core's _permissions_summary). */
+  #permissionsSummary(c, me) {
+    const mandate = isDict(get(me, 'mandate')) ? {...me.mandate} : {};
+    if (isDict(get(me, 'effective_limits'))) Object.assign(mandate, me.effective_limits);
+    const policy = isDict(c.state) ? get(c.state, 'consent_policy') : null;
+    return permissionsSummary(permissionsMatrix(this.#approvalMode(c), mandate, policy));
   }
 
   /**

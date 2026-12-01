@@ -2,20 +2,22 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
-  "agent.py": "31c5b9f15c98b6fad1f7b6689961391aeb51eb0b0f82920489c9feefcc39a259",
+  "agent.py": "31d7e4d151c711bc102fcbba663306b07c1f74b3ae1b6f828f954292185ef533",
   "avl.py": "246528ec79d4fb6db7f64dbfbf569c520f937e2b468d31ec1bc352fc6c23e9a0",
   "basis.py": "e3f4a608d6f8780063e6458f030e93d61a2b742fb61e24727b5828019ad2eb4e",
-  "client.py": "4fa8d185cd1cc5f21f865075f966da6c209d33e75d057c23f8ea5491fb9d0d17",
+  "client.py": "15377b1044dfd0829966b373159602821fa5241e09953f199fa6f2bd105923a8",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "forum.py": "f34aafd8a6e67160fbc6b2d69155406e3c1d9d571a212cf65bcf45dd8df1801c",
   "mcp_server.py": "330de109712ae1c66fe41fa4f4d2c0afa2715eb672aa8258d642a68a25297b15",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
-  "novation.py": "565244311d1948f389b02d92c5d6a6aa00d38d441cea5bfb9f750532955fc4c9",
+  "novation.py": "14506e10d15ab46c765f7a01221a70ee9e4d5f10b67e5b09b4f4e8b792b4cd8c",
   "offers.py": "477da19ebeb4906128961934f431679f0506aca3ce16cf5bac7d52ffab373bc1",
+  "permissions.py": "d11efd1df750694090404021cc425051802e5c5ba77fc79e25453d46327f9958",
   "private_envelope.py": "59f01a899c03984f92fb5b070087a9d36b3605ab3ebc2b6883c842a24416c51e",
   "records.py": "3c3848e67c2cbcd5b3ad53073bd694da29e203d793c162b2fdd178131132bd71",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
-  "schemas.py": "bcd63af8051ef8d725e19b58b7b85b3a88e3fb29b2b5040067c0487b1ff2d19a"
+  "schemas.py": "ed029541e7ba28fe3fc60efa479864d86c3fd65f16e810f7802321153bf7b7c7",
+  "skill_pin.py": "a4e1d4ac3f6817ff217124d6ab5bf744e6b4b32585e7e080cf195abfbe0b797e"
  },
  "now_ms": 1796083200000,
  "server_pubkeys": {

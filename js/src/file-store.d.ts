@@ -8,6 +8,8 @@ import type {ClientState, ValunStore} from './index.js';
  * Python and a JavaScript client can share one profile without losing each other's records.
  */
 export class FileStore implements ValunStore {
+  /** Wave 32: why a keychain profile's secret (secret_storage os_keychain) could not be read back, or null. */
+  keychainProblem: string | null;
   /** How long update() waits for another process's lock before rejecting with profile_busy (15000). */
   static LOCK_WAIT_MS: number;
   /** A lock older than this (30000) was left by a process that died and is replaced. */

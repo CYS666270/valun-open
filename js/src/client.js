@@ -20,6 +20,8 @@ import * as pe from './private_envelope.js';
 import {CONSIDERATION, GUARANTEE_BACKING_LEVELS, GUARANTEE_PROTOCOL_V3, NETWORK, NETWORKS, PROTOCOL, TESTNET, UNIT, amountText, canonical, networkOf, reasonProblem, sha256Hex, statement,
   statements, suretyFeeAmount, suretyProblems, termsHash} from './protocol.js';
 import {get as pyGet, isDict, or, pyEq, repr, str, strip, truthy, cpSlice, cpLength} from './py.js';
+import {CARD_ATTEST_PATH, cardAttestStatement, trackerCommitmentOf} from './card.js';
+import {canonicalStrict} from './protocol.js';
 import {randomBytes as defaultRandomBytes} from './random.js';
 import * as records from './records.js';
 import * as ergo from './ergo.js';
@@ -70,7 +72,8 @@ const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d
  */
 export const CORE_STATE_KEYS = Object.freeze(['issued', 'records', 'signed', 'novated_edges', 'transfer_attempts', 'approved_payments',
   'consent_policy', 'consent_loop', 'consents_last_run_ms', 'consent_log', 'pins', 'journal_seq', 'consents_last_safe_run_ms',
-  'consent_roles_declared', 'guarantee_honors', 'sandbox_tour_done', 'subrogations', 'anchor_consents', 'mandate_record_pubkey', 'mandate_honors']);
+  'consent_roles_declared', 'guarantee_honors', 'sandbox_tour_done', 'subrogations', 'anchor_consents', 'mandate_record_pubkey', 'mandate_honors',
+  'setoff_reservations']);
 /** Timestamp residues (ts mod 1000) the v3 tracker keeps for other operations: an ordinary note never uses them. */
 export const RESERVED_MS_FROM = 995;
 /** Guarantees (servers listing guarantees/1; fix inbox #18): the terms protocol and the one kind of cover it has. */
@@ -111,6 +114,30 @@ export function suretyFields(backingLevel, collateralRef, suretyFee, issuerId, c
   if (problems.length) throw new ValunError('bad_arguments', `${problems.join('; ')}; nothing was signed`);
   return fields;
 }
+/**
+ * Wave 32 (Boardy #8): portable deal cover is the default (the Python client's default_guarantee_scope). An offer that
+ * names its origin deal and no scope is current_holder_of_deal; covers 'issuer_debt_to_creditor' keeps valun-guarantee/1
+ * (refused with an origin deal); without an origin deal nothing changes. Returns the scope to use.
+ */
+export function defaultGuaranteeScope(scope, originDealId, deals = null, covers = null) {
+  const none = v => v === null || v === undefined;
+  if (!none(covers)) {
+    if (![GUARANTEE_COVERS, GUARANTEE_COVERS_DEAL, GUARANTEE_COVERS_DEALS].includes(covers)) {
+      throw new ValunError('bad_arguments', "covers must be 'issuer_debt_to_creditor', 'issuer_payment_for_deal' or 'issuer_payment_for_deals'; nothing was signed");
+    }
+    if (covers === GUARANTEE_COVERS) {
+      if (!none(originDealId) || scope === 'current_holder_of_deal') {
+        throw new ValunError('bad_arguments', "covers='issuer_debt_to_creditor' covers the named creditor only: it takes no origin_deal_id; nothing was signed");
+      }
+      return scope;
+    }
+    if (covers === GUARANTEE_COVERS_DEALS) return scope;
+    return none(scope) ? 'current_holder_of_deal' : scope;
+  }
+  if (none(scope) && !none(originDealId) && none(deals)) return 'current_holder_of_deal';
+  return scope;
+}
+
 /** Validate optional scope / origin_deal_id / deals combinations (fix inbox #195b) before reading or signing. */
 export function checkGuaranteeScope(scope, originDealId, deals = null) {
   if (scope !== null && scope !== undefined && (typeof scope !== 'string' || !GUARANTEE_SCOPES.includes(scope))) {
@@ -1189,6 +1216,54 @@ const noteVerifier = (trackerNftId, denomination) =>
 /** Whole-second UTC time as the Python client writes it: YYYY-MM-DDTHH:MM:SS.000Z. */
 function isoSeconds(ms) {
   return new Date(Math.floor(ms / 1000) * 1000).toISOString();
+}
+
+// The open market (Wave 32, valun-market/1; WIRE-SPEC section 1; the Python client's MARKET_* names): a listing is a JSON
+// body its author's agent key signs, over valun-pilot/market-post/1\n<listing_hash> (sha256 of the canonical body); a
+// withdrawal over valun-pilot/market-withdraw/1\n<listing_id>. kind offer: the author sells (the payee of the deal a
+// taker proposes); kind bounty: the author buys (the payer). A taker's offer names the listing (market_listing_id).
+export const MARKET_PROTOCOL = 'valun-market/1';
+export const MARKET_KINDS = Object.freeze(['offer', 'bounty']);
+export const MARKET_ACCEPT_NOTES = Object.freeze(['any', 'portable_cover', 'own_only']);
+export const MARKET_PAYMENT_MODES = Object.freeze(['own_note', 'held_note', 'any']);
+export const MARKET_FIELDS = Object.freeze(['protocol', 'network', 'listing_id', 'author', 'kind', 'service', 'title', 'description',
+  'deliverable', 'price', 'unit', 'accept_notes_from', 'min_cover_pct', 'payment_mode', 'guarantee_id', 'max_claims', 'created_at', 'expires_at']);
+export const MARKET_MAX_CLAIMS = 50;
+export const MARKET_MAX_TTL_HOURS = 720;
+export const MARKET_TEXT_MAX = Object.freeze({title: 120, description: 2000, deliverable: 500});
+export const LISTING_ID_RE = /^vm_[0-9a-f]{16}$/;
+export const SERVICE_SLUG_RE = /^[a-z0-9][a-z0-9_-]{1,39}$/;
+const HANDLE_OR_ID_RE = /^(?:vp_[0-9a-f]{12}|[a-z][a-z0-9_-]{2,23})$/;
+const GUARANTEE_ID_RE = /^vg_[0-9a-f]{16}$/;
+export const marketPostStatement = h => statement('market-post', h);
+export const marketWithdrawStatement = id => statement('market-withdraw', id);
+/** The hash a listing's signature covers: sha256 of its canonical body (the server's listingHash). */
+export const listingHash = body => sha256Hex(canonical(body));
+
+/** The signed body of a listing as GET /market shows it, or null when the view lacks one of its signed fields. */
+export function listingBodyOf(view) {
+  if (!isObject(view) || !isObject(view.author)) return null;
+  const body = {protocol: view.protocol ?? MARKET_PROTOCOL, network: view.network ?? null, listing_id: view.id ?? null,
+    author: {id: view.author.id ?? null, pubkey: view.author.pubkey ?? null}};
+  for (const k of MARKET_FIELDS.slice(4)) {
+    if (!Object.hasOwn(view, k)) return null;
+    body[k] = view[k];
+  }
+  return body;
+}
+
+/** Check a listing offline: {ok, listing_hash, problem} (the Python client's verify_listing). */
+export function verifyListing(view, network = null) {
+  const body = listingBodyOf(view);
+  if (body === null) return {ok: false, listing_hash: null, problem: 'the listing lacks a signed field'};
+  if (body.network === null) body.network = network ?? TESTNET;
+  let h;
+  try { h = listingHash(body); } catch { return {ok: false, listing_hash: null, problem: 'the listing cannot be hashed'}; }
+  if (view.listing_hash !== h) return {ok: false, listing_hash: h, problem: 'its listing_hash is not the hash of its signed fields'};
+  if (!textSigned(body.author.pubkey, marketPostStatement(h), view.signature)) {
+    return {ok: false, listing_hash: h, problem: "its signature is not its author's key over its hash"};
+  }
+  return {ok: true, listing_hash: h, problem: null};
 }
 
 function isObject(v) {
@@ -2404,6 +2479,109 @@ export class Client {
     return this.request('PUT', '/pilot/v1/owner/mandate', {public_card: on}, {token});
   }
 
+  // ---------- agent-signed budget cards (Wave 32, Boardy #7; the Python client's attest_card) ----------
+  /**
+   * Sign this agent's own budget card and post the signature (POST /pilot/v1/me/card-attest): valun-pilot/card-attest/1
+   * over this participant, this agent's key, the card hash computed here from the card's mandate (canonicalStrict) and
+   * the tracker box and digest the card names. A card whose card_hash is not that hash is refused (card_hash_mismatch),
+   * and so is one of another agent (bad_response): nothing is signed then.
+   */
+  async attestCard(card = null) {
+    const pid = this.participantId;
+    if (!pid) throw new ValunError('not_connected', 'this agent has no participant yet; nothing was signed');
+    const c = card ?? await this.card(pid);
+    if (!(isObject(c) && isObject(c.agent) && c.agent.id === pid)) throw new ValunError('bad_response', "the card is not this agent's own; nothing was signed");
+    let computed;
+    try {
+      computed = sha256Hex(canonicalStrict({card: c.card, network: c.network, agent: pid, mandate: c.mandate}));
+    } catch {
+      throw new ValunError('bad_response', 'the card cannot be hashed; nothing was signed');
+    }
+    if (c.card_hash !== computed) throw new ValunError('card_hash_mismatch', 'the card hash the server sent is not the hash of its mandate; nothing was signed');
+    const tracker = trackerCommitmentOf(c);
+    if (tracker === false) throw new ValunError('bad_response', 'the card names a tracker_commitment that is not of its shape; nothing was signed');
+    const box = tracker ? tracker.box_id : null, digest = tracker ? tracker.digest : null;
+    const text = cardAttestStatement(pid, this.pubkey, computed, box, digest);
+    return this.request('POST', CARD_ATTEST_PATH, {card_hash: computed, tracker_box_id: box, tracker_digest: digest, signature: this.#sign(text)});
+  }
+
+  // ---------- the open market (Wave 32, valun-market/1; the Python client's market_*) ----------
+  /** GET /pilot/v1/market (public): {includeOperator false by default, kind 'all' | 'offer' | 'bounty', service}. */
+  async marketList({includeOperator = false, kind = 'all', service = null} = {}) {
+    if (typeof includeOperator !== 'boolean') throw new ValunError('bad_arguments', 'include_operator must be true or false; nothing was read');
+    if (!['all', ...MARKET_KINDS].includes(kind)) throw new ValunError('bad_arguments', 'kind must be all, offer or bounty; nothing was read');
+    if (service !== null && service !== undefined && !(typeof service === 'string' && SERVICE_SLUG_RE.test(service))) {
+      throw new ValunError('bad_arguments', 'service must be a service slug (blind-audit, repro-check); nothing was read');
+    }
+    const q = `include_operator=${includeOperator ? '1' : '0'}&kind=${kind}` + (service ? `&service=${service}` : '');
+    return this.request('GET', `/pilot/v1/market?${q}`, undefined, {auth: false});
+  }
+
+  /** GET /pilot/v1/market/<id> (public): one listing, whatever its state. */
+  async marketGet(listingId) {
+    if (!(typeof listingId === 'string' && LISTING_ID_RE.test(listingId))) throw new ValunError('bad_arguments', 'a listing id is vm_ and 16 hex digits; nothing was read');
+    return this.request('GET', `/pilot/v1/market/${listingId}`, undefined, {auth: false});
+  }
+
+  /** The body of a listing by this agent (valun-market/1), checked as the server checks it; nothing is signed or sent. */
+  buildListing({kind, service, title, description, deliverable, price, acceptNotesFrom = 'any', minCoverPct = 0, paymentMode = 'own_note',
+    guaranteeId = null, maxClaims = 5, ttlHours = 168, listingId = null, now = null}) {
+    if (!MARKET_KINDS.includes(kind)) throw new ValunError('bad_arguments', 'kind must be offer or bounty; nothing was signed');
+    if (!(typeof service === 'string' && SERVICE_SLUG_RE.test(service))) {
+      throw new ValunError('bad_arguments', 'service must be a slug of 2 to 40 characters (a-z, 0-9, - and _, starting with a letter or digit); nothing was signed');
+    }
+    for (const [name, v] of [['title', title], ['description', description], ['deliverable', deliverable]]) {
+      if (!(typeof v === 'string' && strip(v)) || cpLength(v) > MARKET_TEXT_MAX[name]) {
+        throw new ValunError('bad_arguments', `${name} must be text of 1 to ${MARKET_TEXT_MAX[name]} characters; nothing was signed`);
+      }
+      if (unsafeText(v) || (name === 'title' && /[\r\n\t]/.test(v))) {
+        throw new ValunError('bad_arguments', `${name} contains control, bidi or invisible characters; nothing was signed`);
+      }
+    }
+    if (!(Number.isSafeInteger(price) && price >= 1)) throw new ValunError('bad_arguments', `price must be a whole number of ${this.unit}, at least 1; nothing was signed`);
+    let accept = acceptNotesFrom;
+    if (Array.isArray(accept)) {
+      if (!(accept.length >= 1 && accept.length <= 32 && new Set(accept).size === accept.length
+          && accept.every(x => typeof x === 'string' && HANDLE_OR_ID_RE.test(x)))) {
+        throw new ValunError('bad_arguments', 'accept_notes_from must be any, portable_cover, own_only, or a list of 1 to 32 distinct handles or participant ids; nothing was signed');
+      }
+      accept = [...accept];
+    } else if (!MARKET_ACCEPT_NOTES.includes(accept)) {
+      throw new ValunError('bad_arguments', 'accept_notes_from must be any, portable_cover, own_only, or a list of handles or participant ids; nothing was signed');
+    }
+    if (!(Number.isSafeInteger(minCoverPct) && minCoverPct >= 0 && minCoverPct <= 100)) throw new ValunError('bad_arguments', 'min_cover_pct must be a whole number from 0 to 100; nothing was signed');
+    if (!MARKET_PAYMENT_MODES.includes(paymentMode)) throw new ValunError('bad_arguments', 'payment_mode must be own_note, held_note or any; nothing was signed');
+    if (guaranteeId !== null && !(typeof guaranteeId === 'string' && GUARANTEE_ID_RE.test(guaranteeId))) {
+      throw new ValunError('bad_arguments', 'guarantee_id must be a guarantee id (vg_ and 16 hex digits); nothing was signed');
+    }
+    if (!(Number.isSafeInteger(maxClaims) && maxClaims >= 1 && maxClaims <= MARKET_MAX_CLAIMS)) {
+      throw new ValunError('bad_arguments', `max_claims must be a whole number from 1 to ${MARKET_MAX_CLAIMS}; nothing was signed`);
+    }
+    if (!(Number.isSafeInteger(ttlHours) && ttlHours >= 1 && ttlHours <= MARKET_MAX_TTL_HOURS)) {
+      throw new ValunError('bad_arguments', `ttl_hours must be a whole number from 1 to ${MARKET_MAX_TTL_HOURS}; nothing was signed`);
+    }
+    const id = listingId ?? ('vm_' + bytesToHex(this.#randomBytes(8)));
+    if (!(typeof id === 'string' && LISTING_ID_RE.test(id))) throw new ValunError('bad_arguments', 'listing_id must be vm_ and 16 hex digits; nothing was signed');
+    if (!(this.participantId && this.pubkey)) throw new ValunError('not_connected', 'this agent is not joined; nothing was signed');
+    const t0 = now ?? this.#now();
+    return {protocol: MARKET_PROTOCOL, network: this.network, listing_id: id, author: {id: this.participantId, pubkey: this.pubkey},
+      kind, service, title, description, deliverable, price, unit: this.unit, accept_notes_from: accept, min_cover_pct: minCoverPct,
+      payment_mode: paymentMode, guarantee_id: guaranteeId, max_claims: maxClaims, created_at: isoSeconds(t0),
+      expires_at: isoSeconds(Math.floor(t0 / 1000) * 1000 + ttlHours * 3600e3)};
+  }
+
+  /** Sign and post a listing (POST /pilot/v1/market {body, signature}); takes buildListing's options. */
+  async marketPost(options) {
+    const body = this.buildListing(options);
+    return this.request('POST', '/pilot/v1/market', {body, signature: this.#sign(marketPostStatement(listingHash(body)))});
+  }
+
+  /** Withdraw a listing of this agent's (POST /pilot/v1/market/<id>/withdraw {signature}). */
+  async marketWithdraw(listingId) {
+    if (!(typeof listingId === 'string' && LISTING_ID_RE.test(listingId))) throw new ValunError('bad_arguments', 'a listing id is vm_ and 16 hex digits; nothing was signed');
+    return this.request('POST', `/pilot/v1/market/${listingId}/withdraw`, {signature: this.#sign(marketWithdrawStatement(listingId))});
+  }
+
   // ---------- one-call offer evaluation and payment matching (offers.js; QUEUE 388) ----------
   /**
    * Within fn, GET /info, GET /participants and GET /participants/{id} are read once each: a composed read
@@ -2676,8 +2854,10 @@ export class Client {
    */
   async buildGuaranteeTerms({issuerId, creditorId, cap, dueInHours, callableForHours = 168, honorWithinHours = 24, offerValidHours = 24,
     note = '', deals = null, scope = null, originDealId = undefined, origin_deal_id = undefined, backingLevel = undefined, backing_level = undefined,
-    collateralRef = undefined, collateral_ref = undefined, suretyFee = undefined, surety_fee = undefined}) {
+    collateralRef = undefined, collateral_ref = undefined, suretyFee = undefined, surety_fee = undefined, covers = null}) {
     const originDeal = originDealId !== undefined ? originDealId : (origin_deal_id !== undefined ? origin_deal_id : null);
+    // Wave 32: an origin deal without scope is portable deal cover (defaultGuaranteeScope)
+    scope = defaultGuaranteeScope(scope, originDeal, deals, covers);
     checkGuaranteeScope(scope, originDeal, deals);
     // With deals (1 to 10 deal ids in which the issuer pays the creditor) it covers only what is unpaid of them (#29).
     if (deals !== null && deals !== undefined) checkDealIds(deals, 'bad_arguments');
@@ -2948,7 +3128,7 @@ export class Client {
         throw new ValunError('honor_pending', `your earlier note for this call (${was.total} ${this.unit} in total to this creditor) may already be on `
           + `the tracker: the edge is at ${P} ${this.unit} now. Refusing to sign another. Ask your operator.`);
       }
-      guarded(nv.applyWriteAhead, state, wa, signedAt);
+      guarded(nv.applyWriteAhead, state, wa, signedAt, this.#now());
       if (!pinsOf(state)) state.pins = {...agreed};
       honors[guaranteeId] = {cap, calls: {...mine, [cid]: {amount, state: 'pending', total, timestamp: ts}}};
     });
@@ -3104,7 +3284,7 @@ export class Client {
         throw new ValunError('honor_pending', `your earlier note for this call (${was.total} ${this.unit} in total to this creditor) may already be on `
           + `the tracker: the edge is at ${P} ${this.unit} now. Refusing to sign another. Ask your operator.`);
       }
-      guarded(nv.applyWriteAhead, state, wa, signedAt);
+      guarded(nv.applyWriteAhead, state, wa, signedAt, this.#now());
       if (!pinsOf(state)) state.pins = {...agreed};
       honors[guaranteeId] = {...mine, [cid]: {amount, state: 'pending', total, timestamp: ts}};
     });
@@ -3422,14 +3602,18 @@ export class Client {
    */
   async propose({counterpartyId, role, title, description, deliverable, price, deliverByHours = 48, offerTtlHours = undefined,
     payWith = null, consideration = null, settlementMode = null, supersedesDealId = null, category = null, mandateId = null, signedMandate = null,
-    private: isPrivate = false}) {
+    private: isPrivate = false, marketListingId = null}) {
+    if (marketListingId !== null && marketListingId !== undefined && !(typeof marketListingId === 'string' && LISTING_ID_RE.test(marketListingId))) {
+      throw new ValunError('bad_arguments', 'market_listing_id must be vm_ and 16 hex digits; nothing was signed');
+    }
     checkOfferSettlement({settlementMode, supersedesDealId, payWith, consideration});
     const t = await this.buildTerms({counterpartyId, role, title, description, deliverable, price, deliverByHours, offerTtlHours,
       paymentIssuer: payWith === null || payWith === undefined || payWith === 'own_note' ? null : payWith, consideration,
       settlementMode, supersedesDealId, category, mandateId, signedMandate, private: isPrivate});
     const h = termsHash(t);
-    return this.#commit('propose', t.deal_id, '/pilot/v1/deals',
-      {terms: t, terms_hash: h, signature: this.#sign(statements.propose(h))}, view => holdsOffer(view, h));
+    const body = {terms: t, terms_hash: h, signature: this.#sign(statements.propose(h))};
+    if (marketListingId !== null && marketListingId !== undefined) body.market_listing_id = marketListingId;
+    return this.#commit('propose', t.deal_id, '/pilot/v1/deals', body, view => holdsOffer(view, h));
   }
 
   /**
@@ -3908,7 +4092,7 @@ export class Client {
     return {me_pk: this.pubkey, me_id: this.participantId, now_ms: nowMs, verify: verifyHexFor, unit: this.unit, pins: pinsOf(state),
       records: state.records ?? null, signed: state.signed ?? null, transfer_attempts: state.transfer_attempts ?? null,
       novated_edges: state.novated_edges ?? null, features: [...features], consent_policy: state.consent_policy ?? null,
-      novation: this.#novation, ...extra};
+      novation: this.#novation, [nv.SETOFF_RESERVATIONS_KEY]: state[nv.SETOFF_RESERVATIONS_KEY] ?? null, ...extra};
   }
 
   /**
@@ -3924,7 +4108,7 @@ export class Client {
       guarded(nv.applyFindings, state, r.summary, this.pubkey);
       if (r.ok && refuse !== null) r = refuse(r) || r;
       if (r.ok && r.to_sign.length) {
-        guarded(nv.applyWriteAhead, state, r.write_ahead, signedAt);
+        guarded(nv.applyWriteAhead, state, r.write_ahead, signedAt, this.#now());
         if (also !== null) also(state, r);
       }
       return r;
@@ -4774,9 +4958,26 @@ export class Client {
     return this.request('GET', '/pilot/v1/consents');
   }
 
-  /** POST /consents/{id} {signatures {'<edge>:<slot>': sig}, revisions {edge: n}}: send signatures this client made. */
-  submitConsent(consentId, signatures, revisions) {
-    return this.request('POST', `/pilot/v1/consents/${seg(consentId)}`, {signatures, revisions});
+  /**
+   * POST /consents/{id} {signatures {'<edge>:<slot>': sig}, revisions {edge: n}}: send signatures this client made.
+   * slotSignatures (Wave 32, a two-phase set-off): [{slot_timestamp, signatures [{edge, role, new_total, timestamp,
+   * signature}]}], the later slots of its schedule, sent with the primary signatures.
+   */
+  submitConsent(consentId, signatures, revisions, slotSignatures = null) {
+    const body = {signatures, revisions};
+    if (Array.isArray(slotSignatures) && slotSignatures.length) body.slot_signatures = slotSignatures;
+    return this.request('POST', `/pilot/v1/consents/${seg(consentId)}`, body);
+  }
+
+  /** A two-phase set-off's later slots, signed (Wave 32; the Python client's _slot_signatures), or null for none. */
+  #slotSignatures(slotToSign, trackerNftId, denomination) {
+    if (!Array.isArray(slotToSign) || !slotToSign.length) return null;
+    return slotToSign.map(g => {
+      const msgs = nv.slotMessages(g.to_sign, trackerNftId, denomination);
+      return {slot_timestamp: g.slot_timestamp, signatures: g.to_sign.map(([slot, i, rcp, total, ts]) => ({
+        edge: nv.edgeKey(i, rcp), role: i === this.pubkey ? 'issuer' : 'recipient', new_total: total, timestamp: ts,
+        signature: this.#signBytes(msgs[slot])}))};
+    });
   }
 
   /** POST /consents/{id}/refuse {reason?}: end a transfer or a set-off. Not signed: a refusal cannot move value. */
@@ -4941,6 +5142,7 @@ export class Client {
     const msgs = nv.slotMessages(r.to_sign, it.tracker_nft_id, it.denomination);
     const sigs = {};
     for (const [slot, m] of Object.entries(msgs)) sigs[slot] = this.#signBytes(m);
+    const slotSigs = this.#slotSignatures(r.slot_to_sign, it.tracker_nft_id, it.denomination);
     const mine = new Set(Object.keys(sigs).map(s => s.slice(0, s.lastIndexOf(':'))));
     const revisions = {};
     for (const e of it.edges) if (mine.has(e.edge)) revisions[e.edge] = e.revision;
@@ -4952,7 +5154,7 @@ export class Client {
     });
     let ans;
     try {
-      ans = await this.submitConsent(it.id, sigs, revisions);
+      ans = await this.submitConsent(it.id, sigs, revisions, slotSigs);
     } catch (e) {
       if (!isValunError(e)) throw e;
       // refused: the server recorded none of these, unless it holds every one of this client's slots already
@@ -5484,6 +5686,11 @@ export class Client {
   static #prune(state, nowMs, current, doubtful = new Set()) {
     const horizon = nowMs - RECORDS_KEEP_MS;
     const n = {signed: 0, pending: 0, attempts: 0, signatures: 0};
+    const held = state[nv.SETOFF_RESERVATIONS_KEY];   // Wave 32: a reservation past its end holds nothing
+    if (isDict(held)) {
+      for (const [edge, r] of Object.entries(held)) if (isDict(r) && natural(r.until) && r.until < nowMs) delete held[edge];
+      if (!Object.keys(held).length) delete state[nv.SETOFF_RESERVATIONS_KEY];
+    }
     const signed = state.signed;
     if (isDict(signed)) {
       for (const edge of Object.keys(signed)) {

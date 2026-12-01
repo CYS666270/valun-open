@@ -197,7 +197,6 @@ test('#195(b): refuses invalid scope/origin_deal_id/deals combinations and tampe
   const {agent: bob} = makeAgent(w, 'bob');
   const badCalls = [
     {issuer: 'alice', creditor: 'charlie', cap: 5, due_in_hours: 0, scope: 'current_holder_of_deal'},
-    {issuer: 'alice', creditor: 'charlie', cap: 5, due_in_hours: 0, origin_deal_id: ORIGIN},
     {issuer: 'alice', creditor: 'charlie', cap: 5, due_in_hours: 0, scope: 'creditor', origin_deal_id: ORIGIN},
     {issuer: 'alice', creditor: 'charlie', cap: 5, due_in_hours: 0, scope: 'current_holder_of_deal', origin_deal_id: ORIGIN, deals: ['vd_' + '1'.repeat(16)]},
     {issuer: 'alice', creditor: 'charlie', cap: 5, due_in_hours: 0, scope: 'current_holder_of_deal', origin_deal_id: 'not_vd'},
@@ -208,6 +207,11 @@ test('#195(b): refuses invalid scope/origin_deal_id/deals combinations and tampe
     await assert.rejects(bob.call('valun_offer_guarantee', args), e => e instanceof ValunError && e.code === 'bad_arguments');
   }
   assert.deepEqual(w.g, {});
+  // Wave 32 (Boardy #8): origin_deal_id without scope is no longer refused: it is portable deal cover, the default
+  const made = await bob.call('valun_offer_guarantee', {issuer: 'alice', creditor: 'charlie', cap: 5, due_in_hours: 0, origin_deal_id: ORIGIN});
+  const terms = w.g[made.guarantee.guarantee_id].terms;
+  assert.deepEqual([terms.protocol, terms.covers, terms.scope, terms.origin_deal_id, terms.allocation],
+    ['valun-guarantee/2', 'issuer_payment_for_deal', 'current_holder_of_deal', ORIGIN, 'fifo']);
 
   for (const [tamper, code] of [
     [g => { g.terms.origin_deal_id = 'vd_' + '8'.repeat(16); }, 'hash_mismatch'],

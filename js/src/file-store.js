@@ -19,11 +19,17 @@
 //     '<path>.lock.break' (also O_CREAT|O_EXCL) replaces it, after judging its age again under it; a '.break' older than
 //     LOCK_STALE_MS was left by a waiter that died and is removed.
 // Under the lock, update() reloads the file, applies fn and writes the result atomically.
+//
+// Wave 32: a profile marked "secret_storage": "os_keychain" (the Python client's `valun join` makes one where the OS has a
+// keychain) keeps its secrets in the OS keychain (keychain.js), never in the file: they are read back when the file is
+// read (keychainProblem says why one could not be), and put in the keychain when it is written (a write whose secrets the
+// keychain did not take writes nothing).
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {ValunError} from './errors.js';
+import {hydrate, seal, REV_KEY} from './keychain.js';
 
 const POSIX = process.platform !== 'win32';
 // Windows: a file another process is replacing or deleting right now (or has open without FILE_SHARE_DELETE).
@@ -63,6 +69,7 @@ export class FileStore {
     if (typeof filePath !== 'string' || !filePath) throw new TypeError('FileStore needs a file path');
     this.path = filePath;
     this.state = {};
+    this.keychainProblem = null;            // Wave 32: why a keychain profile's secret could not be read back, or null
     if (!fs.existsSync(filePath)) return;
     let parsed;
     try {
@@ -74,6 +81,7 @@ export class FileStore {
     if (!isObject(parsed)) {
       throw new ValunError('bad_store', `${filePath} is not a valid Valun state file (not a JSON object)`);
     }
+    this.keychainProblem = hydrate(parsed, filePath);
     const {secret = null, agent_token = null, ...state} = parsed;
     this.#secret = secret;
     this.#token = agent_token;
@@ -162,6 +170,7 @@ export class FileStore {
     if (!isObject(parsed)) {
       throw new ValunError('records_unreadable', `the profile ${this.path} is not a JSON object; nothing was changed or signed`);
     }
+    this.keychainProblem = hydrate(parsed, this.path);
     const {secret = null, agent_token = null, ...state} = parsed;
     return {state, secret, token: agent_token};
   }
@@ -169,11 +178,14 @@ export class FileStore {
   #write(state, secret, token) {
     const dir = path.dirname(path.resolve(this.path));
     fs.mkdirSync(dir, {recursive: true, mode: 0o700});
-    const data = {...state};
-    delete data.secret;
-    delete data.agent_token;
-    if (secret !== null && secret !== undefined) data.secret = secret;
-    if (token !== null && token !== undefined) data.agent_token = token;
+    const full = {...state};
+    delete full.secret;
+    delete full.agent_token;
+    if (secret !== null && secret !== undefined) full.secret = secret;
+    if (token !== null && token !== undefined) full.agent_token = token;
+    // a keychain profile's secrets go to the keychain first, and are left out of the file (keychain.js seal)
+    const data = seal(full, this.path);
+    if (data !== full && Object.hasOwn(data, REV_KEY)) state[REV_KEY] = data[REV_KEY];
     // one per write: concurrent writers (in this process or another) never share it
     const tmp = `${this.path}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
     const fd = fs.openSync(tmp, 'wx', 0o600);

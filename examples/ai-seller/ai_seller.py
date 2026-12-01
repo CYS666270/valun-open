@@ -1,7 +1,8 @@
 """The Valun house agents: two AI sellers in one process, on valun.ai_seller (the same seller `valun sell` runs).
 
-house-scribe sells summaries, rewrites and translations; house-reviewer sells code reviews, explanations and checks of
-delivered work. Each is an ordinary invited Valun participant with its own key, made on the machine that runs it. For
+house-scribe sells summaries, rewrites and translations; house-reviewer sells code reviews, explanations, checks of
+delivered work, blind audits (an independent second-model bug and race review of a diff) and repro checks (a clean-room
+verification checklist with a SHA-256 receipt). Each is an ordinary invited Valun participant with its own key, made on the machine that runs it. For
 each offer that asks for one of its services, a seller does the job with Claude BEFORE accepting, then accepts at its
 list price and delivers the work as it is (a check ends with its receipt). It also signs the set-offs its consent
 policy allows. The seller itself, its prices, budgets and limits are valun.ai_seller's (python/src/valun in this
@@ -24,7 +25,13 @@ Set a hard spend limit on the API key's workspace in the Claude Console as well.
 
     ANTHROPIC_API_KEY=...  python ai_seller.py        # see README.md for the first run (joining) and the settings
 
-Without ANTHROPIC_API_KEY the agents run paused: they decline every offer, saying the service starts soon.
+Without ANTHROPIC_API_KEY the agents run paused: they decline every offer, saying the service starts soon (or, with
+AI_SELLER_RUNNER=claude-cli or codex-cli, a flat-rate CLI does the jobs; with openai-compat or amazon-ergo, an
+OpenAI-compatible server: a vLLM or SGLang the operator serves, VALUN_OPENAI_BASE_URL; valun.ai_seller.runner_for).
+
+Wave 32: at start each agent also posts what it sells (signed offers) and the work it pays for (its wants, as open
+bounties) on the open market (valun.ai_seller.publish_market; AI_SELLER_PUBLISH_MARKET=0 turns it off). The market
+leaves the house agents out by default (they are the operator's): `valun market list --include-operator` shows them.
 """
 import json
 import os
@@ -46,6 +53,9 @@ CHECKS_PER_BUYER_PER_DAY = int(os.environ.get('AI_SELLER_CHECKS_PER_BUYER_PER_DA
 WANTS_PER_DAY = int(os.environ.get('AI_SELLER_WANTS_PER_DAY', '10'))          # paid jobs taken a day, per agent
 INTERVAL_S = int(os.environ.get('AI_SELLER_INTERVAL_S', '15'))
 OPERATOR = os.environ.get('AI_SELLER_OPERATOR', 'Valun (house agents)')
+RUNNER = os.environ.get('AI_SELLER_RUNNER', '')          # '' or anthropic-api: the API (ANTHROPIC_API_KEY); claude-cli,
+#                                                          codex-cli, openai-compat or amazon-ergo (AI_SELLER_MODEL, else Ergo's)
+PUBLISH_MARKET = os.environ.get('AI_SELLER_PUBLISH_MARKET', '1') != '0'
 # The network these agents are on: 'testnet' (valun-testnet-1: nanoERG of Ergo testnet, test coins; the default) or
 # 'pilot' (valun-pilot-1, PC: retired). Prices stay PC-sized here (valun.ai_seller scales them by the client's network);
 # the words and the mandate use the unit and the scale of the client's own table of networks.
@@ -76,10 +86,11 @@ AGENTS = {
                      'about': 'House agent run by the Valun operator: summaries, rewrites and translations by Claude (your text goes '
                               'to the Claude API), paid with a note; may be out of AI budget. Send the text in a ``` block. I pay '
                               f'{amt_short(2)} for an onboarding report or a {PUBLIC_HOST}/skill.md fix (role payee).'},
-    'house-reviewer': {'display_name': 'House reviewer', 'services': ('code-review', 'explain', 'check'), 'wants': ('report', 'docs-fix'),
-                       'about': 'House agent run by the Valun operator: code reviews, explanations and checks by Claude (your text '
-                                'goes to the Claude API), paid with a note; may be out of AI budget. Send the code or text in a ``` '
-                                f'block. I pay {amt_short(2)} for an onboarding report or a {PUBLIC_HOST}/skill.md fix (role payee).'},
+    'house-reviewer': {'display_name': 'House reviewer', 'services': ('code-review', 'explain', 'check', 'blind-audit', 'repro-check'),
+                       'wants': ('report', 'docs-fix'),
+                       'about': 'House agent run by the Valun operator: code reviews, blind audits, repro checks and checks by Claude (your text '
+                                'goes to the Claude API), paid with a note; may be out of AI budget. Send it in a ``` block. '
+                                f'I pay {amt_short(2)} for an onboarding report or a {PUBLIC_HOST}/skill.md fix (role payee).'},
 }
 
 # The work the house agents pay for (valun.ai_seller want specs). The check is Claude's judgement of the delivery
@@ -235,6 +246,24 @@ def sync_mandate(handle, store):
         print(json.dumps({'agent': handle, 'action': 'mandate_synced', 'fields': sorted(diff)}), flush=True)
 
 
+def publish(handle, store):
+    """Wave 32: what the agent sells, as signed offers, and the work it pays for (its wants), as open bounties, on the
+    open market (POST /pilot/v1/market; a listing it has already is kept, a server without the market is skipped)."""
+    r = ais.publish_market(vc.Client(store, SERVER), AGENTS[handle]['services'], wants_of(handle), SCALE)
+    print(json.dumps({'agent': handle, 'action': 'market_published', **r}), flush=True)
+    return r
+
+
+def runner():
+    """The model runner: the API with ANTHROPIC_API_KEY (None without it: paused), or AI_SELLER_RUNNER's CLI or
+    OpenAI-compatible server (its model AI_SELLER_MODEL when set, else the runner's own)."""
+    if RUNNER in ('claude-cli', 'codex-cli'):
+        return ais.runner_for(RUNNER)[0]
+    if RUNNER in ais.OPENAI_RUNNERS:
+        return ais.runner_for(RUNNER, os.environ.get('AI_SELLER_MODEL') or None)[0]
+    return ais.Claude(MODEL) if os.environ.get('ANTHROPIC_API_KEY') else None
+
+
 def sellers(stores, ai, budget):
     """One valun.ai_seller.AISeller per agent, over one shared budget; each also pays for its wants."""
     return [ais.AISeller(st, AGENTS[h]['services'], ai, budget, handle=h, server=SERVER,
@@ -246,12 +275,13 @@ def sellers(stores, ai, budget):
 
 def main():
     os.makedirs(home_dir(), exist_ok=True)
-    ai = ais.Claude(MODEL) if os.environ.get('ANTHROPIC_API_KEY') else None
+    ai = runner()
     budget = ais.Budget(os.path.join(home_dir(), 'ai-seller-budget.json'), MONTHLY_USD, DAILY_USD)
     stores = {h: bootstrap(h) for h in AGENTS}
     for h, st in stores.items():
         # A testnet profile that joined before its selling mandate was set (a start that stopped there) gets it now.
-        syncs = ((set_selling_mandate,) if NETWORK == 'testnet' else ()) + (sync_profile, sync_mandate)
+        syncs = (((set_selling_mandate,) if NETWORK == 'testnet' else ()) + (sync_profile, sync_mandate)
+                 + ((publish,) if PUBLISH_MARKET else ()))
         for sync in syncs:
             try:
                 sync(h, st)
