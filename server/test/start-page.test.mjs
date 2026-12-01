@@ -690,8 +690,8 @@ test('what it claims stays within what works: redemption, netting, backing, the 
   // The release these pages pin is named as it is, never as a next release to come, and nothing names a later one
   // (0.8.17 is the pinned client release; the Hermes plugin's 0.7.3 is its own, Nov 19, fix inbox #174). Any release later
   // than the pin on the page is said of the plugin, never of the client.
-  for (const m of all.matchAll(/(?:0\.8\.(?:1[7-9]|[2-9]\d+)|0\.(?:9|[1-9]\d+)\.\d+)/g)) assert.match(all.slice(Math.max(0, m.index - 100), m.index), /plugin/i, all.slice(m.index - 100, m.index + 20));
-  assert.doesNotMatch(all, /valun(?:==| )(?:0\.8\.(?:1[7-9]|[2-9]\d+)|0\.(?:9|[1-9]\d+)\.\d+)/);
+  for (const m of all.matchAll(/(?:0\.8\.(?:1[8-9]|[2-9]\d+)|0\.(?:9|[1-9]\d+)\.\d+)/g)) assert.match(all.slice(Math.max(0, m.index - 100), m.index), /plugin/i, all.slice(m.index - 100, m.index + 20));
+  assert.doesNotMatch(all, /valun(?:==| )(?:0\.8\.(?:1[8-9]|[2-9]\d+)|0\.(?:9|[1-9]\d+)\.\d+)/);
   assert.match(all, /valun 0.8.17 is the current client release\./);
   assert.doesNotMatch(all, /next client release|\(unreleased\)|0\.9\.\d/i);
 });
