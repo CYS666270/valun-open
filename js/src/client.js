@@ -17,7 +17,7 @@ import {bytesToHex, hexToBytes, utf8} from './bytes.js';
 import {SignatureError, ValunError} from './errors.js';
 import * as nv from './novation.js';
 import * as pe from './private_envelope.js';
-import {CONSIDERATION, GUARANTEE_BACKING_LEVELS, GUARANTEE_PROTOCOL_V3, NETWORK, NETWORKS, PROTOCOL, UNIT, amountText, canonical, networkOf, reasonProblem, sha256Hex, statement,
+import {CONSIDERATION, GUARANTEE_BACKING_LEVELS, GUARANTEE_PROTOCOL_V3, NETWORK, NETWORKS, PROTOCOL, TESTNET, UNIT, amountText, canonical, networkOf, reasonProblem, sha256Hex, statement,
   statements, suretyFeeAmount, suretyProblems, termsHash} from './protocol.js';
 import {get as pyGet, isDict, or, pyEq, repr, str, strip, truthy, cpSlice, cpLength} from './py.js';
 import {randomBytes as defaultRandomBytes} from './random.js';
@@ -366,6 +366,49 @@ const WRITE_SENT = '. The request was sent, so the server may have done it: read
 // when read right after: it may not have arrived, or the server may still be working on it) or {..., found: null,
 // read_error} (that read failed too).
 export const READ_BACK_KINDS = Object.freeze(['propose', 'counter', 'accept']);
+
+// An enrollment whose answer is lost (fix inbox #131 item 1, the Nov 17 tester report; as the Python client's
+// Client.enroll): 0.8.17 made the agent's key in memory only and saved it with the agent token from the answer, so an
+// answer lost after the server registered the key lost both, and left a participant whose registered key nobody holds.
+// A store whose state is private (privateState: the FileStore, one 0600 file with the key) now keeps the key in the
+// profile before the request is sent (PENDING_ENROLLMENT_KEY, the record the Python client writes), and the same request
+// is sent again while no answer is read, ENROLL_TRIES in all. Codes this client raises before anything is sent
+// (NOT_SENT_CODES) never count as a lost answer.
+export const ENROLL_TRIES = 3;
+export const ENROLL_RETRY_MS = Object.freeze([1000, 3000]);
+export const PENDING_ENROLLMENT_KEY = 'pending_enrollment';
+export const NOT_SENT_CODES = Object.freeze(['not_configured', 'plain_http', 'wrong_server', 'tls_unverified']);
+const PID_RE = /^vp_[0-9a-f]{12}$/;
+
+/** The enrollment a profile holds that no answer has confirmed yet (Python's pending_enrollment_of): {participant_id,
+ *  network, server, pubkey, secret, code, since[, context]}; null for none, or for one not of that shape (its secret
+ *  not the key of its pubkey, say), which the next enrollment replaces. */
+export function pendingEnrollmentOf(state) {
+  const p = isObject(state) ? state[PENDING_ENROLLMENT_KEY] : null;
+  if (!(isObject(p) && typeof p.participant_id === 'string' && PID_RE.test(p.participant_id)
+    && typeof p.network === 'string' && p.network && typeof p.server === 'string' && p.server && isPubkey(p.pubkey)
+    && typeof p.secret === 'string' && /^[0-9a-f]{64}$/.test(p.secret) && typeof p.code === 'string' && p.code
+    && typeof p.since === 'string')) return null;
+  try {
+    return bytesToHex(publicKey(hexToBytes(p.secret))) === p.pubkey ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Did a request fail without the server's answer being read, so that the server may or may not have done it
+ *  (Python's answer_unread)? Any ValunError with no HTTP status, or a 5xx, but for NOT_SENT_CODES; or fetch's own
+ *  failure. A 4xx, or a redirect, is the answer. */
+export function answerUnread(e) {
+  if (isValunError(e)) return !NOT_SENT_CODES.includes(e.code) && (typeof e.status !== 'number' || e.status >= 500);
+  return isSystemError(e) || e instanceof TypeError;
+}
+
+/** Did a request fail before it reached the server, so that the server cannot have done it (Python's not_reached)? */
+export function notReached(e) {
+  return isValunError(e) && (NOT_SENT_CODES.includes(e.code) || (e.code === 'unreachable' && typeof e.status !== 'number'
+    && !['connection_cut', 'timed_out'].includes(isDict(e.extra) ? e.extra.cause : undefined)));
+}
 // The server's 5xx answers that say nothing was recorded (PROTOCOL.md 6 and 14: 503 signer_unavailable, "retry the same
 // signed request"): never read back. Any other 5xx may come after the server acted, so its outcome is not known.
 export const NOTHING_RECORDED_CODES = Object.freeze(['signer_unavailable']);
@@ -1456,6 +1499,7 @@ export class Client {
   #signerRetries;
   #retryDelayMs;
   #readRetryWaitsMs;
+  #enrollRetryMs;
   #server;
   #stateServer;                                 // #server when it is a server URL: the one kept in state (#159)
   #queue = {tail: Promise.resolve()};           // this client's state changes, one after another (shared by fresh())
@@ -1476,6 +1520,8 @@ export class Client {
    *                  the error is thrown, as the Python client does); retryDelayMs (default 1000) doubles each time.
    *   readRetryWaitsMs  the waits (ms) before each new try of a read whose connection was cut on the way (default
    *                  READ_RETRY_WAITS_MS, [500, 1500]: three tries in all; [] for one try). Writes are never sent again.
+   *   enrollRetryMs  the waits (ms) before the second and third try of an enrollment whose answer was not read (default
+   *                  ENROLL_RETRY_MS, [1000, 3000]): the same request, with the same key and proof (enroll).
    *   declareRoles   false for a client whose adapter signs no consent by itself: it declares no consent role in
    *                  X-Valun-Features, whatever its consent policy says, and withdraws the roles it declared before
    *                  (featuresHeader; decision D-3 b). Default true. A ValunAgent sets it from its own options.
@@ -1483,7 +1529,8 @@ export class Client {
    */
   constructor(options = {}) {
     const {store = new MemoryStore(), server, timeoutMs = 30_000, fetch, pin = {}, signerRetries = 0, retryDelayMs = 1000,
-      readRetryWaitsMs = READ_RETRY_WAITS_MS, now, randomBytes, generateSecret, declareRoles = true} = options;
+      readRetryWaitsMs = READ_RETRY_WAITS_MS, enrollRetryMs = ENROLL_RETRY_MS, now, randomBytes, generateSecret,
+      declareRoles = true} = options;
     this.declareRoles = declareRoles !== false;
     if (!Number.isInteger(signerRetries) || signerRetries < 0) throw new TypeError('signerRetries must be a whole number');
     if (!Array.isArray(readRetryWaitsMs) || !readRetryWaitsMs.every(ms => Number.isFinite(ms) && ms >= 0)) {
@@ -1492,6 +1539,10 @@ export class Client {
     this.#signerRetries = signerRetries;
     this.#retryDelayMs = retryDelayMs;
     this.#readRetryWaitsMs = Object.freeze([...readRetryWaitsMs]);
+    if (!Array.isArray(enrollRetryMs) || !enrollRetryMs.every(ms => Number.isFinite(ms) && ms >= 0)) {
+      throw new TypeError('enrollRetryMs must be an array of waits in ms');
+    }
+    this.#enrollRetryMs = Object.freeze([...enrollRetryMs]);
     for (const m of ['secret', 'token', 'save', 'saveCredentials']) {
       if (typeof store?.[m] !== 'function') throw new TypeError(`store must have a ${m}() method`);
     }
@@ -1552,7 +1603,7 @@ export class Client {
     const Cls = typeof this.constructor === 'function' ? this.constructor : Client;
     const c = new Cls({store: this.#store, server: this.#server ?? undefined, timeoutMs: this.#timeoutMs, fetch: this.#fetch,
       pin: {...this.#pin}, signerRetries: this.#signerRetries, retryDelayMs: this.#retryDelayMs,
-      readRetryWaitsMs: this.#readRetryWaitsMs, now: this.#now,
+      readRetryWaitsMs: this.#readRetryWaitsMs, enrollRetryMs: this.#enrollRetryMs, now: this.#now,
       randomBytes: this.#randomBytes, generateSecret: this.#generateSecret, declareRoles: this.declareRoles});
     c.#queue = this.#queue;
     for (const k of Object.keys(this)) {
@@ -1833,7 +1884,47 @@ export class Client {
     }
   }
 
-  /** Generate this agent's key locally and register its public key with a proof-of-possession signature. */
+  /** The network GET /pilot/v1/info names (a non-empty string), or null when it cannot be read. One request: request()
+   *  sends a read whose answer was cut again itself. Nothing is pinned (info() pins an enrolled profile). */
+  async #serverNetwork() {
+    try {
+      const info = await this.request('GET', '/pilot/v1/info', undefined, {auth: false});
+      const net = isObject(info) ? info.network : null;
+      return typeof net === 'string' && net ? net : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Remove the pending enrollment of `pubkey` (no key of it is registered, or it cannot sign in). One that cannot be
+   *  removed now is left: the next enrollment replaces it. */
+  async #dropPending(pubkey) {
+    try {
+      await this.#update(state => {
+        const p = state[PENDING_ENROLLMENT_KEY];
+        if (isObject(p) && p.pubkey === pubkey) delete state[PENDING_ENROLLMENT_KEY];
+      });
+    } catch { /* left as it is */ }
+  }
+
+  /**
+   * Generate this agent's key locally and register its public key with a proof-of-possession signature, which signs
+   * the network: the profile's (the one its join named), else the one the server names (GET /pilot/v1/info), else the
+   * one network, valun-testnet-1; never the retired pilot's by default (fix inbox #131 item 2: a fresh profile's
+   * enrollment signed for valun-pilot-1, which valun.tech refuses as bad_signature).
+   *
+   * Fix inbox #131 item 1, as the Python client's Client.enroll: a store whose state is private (privateState: the
+   * FileStore) keeps the key in the profile before the request is sent (pendingEnrollmentOf: the participant, network,
+   * server, key, code and when), so an answer lost on the way never loses a key the server registered. While no answer
+   * is read (answerUnread), the same request (key, code and proof) is sent again, ENROLL_TRIES in all. A profile that
+   * holds a pending enrollment of this participant, network, server and code sends that one again: a server that
+   * registered the key answers its token again (enrolled_again), or refuses the code, and when the public directory
+   * names this key then, that is enroll_token_lost (the owner revokes the agent for a new code). Refusals of its own:
+   * profile_unwritable (the key could not be kept: nothing was sent); enroll_unconfirmed (no answer read in
+   * ENROLL_TRIES tries; extra kept_key: whether the key and code are kept for the same enrollment to be sent again). The
+   * pending record is removed once the key is stored, and on a refusal that shows no key was registered. Another store
+   * (MemoryStore, or one that keeps its secrets apart from its state) keeps nothing before the answer, as before.
+   */
   async enroll(participantId, code) {
     if (typeof participantId !== 'string' || typeof code !== 'string') {
       throw new ValunError('bad_enrollment', 'participant id and enrollment code must be strings');
@@ -1847,27 +1938,96 @@ export class Client {
         throw new ValunError('already_connected', 'this client already holds an enrolled key');
       }
     }
-    const secret = this.#generateSecret();
+    const given = this.#server || this.state.server;
+    if (!given) throw new ValunError('not_configured', 'no Valun server configured');
+    // One that is not a server URL is refused now, as request() refuses it, before a key is kept or anything is sent
+    requestUrl(given, '/pilot/v1/enroll', this.#server ? 'client' : 'profile');
+    const server = String(given).replace(/\/+$/, '');
+    const net = this.state.network || (await this.#serverNetwork()) || TESTNET;
+    networkOf(net);
+    const pending = pendingEnrollmentOf(this.state);
+    const again = pending !== null && pending.participant_id === participantId && pending.network === net
+      && pending.server.replace(/\/+$/, '') === server && pending.code === code;
+    const secret = again ? hexToBytes(pending.secret) : this.#generateSecret();
     try {
       const pk = bytesToHex(publicKey(secret));
-      const net = this.state.network || NETWORK;   // the network the join named (join, joinSandbox)
-      networkOf(net);
       const sig = bytesToHex(sign(utf8(statements.enroll(participantId, pk, code, net)), secret, hexToBytes(pk)));
-      const r = await this.request('POST', '/pilot/v1/enroll',
-        {participant_id: participantId, code, pubkey: pk, signature: sig}, {auth: false});
-      if (isObject(r) && r.network !== net) throw new ValunError('wrong_network', `the server enrolled this key on ${JSON.stringify(r.network)}, not ${net}`);
-      if (!isObject(r) || typeof r.agent_token !== 'string' || !r.agent_token) {
-        throw new ValunError('bad_response', 'the enroll response carries no agent token');
+      const body = {participant_id: participantId, code, pubkey: pk, signature: sig};
+      const kept = this.#store.privateState === true;
+      if (kept) {
+        const rec = {participant_id: participantId, network: net, server, pubkey: pk, secret: bytesToHex(secret), code,
+          since: again ? pending.since : isoSeconds(this.#now())};
+        try {
+          await this.#update(state => {
+            state[PENDING_ENROLLMENT_KEY] = rec;
+            state.server = server;
+            if (!state.network) state.network = net;
+          });
+        } catch (e) {
+          throw new ValunError('profile_unwritable', "this agent's key could not be saved in the profile before its "
+            + `enrollment was sent (${e?.message || e}); nothing was sent`);
+        }
+      }
+      let r, tries = 0;
+      for (;;) {
+        tries++;
+        try {
+          r = await this.request('POST', '/pilot/v1/enroll', body, {auth: false});
+          if (!isObject(r) || typeof r.agent_token !== 'string' || !r.agent_token) {
+            throw new ValunError('bad_response', 'the enroll response carries no agent token');
+          }
+          break;
+        } catch (e) {
+          if (answerUnread(e)) {
+            if (tries < ENROLL_TRIES) {
+              await new Promise(resolve => setTimeout(resolve, this.#enrollRetryMs[Math.min(tries, this.#enrollRetryMs.length) - 1] ?? 0));
+              continue;
+            }
+            const last = e?.message || String(e);
+            throw new ValunError('enroll_unconfirmed', `no answer to this agent's enrollment was read in ${tries} tries (the `
+              + `last: ${last}); the server may have registered its key. ` + (kept
+              ? 'The key and the enrollment code are kept in this profile: the same enrollment can be sent again while the '
+                + 'code is valid (enroll again with the same participant and code)'
+              : 'This store keeps no key before an enrollment is confirmed, so the key is lost: when the owner console shows '
+                + 'a key, revoke this agent for a new code'),
+            undefined, {participant_id: participantId, pubkey: pk, tries, kept_key: kept, last, signed_for: net});
+          }
+          if (!isValunError(e)) throw e;
+          // The server's answer. After a request whose answer was lost, a refused code may be that request's doing: the
+          // public directory tells whether this key is the one registered now.
+          const earlier = (tries > 1 || again) && (e.status === 403 || e.status === 409);
+          const nowKey = earlier ? await this.#registeredNow(participantId) : '';
+          if (nowKey === pk) {
+            if (kept) await this.#dropPending(pk);
+            throw new ValunError('enroll_token_lost', "the server registered this agent's key (a request of this "
+              + 'enrollment whose answer was lost: that answer was the only copy of the agent token) and answers no token '
+              + 'for it again, so this agent cannot sign in with that key. The owner revokes this agent in the owner '
+              + 'console, which gives a new enrollment code, and enrolls again with it', e.status,
+            {participant_id: participantId, pubkey: pk, server_said: e.code, tries, signed_for: net});
+          }
+          if (kept && nowKey !== null && e.status !== 429) await this.#dropPending(pk);   // no key of it is registered
+          e.extra = {...(isDict(e.extra) ? e.extra : {}), signed_for: net};
+          throw e;
+        }
+      }
+      if (r.network !== net) {
+        if (kept) await this.#dropPending(pk);
+        throw new ValunError('wrong_network', `the server enrolled this key on ${JSON.stringify(r.network)}, not ${net}`);
       }
       const secretHex = bytesToHex(secret);
       await this.#serial(async () => {
         delete this.state.consent_roles_declared;
+        delete this.state[PENDING_ENROLLMENT_KEY];
         Object.assign(this.state, {participant_id: participantId, pubkey: pk, network: r.network,
           enrolled_at: isoSeconds(this.#now()), issued: this.state.issued || {}});
         await this.#store.saveCredentials(secretHex, r.agent_token);
         await this.#save();
       });
-      return {participant_id: participantId, pubkey: pk, network: r.network};
+      const out = {participant_id: participantId, pubkey: pk, network: r.network};
+      if (tries > 1 || again) out.tries = tries;
+      if (again) out.resumed_since = pending.since;
+      if (r.enrolled_again === true) out.enrolled_again = true;
+      return out;
     } finally {
       secret.fill(0);
     }

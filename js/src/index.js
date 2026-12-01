@@ -11,6 +11,8 @@ export {
   SETTLEMENT_MODES, settlementOf, isRollover, isBilateralDischarge,
   // valun-guarantee/3 (fix inbox #92, #105): the backing levels, the signed fee and what is wrong with /3 fields
   GUARANTEE_PROTOCOL_V3, GUARANTEE_BACKING_LEVELS, suretyFields, suretyFeeAmount, suretyProblems,
+  // fix inbox #131: an enrollment whose answer is lost keeps its key (Client.enroll)
+  ENROLL_TRIES, ENROLL_RETRY_MS, PENDING_ENROLLMENT_KEY, pendingEnrollmentOf,
 } from './client.js';
 export {ValunError, SignatureError} from './errors.js';
 export {
@@ -90,6 +92,15 @@ export {
 export * as schemas from './schemas.js';
 export * as measure from './measure.js';
 export * as sandbox from './sandbox.js';
+
+// valun-forum/post/1 (port of the Python forum.py): signed posts on the four .forum squares (valun.forum,
+// clearing.forum, endorse.forum, freebanking.forum), checked offline (basis-schnorr, BIP-340 and ECDSA), and a client
+// for their public API.
+export * as forum from './forum.js';
+export {
+  canonicalizeBody, statementFor, postIdFor, signPost, verifyPost, listPosts, getPost, postEntry, listRings, listMatches,
+  listBounties, ForumError,
+} from './forum.js';
 
 // Own-edge checks of caller-supplied independently obtained anchored snapshots.
 export * as anchorMonitor from './anchor_monitor.js';

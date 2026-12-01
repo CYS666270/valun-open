@@ -178,8 +178,10 @@ async function replay(step, variant) {
     return jsonResponse(599, {error: 'unexpected_request'});
   };
   const token = (step.request.headers?.authorization || 'Bearer <none>').slice('Bearer '.length);
+  // An enrolling client knows the network the recorded server runs (meta.network), as one whose join named it does: with
+  // none, enroll() reads GET /pilot/v1/info first (fix inbox #131: it never signs for the retired pilot by default).
   const store = call.method === 'enroll'
-    ? new MemoryStore({state: {}})
+    ? new MemoryStore({state: {network: data.meta.network}})
     : new MemoryStore({state: {participant_id: pid, pubkey: key.pubkey, issued: {}, ...structuredClone(call.client_state || {})},
       secret: bytesToHex(key.secret), token});
   const client = new Client({store, server: BASE, fetch, now: () => at, randomBytes, generateSecret: () => key.secret.slice()});

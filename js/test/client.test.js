@@ -1261,12 +1261,15 @@ test('a null or absent reason counts as "" (as on the server): a decline is sent
 
 // ---------- enrollment and secrets ----------
 test('enroll(): generates the key locally, proves possession, stores key and token, returns neither', async () => {
-  const f = fakeFetch({'POST /pilot/v1/enroll': {status: 201, body: {participant_id: ALICE, agent_token: TOKEN, network: NETWORK}}}, BASE);
+  // a profile that names no network signs for the one the server names (GET /pilot/v1/info; fix inbox #131)
+  const f = fakeFetch({'GET /pilot/v1/info': {status: 200, body: INFO},
+    'POST /pilot/v1/enroll': {status: 201, body: {participant_id: ALICE, agent_token: TOKEN, network: NETWORK}}}, BASE);
   const store = new MemoryStore();
   const c = new Client({store, server: BASE, fetch: f, now: () => T0 + 1234, generateSecret: () => A.secret.slice()});
   const r = await c.enroll(ALICE, 'vpe_TESTONLYcode');
   assert.deepEqual(r, {participant_id: ALICE, pubkey: A.pubkey, network: NETWORK});
-  const [p] = f.calls;
+  assert.deepEqual(f.calls.map(x => x.key), ['GET /pilot/v1/info', 'POST /pilot/v1/enroll']);
+  const p = f.calls[1];
   assert.equal(p.headers.Authorization, undefined);
   assert.deepEqual(Object.keys(p.body).sort(), ['code', 'participant_id', 'pubkey', 'signature']);
   assert.ok(basis.verifyHex(p.body.signature, utf8(statements.enroll(ALICE, A.pubkey, 'vpe_TESTONLYcode')), A.pubkey));

@@ -345,6 +345,7 @@ class NotJoinedYet(Profiles):
                              'params': {'protocolVersion': '2025-06-18'}})
             self.assertEqual(init['result']['instructions'], instructions, state)
             tools = s.handle({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list', 'params': {}})['result']['tools']
+            words = words + schemas.FORUM_TOOLS             # the .forum tools after the credit tools (0.8.18), in any network
             self.assertEqual([t['description'] for t in tools], [t['description'] for t in words], state)
             self.assertEqual([t['inputSchema'] for t in tools], [t['parameters'] for t in words], state)
         text = json.dumps(mcp_server.tool_list('ask', vc.profile_network({})))
@@ -354,7 +355,7 @@ class NotJoinedYet(Profiles):
 
     def test_valun_tools_and_the_argument_refusals(self):
         rc, out, _err = self.cli('tools')
-        self.assertEqual((rc, json.loads(out)), (0, json.loads(json.dumps(schemas.for_network(schemas.TESTNET)))))
+        self.assertEqual((rc, json.loads(out)), (0, json.loads(json.dumps(schemas.for_network(schemas.TESTNET) + schemas.FORUM_TOOLS))))
         r = va.ValunAgent(vc.FileStore(self.path('default'))).call_safe('valun_propose', dict(OFFER, price='3'))
         self.assertEqual(r['message'], 'price must be a whole number of nanoERG, at least 1 (a JSON integer), not "3"; '
                                        'nothing was signed')

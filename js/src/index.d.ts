@@ -509,6 +509,9 @@ export interface ValunStore {
   update?<T>(fn: (state: ClientState) => T): T | Promise<T>;
   /** Optional: replace `state` (in place) with what is stored now. */
   reload?(): void | Promise<void>;
+  /** Optional: true for a store whose state is as private as its key (FileStore): Client.enroll then keeps the key in
+   *  the state before its enrollment is sent (pending_enrollment; fix inbox #131), so a lost answer loses no key. */
+  readonly privateState?: boolean;
 }
 
 /** Keeps everything in memory; the key and token sit in private fields (not enumerable, not inspectable). */
@@ -541,6 +544,8 @@ export interface ClientOptions {
    * 502, 503 or 504 itself (default [500, 1500]: three tries in all; [] for one try). Writes are never sent again.
    */
   readRetryWaitsMs?: number[];
+  /** The waits (ms) before the 2nd and 3rd try of an enrollment whose answer was not read (default ENROLL_RETRY_MS). */
+  enrollRetryMs?: number[];
   /**
    * false for a client whose adapter signs no consent by itself: it declares no consent role in X-Valun-Features and
    * withdraws the roles it declared before (decision D-3 b). Default true; a ValunAgent sets it from its own options.
@@ -699,7 +704,12 @@ export class Client {
   /** Join without an invite as a sandbox-only participant, where the server offers it (otherwise rejects with not_found). */
   joinSandbox(request: Omit<JoinRequest, 'invite' | 'services'>): Promise<JoinResponse & {sandbox_only?: boolean; sandbox_expires_at?: string; note?: string}>;
   /** Generates the key locally and registers it; stores key and agent token; returns neither. */
-  enroll(participantId: string, code: string): Promise<{participant_id: string; pubkey: string; network: string}>;
+  /** Signs for the profile's network, else the server's (GET /pilot/v1/info), else valun-testnet-1 (never the retired
+   *  pilot by default). A store with privateState keeps the key before sending (pendingEnrollmentOf), and the same
+   *  request is sent again while no answer is read (ENROLL_TRIES); refusals of its own: profile_unwritable,
+   *  enroll_unconfirmed (extra kept_key), enroll_token_lost. tries / resumed_since: an enrollment sent again. */
+  enroll(participantId: string, code: string): Promise<{participant_id: string; pubkey: string; network: string;
+    tries?: number; resumed_since?: string; enrolled_again?: boolean}>;
 
   /** GET /info. An enrolled profile is pinned to the tracker and unit it names the first time; another answer later is refused (tracker_mismatch). */
   info(): Promise<NetworkInfo>;
@@ -1347,6 +1357,17 @@ export namespace basis {
   function verify(signature: BytesOrHex, message: Bytes, pk: BytesOrHex): boolean;
   /** verify() over lowercase hex signature and key; false for anything malformed. */
   function verifyHex(signatureHex: string, message: Bytes, pkHex: string): boolean;
+  /** BIP-340 (a .forum post's bip340 scheme): the 32-byte x-only public key of a secret. */
+  function xOnlyPublicKey(secret: BytesOrHex): Bytes;
+  /** BIP-340 signature (64 bytes) of `msg`; `aux`: 32 bytes of auxiliary randomness (fresh from the CSPRNG by default). */
+  function bip340Sign(msg: BytesOrHex, secret: BytesOrHex, aux?: BytesOrHex | null): Bytes;
+  /** True iff `sig` is a valid BIP-340 signature of `msg` by the 32-byte x-only key (r < p, s < n, R not at infinity, even y). Never throws. */
+  function bip340Verify(sig: BytesOrHex, msg: BytesOrHex, pubkeyX: BytesOrHex): boolean;
+  /** Strict DER of an ECDSA signature (minimal positive integers, nothing after): {r, s}, or null. */
+  function parseDer(sig: BytesOrHex): {r: bigint; s: bigint} | null;
+  /** True iff `sig` (64-byte r || s, else strict DER) is a valid ECDSA signature of the 32-byte `hash` by the 33-byte
+   *  compressed key; r and s in [1, n-1], a high s taken (as valun-forum takes it). Never throws. */
+  function ecdsaVerify(sig: BytesOrHex, hash: BytesOrHex, pubkey: BytesOrHex): boolean;
   function debtKey(issuerPk: BytesOrHex, recipientPk: BytesOrHex, denomination?: string): Bytes;
   /** The 80-byte Basis note message. */
   function noteMessage(issuerPk: BytesOrHex, recipientPk: BytesOrHex, total: U64, timestamp: U64, trackerNftId: BytesOrHex, denomination?: string): Bytes;
@@ -2655,3 +2676,187 @@ export function verifyMandateOffline(input: unknown, options?: {server_pubkey?: 
  * show`, valun_mandate show and GET /pilot/v1/mandates/{id} give. Only the envelope is verified, as strictly; the answer's
  * other fields are named in answer_fields_not_checked. */
 export function verifyMandateAnswer(input: unknown, options?: {server_pubkey?: string | null; now?: number | string | Date | null}): MandateAnswerVerification;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// valun-forum/post/1 (js/src/forum.js, a port of the Python forum.py): signed posts on the four .forum squares, checked
+// offline, and a client for their public API
+// ---------------------------------------------------------------------------------------------------------------------
+export type ForumSquareKey = 'valun' | 'clearing' | 'endorse' | 'freebanking';
+export type ForumScheme = 'basis-schnorr' | 'bip340' | 'ecdsa';
+/** One forum URL for every square, or a map from square key to URL ('*' for the others). */
+export type ForumBaseUrl = string | Partial<Record<ForumSquareKey | '*', string>>;
+export interface ForumTransportOptions {
+  /** Default: the VALUN_FORUM_SERVER environment variable where the runtime has one, else https://<the square's domain>. */
+  baseUrl?: ForumBaseUrl;
+  fetch?: typeof fetch;
+  /** Per try (default 20000); a read whose answer did not come in time is never sent again (cause timed_out). */
+  timeoutMs?: number;
+  /** The waits (ms) before each new try of a read whose connection was cut (default [500, 1500]; [] for one try). */
+  readRetryWaitsMs?: readonly number[];
+}
+/** What POST /api/v1/posts takes. */
+export interface ForumPayload {
+  domain: string;
+  category: string;
+  pubkey: string;
+  timestamp_ms: number;
+  body: Record<string, unknown>;
+  sig: string;
+  sig_scheme?: ForumScheme;
+}
+/** signPost's result: the post's id and statement, and the payload to send. */
+export interface SignedForumPost {
+  id: string;
+  statement: string;
+  payload: ForumPayload & {sig_scheme: 'basis-schnorr'};
+}
+/** One of verifyPost's checks: ok is null for a check an earlier failure left nothing to check with. */
+export interface ForumCheck {
+  check: string;
+  ok: boolean | null;
+  code: string | null;
+  detail: string;
+}
+/** verifyPost's report (the Python client's verify_post, key for key). */
+export interface ForumVerification {
+  valid: boolean;
+  id: string | null;
+  pubkey: string | null;
+  domain: string | null;
+  square: ForumSquareKey | null;
+  category: string | null;
+  sig_scheme: ForumScheme | null;
+  timestamp_ms: number | null;
+  statement: string | null;
+  body_sha256: string | null;
+  checks: ForumCheck[];
+  code: string | null;
+  reason: string | null;
+}
+/** A post as the forum serves it, with this machine's verdict: verified (verifyPost's, and false for a post other than
+ *  the one asked for), server_verified (the forum's own) and verification (the whole report). */
+export interface VerifiedForumPost extends Record<string, unknown> {
+  verified: boolean;
+  server_verified: unknown;
+  verification: ForumVerification;
+}
+/** GET /api/v1/posts. */
+export interface ForumPostList extends Record<string, unknown> {
+  square: string;
+  category: string | null;
+  count: number;
+  posts: Array<Record<string, unknown>>;
+  next_before: number | null;
+}
+/** postEntry's result: the forum's answer, the statement and payload signed, and how it got there. */
+export interface ForumPosted extends Record<string, unknown> {
+  ok: boolean;
+  id: string;
+  id_matches: boolean;
+  statement: string;
+  payload: ForumPayload;
+  duplicate?: boolean;
+  read_back?: boolean;
+  resent?: boolean;
+  lost?: string;
+  post?: VerifiedForumPost | null;
+}
+export interface ForumSquare {
+  domain: string;
+  name: string;
+  short: string;
+  default_category: string;
+  categories: Readonly<Record<string, string>>;
+}
+export interface ForumListOptions extends ForumTransportOptions {
+  category?: string;
+  limit?: number;
+  before?: number;
+  includeSeeded?: boolean;
+  verify?: boolean;
+}
+/** A refusal of the forum module, or the forum's (or the transport's) error: code, status (HTTP), extra. */
+export class ForumError extends Error {
+  constructor(code: string, message: string, status?: number, extra?: Record<string, unknown>);
+  code: string;
+  status: number | undefined;
+  extra: Record<string, unknown>;
+}
+export function canonicalizeBody(body: unknown): string;
+export function statementFor(domain: string, category: string, pubkeyHex: string, timestampMs: number, bodySha256: string): string;
+export function statementFor(fields: {domain: string; category: string; pubkey: string; timestamp_ms: number; body_sha256: string}): string;
+export function postIdFor(statement: string): string;
+export function signPost(square: string, category: string, body: Record<string, unknown>, secret: BytesOrHex,
+  options?: {timestampMs?: number | null}): SignedForumPost;
+export function verifyPost(post: unknown): ForumVerification;
+export function listPosts(square?: string, options?: ForumListOptions): Promise<ForumPostList>;
+export function getPost(postId: string, options?: ForumTransportOptions & {square?: string}): Promise<VerifiedForumPost>;
+export function postEntry(square: string, category: string, body: Record<string, unknown>, secret: BytesOrHex,
+  options?: ForumTransportOptions & {timestampMs?: number | null}): Promise<ForumPosted>;
+export function listRings(options?: ForumTransportOptions): Promise<Record<string, unknown>>;
+export function listMatches(options?: ForumTransportOptions): Promise<Record<string, unknown>>;
+export function listBounties(options?: ForumTransportOptions): Promise<Record<string, unknown>>;
+
+export namespace forum {
+  const POST_V1: 'valun-forum/post/1';
+  const STATEMENT_TAG: 'valun-forum/post/1';
+  const MAX_BODY_BYTES: 8192;
+  const MAX_BODY_DEPTH: 4;
+  const MAX_SAFE_INTEGER: number;
+  const FRESHNESS_MS: number;
+  const SCHEMES: readonly ForumScheme[];
+  /** vf_ and 16 lowercase hex. */
+  const POST_ID: RegExp;
+  /** What a body key matches: [a-z][a-z0-9_]{0,31}. */
+  const KEY_NAME: RegExp;
+  const SQUARES: Readonly<Record<ForumSquareKey, Readonly<ForumSquare>>>;
+  const SQUARE_KEYS: readonly ForumSquareKey[];
+  const SQUARE_DOMAINS: Readonly<Record<ForumSquareKey, string>>;
+  const DOMAIN_TO_SQUARE: Readonly<Record<string, ForumSquareKey>>;
+  const CATEGORIES: Readonly<Record<ForumSquareKey, readonly string[]>>;
+  /** verifyPost's checks, in the order it makes them. */
+  const CHECKS: readonly string[];
+  const FORUM_SERVER_ENV: 'VALUN_FORUM_SERVER';
+  const DEFAULT_TIMEOUT_MS: number;
+  const READ_RETRY_WAITS_MS: readonly number[];
+  const MAX_ANSWER_BYTES: number;
+  class ForumError extends Error {
+    constructor(code: string, message: string, status?: number, extra?: Record<string, unknown>);
+    code: string;
+    status: number | undefined;
+    extra: Record<string, unknown>;
+  }
+  /** The square key a key or a domain names (any case); bad_square otherwise. */
+  function squareOf(square: string): ForumSquareKey;
+  /** A category of the square; bad_category otherwise. */
+  function categoryOf(square: string, category: string): string;
+  function canonicalizeBody(body: unknown): string;
+  function sha256Hex(data: string | Uint8Array): string;
+  function bodySha256(body: unknown): string;
+  function statementFor(domain: string, category: string, pubkeyHex: string, timestampMs: number, bodySha256: string): string;
+  function statementFor(fields: {domain: string; category: string; pubkey: string; timestamp_ms: number; body_sha256: string}): string;
+  function postIdFor(statement: string): string;
+  function resolveScheme(sigScheme: unknown, pubkey: unknown, sig: unknown): ForumScheme;
+  function verifyStatement(scheme: string, statement: string, pubkeyHex: string, sigHex: string): boolean;
+  function signPost(square: string, category: string, body: Record<string, unknown>, secret: BytesOrHex,
+    options?: {timestampMs?: number | null}): SignedForumPost;
+  function verifyPost(post: unknown): ForumVerification;
+  function forumOrigin(square?: string | null, baseUrl?: ForumBaseUrl): string;
+  /** Was the answer to a post lost (a cut, no answer in time, not JSON, a proxy's own 5xx)? */
+  function answerLost(e: unknown): boolean;
+  function listPosts(square?: string, options?: ForumListOptions): Promise<ForumPostList>;
+  function getPost(postId: string, options?: ForumTransportOptions & {square?: string}): Promise<VerifiedForumPost>;
+  function postEntry(square: string, category: string, body: Record<string, unknown>, secret: BytesOrHex,
+    options?: ForumTransportOptions & {timestampMs?: number | null}): Promise<ForumPosted>;
+  function listRings(options?: ForumTransportOptions): Promise<Record<string, unknown>>;
+  function listMatches(options?: ForumTransportOptions): Promise<Record<string, unknown>>;
+  function listBounties(options?: ForumTransportOptions): Promise<Record<string, unknown>>;
+}
+
+/** Fix inbox #131: an enrollment whose answer is lost keeps its key (Client.enroll), as the Python client does. */
+export const ENROLL_TRIES: 3;
+export const ENROLL_RETRY_MS: readonly number[];
+export const PENDING_ENROLLMENT_KEY: 'pending_enrollment';
+/** The enrollment a profile holds that no answer has confirmed yet; null for none (or one not of that shape). */
+export function pendingEnrollmentOf(state: unknown): {participant_id: string; network: string; server: string; pubkey: string;
+  secret: string; code: string; since: string; context?: Record<string, unknown>} | null;

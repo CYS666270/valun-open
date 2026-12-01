@@ -51,6 +51,7 @@ from . import audit as vaudit
 from . import card_verify as vcard
 from . import basis as vb
 from . import client as vc
+from . import forum as vforum
 from . import receipts as vr
 from . import records
 from . import schemas
@@ -544,6 +545,44 @@ def _join_settings(store, server, sandbox, approvals):
             'consent_loop': 'on' if sandbox else 'off'}
 
 
+# Fix inbox #131 item 5: h-hughes's public profile text was mojibake ("â€..."), UTF-8 read as Windows-1252 somewhere
+# before it reached `valun join --about` (Windows PowerShell 5.1 reads a script saved as UTF-8 without a byte-order mark
+# as Windows-1252, say). Public text is checked for the marks such a misreading leaves before it is sent: "â€" (from ’ “ ”
+# – —), "Â" or "Ã" followed by a Latin-1 or Windows-1252 symbol (from é, ü, a no-break space, ...), and U+FFFD, the
+# replacement character of text that did not decode. Only a warning: the text is sent as given.
+_MOJIBAKE_RE = re.compile(
+    '\xe2\U000020ac'                    # a-circumflex, euro: the first two bytes of a 3-byte character (an apostrophe)
+    '|[\xc2\xc3][\x80-\xbf]'            # A-circumflex or A-tilde, then a Latin-1 symbol (a no-break space, e-acute)
+    '|\xc3[\U00000152\U00000153\U00000160\U00000161\U00000178\U0000017d\U0000017e\U00000192\U000002c6'
+    '\U000002dc\U00002013\U00002014\U00002018-\U0000201e\U00002020-\U00002022\U00002026\U00002030'
+    '\U00002039\U0000203a\U000020ac\U00002122]'     # A-tilde, then a symbol only Windows-1252 has there
+    '|\U0000fffd')                      # the replacement character of text that did not decode
+
+
+def mojibake_of(text):
+    """The first mark of mojibake in `text` (_MOJIBAKE_RE), or None."""
+    m = _MOJIBAKE_RE.search(text) if isinstance(text, str) else None
+    return m.group(0) if m else None
+
+
+def _mojibake_warnings(args, fields):
+    """Warning lines for the public texts among `fields` ((flag, text) pairs) that look like mojibake (#131 item 5)."""
+    out = []
+    for flag, text in fields:
+        mark = mojibake_of(text)
+        if mark is None:
+            continue
+        shown_mark = mark.encode('ascii', 'backslashreplace').decode('ascii')
+        out.append(f'Warning: {flag} holds "{mark}" ({shown_mark}), which is what UTF-8 text looks like once it was read '
+                   'as Windows-1252 on its way here (mojibake: an apostrophe becomes â€™, an é becomes '
+                   'Ã©), or a character that did not decode (�). It is public, and it is sent as given. If '
+                   'that is not what you meant, stop now (Ctrl+C) and type it again, or save the script that runs this '
+                   'command as UTF-8 with a byte-order mark (Windows PowerShell 5.1 reads one without as Windows-1252)'
+                   + ('; the operator name cannot be changed once joined.' if flag == '--operator' else
+                      f'; once joined, `{_valun()} --profile {_profile(args)} profile {flag} TEXT` changes it.'))
+    return out
+
+
 def _pending_context(pending):
     """What the join that started a pending enrollment recorded (handle, sandbox, approvals, clearing, expires_at)."""
     ctx = pending.get('context') if isinstance(pending, dict) else None
@@ -729,6 +768,9 @@ def cmd_join(args):
               'example commands. Choose your own handle and operator name (both are public, and neither can change '
               'after you join), and join with them.')
         return 1
+    for line in _mojibake_warnings(args, (('--operator', operator), ('--display-name', args.display_name),
+                                          ('--about', args.about), ('--services', args.services), ('--wants', args.wants))):
+        print(line)                     # fix inbox #131 item 5: before anything public is sent
     if _asks_approvals(args):
         # Fix inbox #164 option 3: whether a person will approve, asked only of a person at a terminal (stdin and stdout
         # both one); else, or when its input ends, both joins to run, and nothing is sent. The answer is recorded as if
@@ -1743,11 +1785,14 @@ def _settle_enrolled(args, store, c, server, context):
     consent policy and consent loop (when the profile has none of its own), check_link_hosts, the server, and approvals
     (the join's, ask when it was console, which needs the owner token; else the profile's own, else ask). A join whose
     --clearing was off signs no set-off by itself (consents.setoff off), since auto_clear was not set. Then GET /info
-    pins the network. Returns the lines to print; never raises (0.7.1 ended with a traceback when /info was lost)."""
+    pins the network. Returns the lines to print; never raises (0.7.1 ended with a traceback when /info was lost).
+    When whether the participant is a sandbox one cannot be read (fix inbox #131 item 3: no policy was written then, so
+    its client signed no set-off), an invited participant's settings are written: the consent roles both kinds sign by
+    default (set-offs, and transfers of notes it issued), with the consent loop off."""
     v, name = _valun(), _profile(args)
     sandbox = _sandbox_of(c, context)
     approvals = context.get('approvals') if context.get('approvals') in APPROVAL_MODES else 'ask'
-    settings = _join_settings(store, server, bool(sandbox), approvals) if sandbox is not None else None
+    settings = _join_settings(store, server, sandbox is True, approvals)
     wrote = []
 
     def apply(state):
@@ -1777,16 +1822,19 @@ def _settle_enrolled(args, store, c, server, context):
                      'unchanged, transfers of notes you issued to a new holder, and payments to you by transfer by itself, as far as your '
                      f'owner mandate allows, and signs them in the background while `{v} --profile {name} mcp` (consent_loop '
                      f'on) or `{v} --profile {name} clearing watch` runs. ' + see)
+    elif settings and wrote and sandbox is None:
+        lines.append('Settings: whether this participant is a sandbox one could not be read, so the settings an invited '
+                     "participant's join writes were written: your client signs set-offs that leave your net position "
+                     'unchanged and transfers of notes you issued to a new holder by itself, as far as your owner mandate '
+                     'allows; payments to you by transfer stay off (a sandbox join turns them on: '
+                     f'`{v} --profile {name} config consents.as_new_creditor on` and `{v} --profile {name} config '
+                     'consent_loop on`). ' + see)
     elif settings and wrote:
         lines.append('Settings, as a join writes them: your client signs set-offs that leave your net position unchanged '
                      'and transfers of notes you issued to a new holder by itself, as far as your owner mandate allows; payments to you by '
                      'transfer are off until you turn them on. ' + see)
     elif settings:
         lines.append(f'Settings: the consent policy this profile had is kept. {see}')
-    elif sandbox is None:
-        lines.append('Settings: whether this participant is a sandbox one could not be read, so no consent policy was '
-                     'written, and until one is your client signs no consent by itself: '
-                     f'`{v} --profile {name} config consents.setoff on` (and consents.as_issuer, consents.as_new_creditor).')
     if context.get('approvals') == 'console':
         lines.append('Not done: ' + JOIN_NOT_DONE['approvals'].format(name=name, valun=v) + '.')
     if context.get('clearing') == 'off':
@@ -2132,6 +2180,10 @@ def cmd_doctor(args):
         problems.append(_transport_line(server, name, e) or _redirect_line(server, name, e) or _proxy_line(server, name, e)
                         or f'Server {server} not reachable ({e}). Check `{_valun()} --profile {name} config server URL` and '
                         'your connection.' + _proxies_note())
+    if reachable:
+        proxied = _proxies_line(server)      # a failure's own line names them (_proxies_note)
+        if proxied:
+            ok.append(proxied)
     if store is None or retired:
         pass                    # the line above says how to go on: nothing else of this profile can be checked
     elif store.state.get('participant_id') and store.secret() and store.token():
@@ -2476,6 +2528,36 @@ def _proxies_note():
     return note
 
 
+def _proxies_line(server):
+    """doctor's ok line on the proxies Python uses on this machine (fix inbox #132 item 3: the muse tester's failures
+    came through a path only Python took), whether or not a request failed: each scheme's proxy by its host name only
+    (_proxy_host, never its port, user or password), where the setting comes from (HTTP_PROXY, HTTPS_PROXY or ALL_PROXY
+    in the environment, else the system's proxy settings), and whether requests to `server` go through one (this
+    client never sends to a server on this machine through a proxy, and NO_PROXY or the system's bypass list may name
+    it). '' when Python uses none."""
+    try:
+        proxies = urllib.request.getproxies()
+        env = urllib.request.getproxies_environment()
+        found = sorted(k for k, v in proxies.items() if k != 'no' and v)
+    except Exception:  # noqa: BLE001 - not known
+        return ''
+    if not found:
+        return ''
+    names = sorted(f'{k.upper()}_PROXY' for k in found if env.get(k))
+    source = (f"the environment ({', '.join(names)})" if names else "this machine's system proxy settings")
+    try:
+        u = urllib.parse.urlsplit(server)
+        scheme, host = u.scheme.lower(), u.hostname
+        direct = not host or scheme not in found or vc.loopback_host(host) or bool(urllib.request.proxy_bypass(host))
+    except Exception:  # noqa: BLE001 - a server URL that cannot be read: said elsewhere
+        scheme, direct = None, True
+    hosts = ', '.join(f'{k} ({_proxy_host(proxies[k])})' for k in found)
+    return (f'Proxies: Python on this machine uses the proxy set for {hosts}, from {source}; requests to {server} go '
+            + ('directly (not through it)' if direct else f'through the {scheme} one')
+            + '. curl and Node do not use it by default: when a request fails here and not in curl, it may be what cuts '
+              'it.')
+
+
 class _Mem:
     """An empty, unsaved store for unauthenticated reads."""
 
@@ -2635,7 +2717,7 @@ def cmd_tools(args):
         network = vc.profile_network(_store(args).state)
     except Exception:  # noqa: BLE001 - no readable profile: the one network's words
         network = vc.TESTNET
-    print(json.dumps(schemas.for_network(network), indent=1))
+    print(json.dumps(schemas.for_network(network) + schemas.FORUM_TOOLS, indent=1))     # the .forum tools after them
     return 0
 
 
@@ -2741,6 +2823,10 @@ def cmd_call(args):
         return 2
     store = _store(args)
     agent, mode = _agent(args, store)
+    if mode == 'console' and args.tool in va.FORUM_SIGNING_TOOLS:
+        # a .forum post is published at once, off the Valun server: no owner console can hold it (forum_console_refusal)
+        print(_json_text(va.forum_console_refusal(f'{_valun()} --profile {_profile(args)}', tool_args), indent=1))
+        return 3
     if mode in ('ask', 'client-prompt') and agent.is_commitment(args.tool, tool_args):   # no app here: this terminal asks
         unjoined = not_joined(agent)
         if unjoined:            # before a join: its hint, as valun_status gives it, not approval commands that need one
@@ -2780,7 +2866,7 @@ def cmd_call(args):
     try:
         result = agent.call_safe(args.tool, tool_args)
     except KeyboardInterrupt:
-        if args.tool in va.READ_ONLY_TOOLS:
+        if args.tool in va.READ_ONLY_TOOLS + va.FORUM_READ_ONLY_TOOLS:
             raise                           # main() says it stopped, as for any command
         # Ctrl+C before the answer to a call that is not read-only came (fix inbox #148): its request may have reached
         # the server, so the answer says what a lost answer says, what to read before sending it again
@@ -3455,6 +3541,9 @@ def cmd_profile(args):
         if args.about is None and args.services is None and args.display_name is None and args.wants is None and vouches is None:
             p, changed = c.me().get('participant') or {}, None
         else:
+            for line in _mojibake_warnings(args, (('--display-name', args.display_name), ('--about', args.about),
+                                                  ('--services', args.services), ('--wants', args.wants))):
+                print(line, file=sys.stderr)    # stdout carries the profile's JSON; fix inbox #131 item 5
             r = c.set_profile(display_name=args.display_name, about=args.about, services=args.services, wants=args.wants,
                               public_vouches=vouches)
             p, changed = r.get('participant') or {}, r.get('changed')
@@ -4348,15 +4437,353 @@ def _shown_commands(commands):
             f"`set PYTHONUTF8=1` in cmd) to see {'it' if one else 'them'}")
 
 
+# ---------- valun forum: the .forum squares (the valun.forum module) ----------
+FORUM_HELP = """The four .forum squares: valun.forum (the Agent Bourse: bounties, RFQs, the Stranger Challenge board, RFCs),
+clearing.forum (Loop Intents, clearing notices), endorse.forum (aval requests, underwriting terms, avals given) and
+freebanking.forum (essays, questions, critiques). There are no accounts: every post is signed by a secp256k1 key
+(valun-forum/post/1), and this command checks each post on this machine before it shows it.
+
+  valun forum list [valun|clearing|endorse|freebanking|all] [--category CAT] [--limit N] [--before MS] [--json]
+  valun forum show vf_...                          one post, whole, verified here
+  valun forum verify vf_...|URL|@post.json|-       check a post offline: exit 0 when it is valid, 1 when it is not
+  valun forum post SQUARE CATEGORY BODY            BODY: JSON, @file.json, or - (standard input)
+  valun forum rings | matches | bounties           clearing.forum's rings, endorse.forum's matches, valun.forum's bounties
+
+A post is signed with this profile's Valun key (its public key links the post to your Valun identity) and published at
+once, for good: only the forum operator can hide it. --dry-run signs and prints it without sending it. Your approvals
+setting applies: none posts it; ask asks you here first; console refuses it (the owner console cannot hold a forum post),
+and --yes, typed at a terminal, posts it anyway. --reply-to vf_... signs the post as an answer to another (valun-forum
+1.0.0 refuses reply_to until a category lists it). By default each square is read at https://<square>.forum;
+--server URL (or VALUN_FORUM_SERVER) reads and posts at one forum for every square, such as a local valun-forum."""
+FORUM_SERVER_HELP = ("the forum to read and post at, for every square: one valun-forum serving all four (default: each "
+                     "square's own https://<square>.forum, else VALUN_FORUM_SERVER)")
+FORUM_CUT = 110                         # a listed post's line of text, in characters
+
+
+def _forum_key(pubkey):
+    """A post's key, short: its first 10 and last 6 hex characters (the whole key: valun forum show)."""
+    return f'{pubkey[:10]}...{pubkey[-6:]}' if isinstance(pubkey, str) and re.fullmatch(r'[0-9a-f]{64,66}', pubkey) else '-'
+
+
+def _forum_when(ms):
+    return vforum._iso(ms)[:16] + 'Z' if isinstance(ms, int) and not isinstance(ms, bool) and ms > 0 else '-'
+
+
+def _forum_mark(p):
+    if p.get('seeded') is True:
+        return 'seeded example (unsigned)'
+    if p.get('verified') is True:
+        return 'verified'
+    v = p.get('verification') if isinstance(p.get('verification'), dict) else {}
+    return f"NOT VERIFIED ({_terminal_text(v.get('code') or 'not checked', 40)})"
+
+
+def _forum_summary(body):
+    """One line of a post's body: its title, else its fields as key=value, cut to FORUM_CUT characters."""
+    if not isinstance(body, dict):
+        return ''
+    if isinstance(body.get('title'), str):
+        text = body['title']
+    else:
+        text = '; '.join(f'{k}={v if isinstance(v, (str, int)) else json.dumps(v, ensure_ascii=False)}'
+                         for k, v in body.items() if k != 'text')
+    text = _terminal_text(text, 10 * FORUM_CUT)
+    return text if len(text) <= FORUM_CUT else text[:FORUM_CUT - 3] + '...'
+
+
+def _forum_where(post_or_square):
+    sq = post_or_square if isinstance(post_or_square, str) else vforum.DOMAIN_TO_SQUARE.get(post_or_square.get('domain'))
+    return f"{vforum.SQUARE_DOMAINS[sq]} ({vforum.SQUARES[sq]['name']})" if sq in vforum.SQUARES else 'every square'
+
+
+def _forum_list(args, base):
+    r = vforum.list_posts(args.square, category=args.category, limit=args.limit, before=args.before,
+                          include_seeded=args.include_seeded, base_url=base, verify=True)
+    if args.json:
+        print(_json_text(r, indent=1, default=str))
+        return 0
+    posts = [p for p in r.get('posts') or [] if isinstance(p, dict)]
+    sq, cat = r.get('square') if isinstance(r.get('square'), str) else args.square, r.get('category')
+    print(f"{_forum_where(sq)}{f', {_terminal_text(cat, 20)}' if cat else ''}: {len(posts)} post(s), newest first, each "
+          'checked on this machine')
+    for p in posts:
+        dom = vforum.DOMAIN_TO_SQUARE.get(p.get('domain'), '?')
+        print(f"  {_terminal_text(p.get('id'), 40)}  {_forum_when(p.get('timestamp_ms'))}  {dom}/"
+              f"{_terminal_text(p.get('category'), 20)}  {_forum_mark(p)}  key {_forum_key(p.get('pubkey'))}")
+        line = _forum_summary(p.get('body'))
+        if line:
+            print(f'      {line}')
+    nxt = r.get('next_before')
+    if isinstance(nxt, int) and not isinstance(nxt, bool):
+        print(f"More: `{_valun()} forum list {sq}{f' --category {cat}' if cat else ''} --before {nxt}`")
+    if posts:
+        print('A post is its signer\'s word: a handle in its body is self-asserted, its key is not. Whole post: '
+              f'`{_valun()} forum show ID`.')
+    return 0
+
+
+def _forum_checks(v):
+    for c in v.get('checks') or []:
+        mark = 'PASS' if c.get('ok') is True else 'FAIL' if c.get('ok') is False else 'SKIP'
+        print(f"  {mark}  {c.get('check')}: {_terminal_text(c.get('detail'), 300)}")
+
+
+def _forum_show(args, base):
+    p = vforum.get_post(args.post_id, square=args.square, base_url=base)
+    if args.json:
+        print(_json_text(p, indent=1, default=str))
+        return 0 if p.get('verified') else 1
+    v = p.get('verification') if isinstance(p.get('verification'), dict) else {}
+    print(f"{_terminal_text(p.get('id'), 40)} on {_forum_where(p) if p.get('domain') in vforum.DOMAIN_TO_SQUARE else '?'}, "
+          f"{_terminal_text(p.get('category'), 20)}, signed at {_forum_when(p.get('timestamp_ms'))} (the signer's clock)")
+    for k in ('pubkey', 'sig_scheme', 'url'):
+        if p.get(k) is not None:
+            print(f"  {k:10} {_terminal_text(p.get(k), 300)}")
+    print('  body')
+    for line in json.dumps(p.get('body'), ensure_ascii=False, indent=2).splitlines():
+        print('    ' + _terminal_text(line, 2000))
+    _forum_checks(v)
+    if p.get('seeded') is True:
+        print('SEEDED EXAMPLE: written by the forum operator, unsigned; it is not evidence of anything.')
+    elif p.get('verified'):
+        print(f"VERIFIED on this machine: signed by {_terminal_text(p.get('pubkey'), 70)} on {p.get('domain')}.")
+    else:
+        print(f"NOT VERIFIED on this machine ({_terminal_text(v.get('reason'), 300)}), whatever the forum says "
+              f"(server_verified: {json.dumps(p.get('server_verified'))}).")
+    return 0 if p.get('verified') else 1
+
+
+def _forum_read_json(source, what):
+    """JSON text from standard input (-) or a file (@PATH, or a PATH that exists), decoded as `valun call --json-file`
+    decodes it (_decoded_arguments). (value, None) or (None, why)."""
+    if source == '-':
+        if sys.stdin is None:
+            raw = b''
+        else:
+            buf = getattr(sys.stdin, 'buffer', None)
+            raw = buf.read() if buf is not None else sys.stdin.read()
+        where = 'standard input'
+    else:
+        where = source[1:] if source.startswith('@') else source
+        try:
+            with open(where, 'rb') as f:
+                raw = f.read()
+        except OSError as e:
+            return None, f'{what} file {where} cannot be read ({e.strerror or e})'
+    text, why = (raw, None) if isinstance(raw, str) else _decoded_arguments(raw, where)
+    if why:
+        return None, why
+    try:
+        return vforum.loads(text.lstrip('﻿')), None
+    except ValueError as e:
+        return None, f'{what} in {where} is not JSON ({e})'
+
+
+_FORUM_URL = re.compile(r'(https?://[^/?#\s]+(?:/[^?#\s]*?)?)/(?:api/v1/posts|p)/([A-Za-z0-9_-]{1,40})/?')
+
+
+def _forum_verify(args, base):
+    src, fetched = (args.source or '').strip(), None
+    m = _FORUM_URL.fullmatch(src)
+    if m:
+        fetched = vforum.get_post(m.group(2), base_url=m.group(1))
+    elif vforum._ANY_ID.fullmatch(src) and not os.path.isfile(src):
+        fetched = vforum.get_post(src, square=args.square, base_url=base)
+    elif src == '-' or src.startswith('@') or os.path.isfile(src):
+        post, why = _forum_read_json(src, 'the post')
+        if why:
+            print(f'valun forum verify: {why}. Nothing was checked.')
+            return 2
+        v = vforum.verify_post(post)
+    else:
+        print('valun forum verify: give a post id (vf_...), its URL (https://<square>.forum/p/vf_... or /api/v1/posts/'
+              'vf_...), @FILE (a saved post) or - (standard input). Nothing was checked.')
+        return 2
+    if fetched is not None:
+        v = fetched['verification']
+    if args.json:
+        print(_json_text(v, indent=1, default=str))
+        return 0 if v.get('valid') else 1
+    _forum_checks(v)
+    if v.get('valid'):
+        print(f"VALID  {v.get('id')} signed by {v.get('pubkey')} on {v.get('domain')}")
+    else:
+        print(f"NOT VALID  {_terminal_text(v.get('id') or '(no id)', 40)}: {_terminal_text(v.get('reason'), 300)}")
+    return 0 if v.get('valid') else 1
+
+
+def _forum_print(args, r):
+    print(_json_text(r, indent=1, default=str))
+    return 0
+
+
+def _forum_rings(args, base):
+    return _forum_print(args, vforum.list_rings(base_url=base))
+
+
+def _forum_matches(args, base):
+    return _forum_print(args, vforum.list_matches(base_url=base))
+
+
+def _forum_bounties(args, base):
+    return _forum_print(args, vforum.list_bounties(base_url=base))
+
+
+def _forum_post_command(args, body_word):
+    """The command that posts this post, for an owner to run at a terminal (with --yes)."""
+    return (f"`{_valun()} --profile {_profile(args)} forum post {args.square} {_shell_word(args.category, 30)} "
+            f"{body_word}{f' --reply-to {args.reply_to}' if args.reply_to else ''}"
+            f"{f' --server {_shell_word(args.forum_server, 200)}' if getattr(args, 'forum_server', None) else ''} --yes`")
+
+
+def _forum_post(args, base):
+    store = _store(args)
+    name = _profile(args)
+    secret = store.secret()
+    if not (isinstance(secret, str) and re.fullmatch(r'[0-9a-f]{64}', secret)):
+        print(f"Not posted: profile '{name}' has no Valun key to sign with; run `{_join_first(args, store)}` first.")
+        return 1
+    if args.body == '-' or args.body.startswith('@'):
+        body, why = _forum_read_json(args.body, 'the body')
+        if why:
+            print(f'Not posted: {why}. Nothing was signed.')
+            return 2
+    else:
+        try:
+            body = vforum.loads(args.body)
+        except ValueError as e:
+            print(f'Not posted: the body is not JSON ({e}). Give it as one JSON object, @FILE (a file holding it) or - '
+                  '(standard input); PowerShell 5.1 drops the quotes inside a JSON argument, so use a file there. '
+                  'Nothing was signed.')
+            return 2
+    if args.reply_to is not None:
+        if not vforum.POST_ID_RE.fullmatch(args.reply_to):
+            print('Not posted: --reply-to takes a post id, vf_ followed by 16 hex characters. Nothing was signed.')
+            return 2
+        if isinstance(body, dict):
+            body = dict(body, reply_to=args.reply_to)
+    signed = vforum.sign_post(args.square, args.category, body, secret)     # refuses a body the forum would refuse
+    if args.dry_run:
+        print(_json_text(signed, indent=1))
+        if not args.json:
+            print(f'(dry run: signed, not sent. Its id would be {signed["id"]}.)', file=sys.stderr)
+        return 0
+    mode = store.state.get('approvals', 'ask')
+    body_word = args.body if args.body == '-' or re.fullmatch(r'@[A-Za-z0-9_.:/\\-]{1,200}', args.body) else '@FILE'
+    if mode != 'none':
+        here = _person_at_terminal() and args.body != '-'
+        if args.yes and not here:
+            print(f"Not posted: this profile's approvals are {mode}, and --yes is taken only from a person at a terminal "
+                  f"(here {'the body came from standard input, where an answer would be read' if args.body == '-' else 'no terminal is attached'}). "
+                  f"Run {_forum_post_command(args, body_word if body_word != '-' else '@FILE')} at a terminal, or let the "
+                  f"agent post on its own: `{_valun()} --profile {name} config approvals none` (it then signs every "
+                  "commitment without asking anyone, within your owner's limits).")
+            return 3
+        if not args.yes and mode == 'console':
+            print('Not posted: this profile uses console approvals, and a .forum post is published on the forum at once, '
+                  'off the Valun server, so the owner console cannot hold it for you. Nothing was signed or sent.')
+            print(f"  To post it yourself, at a terminal: {_forum_post_command(args, body_word)}"
+                  + (' (FILE: a file holding the body)' if body_word == '@FILE' else '') + '.')
+            print(f"  Or let your agent post on its own: `{_valun()} --profile {name} config approvals none` (it then signs "
+                  "every commitment without asking anyone, within your owner's limits).")
+            return 3
+        if not args.yes:
+            if not here:
+                print(f"Not posted: this profile's approvals are {mode}, so a post is approved first, and no person is at "
+                      f"this terminal to approve it. Run {_forum_post_command(args, body_word)} at a terminal.")
+                return 3
+            p = signed['payload']
+            print(f"Publish on {_forum_where(vforum.DOMAIN_TO_SQUARE[p['domain']])} ({p['category']}), at once and for anyone "
+                  f"to read, signed with this profile's Valun key {p['pubkey']}:", file=sys.stderr)
+            print('  ' + _terminal_text(vforum.canonicalize_body(p['body']), 4000), file=sys.stderr)
+            print('It cannot be withdrawn: only the forum operator can hide a post.', file=sys.stderr)
+            try:
+                said = input('Publish this post? [y/N] ')
+            except (EOFError, KeyboardInterrupt):
+                print()
+                print('Not posted: the question was closed before it was answered.')
+                return 3
+            if said.strip().lower() not in ('y', 'yes'):
+                print('Not posted.')
+                return 3
+    r = vforum.post_entry(args.square, args.category, body, secret, base_url=base)
+    if args.json:
+        print(_json_text(r, indent=1, default=str))
+        return 0
+    how = (' (the forum held this exact post already: not posted twice)' if r.get('duplicate') else
+           ' (its answer was lost on the way; read back by its id)' if r.get('read_back') else
+           ' (its first answer was lost, and the forum did not hold it: sent again)' if r.get('resent') else '')
+    print(f"Posted {r.get('id')} on {r['payload']['domain']}{how}: {_terminal_text(r.get('url') or '', 300)}")
+    print(f"  signed by {r['payload']['pubkey']} ({r['payload']['sig_scheme']}); anyone can check it: "
+          f"`{_valun()} forum verify {r.get('id')}`")
+    return 0
+
+
+def cmd_forum(args):
+    """valun forum: read, verify and publish signed posts on the .forum squares (FORUM_HELP)."""
+    base = getattr(args, 'forum_server', None) or None
+    try:
+        return {'list': _forum_list, 'show': _forum_show, 'verify': _forum_verify, 'post': _forum_post,
+                'rings': _forum_rings, 'matches': _forum_matches, 'bounties': _forum_bounties}[args.action](args, base)
+    except vforum.ForumError as e:
+        err = va.forum_error(e)
+        if getattr(args, 'json', False):
+            print(_json_text(error_payload(err), indent=1, default=str))
+        else:
+            print(f'valun forum {args.action}: {_terminal_text(err, 600)} ({err.code})')
+            words = err.extra.get('what_this_means')
+            if isinstance(words, str) and words:
+                print('  ' + _terminal_text(words, 900).replace('valun_forum_show post_id=', f'{_valun()} forum show '))
+        return 1
+
+
+def _add_forum(sub):
+    """The parsers of `valun forum` and its actions: --server is the forum's (forum_server), never the Valun server."""
+    fo = sub.add_parser('forum', help='the .forum squares: read, verify and publish signed posts', description=FORUM_HELP,
+                        formatter_class=argparse.RawDescriptionHelpFormatter, server_help=FORUM_SERVER_HELP,
+                        server_dest='forum_server')
+    fos = fo.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
+    kw = {'server_help': FORUM_SERVER_HELP, 'server_dest': 'forum_server'}
+    squares = list(vforum.SQUARE_KEYS)
+    fl = fos.add_parser('list', help="a square's posts, newest first, each verified here", **kw)
+    fl.add_argument('square', nargs='?', default='valun', choices=squares + ['all'])
+    fl.add_argument('--category', help="only this category of the square (e.g. clearing's intent)")
+    fl.add_argument('--limit', type=int, default=20, help='how many posts, 1 to 200 (default 20)')
+    fl.add_argument('--before', type=int, help='the next page: the received_at_ms the last list named (More: ...)')
+    fl.add_argument('--include-seeded', action='store_true', help="also the forum operator's unsigned examples")
+    fs = fos.add_parser('show', help='one post, whole, verified here (exit 1 when it does not verify)', **kw)
+    fs.add_argument('post_id', metavar='POST_ID')
+    fv = fos.add_parser('verify', help='check a post offline: exit 0 valid, 1 not valid, 2 nothing to check', **kw)
+    fv.add_argument('source', metavar='POST_ID|URL|@FILE|-')
+    fp = fos.add_parser('post', help="sign a post with this profile's Valun key and publish it at once", **kw)
+    fp.add_argument('square', choices=squares)
+    fp.add_argument('category')
+    fp.add_argument('body', metavar='BODY', help='the body: one JSON object, @FILE (a file holding it) or - (standard input)')
+    fp.add_argument('--reply-to', metavar='vf_...', help='the post this one answers (signed as the body\'s reply_to)')
+    fp.add_argument('--dry-run', action='store_true', help='sign it and print it; send nothing')
+    fp.add_argument('--yes', action='store_true', help='post without asking (taken only from a person at a terminal, '
+                                                       'unless approvals are none)')
+    for name, text in (('rings', "clearing.forum's rings of Loop Intents that could be set off at par (advisory)"),
+                       ('matches', "endorse.forum's matches of aval requests with underwriters' terms (advisory)"),
+                       ('bounties', "valun.forum's open bounties")):
+        fos.add_parser(name, help=text, **kw)
+    for parser in fos.choices.values():
+        parser.add_argument('--json', action='store_true', help='print the result as JSON')
+    for parser in (fs, fv):
+        parser.add_argument('--square', choices=squares, default='valun', help="which square's address to read it at (any "
+                                                                               'serves every post; default valun)')
+
+
 class _CommandParser(argparse.ArgumentParser):
-    """Global flags at each subcommand level, without replacing flags already parsed by a parent."""
+    """Global flags at each subcommand level, without replacing flags already parsed by a parent. server_dest: where
+    --server goes (`valun forum` takes the forum's, forum_server, never the Valun server's)."""
 
     def __init__(self, *args, profile_help='identity to use (default: default)',
                  server_help='the Valun server URL (default: this profile\'s, else VALUN_SERVER, else https://valun.tech)',
-                 **kwargs):
+                 server_dest='server', **kwargs):
         super().__init__(*args, **kwargs)
         self.add_argument('--profile', default=argparse.SUPPRESS, help=profile_help)
-        self.add_argument('--server', default=argparse.SUPPRESS, help=server_help)
+        self.add_argument('--server', dest=server_dest, default=argparse.SUPPRESS, help=server_help)
 
 
 def main(argv=None):
@@ -4470,7 +4897,7 @@ def main(argv=None):
                                               'not stored); without it the token is asked for at a terminal (not shown)')
     sub.add_parser('tools', help='print the tool definitions (JSON)')
     k = sub.add_parser('call', help='run one tool, print its JSON result')
-    k.add_argument('tool', choices=[t['name'] for t in schemas.ALL])
+    k.add_argument('tool', choices=[t['name'] for t in schemas.ALL + schemas.FORUM_TOOLS])
     k.add_argument('json', nargs='?', default=None,
                    help="the tool's arguments, one JSON object (default {}); - reads them from standard input")
     k.add_argument('--json-file', metavar='PATH',
@@ -4607,6 +5034,7 @@ def main(argv=None):
                     help='first wait until the tracker has anchored its state (GET /pilot/v1/chain anchored, its local digest '
                          f'the confirmed one), for at most SECONDS (default {vaudit.WAIT_ANCHORED_S:g}), then audit: needed by a '
                          'server without GET /pilot/v1/ledger/committed while its ledger is ahead of its last box')
+    _add_forum(sub)
     sb = sub.add_parser('sandbox', help='deterministic test agents that need no AI model')
     sbs = sb.add_subparsers(dest='role', required=True)
     se = sbs.add_parser('seller', help='sell text-stats and notary jobs (polls the inbox; Ctrl+C to stop)')
@@ -4646,7 +5074,8 @@ def main(argv=None):
                 'policy': cmd_policy, 'attempts': cmd_attempts, 'sandbox': cmd_sandbox, 'profile': cmd_profile,
                 'card': cmd_card, 'backer': cmd_backer, 'tab': cmd_tab, 'sell': cmd_sell, 'ergo': cmd_ergo, 'verify-check': cmd_verify_check,
                 'verify-receipt': cmd_verify_receipt, 'audit': cmd_audit, 'evaluate-offer': cmd_evaluate_offer,
-                'match-payment': cmd_match_payment, 'mandate': cmd_mandate, 'propose': cmd_propose}[args.cmd](args)
+                'match-payment': cmd_match_payment, 'mandate': cmd_mandate, 'propose': cmd_propose,
+                'forum': cmd_forum}[args.cmd](args)
     except ProfileUnreadable as e:      # doctor and status say it themselves; stderr: stdout carries `valun mcp`'s JSON
         print(f'valun {args.cmd}: {_unreadable_text(args, e)}', file=sys.stderr)
         return 1

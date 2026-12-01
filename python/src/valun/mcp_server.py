@@ -38,6 +38,7 @@ from . import __version__
 from . import client as vc
 from . import schemas
 from .agent import CONSOLE_APPROVALS, ValunAgent, error_payload, LIMIT_TOOLS, READ_ONLY_TOOLS, SIGNING_TOOLS
+from .agent import FORUM_READ_ONLY_TOOLS, FORUM_SIGNING_TOOLS, forum_console_refusal
 
 PROTOCOL_VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')   # initialize handshake
 MODERN_VERSIONS = ('2026-07-28',)                                                 # per-request _meta, server/discover
@@ -133,11 +134,23 @@ TITLES = {'valun_status': 'Valun: status and instructions', 'valun_directory': '
           'valun_check_payer': "Valun: check a payer's budget card",
           'valun_evaluate_offer': 'Valun: evaluate an offer that pays you (verified, one call)',
           'valun_match_payment': 'Valun: which of your notes to offer',
-          'valun_mandate': 'Valun: signed mandate and owner cover'}
+          'valun_mandate': 'Valun: signed mandate and owner cover',
+          'valun_forum_list': 'Valun: read .forum posts (verified here)',
+          'valun_forum_show': 'Valun: one .forum post, verified here',
+          'valun_forum_verify': 'Valun: check a .forum post offline',
+          'valun_forum_rings': 'Valun: clearing.forum rings (advisory)',
+          'valun_forum_matches': 'Valun: endorse.forum matches (advisory)',
+          'valun_forum_bounties': 'Valun: valun.forum open bounties',
+          'valun_forum_post': 'Valun: publish a signed .forum post'}
 COMMITS = SIGNING_TOOLS     # from the core's classification: every tool that can sign a commitment (fail closed)
 # client-prompt mode: the tools this app is asked to confirm. valun_set_limits too: a call that loosens a recorded cap is a
 # commitment for the core (agent.is_commitment), and `valun call` asks for it (audit AI-4).
 CLIENT_PROMPTED = COMMITS + LIMIT_TOOLS
+# The .forum tools (agent.FORUM_TOOLS), listed after the credit tools. Their reads are read-only and answered while an
+# approval waits; valun_forum_post is asked for in ask mode, confirmed by the app in client-prompt mode, posted at once in
+# none mode, and refused in console mode (agent.forum_console_refusal: no owner console can hold a forum post).
+READ_ONLY_ALL = READ_ONLY_TOOLS + FORUM_READ_ONLY_TOOLS
+PROMPTED_ALL = CLIENT_PROMPTED + FORUM_SIGNING_TOOLS
 APPROVAL_STATE_TTL_S = 600  # 2026-07-28: an approval's requestState is accepted once, within 10 minutes (audit AI-2)
 # 2025-11-25 and earlier (fix inbox #149): how long a tools/call waits for the answer to its approval form before it gives
 # up, as long as a 2026-07-28 approval stays valid; and the requests answered at once while it waits (ask_owner).
@@ -197,9 +210,9 @@ def tool_list(approvals='ask', network=None, compact=None):
     recorded limits) carry Claude Code's requiresUserInteraction flag, which makes it ask before every such call, and
     destructiveHint. compact=None reads VALUN_COMPACT_SCHEMAS; False explicitly keeps the full descriptions."""
     out = []
-    for t in schemas.tool_schemas(network=network, compact=compact):
-        ro = t['name'] in READ_ONLY_TOOLS
-        prompted = approvals == 'client-prompt' and t['name'] in CLIENT_PROMPTED
+    for t in schemas.all_tool_schemas(network=network, compact=compact):
+        ro = t['name'] in READ_ONLY_ALL
+        prompted = approvals == 'client-prompt' and t['name'] in PROMPTED_ALL
         tool = {'name': t['name'], 'title': TITLES[t['name']], 'description': t['description'], 'inputSchema': t['parameters'],
                 'annotations': {'title': TITLES[t['name']], 'readOnlyHint': ro,
                                 'destructiveHint': t['name'] in COMMITS or prompted, 'idempotentHint': ro, 'openWorldHint': True}}
@@ -385,6 +398,8 @@ class McpServer:
         name, args = p.get('name'), p.get('arguments') or {}
         if name not in self.agent.handlers:
             raise ValueError(f'unknown tool: {name}')
+        if self.approvals == 'console' and name in FORUM_SIGNING_TOOLS:
+            return self.result(forum_console_refusal(self.command, args), error=True, modern=True)
         caps = meta.get('io.modelcontextprotocol/clientCapabilities') or {}
         if self.approvals == 'ask' and self._commits(name, args):
             unjoined = self._unjoined()
@@ -453,6 +468,8 @@ class McpServer:
         answered while it waited (ask_owner's timer)."""
         if name not in self.agent.handlers:
             raise ValueError(f'unknown tool: {name}')
+        if self.approvals == 'console' and name in FORUM_SIGNING_TOOLS:
+            return self.result(forum_console_refusal(self.command, args), error=True)
         if self.approvals == 'ask' and self._commits(name, args):
             unjoined = self._unjoined()
             if unjoined:
@@ -583,7 +600,7 @@ class McpServer:
             return False
         p = m.get('params')
         return m.get('method') in ANSWERED_WHILE_ASKING or (
-            m.get('method') == 'tools/call' and isinstance(p, dict) and p.get('name') in READ_ONLY_TOOLS)
+            m.get('method') == 'tools/call' and isinstance(p, dict) and p.get('name') in READ_ONLY_ALL)
 
     def _server_url(self):
         store = getattr(self.agent, 'store', None)
