@@ -8,13 +8,17 @@
 //
 // FIFO & Conservation rules:
 //   1. Each issued note creates a lot `{lot_id, origin_deal_id, issuer_id, original_creditor_id, issuer_pubkey,
-//      created_seq, face, slices: [{holder_id, holder_pubkey, units}], cover: {[vg_id]: {[holder_id]: units}}}`.
+//      created_seq, face, slices: [{holder_id, holder_pubkey, units, cover?: {[vg_id]: units}}],
+//      cover: {[vg_id]: {[holder_id]: units}}}`. `cover[g][h]` is holder h's unclaimed cover from g on the lot (what every
+//      reader counts); each of h's slices (its units under one key) carries its part of it, and the parts add up to it
+//      (red-team RT-M2: cover is bound to the key its units sit under; see "cover on slices" below).
 //   2. Accepting a `current_holder_of_deal` guarantee `g` on `origin_deal_id` assigns
 //      `initial_covered = min(g.terms.cap.amount, unpaid origin units held by the creditor)` to `(g.id, creditor)`
 //      at acceptance (or on note issuance if `g` was accepted before `origin_deal_id` issued its note).
 //   3. Confirmed transfers (`sender -> recipient` of `amount` on `issuer`) consume `sender`'s movable lots on `issuer`
-//      in deterministic FIFO order (`created_seq` ascending, then `lot_id` lexicographically). Within each lot,
-//      unclaimed covered units move FIRST (`moved = min(transfer_from_lot, sender_unclaimed_covered[g])`).
+//      in deterministic FIFO order (`created_seq` ascending, then `lot_id` lexicographically). Within each slice taken,
+//      unclaimed covered units move FIRST (`moved = min(free units taken from the slice, the slice's cover from g)`):
+//      cover moves only from the slices the transfer takes, never from the sender's units under another key.
 //   4. Confirmed set-offs and redemptions retire `holder`'s movable units in the same deterministic FIFO order and
 //      EXTINGUISH retired covered units (`extinguished = min(retired_from_lot, holder_unclaimed_covered[g])`),
 //      never refilling cover onto remaining or future units. Where portable cover exists, redemptions the tracker
@@ -305,20 +309,28 @@ export function portableOpenCallHoldOnEdge(pilot, k, ledger = null, activeNote =
 
 // ---------- slices and cover ----------
 
+// Adds `delta` units to the holder's slice under `holderPubkey` (made if it has none). Returns that slice.
 function addSliceUnits(lot, holderId, holderPubkey, delta) {
-  if (!(delta > 0)) return;
+  if (!(delta > 0)) return null;
   const cur = lot.slices.find(s => s.holder_id === holderId && s.holder_pubkey === holderPubkey)
     ?? lot.slices.find(s => s.holder_id === holderId && (!s.holder_pubkey || !holderPubkey));
   if (cur) {
     cur.units += delta;
     if (!cur.holder_pubkey && holderPubkey) cur.holder_pubkey = holderPubkey;
-  } else {
-    lot.slices.push({holder_id: holderId, holder_pubkey: holderPubkey ?? null, units: delta});
+    return cur;
   }
+  const made = {holder_id: holderId, holder_pubkey: holderPubkey ?? null, units: delta};
+  lot.slices.push(made);
+  return made;
 }
 
 function cleanZeroSlices(lot) {
   lot.slices = lot.slices.filter(s => s.units > 0);
+  for (const s of lot.slices) {
+    if (!s.cover) continue;
+    for (const [gid, u] of Object.entries(s.cover)) if (!(Number.isSafeInteger(u) && u > 0)) delete s.cover[gid];
+    if (!Object.keys(s.cover).length) delete s.cover;
+  }
   if (lot.cover) {
     for (const [gid, holders] of Object.entries(lot.cover)) {
       for (const [hid, u] of Object.entries(holders)) if (!(u > 0)) delete holders[hid];
@@ -334,12 +346,111 @@ function addExtinguished(pilot, gid, n) {
   g.portable.extinguished = (g.portable.extinguished ?? 0) + n;
 }
 
-// Cover never exceeds the holder's units of the lot: cover on units that are gone is extinguished.
+// ---------- cover on slices (red-team RT-M2) ----------
+// Portable cover is bound to the units it sits on: a slice, the holder's units of the lot under one key. lot.cover[g][h]
+// stays the holder's total, as every reader counts it; slice.cover[g] is the part of it on that slice, and the parts add
+// up to the total. A transfer takes cover only from the very slices whose units it takes, so units sent from the key the
+// holder uses now never carry cover that sits on its units under a key it no longer uses (those cannot move: fix inbox
+// #216), and cover never moves between a holder's keys. Where the parts are missing (state written before slices held
+// them) or do not add up, the total is placed again, conservatively: what is missing goes on the slices under keys the
+// holder no longer uses first, where a transfer cannot move it, and what is too much comes off the slice a transfer
+// could move first. A holder with one slice in the lot (one key) has its whole cover there, exactly as before.
+
+const coverIn = v => (Number.isSafeInteger(v) && v > 0 ? v : 0);
+const sliceCover = (s, gid) => coverIn(s.cover?.[gid]);
+function setSliceCover(s, gid, n) {
+  if (n > 0) { (s.cover ??= {})[gid] = n; return; }
+  if (!s.cover) return;
+  delete s.cover[gid];
+  if (!Object.keys(s.cover).length) delete s.cover;
+}
+// The holder's slices a transfer could move first (its current key's), then the others: the order cover comes off.
+const movableFirst = (pilot, lot, holderId) => [...pastKeyFirst(pilot, lot, holderId)].reverse();
+
+// Where `holderId`'s cover from `gid` sits on `lot`: Map slice -> units, its parts as recorded, placed again (above) where
+// they do not add up to its total or exceed a slice's units. Changes nothing.
+function placement(pilot, lot, holderId, gid) {
+  const slices = pastKeyFirst(pilot, lot, holderId), want = coverIn(lot.cover?.[gid]?.[holderId]);
+  const out = new Map(slices.map(s => [s, Math.min(sliceCover(s, gid), Math.max(0, s.units))]));
+  let have = total([...out.values()]);
+  for (const s of [...slices].reverse()) {
+    if (!(have > want)) break;
+    const n = Math.min(have - want, out.get(s));
+    out.set(s, out.get(s) - n); have -= n;
+  }
+  for (const s of slices) {
+    if (!(want > have)) break;
+    const n = Math.min(want - have, Math.max(0, s.units) - out.get(s));
+    if (n > 0) { out.set(s, out.get(s) + n); have += n; }
+  }
+  return out;
+}
+// The guarantees with cover of `holderId` on `lot`: in its total, or on one of its slices.
+function coverIdsOf(lot, holderId) {
+  const ids = new Set(Object.keys(lot.cover || {}).filter(gid => coverIn(lot.cover[gid]?.[holderId]) > 0));
+  for (const s of lot.slices) if (s.holder_id === holderId) for (const gid of Object.keys(s.cover || {})) ids.add(gid);
+  return [...ids];
+}
+// Records the placement of every guarantee's cover of `holderId` on its slices. A movement calls this before it changes
+// any units, so that what it then takes or retires comes off the slices it was on. Returns whether a part changed.
+function placeHolderCover(pilot, lot, holderId) {
+  let changed = false;
+  for (const gid of coverIdsOf(lot, holderId)) {
+    for (const [s, n] of placement(pilot, lot, holderId, gid)) {
+      if ((s.cover?.[gid] ?? 0) !== n) { setSliceCover(s, gid, n); changed = true; }
+    }
+  }
+  return changed;
+}
+// Takes `n` of `holderId`'s cover from `gid` off its slices: first from `first` (Map slice -> at most this much), then
+// from the slices a transfer could move first. Only the parts change; the caller changes the total. Returns what it took.
+function takeSliceCover(pilot, lot, holderId, gid, n, first = new Map()) {
+  let left = Math.max(0, n);
+  const off = (s, at) => { const k = Math.min(left, at, sliceCover(s, gid)); if (k > 0) { setSliceCover(s, gid, sliceCover(s, gid) - k); left -= k; } };
+  for (const [s, at] of first) { if (!(left > 0)) break; off(s, at); }
+  for (const s of movableFirst(pilot, lot, holderId)) { if (!(left > 0)) break; off(s, Infinity); }
+  return n - left;
+}
+// Puts `n` of `holderId`'s cover from `gid` on its slices, none above its units: first on `first` (Map slice -> at most
+// this much), then on the slices under keys it no longer uses first. Only the parts change. Returns what it put.
+function putSliceCover(pilot, lot, holderId, gid, n, first = new Map()) {
+  let left = Math.max(0, n);
+  const on = (s, at) => { const k = Math.min(left, at, Math.max(0, s.units) - sliceCover(s, gid)); if (k > 0) { setSliceCover(s, gid, sliceCover(s, gid) + k); left -= k; } };
+  for (const [s, at] of first) { if (!(left > 0)) break; on(s, at); }
+  for (const s of pastKeyFirst(pilot, lot, holderId)) { if (!(left > 0)) break; on(s, Infinity); }
+  return n - left;
+}
+// The holder's slices of `lot` that recorded claim parts name (lot_units of one call), Map slice -> units.
+function slicesOfParts(lot, holderId, parts) {
+  const out = new Map();
+  for (const p of parts || []) {
+    if (p.lot_id !== lot.lot_id) continue;
+    const s = lot.slices.find(x => x.holder_id === holderId && x.holder_pubkey === p.holder_pubkey)
+      ?? lot.slices.find(x => x.holder_id === holderId && !x.holder_pubkey);
+    if (s) bump(out, s, p.units);
+  }
+  return out;
+}
+
+// Cover never exceeds the units it sits on: cover on units that are gone is extinguished, slice by slice; it never moves
+// onto the holder's units under another key (RT-M2). The holder's total is then what its slices carry.
 function trimCover(pilot, lot, holderId) {
-  const units = unitsOf(lot, holderId);
-  for (const [gid, holders] of Object.entries(lot.cover || {})) {
-    const over = (holders[holderId] ?? 0) - units;
-    if (over > 0) { holders[holderId] -= over; addExtinguished(pilot, gid, over); }
+  const slices = lot.slices.filter(s => s.holder_id === holderId);
+  for (const gid of coverIdsOf(lot, holderId)) {
+    const holders = (lot.cover ??= {})[gid] ??= {}, was = coverIn(holders[holderId]);
+    // Cover recorded before slices carried parts (none of the holder's slices names it): placed on the units there are.
+    if (was > 0 && !slices.some(s => s.cover?.[gid] !== undefined)) {
+      for (const [s, n] of placement(pilot, lot, holderId, gid)) setSliceCover(s, gid, n);
+    }
+    let kept = 0;
+    for (const s of slices) {
+      const n = Math.min(sliceCover(s, gid), Math.max(0, s.units));
+      setSliceCover(s, gid, n); kept += n;
+    }
+    // Parts above the total (never written so) come off the slices a transfer could move first.
+    if (kept > was) { takeSliceCover(pilot, lot, holderId, gid, kept - was); kept = was; }
+    if (was > kept) addExtinguished(pilot, gid, was - kept);
+    if (kept > 0) holders[holderId] = kept; else delete holders[holderId];
   }
   cleanZeroSlices(lot);
 }
@@ -582,25 +693,36 @@ function consumeTransferLots(pilot, {issuerPubkey, fromPubkey, toPubkey, amount,
   const what = ref ?? `entry ${seq}`;
   const plan = fromId && toId ? planTake(holderLots(pilot, issuerPubkey, fromId, fromPubkey), amount, {force: true}) : {takes: [], left: amount};
   for (const [lot, takes] of byLot(plan.takes)) {
-    let moved = 0, free = 0;
+    // Where each side's cover sits, before any unit moves (RT-M2).
+    placeHolderCover(pilot, lot, fromId);
+    if (toId !== fromId) placeHolderCover(pilot, lot, toId);
+    let moved = 0;
+    const carried = new Map();                     // guarantee id -> cover leaving with the free units taken
     for (const t of takes) {
+      // Unclaimed covered units move FIRST, but only the cover on the very slice the units leave: none from the sender's
+      // units under another key (RT-M2). Held units taken because the tracker recorded it carry none (it is trimmed).
+      if (!t.forced) {
+        let covered = 0;
+        for (const gid of Object.keys(t.slice.cover ?? {})) {
+          const n = Math.min(t.units, sliceCover(t.slice, gid));
+          if (!(n > 0)) continue;
+          setSliceCover(t.slice, gid, sliceCover(t.slice, gid) - n);
+          bump(carried, gid, n); covered += n;
+        }
+        movingCoveredDebt += Math.min(t.units, covered);
+      }
       t.slice.units -= t.units;
       moved += t.units;
       if (t.forced) shrinkClaims(pilot, lot, fromId, t.slice.holder_pubkey, t.units);
-      else free += t.units;
     }
-    addSliceUnits(lot, toId, toPubkey, moved);
-    // Move unclaimed covered units FIRST for every portable guarantee attached to this lot.
-    let lotCovered = 0;
-    for (const [gid, holders] of Object.entries(lot.cover || {})) {
-      const n = Math.min(free, holders[fromId] ?? 0);
-      if (!(n > 0)) continue;
-      holders[fromId] -= n;
-      holders[toId] = (holders[toId] ?? 0) + n;
+    const target = addSliceUnits(lot, toId, toPubkey, moved);
+    for (const [gid, n] of carried) {
+      const holders = (lot.cover ??= {})[gid] ??= {};
+      holders[fromId] = coverIn(holders[fromId]) - n;
+      holders[toId] = coverIn(holders[toId]) + n;
+      if (target) setSliceCover(target, gid, sliceCover(target, gid) + n);
       bump(movedByGuarantee, gid, n);
-      lotCovered += n;
     }
-    movingCoveredDebt += Math.min(free, lotCovered);
     trimCover(pilot, lot, fromId);
   }
   if (plan.takes.some(t => t.forced)) alarm(pilot, `transfer ${what} moved units that guarantee calls held`);
@@ -623,8 +745,12 @@ function consumeSubrogationLots(pilot, tr, {issuerPubkey, fromPubkey, toPubkey, 
   const g = pilot.s.guarantees?.[tr.subrogation.guarantee_id], call = g?.calls?.find(c => c.id === tr.subrogation.call_id) ?? null;
   const touched = new Set(), moved = [];
   let left = amount, forced = false;
+  // Where the holder's cover sits on a lot, recorded before the first of its units there moves (RT-M2).
+  const placed = new Set();
+  const place = lot => { if (!placed.has(lot)) { placed.add(lot); placeHolderCover(pilot, lot, fromId); } };
   const take = (lot, slice, n) => {
     if (!(n > 0)) return;
+    place(lot);
     slice.units -= n; addSliceUnits(lot, toId, toPubkey, n); touched.add(lot); left -= n;
     const m = moved.find(x => x.lot_id === lot.lot_id && x.holder_pubkey === (slice.holder_pubkey ?? fromPubkey));
     if (m) m.units += n; else moved.push({lot_id: lot.lot_id, issuer_pubkey: lot.issuer_pubkey, holder_pubkey: slice.holder_pubkey ?? fromPubkey, units: n});
@@ -641,15 +767,16 @@ function consumeSubrogationLots(pilot, tr, {issuerPubkey, fromPubkey, toPubkey, 
       take(lot, slice, n); want -= n;
     }
   }
-  // 2. Units no other claim holds: uncovered ones first, then covered ones (their cover stays, and is trimmed).
+  // 2. Units no other claim holds: uncovered ones first, then covered ones (their cover stays on their slice, and is
+  //    trimmed: it never moves onto the holder's units under another key, RT-M2).
   for (const coveredToo of [false, true]) {
     for (const {lot, parts} of holderLots(pilot, issuerPubkey, fromId, fromPubkey, call)) {
       if (!(left > 0)) break;
-      const covered = Math.max(0, ...Object.values(lot.cover ?? {}).map(h => h[fromId] ?? 0));
-      let room = coveredToo ? Infinity : Math.max(0, unitsOf(lot, fromId) - covered);
+      place(lot);
       for (const {slice, free} of parts) {
-        const n = Math.min(left, free, slice.units, room);
-        if (n > 0) { take(lot, slice, n); room -= n; }
+        const uncovered = Math.max(0, slice.units - Math.max(0, ...Object.keys(slice.cover ?? {}).map(gid => sliceCover(slice, gid))));
+        const n = Math.min(left, free, slice.units, coveredToo ? Infinity : uncovered);
+        if (n > 0) take(lot, slice, n);
       }
     }
   }
@@ -684,15 +811,19 @@ export function retireHolderLots(pilot, {issuerPubkey, holderPubkey, amount}) {
   if (!holderId || !(amount > 0)) return 0;
   const plan = planTake(holderLots(pilot, issuerPubkey, holderId, holderPubkey), amount, {force: true});
   for (const [lot, takes] of byLot(plan.takes)) {
+    placeHolderCover(pilot, lot, holderId);            // where its cover sits, before any unit goes (RT-M2)
     let retired = 0;
+    const retiredFrom = new Map();
     for (const t of takes) {
       t.slice.units -= t.units;
       retired += t.units;
+      bump(retiredFrom, t.slice, t.units);
       if (t.forced) shrinkClaims(pilot, lot, holderId, t.slice.holder_pubkey, t.units);
     }
+    // As much of the holder's cover as was retired is extinguished (rule 4): off the slices the units left first.
     for (const [gid, holders] of Object.entries(lot.cover || {})) {
       const n = Math.min(retired, holders[holderId] ?? 0);
-      if (n > 0) { holders[holderId] -= n; addExtinguished(pilot, gid, n); }
+      if (n > 0) { holders[holderId] -= n; addExtinguished(pilot, gid, n); takeSliceCover(pilot, lot, holderId, gid, n, retiredFrom); }
     }
     trimCover(pilot, lot, holderId);
   }
@@ -723,17 +854,25 @@ export function previewPortableTransfer(pilot, issuerId, payerId, amount, {ledge
   const lots = holderLots(pilot, A.pubkey, payerId, B.pubkey);
   const redeemed = planTake(lots, unappliedRed, {force: true});
   const retiredByLot = byLot(redeemed.takes);
-  // Check if B holds > 0 active portable cover on A at all (after projecting unapplied redemptions).
+  // Check if B holds > 0 active portable cover on A at all (after projecting unapplied redemptions). Cover is read where
+  // it sits, slice by slice (RT-M2), and the projected redemption extinguishes it as retireHolderLots will.
   let held = 0;
   const sims = [];
   for (const {lot, parts} of lots) {
     if (!parts.some(x => x.free - (redeemed.used.get(x.slice) ?? 0) > 0)) continue;
-    const retired = total((retiredByLot.get(lot) ?? []).map(t => t.units));
-    const cov = {};
+    const retiredTakes = retiredByLot.get(lot) ?? [], retired = total(retiredTakes.map(t => t.units));
+    const retiredFrom = new Map();
+    for (const t of retiredTakes) bump(retiredFrom, t.slice, t.units);
+    const cov = new Map();                         // guarantee id -> Map slice -> units, after the projection
     for (const [gid, holders] of Object.entries(lot.cover || {})) {
       if (!activeIds.has(gid)) continue;
-      const after = Math.max(0, (holders[payerId] ?? 0) - retired);
-      if (after > 0) { cov[gid] = after; held += after; }
+      const at = placement(pilot, lot, payerId, gid);
+      let gone = Math.min(retired, holders[payerId] ?? 0);
+      const off = (s, most) => { const k = Math.min(gone, most, at.get(s) ?? 0); if (k > 0) { at.set(s, at.get(s) - k); gone -= k; } };
+      for (const [s, n] of retiredFrom) off(s, n);
+      for (const s of movableFirst(pilot, lot, payerId)) off(s, Infinity);
+      const after = total([...at.values()]);
+      if (after > 0) { cov.set(gid, at); held += after; }
     }
     sims.push({lot, cov});
   }
@@ -741,16 +880,18 @@ export function previewPortableTransfer(pilot, issuerId, payerId, amount, {ledge
 
   const movedByLot = byLot(planTake(lots, amount, {used: new Map(redeemed.used)}).takes);
   const movedByGuarantee = new Map();
-  for (const {cov} of sims) for (const gid of Object.keys(cov)) movedByGuarantee.set(gid, 0);
+  for (const {cov} of sims) for (const gid of cov.keys()) movedByGuarantee.set(gid, 0);
   let movingCoveredDebt = 0;
   for (const {lot, cov} of sims) {
-    const take = total((movedByLot.get(lot) ?? []).map(t => t.units));
-    let lotSum = 0;
-    for (const [gid, avail] of Object.entries(cov)) {
-      const n = Math.min(take, avail);
-      if (n > 0) { bump(movedByGuarantee, gid, n); lotSum += n; }
+    // As consumeTransferLots moves it: from each slice taken, at most the cover on that slice.
+    for (const t of movedByLot.get(lot) ?? []) {
+      let covered = 0;
+      for (const [gid, at] of cov) {
+        const n = Math.min(t.units, at.get(t.slice) ?? 0);
+        if (n > 0) { at.set(t.slice, at.get(t.slice) - n); bump(movedByGuarantee, gid, n); covered += n; }
+      }
+      movingCoveredDebt += Math.min(t.units, covered);
     }
-    movingCoveredDebt += Math.min(take, lotSum);
   }
   return buildPortableTransferSummary(pilot, movedByGuarantee, movingCoveredDebt);
 }
@@ -917,6 +1058,7 @@ export function migrateOriginLots(pilot) {
     if (ensureHonorCallLot(pilot, c.id)) changed = true;
   }
   if (backfillClaimSlices(pilot)) changed = true;
+  if (placeAllCover(pilot)) changed = true;
   if (repairBroken(pilot)) changed = true;
   return changed;
 }
@@ -1042,9 +1184,16 @@ export function seedPortableGuarantee(pilot, g, {nowIso = null} = {}) {
     return;
   }
   // Units backers paid or are paying the creditor for, under any guarantee of this lot, carry no new cover.
-  const paid = total(lotClaims(pilot, lot).filter(k => k.holder === g.creditor && PAID_CALL.has(k.c.state)).map(k => k.claimed));
+  const paidClaims = lotClaims(pilot, lot).filter(k => k.holder === g.creditor && PAID_CALL.has(k.c.state));
+  const paid = total(paidClaims.map(k => k.claimed));
   const initial = Math.max(0, Math.min(g.terms.cap.amount, unitsOf(lot, g.creditor) - paid));
-  if (initial > 0) (lot.cover[g.id] ??= {})[g.creditor] = initial;
+  if (initial > 0) {
+    (lot.cover[g.id] ??= {})[g.creditor] = initial;
+    // It sits on the creditor's unpaid units, those under keys it no longer uses first (RT-M2: cover on slices).
+    const paidOn = placeClaims(pilot, lot, g.creditor, paidClaims);
+    putSliceCover(pilot, lot, g.creditor, g.id, initial,
+      new Map(pastKeyFirst(pilot, lot, g.creditor).map(s => [s, Math.max(0, s.units - (paidOn.get(s) ?? 0))])));
+  }
   g.portable.seeded = true;
   g.portable.initial_covered = initial;
   g.portable.seeded_at = at;
@@ -1070,6 +1219,19 @@ export function holderUnclaimedCovered(pilot, g, holderId) {
   return lot?.cover?.[g.id]?.[holderId] ?? 0;
 }
 
+// The part of `holderId`'s unclaimed cover from `g` that sits on its units under `holderPubkey` (RT-M2): what a transfer
+// from that key could carry. A slice that names no key counts as under the holder's current key (as receipts.mjs reads
+// it). At most holderUnclaimedCovered.
+export function holderKeyUnclaimedCovered(pilot, g, holderId, holderPubkey) {
+  if (!isPortableGuarantee(g) || !holderId || !holderPubkey) return 0;
+  const lot = pilot.s.origin_lots?.[g.terms.origin_deal_id];
+  if (!lot) return 0;
+  const current = pilot.s.participants?.[holderId]?.pubkey ?? null;
+  let n = 0;
+  for (const [s, u] of placement(pilot, lot, holderId, g.id)) if ((s.holder_pubkey ?? current) === holderPubkey) n += u;
+  return n;
+}
+
 export function totalUnclaimedCovered(pilot, g) {
   if (!isPortableGuarantee(g)) return 0;
   const holders = pilot.s.origin_lots?.[g.terms.origin_deal_id]?.cover?.[g.id];
@@ -1084,11 +1246,15 @@ export function activeCoveredHolders(pilot, g) {
   return Object.entries(holders).filter(([, u]) => u > 0).map(([id, units]) => ({id, units}));
 }
 
-export function reservePortableCall(pilot, g, holderId, amount) {
+// A call by `holderId` for `amount` moves that much of its cover from unclaimed to claimed. `lotUnits`: the slices the
+// call claims (claimSlices); the cover comes off those first, then off the slices a transfer could move first (RT-M2).
+export function reservePortableCall(pilot, g, holderId, amount, lotUnits = null) {
   const lot = pilot.s.origin_lots?.[g.terms.origin_deal_id];
   const cur = lot?.cover?.[g.id]?.[holderId] ?? 0;
   if (!lot || cur < amount) throw new Error(`portable conservation violation: holder ${holderId} has ${cur} unclaimed covered units, cannot reserve ${amount}`);
+  placeHolderCover(pilot, lot, holderId);
   lot.cover[g.id][holderId] = cur - amount;
+  takeSliceCover(pilot, lot, holderId, g.id, amount, slicesOfParts(lot, holderId, lotUnits));
   cleanZeroSlices(lot);
 }
 
@@ -1115,7 +1281,13 @@ export function restoreLapsedPortableCall(pilot, g, c) {
     const claimedOnG = total((g.calls || []).filter(x => CLAIMING.has(x.state)).map(x => x.amount));      // c is lapsed
     const initialLeft = g.portable?.seeded ? g.portable.initial_covered - accounted(pilot, g) : reserved;
     restored = Math.max(0, Math.min(reserved, unitsOf(lot, holderId) - kept - cur, g.terms.cap.amount - claimedOnG - totalUnclaimedCovered(pilot, g), initialLeft));
-    if (restored > 0) (lot.cover[g.id] ??= {})[holderId] = cur + restored;
+    if (restored > 0) {
+      placeHolderCover(pilot, lot, holderId);
+      (lot.cover[g.id] ??= {})[holderId] = cur + restored;
+      // Back on the slices the call claimed (where it was reserved from) first, then under keys the holder no longer
+      // uses first (RT-M2).
+      putSliceCover(pilot, lot, holderId, g.id, restored, slicesOfParts(lot, holderId, c.lot_units));
+    }
   }
   if (g.portable) g.portable.extinguished = (g.portable.extinguished ?? 0) + (reserved - restored);
   c.cover_settled = {restored, extinguished: reserved - restored};
@@ -1131,10 +1303,13 @@ export function extinguishPaidCover(pilot, g, c) {
     if (!lot?.cover) continue;
     const claims = lotClaims(pilot, lot).filter(k => k.holder === g.creditor);
     const dealPaid = total(claims.filter(k => !k.portable && k.c.state === 'honored').map(k => k.claimed));
+    placeHolderCover(pilot, lot, g.creditor);
+    const paidFrom = slicesOfParts(lot, g.creditor, c.lot_units);
     for (const [gid, holders] of Object.entries(lot.cover)) {
       const own = total(claims.filter(k => k.g.id === gid).map(k => k.claimed));
       const over = (holders[g.creditor] ?? 0) - Math.max(0, unitsOf(lot, g.creditor) - own - dealPaid);
-      if (over > 0) { holders[g.creditor] -= over; addExtinguished(pilot, gid, over); }
+      // Off the slices the call paid for first (RT-M2).
+      if (over > 0) { holders[g.creditor] -= over; addExtinguished(pilot, gid, over); takeSliceCover(pilot, lot, g.creditor, gid, over, paidFrom); }
     }
     cleanZeroSlices(lot);
   }
@@ -1147,6 +1322,7 @@ export function relinquishHolderCover(pilot, g, holderId, {signature, at, voided
   const unclaimed = lot?.cover?.[g.id]?.[holderId] ?? 0;
   if (lot?.cover?.[g.id]) {
     delete lot.cover[g.id][holderId];
+    for (const s of lot.slices) if (s.holder_id === holderId) setSliceCover(s, g.id, 0);
     cleanZeroSlices(lot);
   }
   // A quantity, not a mark on the holder: units it receives later are covered as any holder's (G8).
@@ -1216,6 +1392,16 @@ export function portableViolations(pilot, g) {
     if (u > sliceU) out.push(`portable conservation invariant failed on ${g.id}: holder ${hid} covered (${u}) > lot units (${sliceU})`);
     unclaimedSum += u;
   }
+  // RT-M2: each holder's cover sits on its slices, the parts adding up to its unclaimed cover, none above its units.
+  if (lot) {
+    const ids = new Set([...Object.keys(holders), ...lot.slices.filter(s => s.cover?.[g.id] !== undefined).map(s => s.holder_id)]);
+    for (const hid of ids) {
+      const mine = lot.slices.filter(s => s.holder_id === hid), parts = total(mine.map(s => sliceCover(s, g.id)));
+      if (parts !== coverIn(holders[hid]) || mine.some(s => sliceCover(s, g.id) > s.units)) {
+        out.push(`portable conservation invariant failed on ${g.id}: holder ${hid}'s cover on its slices (${parts}) is not its unclaimed cover (${holders[hid] ?? 0}) within their units`);
+      }
+    }
+  }
   const claimedSum = (g.calls || []).filter(c => CLAIMING.has(c.state)).reduce((a, c) => a + c.amount, 0);
   if (unclaimedSum + claimedSum > g.terms.cap.amount) out.push(`portable conservation invariant failed on ${g.id}: unclaimed (${unclaimedSum}) + claimed (${claimedSum}) > cap (${g.terms.cap.amount})`);
   if (g.portable?.seeded && Number.isSafeInteger(g.portable.initial_covered)) {
@@ -1255,8 +1441,25 @@ function repairCover(pilot, g) {
     const n = Math.min(holders[hid], excess);
     holders[hid] -= n; excess -= n; removed += n;
   }
+  // The slices carry what is left: what was removed comes off those a transfer could move first (RT-M2).
+  const ids = new Set([...Object.keys(holders), ...lot.slices.filter(s => s.cover?.[g.id] !== undefined).map(s => s.holder_id)]);
+  for (const hid of ids) for (const [s, n] of placement(pilot, lot, hid, g.id)) setSliceCover(s, g.id, n);
   cleanZeroSlices(lot);
   return removed;
+}
+
+// Migration (RT-M2): every holder's cover recorded on the slices it sits on. State written before slices carried their
+// parts has them placed (on a holder's one slice exactly; across keys, on those it no longer uses first). Returns
+// whether anything changed.
+function placeAllCover(pilot) {
+  let changed = false;
+  for (const lot of Object.values(pilot.s.origin_lots || {})) {
+    if (!lot?.cover || !Array.isArray(lot.slices)) continue;
+    const holders = new Set(Object.values(lot.cover).flatMap(h => Object.keys(h ?? {})));
+    for (const s of lot.slices) if (s.cover) holders.add(s.holder_id);
+    for (const hid of holders) if (placeHolderCover(pilot, lot, hid)) changed = true;
+  }
+  return changed;
 }
 
 // After a movement, and at startup: a guarantee found broken (a state an earlier release wrote) has its excess cover

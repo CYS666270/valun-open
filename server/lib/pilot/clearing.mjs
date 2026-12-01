@@ -264,14 +264,17 @@ export function packageCycles(graph, selected, {maxEdges = MAX_PACKAGE_EDGES, ma
 
 // Whether a list of edges {from, to, decrease} (or {issuer_pubkey, recipient_pubkey, decrease}) is balanced: for every
 // key, the decreases where it is the creditor add up to those where it is the issuer (the tracker's per-key rule).
+// Each decrease is a safe integer, but a key's sum of them need not be: the sums are exact BigInts, so a package whose
+// running totals pass 2^53 cannot round an imbalance away (red-team RT-I1).
 export function balanced(edges) {
   const net = new Map();
   for (const e of edges) {
     const f = e.from ?? e.issuer?.pubkey ?? e.issuer_pubkey, t = e.to ?? e.recipient?.pubkey ?? e.recipient_pubkey, d = e.decrease;
     if (!Number.isSafeInteger(d) || d < 1 || !f || !t || f === t) return false;
-    net.set(f, (net.get(f) ?? 0) + d); net.set(t, (net.get(t) ?? 0) - d);
+    const n = BigInt(d);
+    net.set(f, (net.get(f) ?? 0n) + n); net.set(t, (net.get(t) ?? 0n) - n);
   }
-  return [...net.values()].every(v => v === 0);
+  return [...net.values()].every(v => v === 0n);
 }
 
 // The package of the two-party set-off that cancels `amount` of what issuer key `a` owes key `b` against `amount` of what

@@ -29,7 +29,8 @@ import {GuaranteeBook, guaranteeStatements} from './guarantees.mjs';
 // from it only inside functions.
 import {MANDATE_ID_RE, CATEGORY_RE} from './mandates.mjs';
 import {loadRecordKey, createMandateBook, offerStep as mandateOfferStep, acceptStep as mandateAcceptStep,
-  dealFields as mandateDealFields, issuingOn as mandateHonorIssuingOn, recoverHonors as recoverMandateHonors} from './mandate-pilot.mjs';
+  dealFields as mandateDealFields, issuingOn as mandateHonorIssuingOn, recoverHonors as recoverMandateHonors,
+  syncBook as syncMandateBook} from './mandate-pilot.mjs';
 // Subrogation (fix inbox #139): the transfer that moves what a backer paid for to the backer (lib/pilot/subrogation.mjs,
 // which imports PilotError from here and uses it only inside functions, so the import cycle is safe).
 import {proposeSubrogations, subrogationRoleCheck, subrogationApplyBlock, subrogationApplied, subrogationContext, liveSubrogationsOn, unsubrogated, subrogationView} from './subrogation.mjs';
@@ -115,6 +116,9 @@ const REDEMPTION_SUBMIT_HOLD_MS = 180e3;
 // pay_by_transfer (circulating credit): a payment by debt transfer held for the payer's owner (review_deliveries).
 // guarantee_offer (fix inbox #18): a guarantee offer whose cap is above the backer's approve_above, held for its owner.
 const APPROVAL_KINDS = Object.freeze(['issue_note', 'pay_by_transfer', 'propose', 'accept', 'confirm_offer', 'guarantee_offer']);
+// The deal statuses an acceptance takes effect from (Pilot.form): an open offer accepted now (accept), and an accepted
+// offer whose last owner approves (decideApproval). Nothing else, expired above all, becomes an agreement (RT-H1).
+const FORMS_FROM = new Set(['open', 'accepted_awaiting_owner']);
 // A bound credit note held for its payer's owner can reach the tracker only until its timestamp + the tracker's maximum
 // age (decision D-1 item 1). Its approval ends this long before that (heldNoteDecideBy), so that an approval made in time
 // always reaches the tracker in time; at the deadline the approval is void_expired and the deal is released as after a
@@ -1877,7 +1881,7 @@ export class Pilot {
       deals: Object.fromEntries(POSITION_BUCKETS.map(b => [b, buckets[b]])),
       settled: redeemed ? redeemed.redeemed_claims + redeemed.redeemed_debts : 0, ...(redeemed ?? {}), backing,
       meaning: ON_TESTNET
-        ? 'claims are the notes held and debts the notes issued, outstanding (cumulative per pair, as the tracker records them). A claim is settled only when its holder redeems it on Ergo testnet against a tERG reserve locked under the key that signed it (GET /reserves).'
+        ? 'The claims field lists the notes held and the debts field the notes issued, outstanding (cumulative per pair, as the tracker records them). A claim is settled only when its holder redeems it on Ergo testnet against a tERG reserve locked under the key that signed it (GET /reserves).'
         : 'claims and debts are outstanding credit notes (cumulative per pair, as the tracker records them). None has been settled: the pilot has no redemption, reserve or clearing.'};
     // Circulating credit (modes sandbox and on; design §5.6): what moved, from the edge journal, over every key the
     // participant has had. Set-offs cancel as much of its claims as of its debts, so cleared_by_setoff counts one side.
@@ -1923,7 +1927,7 @@ export class Pilot {
         // settled keeps its name and sum for the clients; its words keep the two apart: a set-off clears a debt (committed,
         // not final: the Trust model), a redemption pays it.
         ? {settled: journal.setoff + redeemed.redeemed_claims + redeemed.redeemed_debts, settled_how: SETTLED_HOW_TESTNET.committed, ...redeemed, backing,
-          meaning: 'claims are the notes held and debts the notes issued, outstanding, as the Valun testnet Basis tracker records them (cumulative per pair); a tracker box on Ergo testnet commits each pair\'s total. Some may have moved between holders (transfer) or been cleared in loops (set-off: cleared, and committed once a tracker box commits it, not final). A claim is settled only when its holder redeems it on Ergo testnet against a tERG reserve locked under the key that signed it (GET /reserves). The field settled adds the two kinds, so read them apart: cleared_by_setoff (cleared in loops), redeemed_claims (what you redeemed of the notes you hold) and redeemed_debts (what holders redeemed of your notes, from your reserve). tERG are test coins with no monetary value.'}
+          meaning: 'The claims field lists the notes held and the debts field the notes issued, outstanding, as the Valun testnet Basis tracker records them (cumulative per pair); a tracker box on Ergo testnet commits each pair\'s total. Some may have moved between holders (transfer) or been cleared in loops (set-off: cleared, and committed once a tracker box commits it, not final). A claim is settled only when its holder redeems it on Ergo testnet against a tERG reserve locked under the key that signed it (GET /reserves). The field settled adds the two kinds, so read them apart: cleared_by_setoff (cleared in loops), redeemed_claims (what you redeemed of the notes you hold) and redeemed_debts (what holders redeemed of your notes, from your reserve). tERG are test coins with no monetary value.'}
         : {settled: journal.setoff, settled_how: 'by set-off only; nothing is redeemed', backing,
           meaning: 'claims and debts are outstanding obligations recorded by the pilot Basis tracker (cumulative per pair). Some may have moved between creditors (transfer) or been cancelled in cycles (set-off); settled counts only set-off. Nothing is redeemed; there is no reserve.'})};
   }
@@ -2602,6 +2606,15 @@ export class Pilot {
     });
   }
 
+  // Whether `p` may still accept version `cur` of deal `d` (swept by the caller): the deal is an open offer, `cur` is still
+  // its current version and open, and no counter-offer of p's own waits for its owner. accept() checks this on entry and
+  // again after its last await (red-team RT-H1); 409 not_open (or counter_pending) otherwise.
+  assertOpenToAccept(d, cur, p) {
+    if (d.status !== 'open' || this.current(d) !== cur || cur.state !== 'open') throw new PilotError('not_open', `deal is ${d.status}; nothing to accept`, 409);
+    if (d.pending_counter?.by === p.id)
+      throw new PilotError('counter_pending', "your own counter-offer is waiting for your owner's approval; withdraw it before accepting", 409);
+  }
+
   // `settlement_mode` (optional; #265): what the acceptor means the terms to do; a rollover's payee must say it, and a
   // bilateral discharge's acceptor (QUEUE 350).
   // `min_cover` (optional; valun-mandate/1): the payee accepting an offer the payer made under its mandate requires at
@@ -2610,10 +2623,8 @@ export class Pilot {
     return this.serial(async () => {
       if (minCover !== undefined && minCover !== null && !isInt(minCover, 0, Number.MAX_SAFE_INTEGER)) throw new PilotError('invalid_field', 'min_cover must be a whole number of at least 0');
       const d = this.sweep(this.partyDeal(id, p)), cur = this.current(d);
-      if (d.status !== 'open' || cur.state !== 'open') throw new PilotError('not_open', `deal is ${d.status}; nothing to accept`, 409);
+      this.assertOpenToAccept(d, cur, p);
       if (cur.by === p.id) throw new PilotError('own_offer', 'you cannot accept your own offer', 409);
-      if (d.pending_counter?.by === p.id)
-        throw new PilotError('counter_pending', "your own counter-offer is waiting for your owner's approval; withdraw it before accepting", 409);
       if (terms_hash !== cur.terms_hash) throw new PilotError('stale_terms', `terms_hash does not match the current open version ${cur.v} (${cur.terms_hash})`, 409);
       assertSettlementIntent(cur.terms, settlement_mode, d.payee === p.id);
       this.partiesCurrent(cur);
@@ -2629,6 +2640,17 @@ export class Pilot {
       // valun-mandate/1 (fix inbox #54): the payer's mandate, last: committed (and the owner cover bound) when the
       // acceptance takes effect now, else checked only, and committed when the owners it waits for approve it.
       await mandateAcceptStep(this, d, cur, p, {forms: !chk.needsOwner && !this.proposerMustConfirm(cur, pchk), minCover: minCover ?? 0});
+      // Red-team RT-H1: the lock serialises writes only. While the checks above awaited the signature check, the tracker
+      // and the mandate book, a read that sweeps (a deal view, /inbox, /owner) may have expired the offer, or its
+      // offer_expires_at may have passed with no read at all. The deal is swept again after the last await, and must
+      // still be the very open offer this acceptance signed, as counter() and decideApproval() require; else 409 and
+      // nothing is accepted, so an expired offer is never revived into an agreement. The mandate book follows the deal
+      // at once (its step above may have recorded the acceptance).
+      try { this.sweep(d); this.assertOpenToAccept(d, cur, p); }
+      catch (e) {
+        try { if (syncMandateBook(this)) this.save(); } catch { /* the book follows the deal at its next step (syncBook) */ }
+        throw e;
+      }
       d.acceptance = {version: cur.v, by: p.id, terms_hash: cur.terms_hash, signature, at: iso(this.now()), mandate_check: chk, proposer_mandate_check: pchk, state: 'awaiting_owner'};
       this.event(d, p.id, 'accepted', {version: cur.v, terms_hash: cur.terms_hash, awaiting_owner: chk.needsOwner});
       if (chk.needsOwner) d.acceptance.approval_id = this.approval(p, d, 'accept', cur, chk).id;
@@ -2641,6 +2663,11 @@ export class Pilot {
 
   form(d) {
     const cur = this.current(d), acc = d.acceptance;
+    // Only an offer still standing becomes an agreement: the deal open (accept) or its acceptance waiting for an owner
+    // (decideApproval), and the version open. Its callers sweep the deal after their last await, so an offer a sweep
+    // expired (or one declined or withdrawn) is never revived here (red-team RT-H1). The clock is the sweep's to read:
+    // nothing awaits between that sweep and this check.
+    if (!FORMS_FROM.has(d.status) || cur.state !== 'open') throw new PilotError('not_open', `deal is ${d.status}; the offer no longer stands, so nothing was agreed`, 409);
     // An agreement is the current version signed by its proposer and accepted, over the same terms, by the OTHER party.
     if (!acc || acc.version !== cur.v || acc.terms_hash !== cur.terms_hash || acc.by === cur.by || ![d.payer, d.payee].includes(acc.by))
       throw new PilotError('not_pending', 'the acceptance does not match the current terms; nothing was agreed', 409);

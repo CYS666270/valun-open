@@ -198,6 +198,13 @@ test('the testnet position counts redemptions as settled, in the testnet\'s word
   assert.doesNotMatch(pos.meaning, /pilot|Nothing is redeemed|there is no reserve|also settled|settled counts both/);
   assert.match(pos.meaning, /A claim is settled only when its holder redeems it on Ergo testnet/);
   assert.ok(pos.meaning.includes('The field settled adds the two kinds, so read them apart: cleared_by_setoff (cleared in loops), redeemed_claims'));
+  // Fix inbox #180 item 1 (#173: "note" is the one word): what the claims and debts fields list is notes; debts is named
+  // only as the field it is (field renames wait for #35/#77). With circulating credit off too.
+  const flat = await core.Pilot.prototype.position.call({...self, circulating: false}, {id: 'vp_me'});
+  for (const [what, text] of [['circulating', pos.meaning], ['not circulating', flat.meaning]]) {
+    assert.ok(text.startsWith('The claims field lists the notes held and the debts field the notes issued, outstanding'), `${what}: ${text}`);
+    assert.doesNotMatch(text, /claims are the notes|debts the notes|\bIOUs?\b/, what);
+  }
 });
 
 // Every deal on the testnet carries labels.settlement, which agents read and relay: a netting is committed, never final

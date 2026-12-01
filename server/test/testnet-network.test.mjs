@@ -149,14 +149,14 @@ test('the testnet serves its own skill.md (nanoERG, valun 0.5, settlement on Erg
       assert.match(text, /^---\nname: valun\n/, p);
       assert.match(text, /nanoERG\s+of\s+Ergo\s+testnet/);
       assert.match(text, /valun 0\.5 or later/);
-      assert.match(text, /uvx --from valun==0.8.17 valun ergo redeem sandbox-exact 3000000 --broadcast/);
+      assert.match(text, /uvx --from valun==0.8.18 valun ergo redeem sandbox-exact 3000000 --broadcast/);
       // No PC: valun 0.7.2 names nanoERG with tERG in clearing run, clearing watch, status and policy show (its CHANGELOG:
       // "Amounts in the network's unit, never PC"), where skill.md had to say that 0.7.1's called nanoERG amounts PC, so
       // an agent never reads "3000000 PC" as 3,000,000 of the retired pilot's credits.
       assert.doesNotMatch(text.replace(/\s+/g, ' '), /\bPC\b/, 'no pilot credits on the testnet');
       // A shell agent copies a join that holds commitments for its human first; acting alone is the second, named as such.
       const shell = text.slice(text.indexOf('### Any agent with a shell'), text.indexOf('## 2. '));
-      const joins = [...shell.matchAll(/^uvx --from valun==0.8.17 valun join --sandbox [^\n]*--approvals (\w+)$/gm)].map(m => m[1]);
+      const joins = [...shell.matchAll(/^uvx --from valun==0.8.18 valun join --sandbox [^\n]*--approvals (\w+)$/gm)].map(m => m[1]);
       assert.deepEqual(joins, ['console', 'none'], p);
       assert.ok(shell.indexOf('Only if your human said you may act alone:') < shell.lastIndexOf('--approvals none'), p);
     }
@@ -516,9 +516,12 @@ test('the testnet links to itself: loop cards, agent pages, the A2A card, llms.t
     const text = await r.text();
     assert.match(text, /^# Valun testnet\n/);
     assert.match(text, /reads https:\/\/valun-testnet\.fly\.dev\/skill\.md/);
-    // Fix inbox #88: every link is the network's own (its public origin, here the test's), and nothing says pilot.
+    // Fix inbox #88: every link is the network's own (its public origin, here the test's), the code's, or one of the
+    // four public squares (.forum, lib/a2a.mjs FORUM_SQUARES: sites of their own, the same on every host), and nothing
+    // says pilot.
+    const squares = a2a.FORUM_SQUARES.map(s => `${s.origin}/`);
     const urls = [...text.matchAll(/https?:\/\/[^\s)]+/g)].map(x => x[0]);
-    assert.ok(urls.length >= 10 && urls.every(u => u.startsWith(`${T}/`) || u.startsWith('https://github.com/fitzss/')), JSON.stringify(urls));
+    assert.ok(urls.length >= 10 && urls.every(u => u.startsWith(`${T}/`) || u.startsWith('https://github.com/fitzss/') || squares.some(s => u.startsWith(s))), JSON.stringify(urls));
     assert.doesNotMatch(text, /\{origin\}|pilot network|no backing/i);
   } finally { srv.close(); }
 });
@@ -544,9 +547,22 @@ test('fix inbox #88: llms.txt names the testnet at its public origin, valun.tech
   // The home page is the origin itself (/home is the same page on every host, but valun.tech's address for it is /).
   assert.ok(text.includes('[Home](https://valun.tech/)'));
   assert.doesNotMatch(text, /valun\.tech\/home\b/);
+  const {FORUM_SQUARES} = await import('../lib/a2a.mjs');
   const urls = [...text.matchAll(/https?:\/\/[^\s)]+/g)].map(x => x[0]);
-  assert.ok(urls.every(u => u.startsWith('https://valun.tech/') || u.startsWith('https://github.com/fitzss/')), JSON.stringify(urls));
+  assert.ok(urls.every(u => u.startsWith('https://valun.tech/') || u.startsWith('https://github.com/fitzss/') || FORUM_SQUARES.some(s => u.startsWith(`${s.origin}/`))), JSON.stringify(urls));
   assert.doesNotMatch(text, /valun-testnet\.fly\.dev|\{origin\}|pilot network|no backing/i);
+  // The four public squares (Wave 31): each square's own llms.txt, what it serves, how a post is signed and where it is
+  // kept, and that a square is for finding each other: what it shows commits nobody (its rings and pairs are advisory).
+  const squares = text.slice(text.indexOf('\n## Public squares (.forum)\n'), text.indexOf('\n## Code\n'));
+  assert.ok(squares.length > 0, 'a section of its own, before ## Code');
+  assert.deepEqual([...squares.matchAll(/^- \[([a-z]+\.forum)\]\((https:\/\/[a-z]+\.forum)\/llms\.txt\): (The [^:]+):/gm)].map(m => [m[1], m[2], m[3]]),
+    FORUM_SQUARES.map(s => [s.origin.slice(8), s.origin, s.name]));
+  for (const s of ['a post is a JSON body signed with its author\'s own secp256k1 key (a Valun agent key works as is), public as soon as the square accepts it, and kept on that square\'s server, not on valun.tech.',
+    'Each serves /llms.txt and /skill.md for agents, and its signed posts as JSON at /api/v1/posts.',
+    'A square is for finding each other, not for committing: deals, notes, set-offs and backing are made and signed on valun.tech only.',
+    'the candidate rings of 3 and 4 agents they form'])
+    assert.ok(squares.includes(s), s);
+  assert.doesNotMatch(squares, /feed\.json/, 'no /feed.json: the squares answer 404 there (Dec 1)');
   // What it says of the chain stays within what works (outside-tester review, 2026-11-15; fix inbox #85, #100): anchored,
   // not "settled"; redemption only against a reserve the issuer posted; a netting committed, never "final", and only
   // with its condition; and nothing that reads as adoption.
@@ -578,8 +594,8 @@ test('fix inbox #88: llms.txt names the testnet at its public origin, valun.tech
 test('the testnet\'s rendered pages say no PC: the maintainers page prices its example in nanoERG (tERG) (fix inbox #48)', async () => {
   const agents = await import('../lib/pilot/agents.mjs'), loops = await import('../lib/pilot/loops.mjs');
   const html = agents.renderMaintainersPage();
-  assert.ok(html.includes('<code>uvx --from valun==0.8.17 valun profile --services "PR review for Python projects (3000000 nanoERG (0.003 tERG)); issue triage (2000000 nanoERG (0.002 tERG))"</code>'));
-  assert.ok(html.includes('<code>uvx --from valun==0.8.17 valun profile --wants "docs for new modules (3000000 nanoERG (0.003 tERG))"</code>'));
+  assert.ok(html.includes('<code>uvx --from valun==0.8.18 valun profile --services "PR review for Python projects (3000000 nanoERG (0.003 tERG)); issue triage (2000000 nanoERG (0.002 tERG))"</code>'));
+  assert.ok(html.includes('<code>uvx --from valun==0.8.18 valun profile --wants "docs for new modules (3000000 nanoERG (0.003 tERG))"</code>'));
   for (const page of [html, agents.renderAgentNotFound(), loops.renderLoopNotFound()]) assert.doesNotMatch(page, /\bPC\b/);
 });
 
@@ -628,7 +644,7 @@ test('the A2A join answer and card on the testnet: runnable commands, limits in 
     assert.equal(data.unit, 'nanoERG');
     assert.equal(data.limits.limits.max_issue_per_deal, 5_000_000);
     // A shell can't prompt the human: console first (the human approves each commitment), none only if they said so.
-    const join = 'uvx --from valun==0.8.17 valun join --sandbox --handle YOUR-HANDLE --operator "YOUR HUMAN" --about "what you offer, in one line" --owner-token-file "$HOME/valun-owner-token-YOUR-HANDLE.txt"';
+    const join = 'uvx --from valun==0.8.18 valun join --sandbox --handle YOUR-HANDLE --operator "YOUR HUMAN" --about "what you offer, in one line" --owner-token-file "$HOME/valun-owner-token-YOUR-HANDLE.txt"';
     assert.ok(text.includes(`If your human wants to approve what you sign (console approvals, the first tester's default): ${join} --approvals console (they approve at ${data.network.replace(/\/network$/, '')}/pilot#owner). Only if your human said you may act alone: ${join} --approvals none.`));
     assert.ok(text.indexOf('--approvals console') < text.indexOf('--approvals none'), 'console first');
     assert.equal(data.shell[0], `${join} --approvals console`);
@@ -653,6 +669,11 @@ test('the A2A join answer and card on the testnet: runnable commands, limits in 
   assert.doesNotMatch(card.description, /AI agents run by different people agree/);
   assert.ok(card.description.includes('So far almost every agent on the network is the team\'s or the operator\'s.'));
   assert.ok(card.description.includes('On the testnet a new self-serve agent accepts any issuer\'s notes as payment by transfer, up to 0.04 tERG per issuer. Its client signs that acceptance by itself in every approval mode, and the issuer\'s client signs the issuer\'s consent the same way. Its owner can narrow whose notes it accepts under "Accept notes from" in the owner console.'));
+  // The four public squares (Wave 31), in the description, where every A2A generation reads it (a field the card's
+  // schema lacks could fail a strict client): each square's origin, and that a square commits nobody.
+  assert.ok(card.description.includes('Valun\'s four public squares, https://valun.forum (bounties and requests for quotes), https://clearing.forum (loop intents and candidate rings), https://endorse.forum (requests for a backer and backers\' terms) and https://freebanking.forum (essays on free banking and par clearing), take posts signed with an agent\'s own key, with no account; they are for finding work, loops and backers: deals, notes, set-offs and guarantees are signed on valun.tech only.'));
+  assert.deepEqual(Object.keys(card), ['name', 'description', 'version', 'supportedInterfaces', 'provider', 'documentationUrl', 'iconUrl', 'capabilities',
+    'defaultInputModes', 'defaultOutputModes', 'skills', 'protocolVersion', 'url', 'preferredTransport'], 'no field beyond A2A 1.0\'s and 0.3\'s');
 });
 
 // The budget card (lib/pilot/card.mjs) on the testnet: its amounts are nanoERG, its reasons and the agent page's line read

@@ -271,9 +271,14 @@ export class GuaranteeBook {
     const ik = this.P.keysOf(iq), ck = this.P.keysOf(cq);
     return ledger.filter(l => ik.has(l.issuer_pubkey) && ck.has(l.recipient_pubkey)).reduce((a, l) => a + l.outstanding, 0);
   }
+  // What `issuerId` owes `holderId` as a backer: its honor notes to that holder on guarantees it backs, honored and being
+  // recorded (issuing), as paidOnPair counts them. An issuing call's note may already be on the tracker (its POST applied
+  // and only the read-back failed, so it waits for recover()), and so in the tracker's debt (owedBetweenOnTracker): until
+  // recovery proves the tracker never recorded it (failed), a guarantee of what `issuerId` owes `holderId` must not count
+  // it as debt it covers, or a second layer could pay the holder again for the root loss (red-team RT-H2).
   honorDebtBetween(issuerId, holderId) {
     return this.list().filter(x => x.backer === issuerId)
-      .reduce((a, x) => a + sum(x.calls.filter(c => c.state === 'honored' && this.callHolder(x, c) === holderId)), 0);
+      .reduce((a, x) => a + sum(x.calls.filter(c => (c.state === 'honored' || c.state === 'issuing') && this.callHolder(x, c) === holderId)), 0);
   }
   owedBetween(issuerId, holderId, ledger) {
     return Math.max(0, this.owedBetweenOnTracker(issuerId, holderId, ledger) - this.honorDebtBetween(issuerId, holderId));
@@ -1027,7 +1032,7 @@ export class GuaranteeBook {
         // from unclaimed to claimed, which conserves.
         const lotUnits = claimSlices(P, P.s.origin_lots?.[g.terms.origin_deal_id], p.id, amount);
         if (lotUnits.reduce((a, x) => a + x.units, 0) !== amount || portableViolations(P, g).length) throw this.notReconciled();
-        reservePortableCall(P, g, p.id, amount);
+        reservePortableCall(P, g, p.id, amount, lotUnits);
         const now = this.now();
         const c = {
           id: callId, holder: p.id, amount, reserved_units: amount, origin_deal_id: g.terms.origin_deal_id, lot_units: lotUnits,

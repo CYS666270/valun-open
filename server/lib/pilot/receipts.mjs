@@ -44,7 +44,7 @@ import {NETWORK, amt} from './units.mjs';
 import {statusClass} from './status.mjs';
 import {PilotError} from './core.mjs';
 import {edgeKey} from './journal.mjs';
-import {isPortableGuarantee, holderUnclaimedCovered, syncOriginLotRedemptions, previewHolderLots, holderLotMovable, reconciledPair, ensureHonorCallLot} from './lots.mjs';
+import {isPortableGuarantee, holderKeyUnclaimedCovered, syncOriginLotRedemptions, previewHolderLots, holderLotMovable, reconciledPair, ensureHonorCallLot} from './lots.mjs';
 import {COVERS, COVERS_DEALS} from './guarantees.mjs';
 import {isSurety, observeCollateral} from './surety.mjs';
 import {noteDischarge} from './rollover.mjs';
@@ -223,8 +223,10 @@ function backingOf(pilot, {lot, holderId, slice, viewer, access}) {
   const book = pilot.guarantees;
   if (!book) return none;
   const active = book.list().filter(g => g.issuer === lot.issuer_id && g.acceptance).map(g => book.sweep(g)).filter(g => g.state === 'active');
+  // The cover on this slice's own key (red-team RT-M2): what a transfer of these units could carry, not the holder's
+  // cover under another key.
   const portable = active.filter(g => isPortableGuarantee(g) && g.terms.origin_deal_id === lot.origin_deal_id)
-    .map(g => ({g, units: Math.min(holderUnclaimedCovered(pilot, g, holderId), slice.units)}))
+    .map(g => ({g, units: Math.min(holderKeyUnclaimedCovered(pilot, g, holderId, slice.pubkey), slice.units)}))
     .filter(x => x.units > 0)
     .sort((a, b) => b.units - a.units || cmp(a.g.id, b.g.id));
   if (portable.length) {
