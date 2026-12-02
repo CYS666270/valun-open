@@ -255,12 +255,12 @@ class Tool(Wave35):
         self.assertEqual(schemas.COUNTER_LIST['parameters']['required'], [])
         for compact in (False, True):
             names = [t['name'] for t in schemas.all_tool_schemas(schemas.TESTNET, compact=compact)]
-            self.assertEqual(len(names), 34)
+            self.assertEqual(len(names), 35)
             self.assertEqual(names.index('valun_counter_list'), names.index('valun_counter_show') + 1)
         for mode in ('ask', 'none', 'client-prompt', 'console'):
             with self.subTest(mode):
                 tools = {t['name']: t for t in mcp_server.tool_list(mode, schemas.TESTNET)}
-                self.assertEqual(len(tools), 34)
+                self.assertEqual(len(tools), 35)
                 t = tools['valun_counter_list']
                 self.assertEqual(t['title'], mcp_server.TITLES['valun_counter_list'])
                 self.assertEqual({k: t['annotations'][k] for k in ('readOnlyHint', 'destructiveHint', 'idempotentHint')},

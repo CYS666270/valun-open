@@ -3,6 +3,11 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## Unreleased
+
+### Added
+- **One offline check for any portable file (`presentment.verify_bundle` / `verifyBundle`, `valun_verify_bundle` MCP / `valun call` tool):** dispatches by `protocol` to `verify_bill_bundle` (`valun-bill-bundle/1`), `verify_counter_bundle` (`valun-counter-bundle/1`) or `records.verify_note_receipt` (`valun-note-receipt/1`, normalized to `{ok, code, field, protocol, network, offline, problem, result}`); anything else is `unknown_bundle_protocol`. The tool is read-only and offline (`openWorldHint: false`): it takes the bundle as a JSON object or its JSON text, needs no join and reads no network. `valunTools()` is 28 tools and `valun tools` 35; the shared credit tool set (`schemas.ALL`, 17 tools) is unchanged. Python and JS give the same verdicts over `spec/vectors/wave37-verify-bundle.json`.
+
 ## 0.8.24 (2026-12-02)
 
 ### Added

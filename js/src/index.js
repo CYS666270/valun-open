@@ -96,6 +96,8 @@ export {
   COUNTER_LIST_READ_WORDS,
   // Wave 36 (0.8.24): valun_counter_status's words and next steps
   COUNTER_STATUS_READ_WORDS, counterStatusNextSteps,
+  // Wave 37: valun_verify_bundle's words and its bundle argument
+  VERIFY_BUNDLE_READ_WORDS, VERIFY_BUNDLE_TEXT_MAX, bundleArgument,
 } from './agent.js';
 export {
   valunTools, NO_APPROVAL_STEP, approvalPromptDismissed, elicitationRefusal, startConsentLoop, CONSENT_LOOP_MS,
@@ -145,6 +147,8 @@ export * as presentment from './presentment.js';
 export {
   CREDIT_SCALE, HONESTY_FOOTNOTE, CreditsError, formatCredits, parseCredits, verifyCounter, verifyPresentment, verifyProtest, verifyBill,
   BILL_BUNDLE_PROTOCOL, buildBillBundle, verifyBillBundle, COUNTER_BUNDLE_PROTOCOL, buildCounterBundle, verifyCounterBundle,
+  // Wave 37: one offline check for any portable file (valun_verify_bundle)
+  BUNDLE_PROTOCOLS, verifyBundle,
 } from './presentment.js';
 export * as gh from './gh.js';
 export {parseClaimMarker, parseBondMarker, evaluatePrGate, GitHubClient, GitHubError, findVerifiedAuthorClaim, renderClaimPayoutMarkdown} from './gh.js';
