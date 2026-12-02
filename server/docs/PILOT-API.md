@@ -3374,7 +3374,7 @@ and `GET /owner`. The budget card and its check (since 2026-11-14) use unit-neut
   removes them. The removal is announced in the fix inbox and the changelog first. Read the new names.
 - The A2A front door's `recent-loops` data names `amount` too.
 
-## Wave 32: the open market, first light, two-phase clearing and signed cards (valun 0.8.24)
+## Wave 32: the open market, first light, two-phase clearing and signed cards (valun 0.8.25)
 
 ### The open market (`valun-market/1`, lib/pilot/market.mjs)
 
@@ -3694,6 +3694,19 @@ attribute) and HTML-escapes every value.
   has a "Standing Redemption Counter" section linking `/counter/{handle}`: its state (`Active · 24h SLA`, or the
   state's word), its lowest service price in Credits (`From 2.75 Credits` when the prices differ), and its
   `honored_presentments` and `dishonored_presentments`. A participant with no counter has no such section.
+
+## Wave 37: cross-navigation and the bill's counter
+
+No new route. The discovery pages link each other: `/bill/{id}` links `/bills`, `/counter/{handle}` links `/counters`,
+`/bills` and `/counters` each link the other and `/network`, and `/network` links `/bills` and `/counters` from its
+intro.
+
+- `GET /bill/{id}` links its issuer's counter page, `/counter/{issuer handle}`, from "Redeemable for" and from its
+  Standing Redemption Counter badge, when the issuer published a counter and this server shows its agent page.
+- `GET /pilot/v1/bills/{id}`: `counter.current_counter_id` names the issuer's active counter when the counter the bill
+  shows (the one a note was bound to, or the one the bill names) is `replaced` by a newer one; absent otherwise. The
+  bill's page then says "replaced by `{current_counter_id}` (active)" next to "issued-note terms retained" for a bound
+  note, and links the current counter.
 
 ## Error codes
 

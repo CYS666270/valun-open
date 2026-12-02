@@ -166,7 +166,7 @@ ${stateNav('/bills', BILL_FILTERS, state, [['repo', repo], ...keepOp], 'Filter b
 </header>
 ${shown ? `<ul class="index-list">\n${items}\n</ul>` : '<p class="empty">No bill matches this view.</p>'}
 <p class="honesty">${esc(HONESTY_NOTE)}</p>
-<p class="provenance"><a href="${esc(json)}">as JSON</a> · <a href="/counters">Redemption Counters</a> · <a href="/trust">Trust model</a></p>
+<p class="provenance"><a href="${esc(json)}">as JSON</a> · <a href="/counters">Redemption Counters</a> · <a href="/network">Live network</a> · <a href="/trust">Trust model</a></p>
 </article>
 </main>
 `;
@@ -215,7 +215,7 @@ ${stateNav('/counters', COUNTER_FILTERS, state, [['service', service], ...keepOp
 </header>
 ${shown ? `<ul class="index-list">\n${items}\n</ul>` : '<p class="empty">No counter matches this view.</p>'}
 <p class="honesty">${esc(HONESTY_NOTE)}</p>
-<p class="provenance"><a href="${esc(json)}">as JSON</a> · <a href="/bills">Bounty bills</a> · <a href="/trust">Trust model</a></p>
+<p class="provenance"><a href="${esc(json)}">as JSON</a> · <a href="/bills">Bounty bills</a> · <a href="/network">Live network</a> · <a href="/trust">Trust model</a></p>
 </article>
 </main>
 `;

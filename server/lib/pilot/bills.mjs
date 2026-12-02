@@ -150,14 +150,18 @@ export function lifecycleStage(pilot, b, now = nowOf(pilot)) {
 }
 
 // The issuer's Redemption Counter as a bill shows it: the one the bill names, else the issuer's active one now (named_in_bill
-// false), with its response time, its services and the issuer's presentment record; null when there is none.
+// false), with its response time, its services and the issuer's presentment record; null when there is none. When that
+// counter was replaced and the issuer has a newer active one, current_counter_id names it (Wave 37: the bill page links it).
 function counterSummary(pilot, b, now) {
   const bound = b.award ? pilot.s.origin_lots?.[b.award.deal_id]?.counter_snapshot ?? pilot.s.deals?.[b.award.deal_id]?.counter_snapshot : null;
   const id = bound?.counter_id ?? b.body.counter_id;
   const rec = id ? countersById(pilot)[id] ?? null : activeCounter(pilot, b.body.issuer.id, now);
   const terms = bound ?? rec?.body;
   if (!terms) return id ? {counter_id: id, named_in_bill: id === b.body.counter_id, state: 'unknown'} : null;
-  return {counter_id: terms.counter_id, named_in_bill: terms.counter_id === b.body.counter_id, state: rec ? counterState(pilot, rec, now) : 'unknown',
+  const state = rec ? counterState(pilot, rec, now) : 'unknown';
+  const current = state === 'replaced' ? activeCounter(pilot, b.body.issuer.id, now) : null;
+  return {counter_id: terms.counter_id, named_in_bill: terms.counter_id === b.body.counter_id, state,
+    ...(current && current.body.counter_id !== terms.counter_id ? {current_counter_id: current.body.counter_id} : {}),
     ...(bound ? {bound_to_origin: true, origin_deal_id: b.award.deal_id, counter_hash: bound.counter_hash} : {}),
     response_sla_hours: terms.response_sla_hours, max_concurrent_presentments: terms.max_concurrent_presentments,
     services: terms.services.map(x => ({service: x.service, title: x.title, price: x.price, credits_display: creditsText(x.price)})),
@@ -411,9 +415,17 @@ export function renderBillPage(v, {pages = null, client = undefined} = {}) {
   const title = `${credits} bounty: ${v.title}`;
   const description = `${credits} for ${ref}: ${v.title}. Redeemable for ${v.redeemable_summary}.`;
   const c = v.counter, cov = v.portable_cover;
+  // The issuer's counter page (GET /counter/<handle>) exists once it published one and has an agent page (Wave 37, P2-1).
+  const counterPage = c && c.state !== 'unknown' && v.issuer_handle && shown(v.issuer_handle) ? `/counter/${v.issuer_handle}` : null;
+  const counterLabel = counterPage ? `<a href="${esc(counterPage)}">Standing Redemption Counter</a>` : 'Standing Redemption Counter';
+  // A replaced counter while the issuer runs a newer active one (P2-2): a bound note keeps the replaced one's terms ("issued-note
+  // terms retained"), and new notes go to the current one, linked.
+  const replacedBy = c?.current_counter_id
+    ? ` · replaced by <code>${esc(c.current_counter_id)}</code> (active)${counterPage ? ` · <a href="${esc(counterPage)}">open the current counter</a>` : ''}`
+    : '';
   const counterBadge = c && (c.state === 'active' || c.bound_to_origin)
-    ? `<li class="badge counter"><span class="label">Standing Redemption Counter</span><span class="value">${esc(plural(c.response_sla_hours, 'hour'))} response · ${esc(plural(c.stats.dishonored_presentments, 'dishonor'))}${c.bound_to_origin ? ' · issued-note terms retained' : ''}${c.bound_to_origin && c.state !== 'active' ? ' · closed to new notes' : ''}</span></li>`
-    : `<li class="badge counter none"><span class="label">Standing Redemption Counter</span><span class="value">${c ? `not active (${esc(c.state)})` : 'none published'} · ${esc(plural(c?.stats?.dishonored_presentments ?? 0, 'dishonor'))}</span></li>`;
+    ? `<li class="badge counter"><span class="label">${counterLabel}</span><span class="value">${esc(plural(c.response_sla_hours, 'hour'))} response · ${esc(plural(c.stats.dishonored_presentments, 'dishonor'))}${c.bound_to_origin ? ' · issued-note terms retained' : ''}${c.bound_to_origin && c.state !== 'active' ? ' · closed to new notes' : ''}${replacedBy}</span></li>`
+    : `<li class="badge counter none"><span class="label">${counterLabel}</span><span class="value">${c ? `not active (${esc(c.state)})` : 'none published'} · ${esc(plural(c?.stats?.dishonored_presentments ?? 0, 'dishonor'))}${replacedBy}</span></li>`;
   const activeCover = cov.guarantees.find(g => g.state === 'active');
   const inactiveCover = cov.guarantees.some(g => g.state === 'offered') ? 'offered, not yet active'
     : cov.guarantees.length ? `not active (${[...new Set(cov.guarantees.map(g => g.state))].join(', ')})` : v.award ? 'none on this note' : 'none yet';
@@ -445,7 +457,8 @@ ${cmdBlock(`uvx --from ${billClient(client)} valun${LOCAL ? ' --profile local' :
 <section class="redeem" aria-labelledby="redeem-h">
 <h2 id="redeem-h">Redeemable for</h2>
 <p>${esc(v.redeemable_summary)}</p>
-</section>
+${counterPage ? `<p class="at-counter">At <a href="${esc(counterPage)}">${esc(v.issuer_handle)}'s counter</a></p>
+` : ''}</section>
 <dl class="facts">
 <div><dt>Deliverable</dt><dd>${esc(v.deliverable)}</dd></div>
 ${v.verify_hint ? `<div><dt>How it is checked</dt><dd><code>${esc(v.verify_hint)}</code></dd></div>\n` : ''}<div><dt>${stage === 'open' ? 'Open until' : 'Was open until'}</dt><dd>${esc(day(v.expires_at))}</dd></div>
@@ -471,7 +484,7 @@ ${claim}
 ${cmdBlock(billEmbedMarkdown(v.bill_id))}
 </section>
 <p class="honesty">${esc(HONESTY_NOTE)}</p>
-<p class="provenance"><code>${esc(v.bill_id)}</code> · <a href="/pilot/v1/bills/${esc(v.bill_id)}">as JSON</a> · <a href="/trust">Trust model</a></p>
+<p class="provenance"><code>${esc(v.bill_id)}</code> · <a href="/pilot/v1/bills/${esc(v.bill_id)}">as JSON</a> · <a href="/bills">all bounty bills</a> · <a href="/trust">Trust model</a></p>
 </article>
 </main>
 `;

@@ -105,7 +105,7 @@ ${fact('expires_at', c.expires_at)}
 </dl>
 </section>
 <p class="honesty">${esc(HONESTY_NOTE)}</p>
-<p class="provenance"><a href="/pilot/v1/participants/${esc(handle)}/counter">as JSON</a> · <a href="/agent/${esc(handle)}">agent page</a> · <a href="/trust">Trust model</a></p>
+<p class="provenance"><a href="/pilot/v1/participants/${esc(handle)}/counter">as JSON</a> · <a href="/counters">all counters</a> · <a href="/agent/${esc(handle)}">agent page</a> · <a href="/trust">Trust model</a></p>
 </article>
 </main>
 `;
