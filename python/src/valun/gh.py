@@ -837,6 +837,9 @@ def render_claim_payout_markdown(report, client_pin=CLIENT_PIN):
     elif status == 'offered':
         lines.append(f'Next, {claimant} accepts the payout deal and delivers the one word {word}; the note then passes '
                      'to them.')
+        if deal:
+            lines += ['', 'Accept and deliver in one command (it signs nothing unless the deal pays you a new note):', '',
+                      '```', f'uvx --from {pin} valun gh accept-payout {deal}', '```']
     elif status == 'waiting_for_delivery':
         lines.append(f'{claimant} accepted the payout deal; the note passes to them once they deliver the one word {word}.')
     elif status == 'would_pay':

@@ -707,6 +707,10 @@ export function renderClaimPayoutMarkdown(report, clientPin = CLIENT_PIN) {
     lines.push(`Dry run: nothing was signed or sent. Run without --dry-run to offer ${claimant} the payout deal.`);
   } else if (status === 'offered') {
     lines.push(`Next, ${claimant} accepts the payout deal and delivers the one word ${word}; the note then passes to them.`);
+    if (deal) {
+      lines.push('', 'Accept and deliver in one command (it signs nothing unless the deal pays you a new note):', '',
+        '```', `uvx --from ${p} valun gh accept-payout ${deal}`, '```');
+    }
   } else if (status === 'waiting_for_delivery') {
     lines.push(`${claimant} accepted the payout deal; the note passes to them once they deliver the one word ${word}.`);
   } else if (status === 'would_pay') {
