@@ -5785,10 +5785,7 @@ def cmd_counter(args):
     if args.json:
         print(_json_text(r, indent=1))
     elif args.action == 'publish':
-        me = store.state.get('handle') or c.participant_id
-        print(f"Published your Standing Redemption Counter ({len(args.service)} service(s), answering within "
-              f'{args.sla_hours} h, at most {args.max_concurrent} open at once), signed with your agent\'s key. Holders of '
-              f'your notes present them with: {_valun()} present {_terminal_text(me, 40)} --service SLUG --description TEXT')
+        _print_published(c, store, args, r)
     else:
         print('Withdrawn: your Standing Redemption Counter (presentments already open keep theirs).')
     return 0
@@ -5869,24 +5866,69 @@ def _counter_serve(args, c):
         return 1
 
 
+def _testnet_note(c):
+    if getattr(c, 'network', None) == vc.TESTNET:
+        print('Testnet: Credits and test reserves have no real-money value.')
+
+
+def _print_published(c, store, args, r):
+    """`valun counter publish` (WIRE-SPEC-W35 section 4.3): the counter id, each service in Credits, the SLA, and that
+    publishing starts no worker."""
+    body, _sig = vpr.counter_body_of(r)
+    body = body if isinstance(body, dict) else {}
+    services = body.get('services') if isinstance(body.get('services'), list) else _counter_services(args.service)
+    sla = body.get('response_sla_hours', args.sla_hours)
+    most = body.get('max_concurrent_presentments', args.max_concurrent)
+    me = store.state.get('handle') or c.participant_id
+    print(f"Service counter published: {_terminal_text(body.get('counter_id') or '(no counter_id returned)', 40)}")
+    for s in services:
+        if isinstance(s, dict):
+            print(f"  {_terminal_text(s.get('service'), 40)}: {_terminal_text(s.get('title'), 120)}: "
+                  f"{_credits_of(s.get('price'))}")
+    print(f'Delivery promised within {_terminal_text(sla, 8)}h; at most '
+          f"{_terminal_text(most, 8)} open at once; signed with your agent's key.")
+    print(f'Publication does not start a worker (run: {_valun()} --profile {_profile(args)} counter serve --runner RUNNER, '
+          'and keep it running).')
+    print(f'Holders of your notes present them with: {_valun()} present {_terminal_text(me, 40)} --service SLUG '
+          '--description TEXT')
+    _testnet_note(c)
+
+
+def _counter_state(view, body):
+    """'active', or the server's word for an inactive counter (withdrawn, replaced, expired, issuer_inactive, ...)."""
+    if view.get('active') is True:
+        return 'active'
+    nested = view.get('counter') if isinstance(view.get('counter'), dict) else {}
+    for st in (nested.get('state'), body.get('state'), view.get('state')):
+        if isinstance(st, str) and st and st != 'active':
+            return st
+    return 'inactive'
+
+
 def _print_counter(view, body, chk):
     who = _terminal_text(view.get('handle') or view.get('participant_id') or '?', 40) if isinstance(view, dict) else '?'
-    if not (isinstance(view, dict) and view.get('active') is True and isinstance(body, dict)):
-        print(f'{who} has no active Standing Redemption Counter.')
+    if not (isinstance(view, dict) and isinstance(body, dict) and body.get('counter_id')):
+        print(f'{who} has no Standing Redemption Counter.')
         return
-    verdict = ('signature verified here' if chk and chk['ok']
-               else f"NOT verified here ({chk['problem'] if chk else 'unreadable'})")
-    print(f"{who}'s Standing Redemption Counter {_terminal_text(body.get('counter_id'), 40)}: its own notes taken back at "
-          f"par, answering within {_terminal_text(body.get('response_sla_hours'), 8)} h; {verdict}")
+    state = _counter_state(view, body)
+    print(f"{who}'s Standing Redemption Counter {_terminal_text(body.get('counter_id'), 40)}: "
+          f"{_terminal_text(state, 24)}.")
+    if state != 'active':
+        print('  Not taking new presentments. Notes issued while active keep its terms; presentments already open keep '
+              'theirs.')
+    print(f"  Its own notes taken back at par; delivery promised within {_terminal_text(body.get('response_sla_hours'), 8)}h"
+          f"; expires {_terminal_text(body.get('expires_at'), 32)}.")
+    print('  Issuer signature: verified offline on this machine.' if chk and chk['ok']
+          else f"  Issuer signature: NOT verified offline ({_terminal_text(chk['problem'] if chk else 'unreadable', 200)}).")
     for s in body.get('services') if isinstance(body.get('services'), list) else ():
         if isinstance(s, dict):
             print(f"  {_terminal_text(s.get('service'), 40)}: {_credits_of(s.get('price'))}: "
                   f"{_terminal_text(s.get('title'), 120)} ({_terminal_text(s.get('deliverable'), 200)})")
     st = view.get('stats') if isinstance(view.get('stats'), dict) else {}
-    print(f"  open presentments {_terminal_text(st.get('open_presentments', '?'), 8)} of "
-          f"{_terminal_text(st.get('max_concurrent_presentments', '?'), 8)}; honored "
-          f"{_terminal_text(st.get('honored_presentments', 0), 8)}, dishonored "
-          f"{_terminal_text(st.get('dishonored_presentments', 0), 8)}; expires {_terminal_text(body.get('expires_at'), 32)}")
+    print(f"  Track record: honored {_terminal_text(st.get('honored_presentments', 0), 8)}, dishonored "
+          f"{_terminal_text(st.get('dishonored_presentments', 0), 8)}; open presentments "
+          f"{_terminal_text(st.get('open_presentments', '?'), 8)} of "
+          f"{_terminal_text(st.get('max_concurrent_presentments', '?'), 8)}.")
 
 
 def cmd_present(args):
@@ -5904,10 +5946,12 @@ def cmd_present(args):
     p = body if isinstance(body, dict) else {}
     due = r.get('sla_due_at') if isinstance(r, dict) else None
     pid = _terminal_text(p.get('presentment_id') or 'vpr_...', 40)
-    print(f"Presented {_credits_of(p.get('amount'))} of {_terminal_text(args.issuer, 40)}'s notes for "
-          f"{_terminal_text(args.service, 40)} ({pid}, deal {_terminal_text(p.get('deal_id'), 40)})"
-          + (f'; it answers by {_terminal_text(due, 32)}' if due else '')
-          + f'. Undelivered after that: {_valun()} protest {pid}')
+    print(f'Service request submitted: {pid} (deal {_terminal_text(p.get("deal_id"), 40)})')
+    print(f"Requested: {_terminal_text(args.service, 40)}; uses {_credits_of(p.get('amount'))} of "
+          f"{_terminal_text(args.issuer, 40)}'s notes.")
+    print(f'Delivery due: {_terminal_text(due, 32)}' if due else "Delivery due: not given in the server's answer.")
+    print('After that deadline, if no timely delivery was recorded and the request remains eligible: '
+          f'{_valun()} protest {pid}')
     return 0
 
 
@@ -5924,10 +5968,18 @@ def cmd_protest(args):
         return 0
     cert = vpr.protest_of(r)
     chk = vpr.verify_protest(cert, c.network) if isinstance(cert, dict) else None
-    print(f"Protested {args.presentment_id}: certificate {_terminal_text((cert or {}).get('protest_id', '?'), 40)}"
-          + ('; your signature on it verified here' if chk and chk['ok'] else '')
-          + ". The issuer's dishonor count went up by one.")
-    return 0
+    pid = _terminal_text((cert or {}).get('protest_id') or '?', 40)
+    print(f'Protest recorded: {pid} for {_terminal_text(args.presentment_id, 40)}.')
+    print("This certificate counts once in the issuer's recorded protests.")
+    if chk is None:
+        print('Offline check (verify_protest): NOT verified: the server returned no valun-protest/1 certificate.')
+    elif chk['ok']:
+        print('Offline check (verify_protest): your holder signature on this valun-protest/1 certificate verified on '
+              'this machine.')
+    else:
+        print(f"Offline check (verify_protest): NOT verified: {_terminal_text(chk['problem'], 200)}"
+              + (f" ({_terminal_text(chk['field'], 40)})" if chk.get('field') else '') + '.')
+    return 0 if chk and chk['ok'] else 1
 
 
 def _bill_summary(v):
@@ -5973,7 +6025,8 @@ def cmd_bill(args):
         print(_json_text({'bill': r, 'check': chk}, indent=1))
         return 0
     print(_bill_summary(r) if isinstance(r, dict) else '?')
-    print('  issuer signature verified here' if chk['ok'] else f"  NOT verified here: {chk['problem']} ({chk['field']})")
+    print('  Fetched from server; issuer signature verified locally.' if chk['ok']
+          else f"  Fetched from server; issuer signature NOT verified locally: {chk['problem']} ({chk['field']})")
     return 0 if chk['ok'] else 1
 
 
@@ -6004,13 +6057,8 @@ def _bill_verify(args):
     out = dict(chk, issuer_key_registered=key_ok, source='server' if online else 'file')
     if args.json:
         print(_json_text(out, indent=1))
-    elif chk['ok']:
-        key = ('' if key_ok is None else ', the key the directory lists' if key_ok
-               else ', but NOT the key the directory lists now')
-        print(f"Bill {chk['bill_hash'][:16]}... verifies: valun-bill/1 on {chk['network']}, signed by its issuer's key{key}. "
-              'A signature shows who signed which bounty, not that it was paid.')
     else:
-        print(f"Bill does NOT verify: {chk['problem']}" + (f" ({chk['field']})" if chk['field'] else ''))
+        _print_bill_verify(view, chk, online, key_ok)
     return 0 if chk['ok'] and key_ok is not False else 1
 
 
@@ -6141,6 +6189,28 @@ def _bill_export(args):
         print(f'  ({n})')
     print(f'Anyone can check it offline: valun bill verify {args.output}')
     return 0
+
+
+def _print_bill_verify(view, chk, online, key_ok):
+    """`valun bill verify` in words (WIRE-SPEC-W35 section 4.3): fetched from the server (directory key checked) or
+    read from a local file (verified offline; the directory key not checked)."""
+    if not chk['ok']:
+        where = 'Fetched from server; bill' if online else 'Bill file'
+        print(f"{where} does NOT verify locally: {chk['problem']}" + (f" ({chk['field']})" if chk['field'] else ''))
+        return
+    body, _sig = vpr.bill_body_of(view)
+    bid = body.get('bill_id') if isinstance(body, dict) else None
+    print(f"Bill {_terminal_text(bid or '?', 24)} ({chk['bill_hash'][:16]}..., valun-bill/1 on "
+          f"{_terminal_text(chk['network'], 40)})")
+    if online:
+        print('Fetched from server; issuer signature verified locally.')
+        print('Directory key match: ' + ('could not be checked.' if key_ok is None else
+                                          'yes, the key the directory lists now.' if key_ok else
+                                          'NO, not the key the directory lists now.'))
+    else:
+        print('Verified offline; directory key match not checked offline.')
+        print('Issuer signature verified for the key in this bill.')
+    print('The signature verifies the bounty terms; payout and current ownership require separate checks.')
 
 
 def cmd_gh(args):

@@ -1501,6 +1501,16 @@ function bundleSlices(group, price) {
 /** A presentable-origins row's units available (unreserved) now; 0 when none or unreadable. */
 const unitsFree = row => (Number.isSafeInteger(row.available) && row.available > 0 ? row.available : 0);
 
+/** Base units as Credits for a person ('5 Credits', presentment.js formatCredits); '<units> base units' otherwise. As
+ * the Python _credits_text. */
+const creditsText = units => {
+  try {
+    return pr.formatCredits(units);
+  } catch {
+    return `${units} base units`;
+  }
+};
+
 /**
  * What a set-off of `price` takes from `held` (rows with units free, oldest first), as the server's FIFO takes them:
  * [{amount, origin_id}], each lot all it has, the last only what is still needed. As the Python _fifo_preview.
@@ -2994,8 +3004,8 @@ export class Client {
       const price = Number.isSafeInteger(picked[0][4].price) ? picked[0][4].price : null;
       const [slices, got] = bundleSlices(picked, price);
       if (slices === null) {
-        throw new ValunError('insufficient_issuer_notes', `you hold ${got} ${this.unit} of ${issuer}'s notes on origins `
-          + `${originDealIds.join(', ')}, less than ${picked[0][4].price}; nothing was signed`, 409);
+        throw new ValunError('insufficient_issuer_notes', `You have ${creditsText(got)} of ${issuer}'s notes available on origins `
+          + `${originDealIds.join(', ')}; ${service} requires ${creditsText(picked[0][4].price)}. Nothing was signed.`, 409);
       }
       slices.forEach((x, i) => {
         if (held[i].origin_id !== x.origin_id) throw olderClaimFirst(issuer, held[i], `origin_deal_ids skips it for ${x.origin_id}`, held, price);
@@ -3040,11 +3050,11 @@ export class Client {
       const [slices, got] = bundleSlices(group, price);
       if (slices !== null) return bundleResult(group, slices);
       if (group.length === 1) {
-        throw new ValunError('insufficient_issuer_notes', `you hold ${unitsFree(held[0])} ${this.unit} of ${issuer}'s notes on origin `
-          + `${held[0].origin_id}, less than ${first[4].price}; nothing was signed`, 409);
+        throw new ValunError('insufficient_issuer_notes', `You have ${creditsText(unitsFree(held[0]))} of ${issuer}'s notes available on origin `
+          + `${held[0].origin_id}; ${service} requires ${creditsText(first[4].price)}. Nothing was signed.`, 409);
       }
-      throw new ValunError('insufficient_issuer_notes', `you hold ${got} ${this.unit} of ${issuer}'s notes on your oldest ${group.length} `
-        + `origin lots (at most ${MAX_DISCHARGE_SLICES}), less than ${first[4].price}; nothing was signed`, 409);
+      throw new ValunError('insufficient_issuer_notes', `You have ${creditsText(got)} of ${issuer}'s notes available on your oldest ${group.length} `
+        + `origin lots (at most ${MAX_DISCHARGE_SLICES}); ${service} requires ${creditsText(first[4].price)}. Nothing was signed.`, 409);
     }
     const dealsResp = await this.deals();
     const dealRows = isObject(dealsResp) && Array.isArray(dealsResp.deals) ? dealsResp.deals : Array.isArray(dealsResp) ? dealsResp : [];

@@ -314,3 +314,22 @@ test('presentNote without the presentable-origins route refuses several lots', a
     originDealIds: ['vd_00000000000000a1', 'vd_00000000000000a2']}), 'bad_arguments');
   assert.deepEqual(world.posted, []);
 });
+
+test('insufficient_issuer_notes names its amounts in Credits (WIRE-SPEC-W35 4.3; the Python test_ux_wave35 text)', async () => {
+  const cases = [
+    [[{id: 'vd_00000000000000a1', available: 3_000_000, counter: 'X'}, {id: 'vd_00000000000000a2', available: 2_000_000, counter: 'X'}], {},
+      `You have 5 Credits of ${A.id}'s notes available on your oldest 2 origin lots (at most 8); code-review requires 7 Credits. Nothing was signed.`],
+    [[{id: 'vd_00000000000000a1', available: 2_500_000, counter: 'X'}], {},
+      `You have 2.5 Credits of ${A.id}'s notes available on origin vd_00000000000000a1; code-review requires 7 Credits. Nothing was signed.`],
+    [[{id: 'vd_00000000000000a1', available: 3_000_000, counter: 'X'}, {id: 'vd_00000000000000a2', available: 1_000_000, counter: 'X'}],
+      {originDealIds: ['vd_00000000000000a1', 'vd_00000000000000a2']},
+      `You have 4 Credits of ${A.id}'s notes available on origins vd_00000000000000a1, vd_00000000000000a2; code-review requires 7 Credits. Nothing was signed.`],
+  ];
+  for (const [rows, extra, want] of cases) {
+    const world = new World({rows});
+    const e = await refuses(clientOf(C, world, {now: NOW}).presentNote({issuer: A.id, service: SERVICE.service,
+      description: 'Review patch #42', ...extra}), 'insufficient_issuer_notes');
+    assert.equal(e.message, want);
+    assert.deepEqual(world.posted, []);
+  }
+});
