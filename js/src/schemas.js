@@ -544,7 +544,7 @@ export const BILL_LIST = deepFreeze({
     repo: {type: 'string', description: 'Only bills of this GitHub owner/repo'},
     state: {type: 'string', description: 'Only this state: open, awarded, withdrawn or expired'},
     include_operator: {type: 'boolean', description: "true: also the operator's and the team's bills"},
-    issue: {type: 'integer', minimum: 1, maximum: 10000000, description: 'Only bills of this issue or pull request number'}},
+    issue: {type: 'integer', minimum: 1, maximum: 10000000, description: 'Only bills of this issue or pull request number (with repo)'}},
   required: []},
 });
 export const BILL_SHOW = deepFreeze({
@@ -668,7 +668,7 @@ const PRESENTMENT_COMPACT_DESCRIPTIONS = {
   valun_bill_list: 'Bounty bills, each verified here.',
   valun_bill_show: 'One bounty bill (vb_), verified here.',
   valun_verify_bundle: 'Check a bill bundle, counter bundle or note receipt offline (no server, no join).',
-  valun_gh_claim_status: 'Where a bounty claim on a GitHub issue or PR stands: bill, claim, payout deal, counter.',
+  valun_gh_claim_status: 'Where a GitHub bounty claim stands (bill, claim, payout, counter) and the next command.',
   valun_counter_publish: 'Sign and publish your Standing Redemption Counter (prices in base units); console approvals refuse it.',
   valun_counter_withdraw: 'Withdraw your Standing Redemption Counter; console approvals refuse it.',
   valun_present_note: "Present an issuer's notes you hold at its counter for a service; console approvals refuse it.",

@@ -293,7 +293,7 @@ test('billsList without issue sends no issue parameter and leaves the answer as 
 
 test('valun_bill_list: the schema has issue 1..10000000 and the tool passes it through', async () => {
   const prop = schemas.BILL_LIST.parameters.properties.issue;
-  assert.deepEqual(prop, {type: 'integer', minimum: 1, maximum: 10000000, description: 'Only bills of this issue or pull request number'});
+  assert.deepEqual(prop, {type: 'integer', minimum: 1, maximum: 10000000, description: 'Only bills of this issue or pull request number (with repo)'});
   assert.deepEqual(Object.keys(schemas.BILL_LIST.parameters.properties), ['repo', 'state', 'include_operator', 'issue']);
   const fake = new FakeValun({bills: [billView({n: 1}), billView({issue: 7, n: 2})]});
   const agent = new ValunAgent(clientOf(fake));
@@ -608,7 +608,7 @@ test('valun_gh_claim_status: schema as agreed with Python, read only, listed rig
   const py = JSON.parse(fs.readFileSync(new URL('./fixtures/schemas-python.json', import.meta.url), 'utf8')).presentment_tools;
   assert.deepStrictEqual(py.find(t => t.name === 'valun_gh_claim_status'), clone(s));
   const compact = schemas.presentmentToolSchemas(true).find(t => t.name === 'valun_gh_claim_status');
-  assert.equal(compact.description, 'Where a bounty claim on a GitHub issue or PR stands: bill, claim, payout deal, counter.');
+  assert.equal(compact.description, 'Where a GitHub bounty claim stands (bill, claim, payout, counter) and the next command.');
 });
 
 test('valun_gh_claim_status runs in every mode without asking, adds what_this_means, and posts nothing', async () => {
