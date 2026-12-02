@@ -1,0 +1,159 @@
+{
+ "kind": "card",
+ "name": "a bad denomination and another expected tracker: tracker_mismatch in both",
+ "credit": "Wave 33 verifier sweep",
+ "args": {
+  "card": {
+   "card": 1,
+   "network": "valun-testnet-1",
+   "unit": "nanoERG",
+   "agent": {
+    "id": "vp_444444444444",
+    "pubkey": "026351ab3c8b78aa1a5da543d8c65fbce4514be464e27f2f9bdab283cc4052495a"
+   },
+   "mandate": {
+    "version": 4,
+    "objective": "edge key binding probe"
+   },
+   "signed_mandate": {
+    "mandate_id": "vm_47adefef287c7b54a91f0f50539335f6c54a78ebf542c12b6d9fe1ba0a56d098",
+    "body": {
+     "protocol": "valun-mandate/1",
+     "network": "valun-testnet-1",
+     "tracker_nft_id": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+     "unit": "nanoERG",
+     "owner": {
+      "participant_id": "vp_333333333333",
+      "pubkey": "0337e92b8f62e0a5939ac26bde87dbd9584d275ecd5d83a9414503b1ca583be3e2"
+     },
+     "agent": {
+      "participant_id": "vp_444444444444",
+      "pubkey": "026351ab3c8b78aa1a5da543d8c65fbce4514be464e27f2f9bdab283cc4052495a"
+     },
+     "caps": {
+      "per_deal": 1000000,
+      "outstanding": 2000000,
+      "per_period": 4000000,
+      "period_seconds": 2592000,
+      "lifetime": null
+     },
+     "scope": {
+      "categories": [
+       "research",
+       "summaries"
+      ],
+      "counterparties": "any",
+      "only_own_proposals": true,
+      "max_offer_ttl_seconds": 7200
+     },
+     "backing": {
+      "owner_cover": {
+       "cap_total": 2000000,
+       "call_after_hours": 24,
+       "honor_within_hours": 72,
+       "expires_at": "2027-01-30T00:00:00.000Z"
+      }
+     },
+     "valid_from": "2026-11-30T00:00:00.000Z",
+     "expires_at": "2026-12-30T00:00:00.000Z",
+     "nonce": "20a50bad3d97551ac12a7e1f5af2afc8"
+    },
+    "signatures": {
+     "grant": "02e63881547af59c73073efd7837e73de9e3586fcc7b947051115bd1da1f4d65853962a7aac4e1aa7180ca36f67c94e5cd52ae15fe9d939092fb5d9ddfbc7cbf6f",
+     "ack": "034a26ffbdc96d2fa8e27b7e25ad83bb557b6172f99a2327770ff7292d909669e541ba9e8874dbd4d7f6891f773df2e2cc455e6a89072ba906feeb8f0992009800",
+     "record": {
+      "recorded_at": "2026-11-30T01:00:00.000Z",
+      "server_pubkey": "02dc04a09ddf36e1b413ed29830b72aa2d9ca93f070ca54cf7c2d0827e30611d6c",
+      "signature": "03ec163389ce44bff521432e653ba033c8e320e64df8881fc85ecca46eb741edec09604ceef88b2933036fce3014db9e694a23ddf7430f4d57498a88cf205a8a6c"
+     }
+    },
+    "revocation": null
+   },
+   "anchor_proof": {
+    "protocol": "valun-card-proof/1",
+    "construction": "basis-avl/1",
+    "proof_protocol": "valun-avl-proof/1",
+    "tracker_nft_id": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "denomination": "bad",
+    "tree_digest": "f4d1063a103fbf7133fadaa3df137936c4dab2e81e01a8d78067d20f19331dee02",
+    "r5_hex": "64f4d1063a103fbf7133fadaa3df137936c4dab2e81e01a8d78067d20f19331dee02032000",
+    "agent_pubkeys": [
+     "026351ab3c8b78aa1a5da543d8c65fbce4514be464e27f2f9bdab283cc4052495a"
+    ],
+    "edges": [
+     {
+      "direction": "owes",
+      "issuer_pubkey": "026351ab3c8b78aa1a5da543d8c65fbce4514be464e27f2f9bdab283cc4052495a",
+      "recipient_pubkey": "02cbaf511bdc440c9b728ac664cd4115d7631ea8c3cf35cccd9134e2e266997484",
+      "debt_key": "9b1fcb6d0233dfcca735c46327ff17fe188b4c454082f8c4c6c92569c65ef706",
+      "recorded_total": "12",
+      "avl_proof": {
+       "protocol": "valun-avl-proof/1",
+       "query_key": "9b1fcb6d0233dfcca735c46327ff17fe188b4c454082f8c4c6c92569c65ef706",
+       "found": true,
+       "total": "12",
+       "leaf": {
+        "key": "9b1fcb6d0233dfcca735c46327ff17fe188b4c454082f8c4c6c92569c65ef706",
+        "value": "000000000000000c",
+        "next": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+       },
+       "steps": [
+        {
+         "dir": "R",
+         "balance": 0,
+         "sibling": "b6cd1ee2e3f707cf52a17bd8945c4360e2c5bcb78f7080ca80d07d73955b7926"
+        },
+        {
+         "dir": "R",
+         "balance": 1,
+         "sibling": "2e28f091fe62bb8c928a44e57d6d976fbcd1ff3c9afae61c8aada9caa69fdd3d"
+        }
+       ]
+      }
+     },
+     {
+      "direction": "holds",
+      "issuer_pubkey": "025d328383f9008eee570dff8ab4c6cb41175ca02ca88ae570c99ee0386f9c93ce",
+      "recipient_pubkey": "026351ab3c8b78aa1a5da543d8c65fbce4514be464e27f2f9bdab283cc4052495a",
+      "debt_key": "09cf3e4b575d270c0cc8f82a4313dcaafcc2488e618e4e31fc8a8ae6beff9f11",
+      "recorded_total": "5",
+      "avl_proof": {
+       "protocol": "valun-avl-proof/1",
+       "query_key": "09cf3e4b575d270c0cc8f82a4313dcaafcc2488e618e4e31fc8a8ae6beff9f11",
+       "found": true,
+       "total": "5",
+       "leaf": {
+        "key": "09cf3e4b575d270c0cc8f82a4313dcaafcc2488e618e4e31fc8a8ae6beff9f11",
+        "value": "0000000000000005",
+        "next": "9b1fcb6d0233dfcca735c46327ff17fe188b4c454082f8c4c6c92569c65ef706"
+       },
+       "steps": [
+        {
+         "dir": "L",
+         "balance": 0,
+         "sibling": "3c01776e5db43dceb2c605bf8fa42f9ff6368db3b3a486c00f0b69b350abec55"
+        },
+        {
+         "dir": "R",
+         "balance": 1,
+         "sibling": "2e28f091fe62bb8c928a44e57d6d976fbcd1ff3c9afae61c8aada9caa69fdd3d"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "card_hash": "a393361ea046a35cf5f8f7bae3ba08e7df7273d8f0090764e1220a24ed79ae3a"
+  },
+  "options": {
+   "mandate_record_pubkey": "02dc04a09ddf36e1b413ed29830b72aa2d9ca93f070ca54cf7c2d0827e30611d6c",
+   "now": "2026-12-01T00:00:00.000Z",
+   "expectedTrackerNft": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  }
+ },
+ "expect": {
+  "valid": false,
+  "code": "tracker_mismatch"
+ },
+ "generated_by": "spec/vectors/generate_wave33.py"
+}

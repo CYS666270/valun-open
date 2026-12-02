@@ -1,0 +1,50 @@
+{
+ "kind": "card",
+ "name": "agent_attestation.signed_at counted in code points (21 astral characters: kept)",
+ "credit": "Wave 33 verifier sweep",
+ "args": {
+  "card": {
+   "card": 1,
+   "network": "valun-testnet-1",
+   "unit": "nanoERG",
+   "agent": {
+    "id": "vp_a1a1a1a1a1a1",
+    "handle": "alice"
+   },
+   "mandate": {
+    "version": 3,
+    "per_deal": 3000000,
+    "objective": "Sell blind audits."
+   },
+   "anchor_proof": {
+    "protocol": "valun-card-proof/1",
+    "construction": "basis-avl/1",
+    "proof_protocol": "valun-avl-proof/1",
+    "tracker_nft_id": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+    "denomination": "erg",
+    "tree_digest": "4ec61f485b98eb87153f7c57db4f5ecd75556fddbc403b41acf8441fde8e160900",
+    "r5_hex": "644ec61f485b98eb87153f7c57db4f5ecd75556fddbc403b41acf8441fde8e160900032000",
+    "agent_pubkeys": [
+     "02061356f6fbe58997c41706dbf2f13c4a827a614a220a3a0b3d4be69ba9582992"
+    ],
+    "edges": []
+   },
+   "card_hash": "febcc5cadd12abcba62576d651e5eedac5c588dd8e0a268a8c93bc73a266dba7",
+   "agent_attestation": {
+    "pubkey": "02061356f6fbe58997c41706dbf2f13c4a827a614a220a3a0b3d4be69ba9582992",
+    "card_hash": "febcc5cadd12abcba62576d651e5eedac5c588dd8e0a268a8c93bc73a266dba7",
+    "tracker_box_id": null,
+    "tracker_digest": null,
+    "signed_at": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+    "signature": "03d4e5f8e898dcbc2e3b41b8ca6af05d0dc5b011101a03feff3d2a379da86f8dc20770946a422fb54ec14736e349be04031e50082f32fe007676515cf44e280ea7"
+   }
+  },
+  "options": {}
+ },
+ "expect": {
+  "valid": true,
+  "code": null,
+  "signed_at": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
+ },
+ "generated_by": "spec/vectors/generate_wave33.py"
+}

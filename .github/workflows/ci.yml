@@ -5,7 +5,8 @@ name: ci
 #   conformance  the protocol vectors (generated from the server's own code, release v16) against the package and the
 #                Hermes plugin 0.8.20, both also held to the circulation and consent tiers (--require circulation/1),
 #                and against the plugin 0.3.0 the Hermes catalog pins until its entry moves to 0.4.0
-#   fixtures     CPython 3.14 regenerates the JS client's Python fixtures; they must equal the committed ones
+#   fixtures     CPython 3.14 regenerates the JS client's Python fixtures and the Wave 32 and 33 vectors; they must equal
+#                the committed ones, and both clients must give the same verdict on every parity case (check_parity.py)
 #   js           the zero-dependency JavaScript/TypeScript client: every vector, transcript replay, type check; Node 18 to
 #                26 (26 on Linux and Windows)
 #   ergo         settlement on Ergo testnet, with the optional ergo-lib installed (JS and Python signing tests)
@@ -109,6 +110,13 @@ jobs:
           git diff --exit-code -I '"python": "3\.14\.[0-9]*",$' -- js/test/fixtures
       - name: The Wave 32 vectors (spec/vectors/wave32.json) are what the Python reference writes
         run: python spec/vectors/generate_wave32.py --check
+      - name: The Wave 33 vectors (spec/vectors/wave33.json and parity-findings/) are what the Python reference writes
+        run: python spec/vectors/generate_wave33.py --check
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: The Python and JavaScript clients give the same verdict on every Wave 33 and parity-findings case
+        run: python spec/vectors/check_parity.py
 
   js:
     # Node 26, the current LTS (its undici 8 keeps the global dispatcher elsewhere than Node 18 to 25: the RC's review,

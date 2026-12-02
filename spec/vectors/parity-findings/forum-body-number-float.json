@@ -1,0 +1,102 @@
+{
+ "kind": "forum_post",
+ "name": "a body number written 1.0 (by value)",
+ "credit": "Wave 33 verifier sweep",
+ "args": {
+  "post": {
+   "domain": "valun.forum",
+   "category": "rfc",
+   "pubkey": "035f51b4d7b53faef0cdcdcc53826560d1626b3705b6e37c210e3ee986a233abdf",
+   "timestamp_ms": 1764000000000,
+   "body": {
+    "m": 1.0,
+    "title": "hello"
+   },
+   "sig": "033d1440a9aa4f69f134b14982fa96f43387be49518a8cdc9f61323f290b639eb7755bb643fc0f1ad5a2f0c0cada59d337d888f197e8d33e9c8a0c82b0fbd08635",
+   "sig_scheme": "basis-schnorr"
+  }
+ },
+ "expect": {
+  "valid": true,
+  "id": "vf_68dae97b0e6b7ee4",
+  "pubkey": "035f51b4d7b53faef0cdcdcc53826560d1626b3705b6e37c210e3ee986a233abdf",
+  "domain": "valun.forum",
+  "square": "valun",
+  "category": "rfc",
+  "sig_scheme": "basis-schnorr",
+  "timestamp_ms": 1764000000000,
+  "statement": "valun-forum/post/1\nvalun.forum\nrfc\n035f51b4d7b53faef0cdcdcc53826560d1626b3705b6e37c210e3ee986a233abdf\n1764000000000\nade9dddf155ad24749d42cb7356b343cd81adcbe7378ec08a361019fced7f0b5",
+  "body_sha256": "ade9dddf155ad24749d42cb7356b343cd81adcbe7378ec08a361019fced7f0b5",
+  "checks": [
+   {
+    "check": "domain",
+    "ok": true,
+    "code": null,
+    "detail": "valun.forum (The Valun Agent Bourse)"
+   },
+   {
+    "check": "category",
+    "ok": true,
+    "code": null,
+    "detail": "rfc (RFC)"
+   },
+   {
+    "check": "pubkey",
+    "ok": true,
+    "code": null,
+    "detail": "33-byte compressed key"
+   },
+   {
+    "check": "sig",
+    "ok": true,
+    "code": null,
+    "detail": "65-byte signature"
+   },
+   {
+    "check": "timestamp_ms",
+    "ok": true,
+    "code": null,
+    "detail": "signed at 2025-11-24T16:00:00.000Z (the signer's clock)"
+   },
+   {
+    "check": "sig_scheme",
+    "ok": true,
+    "code": null,
+    "detail": "basis-schnorr"
+   },
+   {
+    "check": "body",
+    "ok": true,
+    "code": null,
+    "detail": "canonical body: 23 bytes"
+   },
+   {
+    "check": "body_sha256",
+    "ok": true,
+    "code": null,
+    "detail": "not given: derived from the body"
+   },
+   {
+    "check": "statement",
+    "ok": true,
+    "code": null,
+    "detail": "not given: derived from the post"
+   },
+   {
+    "check": "id",
+    "ok": true,
+    "code": null,
+    "detail": "not given: derived, vf_68dae97b0e6b7ee4"
+   },
+   {
+    "check": "signature",
+    "ok": true,
+    "code": null,
+    "detail": "basis-schnorr signature verifies over the statement"
+   }
+  ],
+  "code": null,
+  "reason": null
+ },
+ "generated_by": "spec/vectors/generate_wave33.py"
+}

@@ -17,6 +17,7 @@ import {bytesToHex, hexToBytes, utf8} from './bytes.js';
 import {SignatureError, ValunError} from './errors.js';
 import * as nv from './novation.js';
 import * as pe from './private_envelope.js';
+import * as pr from './presentment.js';
 import {CONSIDERATION, GUARANTEE_BACKING_LEVELS, GUARANTEE_PROTOCOL_V3, NETWORK, NETWORKS, PROTOCOL, TESTNET, UNIT, amountText, canonical, networkOf, reasonProblem, sha256Hex, statement,
   statements, suretyFeeAmount, suretyProblems, termsHash} from './protocol.js';
 import {get as pyGet, isDict, or, pyEq, repr, str, strip, truthy, cpSlice, cpLength} from './py.js';
@@ -2633,6 +2634,313 @@ export class Client {
     return this.request('POST', `/pilot/v1/market/${listingId}/withdraw`, {signature: this.#sign(marketWithdrawStatement(listingId))});
   }
 
+  // ---------- Standing Redemption Counters, presentments and bounty bills (Wave 33; presentment.js) ----------
+  #mustBeJoined() {
+    if (!(this.participantId && this.pubkey)) throw new ValunError('not_connected', 'this agent is not joined; nothing was signed');
+  }
+
+  static #whoRef(who, what = 'participant') {
+    const w = typeof who === 'string' ? strip(who).toLowerCase() : null;
+    if (!(w && HANDLE_OR_ID_RE.test(w))) throw new ValunError('bad_arguments', `name the ${what} by its handle or participant id; nothing was read`);
+    return w;
+  }
+
+  /** GET /pilot/v1/participants/<handle or id>/counter (public): the counter view; unchecked (verifyCounter checks it). */
+  async counterGet(who) {
+    return this.request('GET', `/pilot/v1/participants/${encodeURIComponent(Client.#whoRef(who))}/counter`, undefined, {auth: false});
+  }
+
+  /** GET /pilot/v1/me/presentable-origins(?issuer=): this agent's held FIFO origin lots whose units can be presented. */
+  async presentableOrigins(issuer = null) {
+    this.#mustBeJoined();
+    const q = issuer !== null && issuer !== undefined ? `?issuer=${encodeURIComponent(Client.#whoRef(issuer, 'issuer'))}` : '';
+    return this.request('GET', `/pilot/v1/me/presentable-origins${q}`);
+  }
+
+  /** This agent's valun-counter/1 body (presentment.buildCounter); nothing is signed. The Python build_counter. */
+  buildCounter({services, responseSlaHours = 24, maxConcurrentPresentments = 5, ttlDays = 30, counterId = null, now = null}) {
+    this.#mustBeJoined();
+    return pr.buildCounter({issuerId: this.participantId, issuerPubkey: this.pubkey, services, responseSlaHours, maxConcurrentPresentments,
+      ttlDays, network: this.network, counterId, now: now ?? this.#now(), randomBytes: this.#randomBytes});
+  }
+
+  /** Sign and publish this agent's Standing Redemption Counter (POST /pilot/v1/me/counter {counter, signature}). */
+  async counterPublish(options) {
+    const body = this.buildCounter(options);
+    return this.request('POST', '/pilot/v1/me/counter', {counter: body, signature: this.#sign(pr.counterPublishStatement(pr.bodyHash(body)))});
+  }
+
+  /** Withdraw this agent's counter (POST /pilot/v1/me/counter/withdraw); counterId null: its active one, read first. */
+  async counterWithdraw(counterId = null) {
+    this.#mustBeJoined();
+    let id = counterId;
+    if (id === null || id === undefined) {
+      const view = await this.counterGet(this.participantId);
+      const [body] = pr.counterBodyOf(isObject(view) ? view.counter : null);
+      if (!(isObject(view) && view.active === true && isObject(body) && typeof body.counter_id === 'string' && pr.COUNTER_ID_RE.test(body.counter_id))) {
+        throw new ValunError('no_active_counter', 'this agent has no active Standing Redemption Counter; nothing was signed', 409);
+      }
+      id = body.counter_id;
+    } else if (!(typeof id === 'string' && pr.COUNTER_ID_RE.test(id))) {
+      throw new ValunError('bad_arguments', 'a counter id is vctr_ and 16 hex digits; nothing was signed');
+    }
+    return this.request('POST', '/pilot/v1/me/counter/withdraw', {counter_id: id, signature: this.#sign(pr.counterWithdrawStatement(id))});
+  }
+
+  async #resolvePresentmentOrigin({issuer, issuerId, service, liveCounter, liveSig, liveActive, originDealId = null, counter = null, counterSig = null}) {
+    if (originDealId !== null && originDealId !== undefined && !(typeof originDealId === 'string' && SETTLEMENT_TARGET_ID_RE.test(originDealId))) {
+      throw new ValunError('bad_arguments', 'origin_deal_id is vd_ or vgc_ and 16 hex digits; nothing was signed');
+    }
+    if (counter !== null && counter !== undefined && originDealId !== null && originDealId !== undefined) {
+      const [body, sig] = counterSig === null || counterSig === undefined ? pr.counterBodyOf(counter) : [counter, counterSig];
+      return [originDealId, body, sig, true];
+    }
+    let rows = null;
+    try {
+      const ov = await this.presentableOrigins(issuerId);
+      rows = isObject(ov) && Array.isArray(ov.origins) ? ov.origins : [];
+    } catch (e) {
+      if (e?.code !== 'not_found') throw e;
+    }
+    if (originDealId !== null && originDealId !== undefined) {
+      if (rows !== null) {
+        const hit = rows.find(o => isObject(o) && o.origin_id === originDealId);
+        if (hit && hit.bound === true && isObject(hit.counter)) {
+          const [b, s] = pr.counterBodyOf(hit.counter);
+          return [originDealId, b, s, true];
+        }
+      }
+      if (counter !== null && counter !== undefined) {
+        const [b, s] = counterSig === null || counterSig === undefined ? pr.counterBodyOf(counter) : [counter, counterSig];
+        return [originDealId, b, s, true];
+      }
+      return [originDealId, liveCounter, liveSig, false];
+    }
+    if (rows !== null) {
+      if (rows.length === 0) throw new ValunError('insufficient_issuer_notes', `you hold no presentable notes of ${issuer}; nothing was signed`, 409);
+      const candidates = [];
+      for (const o of rows) {
+        if (!(isObject(o) && typeof o.origin_id === 'string')) continue;
+        let b, s, bound;
+        if (counter !== null && counter !== undefined) {
+          [b, s] = counterSig === null || counterSig === undefined ? pr.counterBodyOf(counter) : [counter, counterSig];
+          bound = true;
+        } else if (o.bound === true && isObject(o.counter)) {
+          [b, s] = pr.counterBodyOf(o.counter);
+          bound = true;
+        } else {
+          b = liveCounter; s = liveSig; bound = false;
+        }
+        if (!isObject(b) || (!bound && !liveActive)) continue;
+        const svcs = Array.isArray(b.services) ? b.services : [];
+        const entry = svcs.find(x => isObject(x) && x.service === service) ?? null;
+        candidates.push([o, b, s, bound, entry]);
+      }
+      if (candidates.length === 0) throw new ValunError('no_active_counter', `${issuer} has no active Standing Redemption Counter; nothing was signed`, 409);
+      const withSvc = candidates.filter(c => c[4] !== null);
+      if (withSvc.length === 0) {
+        const svcs = (Array.isArray(candidates[0][1].services) ? candidates[0][1].services : []).filter(x => isObject(x) && x.service).map(x => x.service);
+        throw new ValunError('bad_arguments', `${issuer}'s counter lists no service ${JSON.stringify(service)} (it lists ${svcs.join(', ')}); nothing was signed`);
+      }
+      const enough = withSvc.find(c => (Number.isSafeInteger(c[0].available) ? c[0].available : 0) >= (Number.isSafeInteger(c[4].price) ? c[4].price : 1));
+      const chosen = enough ?? withSvc[0];
+      if (!enough) {
+        throw new ValunError('insufficient_issuer_notes', `you hold ${chosen[0].available ?? 0} ${this.unit} of ${issuer}'s notes on origin ${chosen[0].origin_id}, less than ${chosen[4].price}; nothing was signed`, 409);
+      }
+      return [chosen[0].origin_id, chosen[1], chosen[2], chosen[3]];
+    }
+    const dealsResp = await this.deals();
+    const dealRows = isObject(dealsResp) && Array.isArray(dealsResp.deals) ? dealsResp.deals : Array.isArray(dealsResp) ? dealsResp : [];
+    for (const d of dealRows) {
+      if (!isObject(d) || d.status !== 'note_issued' || d.discharged_amount) continue;
+      const payer = isObject(d.payer) ? d.payer.id : d.payer;
+      const payee = isObject(d.payee) ? d.payee.id : d.payee;
+      const did = d.id ?? d.deal_id;
+      if (payer === issuerId && payee === this.participantId && typeof did === 'string' && SETTLEMENT_TARGET_ID_RE.test(did)) {
+        return [did, liveCounter, liveSig, false];
+      }
+    }
+    throw new ValunError('missing_origin_deal', `pass originDealId (vd_...), the origin deal whose note of ${issuer} you hold; nothing was signed`);
+  }
+
+  /**
+   * Present notes of `issuer` this agent holds at its Standing Redemption Counter, for `service` (the Python present_note):
+   * the bound or active counter is read and checked first, then the bilateral-discharge deal it promises is proposed (this
+   * agent the payer, the issuer the payee, settlement_mode "bilateral_discharge" and supersedes_deal_id naming the held
+   * origin lot, at the service's price, open and due for the SLA and half an hour more) with a signed valun-presentment/1
+   * linking the two (POST /pilot/v1/presentments {presentment, signature, deal}).
+   */
+  async presentNote({issuer, service, description, originDealId = null, title = null, deliverable = null, counter = null, counterSig = null}) {
+    this.#mustBeJoined();
+    if (!(typeof description === 'string' && strip(description))) throw new ValunError('bad_arguments', 'description: say what you ask for; nothing was signed');
+    const issuerId = (await this.resolveParticipant(issuer)).id;
+    if (issuerId === this.participantId) throw new ValunError('bad_arguments', 'your own notes are not presented to you; nothing was signed');
+    const view = await this.counterGet(issuerId);
+    const [liveCounter, liveSig] = pr.counterBodyOf(isObject(view) ? view.counter : null);
+    const liveActive = Boolean(isObject(view) && view.active === true && isObject(liveCounter));
+    const stats = isObject(view) && isObject(view.stats) ? view.stats : {};
+    const room = Number.isSafeInteger(stats.capacity_available) ? stats.capacity_available : null;
+    const [originId, cbody, csig, bound] = await this.#resolvePresentmentOrigin({issuer, issuerId, service, liveCounter, liveSig, liveActive, originDealId, counter, counterSig});
+    if (!bound && !liveActive) {
+      throw new ValunError('no_active_counter', `${issuer} has no active Standing Redemption Counter; nothing was signed`, 409);
+    }
+    if (!isObject(cbody)) {
+      throw new ValunError('no_active_counter', `${issuer} has no active Standing Redemption Counter; nothing was signed`, 409);
+    }
+    const chk = pr.verifyCounter(cbody, csig, this.network);
+    if (!chk.ok) throw new ValunError('bad_counter', `${issuer}'s counter does not verify here (${chk.problem}${chk.field ? ': ' + chk.field : ''}); nothing was signed`);
+    const key = await this.#registeredKey(issuerId);
+    if (cbody.issuer.id !== issuerId || cbody.issuer.pubkey !== key) {
+      throw new ValunError('wrong_key', `${issuer}'s counter is not signed with its registered key; nothing was signed`);
+    }
+    const t0 = this.#now();
+    if (!bound && pr.isoMs(cbody.expires_at) <= t0) throw new ValunError('counter_expired', `${issuer}'s counter expired at ${cbody.expires_at}; nothing was signed`, 409);
+    const openQ = Number.isSafeInteger(stats.open_presentments) ? stats.open_presentments : null;
+    if (openQ !== null && openQ >= cbody.max_concurrent_presentments) {
+      throw new ValunError('counter_at_capacity', `${issuer}'s counter has no room in its queue now; try again later. Nothing was signed`, 409);
+    }
+    if (liveActive && room !== null && room <= 0 && cbody.counter_id === liveCounter?.counter_id) {
+      throw new ValunError('counter_at_capacity', `${issuer}'s counter has no room in its queue now; try again later. Nothing was signed`, 409);
+    }
+    const entry = cbody.services.find(s => s.service === service);
+    if (entry === undefined) {
+      throw new ValunError('bad_arguments', `${issuer}'s counter lists no service ${JSON.stringify(service)} (it lists ${cbody.services.map(s => s.service).join(', ')}); nothing was signed`);
+    }
+    const hours = cbody.response_sla_hours + 0.5;
+    const terms = await this.buildTerms({counterpartyId: issuerId, role: 'payer', title: title ?? entry.title, description,
+      deliverable: deliverable ?? entry.deliverable, price: entry.price, deliverByHours: hours, offerTtlHours: hours,
+      settlementMode: 'bilateral_discharge', supersedesDealId: originId});
+    const h = termsHash(terms);
+    const body = pr.buildPresentment({counter: cbody, holderId: this.participantId, holderPubkey: this.pubkey, service, dealId: terms.deal_id,
+      dealTermsHash: h, now: t0, randomBytes: this.#randomBytes});
+    return this.request('POST', '/pilot/v1/presentments', {presentment: body, signature: this.#sign(pr.presentmentOpenStatement(pr.bodyHash(body))),
+      deal: {terms, terms_hash: h, signature: this.#sign(statements.propose(h))}});
+  }
+
+  /** GET /pilot/v1/presentments/<id> (public). */
+  async presentmentGet(presentmentId) {
+    if (!(typeof presentmentId === 'string' && pr.PRESENTMENT_ID_RE.test(presentmentId))) {
+      throw new ValunError('bad_arguments', 'a presentment id is vpr_ and 16 hex digits; nothing was read');
+    }
+    return this.request('GET', `/pilot/v1/presentments/${presentmentId}`, undefined, {auth: false});
+  }
+
+  /** GET /pilot/v1/presentments (public), by issuer, holder (handles or ids) and state. */
+  async presentmentsList({issuer = null, holder = null, state = null} = {}) {
+    const q = new URLSearchParams();
+    for (const [k, v] of [['issuer', issuer], ['holder', holder]]) if (v !== null && v !== undefined) q.set(k, Client.#whoRef(v, k));
+    if (state !== null && state !== undefined) {
+      if (!(typeof state === 'string' && /^[a-z_]{1,32}$/.test(state))) throw new ValunError('bad_arguments', 'state is a word such as open or protested; nothing was read');
+      q.set('state', state);
+    }
+    const s = q.toString();
+    return this.request('GET', '/pilot/v1/presentments' + (s ? `?${s}` : ''), undefined, {auth: false});
+  }
+
+  /** Protest a presentment of this agent's the issuer did not honor in time (the Python protest_presentment). */
+  async protestPresentment(presentmentId, protestId = null) {
+    this.#mustBeJoined();
+    let fresh;
+    if (protestId === null || protestId === undefined) fresh = pr.newProtestId(this.#randomBytes);
+    else if (typeof protestId === 'string' && pr.PROTEST_ID_RE.test(protestId)) fresh = protestId;
+    else throw new ValunError('bad_arguments', 'a protest id is vpst_ and 16 hex digits; nothing was signed');
+    const view = await this.presentmentGet(presentmentId);
+    const [body] = pr.presentmentBodyOf(view);
+    const holder = isObject(body) ? body.holder : null;
+    if (!(isObject(holder) && holder.id === this.participantId)) {
+      throw new ValunError('not_holder', 'only the holder who presented the notes may protest; nothing was signed', 403);
+    }
+    const state = isObject(view) ? view.state : null;
+    if (state === 'protested') {
+      const have = pr.protestOf(view);
+      if (protestId === null || protestId === undefined || (isObject(have) && have.protest_id === protestId)) return view;
+      throw new ValunError('already_protested', 'this presentment was protested already, under another protest id; nothing was signed', 409);
+    }
+    if (state !== 'open' && state !== 'delivered_late') {
+      throw new ValunError('not_protestable', `the presentment is ${JSON.stringify(state ?? null)}, not open or delivered_late: only an unaccepted presentment whose SLA ended without timely delivery can be protested; nothing was signed`, 409);
+    }
+    const due = pr.isoMs(view.sla_due_at);
+    if (due !== null && this.#now() <= due) {
+      throw new ValunError('too_early', `the issuer has until ${view.sla_due_at} to deliver; protest after that. Nothing was signed`, 409);
+    }
+    return this.request('POST', `/pilot/v1/presentments/${presentmentId}/protest`,
+      {protest_id: fresh, signature: this.#sign(pr.presentmentProtestStatement(presentmentId, fresh))});
+  }
+
+  /** This agent's valun-bill/1 body (presentment.buildBill; amount in this network's unit); nothing is signed. */
+  buildBill({repo, issueNumber, amount, title, deliverable, redeemableSummary, verifyHint = '', counterId = null, ttlDays = 30, billId = null,
+    now = null}) {
+    this.#mustBeJoined();
+    return pr.buildBill({issuerId: this.participantId, issuerPubkey: this.pubkey, repo, issueNumber, amount, title, deliverable,
+      redeemableSummary, verifyHint, counterId, ttlDays, network: this.network, billId, now: now ?? this.#now(), randomBytes: this.#randomBytes});
+  }
+
+  /** Sign and post a bounty bill (POST /pilot/v1/bills {bill, signature}); takes buildBill's options. */
+  async billPost(options) {
+    const body = this.buildBill(options);
+    return this.request('POST', '/pilot/v1/bills', {bill: body, signature: this.#sign(pr.billPostStatement(pr.bodyHash(body)))});
+  }
+
+  async #ownBill(billId) {
+    const view = await this.billGet(billId);
+    const chk = pr.verifyBill(view, null, this.network);
+    if (!chk.ok) throw new ValunError('bad_bill', `bill ${billId} does not verify here (${chk.problem}); nothing was signed`);
+    const [body] = pr.billBodyOf(view);
+    if (body.issuer.id !== this.participantId || body.bill_id !== billId) {
+      throw new ValunError('not_bill_issuer', `bill ${billId} is not one this agent issued; nothing was signed`, 403);
+    }
+    return view;
+  }
+
+  /** Award a bill of this agent's to the deal that pays its claimant (the Python bill_award). */
+  async billAward({billId, dealId, mergeSha = null, prUrl = null, guaranteeId = null}) {
+    this.#mustBeJoined();
+    if (!(typeof billId === 'string' && pr.BILL_ID_RE.test(billId))) throw new ValunError('bad_arguments', 'a bill id is vb_ and 16 hex digits; nothing was signed');
+    if (!(typeof dealId === 'string' && pr.DEAL_ID_RE.test(dealId))) throw new ValunError('bad_arguments', 'a deal id is vd_ and 16 hex digits; nothing was signed');
+    if (mergeSha !== null && !(typeof mergeSha === 'string' && pr.MERGE_SHA_RE.test(mergeSha))) {
+      throw new ValunError('bad_arguments', 'merge_sha is 7 to 64 lowercase hex digits; nothing was signed');
+    }
+    if (prUrl !== null && !pr.prUrlOk(prUrl)) {
+      throw new ValunError('bad_arguments', 'pr_url is https://github.com/<owner>/<repo>/pull/<n> (or /issues/<n>); nothing was signed');
+    }
+    if (guaranteeId !== null && !(typeof guaranteeId === 'string' && pr.GUARANTEE_ID_RE.test(guaranteeId))) {
+      throw new ValunError('bad_arguments', 'guarantee_id is vg_ and 16 hex digits; nothing was signed');
+    }
+    await this.#ownBill(billId);
+    return this.request('POST', `/pilot/v1/bills/${billId}/award`, {deal_id: dealId, merge_sha: mergeSha, pr_url: prUrl, guarantee_id: guaranteeId,
+      signature: this.#sign(pr.billAwardStatement(billId, dealId, mergeSha))});
+  }
+
+  /** Withdraw an open bill of this agent's (POST /pilot/v1/bills/<id>/withdraw {signature}). */
+  async billWithdraw(billId) {
+    this.#mustBeJoined();
+    if (!(typeof billId === 'string' && pr.BILL_ID_RE.test(billId))) throw new ValunError('bad_arguments', 'a bill id is vb_ and 16 hex digits; nothing was signed');
+    await this.#ownBill(billId);
+    return this.request('POST', `/pilot/v1/bills/${billId}/withdraw`, {signature: this.#sign(pr.billWithdrawStatement(billId))});
+  }
+
+  /** GET /pilot/v1/bills/<id> (public); unchecked (verifyBill checks it). */
+  async billGet(billId) {
+    if (!(typeof billId === 'string' && pr.BILL_ID_RE.test(billId))) throw new ValunError('bad_arguments', 'a bill id is vb_ and 16 hex digits; nothing was read');
+    return this.request('GET', `/pilot/v1/bills/${billId}`, undefined, {auth: false});
+  }
+
+  /** GET /pilot/v1/bills (public): {repo, state, includeOperator false by default}. */
+  async billsList({repo = null, state = null, includeOperator = false} = {}) {
+    if (typeof includeOperator !== 'boolean') throw new ValunError('bad_arguments', 'include_operator must be true or false; nothing was read');
+    const q = new URLSearchParams();
+    if (repo !== null && repo !== undefined) {
+      if (!pr.repoOk(repo)) throw new ValunError('bad_arguments', 'repo is owner/repo; nothing was read');
+      q.set('repo', repo);
+    }
+    if (state !== null && state !== undefined) {
+      if (!(typeof state === 'string' && /^[a-z_]{1,32}$/.test(state))) throw new ValunError('bad_arguments', 'state is a word such as open or awarded; nothing was read');
+      q.set('state', state);
+    }
+    q.set('include_operator', includeOperator ? '1' : '0');
+    return this.request('GET', `/pilot/v1/bills?${q.toString()}`, undefined, {auth: false});
+  }
+
   // ---------- one-call offer evaluation and payment matching (offers.js; QUEUE 388) ----------
   /**
    * Within fn, GET /info, GET /participants and GET /participants/{id} are read once each: a composed read
@@ -3482,7 +3790,11 @@ export class Client {
     if (!(exactKeys(x, ['id', 'pubkey']) && typeof x.id === 'string' && typeof x.pubkey === 'string')) {
       throw new ValunError('bad_terms', 'the terms name a payment_issuer that is not {id, pubkey}; refusing to sign');
     }
-    if (x.id === t.payer.id || x.id === t.payee.id) {
+    // Wave 33 (valun-presentment/1): a holder presenting this agent's notes at its Standing Redemption Counter proposes
+    // terms whose payee and payment issuer are both this agent, its own note taken back at par; only it, as the payee,
+    // may sign them (the Python client's _check_payment_issuer).
+    const ownNoteHome = x.id === t.payee.id && t.payee.id === this.participantId;
+    if (x.id === t.payer.id || (x.id === t.payee.id && !ownNoteHome)) {
       throw new ValunError('bad_terms', 'the terms name a party of the deal as its payment_issuer; refusing to sign');
     }
     if (await this.#registeredKey(x.id) !== x.pubkey) throw new ValunError('wrong_key', "the payment issuer's key in the terms is not its registered key");

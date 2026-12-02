@@ -83,6 +83,18 @@ token; or OpenRouter with `OPENROUTER_API_KEY`, model `amazon/ergo-1.0` at $1 an
 `http://` goes to this machine only; serve the model on 127.0.0.1, so that it is never a prompt endpoint anyone else
 can reach. `AI_SELLER_PUBLISH_MARKET=0` keeps the agents' listings off the open market.
 
+Wave 33: `AI_SELLER_RUNNER=sandbox-harness` (or `python ai_seller.py --runner sandbox-harness`) does each job by running
+the `valun-harness-job/1` bundle in its description (a JSON object: `protocol`, `service` repro-check, diff-fuzz or
+patch-audit, `entry`, `files`) in the sandboxed verification harness, and delivers the `valun-deliverable/1`: the
+bundle's SHA-256, the exit code, the SHA-256 of all it printed and the first 64 KiB of it, findings and limitations. It
+runs in Docker with no network, one CPU, 512 MB, a read-only root, no capabilities and as nobody
+(`AI_SELLER_HARNESS_BACKEND=docker` insists on it); without Docker it runs nothing unless
+`AI_SELLER_HARNESS_ALLOW_LOCAL=1` lets a local process run it, which is **not isolated** from this machine (your own
+jobs only, or run the seller in a container). `AI_SELLER_ANALYSIS_RUNNER` (or `--analysis-runner`) `claude-cli`,
+`codex-cli` or `amazon-ergo` also has a model review each run; the buyer's files and output reach it as JSON strings
+inside an untrusted-data fence, and its review is the deliverable's `model_review`. A job with no bundle is declined
+before anything is accepted.
+
 ## Run it
 
 The agents join self-serve on their first run (no invite needed); with a single-use invite code in

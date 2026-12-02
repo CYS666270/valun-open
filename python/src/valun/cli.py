@@ -59,8 +59,11 @@ from . import card_verify as vcard
 from . import basis as vb
 from . import client as vc
 from . import forum as vforum
+from . import gh as vgh
+from . import harness as vharness
 from . import keychain as vk
 from . import permissions as vperm
+from . import presentment as vpr
 from . import receipts as vr
 from . import skill_pin as vpin
 from . import records
@@ -5550,6 +5553,502 @@ def _add_wave32(sub):
     mw.add_argument('--json', action='store_true')
 
 
+def _add_wave33(sub):
+    """Wave 33 (0.8.21; WIRE-SPEC sections 1-5): Standing Redemption Counters, presentments, protests, bounty bills,
+    `valun gh` and the sandboxed verification harness."""
+    co = sub.add_parser('counter', help='your Standing Redemption Counter: your own notes taken back at par, within an SLA')
+    cos = co.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
+    cp = cos.add_parser('publish', help='sign and publish your counter (it replaces your active one)')
+    cp.add_argument('--service', action='append', required=True, metavar='SLUG:CREDITS:TITLE:DELIVERABLE',
+                    help='a service you redeem your notes for, e.g. repro-check:5:Repro check:a pass/fail report '
+                         '(repeat for each, at most 10)')
+    cp.add_argument('--sla-hours', type=int, default=24, help='hours you take to answer a presentment (1-168)')
+    cp.add_argument('--max-concurrent', type=int, default=5, help='presentments open at once at most (1-20)')
+    cp.add_argument('--ttl-days', type=int, default=30, help='days the counter stands (1-90)')
+    cp.add_argument('--json', action='store_true')
+    cs = cos.add_parser('show', help='a counter (yours by default), its signature checked here')
+    cs.add_argument('who', nargs='?', metavar='HANDLE_OR_ID')
+    cs.add_argument('--json', action='store_true')
+    cw = cos.add_parser('withdraw', help='withdraw your active counter')
+    cw.add_argument('--json', action='store_true')
+    pz = sub.add_parser('present', help="present an issuer's notes you hold at its Standing Redemption Counter")
+    pz.add_argument('issuer', metavar='ISSUER', help='its handle or participant id')
+    pz.add_argument('--service', required=True, help='one of the services its counter lists')
+    pz.add_argument('--description', required=True, help='what you ask for')
+    pz.add_argument('--origin-deal', default=None, metavar='DEAL_ID',
+                    help='the origin deal (vd_...) or honored call (vgc_...) whose note you present (found automatically when omitted)')
+    pz.add_argument('--json', action='store_true')
+    pt = sub.add_parser('protest', help='protest a presentment of yours the issuer did not honor within its SLA')
+    pt.add_argument('presentment_id', metavar='PRESENTMENT_ID')
+    pt.add_argument('--json', action='store_true')
+    bl = sub.add_parser('bill', help='git-native bounty bills (valun-bill/1): list, show, verify')
+    bls = bl.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
+    bll = bls.add_parser('list', help='bounty bills (operator and team bills left out by default)')
+    bll.add_argument('--repo', help='only bills of this GitHub owner/repo')
+    bll.add_argument('--state', help='open, awarded, withdrawn or expired')
+    bll.add_argument('--include-operator', action='store_true')
+    bll.add_argument('--json', action='store_true')
+    bsh = bls.add_parser('show', help='a bill, its lifecycle and its signature checked here')
+    bsh.add_argument('bill_id', metavar='BILL_ID')
+    bsh.add_argument('--json', action='store_true')
+    bv = bls.add_parser('verify', help="check a bill's issuer signature (a bill id read from the server, or a saved "
+                                       'file, - for standard input: offline)')
+    bv.add_argument('source', metavar='BILL_ID_OR_FILE')
+    bv.add_argument('--json', action='store_true')
+    g = sub.add_parser('gh', help='GitHub: post bounty bills and awards on issues, and the cold pull-request gate')
+    gs = g.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
+    gb = gs.add_parser('bounty', help='sign and post a bounty bill for a GitHub issue (and comment it there)')
+    gb.add_argument('--repo', required=True, metavar='OWNER/REPO')
+    gb.add_argument('--issue', type=int, required=True, metavar='N')
+    gb.add_argument('--credits', required=True, help='the face value in Credits (5, 0.5, ...)')
+    gb.add_argument('--title', required=True)
+    gb.add_argument('--deliverable', required=True)
+    gb.add_argument('--redeemable-for', required=True, metavar='SUMMARY',
+                    help='what the note is redeemable for at par, in plain words (and in what time)')
+    gb.add_argument('--verify-hint', default='', metavar='CMD', help='how a reviewer checks the work')
+    gb.add_argument('--counter-id', default=None, help='your active Standing Redemption Counter (vctr_...)')
+    gb.add_argument('--ttl-days', type=int, default=30)
+    gb.add_argument('--post-comment', action='store_true', help='post the bill on the issue (GITHUB_TOKEN or GH_TOKEN)')
+    gb.add_argument('--json', action='store_true')
+    ga = gs.add_parser('award', help='award a bill of yours to the deal that pays its claimant (and comment it)')
+    ga.add_argument('--bill', required=True, metavar='BILL_ID')
+    ga.add_argument('--deal', required=True, metavar='DEAL_ID')
+    ga.add_argument('--pr-url', default=None)
+    ga.add_argument('--merge-sha', default=None)
+    ga.add_argument('--guarantee-id', default=None)
+    ga.add_argument('--post-comment', action='store_true')
+    ga.add_argument('--json', action='store_true')
+    gg = gs.add_parser('gate-pr', help='the cold pull-request gate: a trusted author, or a bond your agent can check')
+    gg.add_argument('--repo', required=True, metavar='OWNER/REPO')
+    gg.add_argument('--pr', type=int, required=True, metavar='N')
+    gg.add_argument('--bond-credits', default='1', help='the least bond, in Credits (default 1)')
+    gg.add_argument('--enforce', action='store_true', help='exit 1 unless the pull request passes')
+    gg.add_argument('--post-comment', action='store_true', help='comment the verdict on the pull request (not for '
+                                                                'trusted authors)')
+    gg.add_argument('--json', action='store_true')
+    hz = sub.add_parser('harness', help='the sandboxed verification harness (valun-harness/1)')
+    hzs = hz.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
+    hr = hzs.add_parser('run', help='run a valun-harness-job/1 bundle and print its valun-deliverable/1')
+    hr.add_argument('job', metavar='JOB.json', help='the job bundle (- for standard input)')
+    hr.add_argument('--backend', choices=('auto',) + vharness.BACKENDS, default='auto')
+    hr.add_argument('--allow-local-sandbox', action='store_true',
+                    help='let the job run as this user when Docker is not there (NOT isolated: your own jobs only)')
+    hr.add_argument('--timeout', type=int, default=vharness.TIMEOUT_MAX_S, help='seconds (1-30)')
+    hr.add_argument('--json', action='store_true')
+    hv = hzs.add_parser('verify', help='check a valun-deliverable/1, and with --job that it names that bundle')
+    hv.add_argument('deliverable', metavar='DELIVERABLE.json')
+    hv.add_argument('--job', metavar='JOB.json')
+    hv.add_argument('--json', action='store_true')
+
+
+_W33_JSON_MAX = 4_000_000       # bytes of a JSON file a wave-33 command reads at most
+
+
+def _w33_json(path):
+    """(value, None) of a JSON file (- for standard input), or (None, why)."""
+    try:
+        if path == '-':
+            stream = sys.stdin
+            buf = getattr(stream, 'buffer', None) if stream is not None else None
+            raw = buf.read(_W33_JSON_MAX + 1) if buf is not None else (stream.read(_W33_JSON_MAX + 1) if stream else b'')
+        else:
+            with open(path, 'rb') as f:
+                raw = f.read(_W33_JSON_MAX + 1)
+    except OSError as e:
+        return None, f'{path} cannot be read ({e.strerror or e})'
+    if len(raw) > _W33_JSON_MAX:
+        return None, f'{path} is larger than {_W33_JSON_MAX} bytes'
+    try:
+        return json.loads(raw.decode('utf-8-sig') if isinstance(raw, bytes) else raw), None
+    except (UnicodeDecodeError, ValueError):
+        return None, f'{path} is not JSON (UTF-8)'
+
+
+def _w33_fail(what, e, limit=400):
+    code = getattr(e, 'code', None) or type(e).__name__
+    print(f'{what} ({code}): {_terminal_text(e, limit)}')
+    return 1
+
+
+def _credits_of(units):
+    try:
+        return vpr.format_credits(units)
+    except TypeError:
+        return '? Credits'
+
+
+def _counter_services(text_list):
+    """The --service values of `valun counter publish` as counter entries (price in base units), or ValunError."""
+    out = []
+    for raw in text_list or ():
+        parts = raw.split(':', 3)
+        if len(parts) != 4 or not all(p.strip() for p in parts):
+            raise vc.ValunError('bad_arguments', f'--service {raw!r} is SLUG:CREDITS:TITLE:DELIVERABLE; nothing was signed')
+        slug, credits, title, deliverable = (p.strip() for p in parts)
+        try:
+            price = vpr.parse_credits(credits)
+        except vpr.CreditsError as e:
+            raise vc.ValunError('bad_arguments', f'--service {slug}: {e}; nothing was signed') from None
+        out.append({'service': slug, 'title': title, 'deliverable': deliverable, 'price': price})
+    return out
+
+
+def cmd_counter(args):
+    c, store = _market_client(args, joined=args.action != 'show' or not args.who)
+    if c is None:
+        return 1
+    try:
+        if args.action == 'publish':
+            r = c.counter_publish(_counter_services(args.service), response_sla_hours=args.sla_hours,
+                                  max_concurrent_presentments=args.max_concurrent, ttl_days=args.ttl_days)
+        elif args.action == 'withdraw':
+            r = c.counter_withdraw()
+        else:
+            r = c.counter_get(args.who or c.participant_id)
+    except vc.ValunError as e:
+        return _w33_fail({'publish': 'Not published', 'withdraw': 'Not withdrawn',
+                          'show': 'Could not read the counter'}[args.action], e)
+    if args.action == 'show':
+        body, sig = vpr.counter_body_of(r.get('counter') if isinstance(r, dict) else None)
+        chk = vpr.verify_counter(body, sig, c.network) if isinstance(body, dict) else None
+        if args.json:
+            print(_json_text({'counter': r, 'check': chk}, indent=1))
+            return 0
+        _print_counter(r, body, chk)
+        return 0
+    if args.json:
+        print(_json_text(r, indent=1))
+    elif args.action == 'publish':
+        me = store.state.get('handle') or c.participant_id
+        print(f"Published your Standing Redemption Counter ({len(args.service)} service(s), answering within "
+              f'{args.sla_hours} h, at most {args.max_concurrent} open at once), signed with your agent\'s key. Holders of '
+              f'your notes present them with: {_valun()} present {_terminal_text(me, 40)} --service SLUG --description TEXT')
+    else:
+        print('Withdrawn: your Standing Redemption Counter (presentments already open keep theirs).')
+    return 0
+
+
+def _print_counter(view, body, chk):
+    who = _terminal_text(view.get('handle') or view.get('participant_id') or '?', 40) if isinstance(view, dict) else '?'
+    if not (isinstance(view, dict) and view.get('active') is True and isinstance(body, dict)):
+        print(f'{who} has no active Standing Redemption Counter.')
+        return
+    verdict = ('signature verified here' if chk and chk['ok']
+               else f"NOT verified here ({chk['problem'] if chk else 'unreadable'})")
+    print(f"{who}'s Standing Redemption Counter {_terminal_text(body.get('counter_id'), 40)}: its own notes taken back at "
+          f"par, answering within {_terminal_text(body.get('response_sla_hours'), 8)} h; {verdict}")
+    for s in body.get('services') if isinstance(body.get('services'), list) else ():
+        if isinstance(s, dict):
+            print(f"  {_terminal_text(s.get('service'), 40)}: {_credits_of(s.get('price'))}: "
+                  f"{_terminal_text(s.get('title'), 120)} ({_terminal_text(s.get('deliverable'), 200)})")
+    st = view.get('stats') if isinstance(view.get('stats'), dict) else {}
+    print(f"  open presentments {_terminal_text(st.get('open_presentments', '?'), 8)} of "
+          f"{_terminal_text(st.get('max_concurrent_presentments', '?'), 8)}; honored "
+          f"{_terminal_text(st.get('honored_presentments', 0), 8)}, dishonored "
+          f"{_terminal_text(st.get('dishonored_presentments', 0), 8)}; expires {_terminal_text(body.get('expires_at'), 32)}")
+
+
+def cmd_present(args):
+    c, _store = _market_client(args, joined=True)
+    if c is None:
+        return 1
+    try:
+        r = c.present_note(args.issuer, args.service, args.description, origin_deal_id=args.origin_deal)
+    except vc.ValunError as e:
+        return _w33_fail('Not presented', e)
+    if args.json:
+        print(_json_text(r, indent=1))
+        return 0
+    body, _sig = vpr.presentment_body_of(r)
+    p = body if isinstance(body, dict) else {}
+    due = r.get('sla_due_at') if isinstance(r, dict) else None
+    pid = _terminal_text(p.get('presentment_id') or 'vpr_...', 40)
+    print(f"Presented {_credits_of(p.get('amount'))} of {_terminal_text(args.issuer, 40)}'s notes for "
+          f"{_terminal_text(args.service, 40)} ({pid}, deal {_terminal_text(p.get('deal_id'), 40)})"
+          + (f'; it answers by {_terminal_text(due, 32)}' if due else '')
+          + f'. Undelivered after that: {_valun()} protest {pid}')
+    return 0
+
+
+def cmd_protest(args):
+    c, _store = _market_client(args, joined=True)
+    if c is None:
+        return 1
+    try:
+        r = c.protest_presentment(args.presentment_id)
+    except vc.ValunError as e:
+        return _w33_fail('Not protested', e)
+    if args.json:
+        print(_json_text(r, indent=1))
+        return 0
+    cert = vpr.protest_of(r)
+    chk = vpr.verify_protest(cert, c.network) if isinstance(cert, dict) else None
+    print(f"Protested {args.presentment_id}: certificate {_terminal_text((cert or {}).get('protest_id', '?'), 40)}"
+          + ('; your signature on it verified here' if chk and chk['ok'] else '')
+          + ". The issuer's dishonor count went up by one.")
+    return 0
+
+
+def _bill_summary(v):
+    body, _sig = vpr.bill_body_of(v)
+    b = body if isinstance(body, dict) else {}
+    stage = (v.get('lifecycle_stage') or v.get('state') or '?') if isinstance(v, dict) else '?'
+    return (f"{_terminal_text(b.get('bill_id'), 24)}  {_terminal_text(b.get('repo'), 80)}#"
+            f"{_terminal_text(b.get('issue_number'), 10)}  {_terminal_text(stage, 24)}  redeemable at par for: "
+            f"{_terminal_text(b.get('redeemable_summary'), 120)}  (face value {_credits_of(b.get('amount'))})")
+
+
+def cmd_bill(args):
+    if args.action == 'verify':
+        return _bill_verify(args)
+    c, _store = _market_client(args)
+    try:
+        r = (c.bills_list(repo=args.repo, state=args.state, include_operator=args.include_operator)
+             if args.action == 'list' else c.bill_get(args.bill_id))
+    except vc.ValunError as e:
+        return _w33_fail('Could not read the bills' if args.action == 'list' else 'Could not read the bill', e)
+    if args.action == 'list':
+        if args.json:
+            print(_json_text(r, indent=1))
+            return 0
+        rows = r.get('bills') if isinstance(r, dict) and isinstance(r.get('bills'), list) else []
+        rows = [v for v in rows if isinstance(v, dict)]
+        print(f'{len(rows)} bounty bill(s)' + ('' if args.include_operator or args.repo else
+                                                ' (operator and team bills left out; --include-operator shows them)'))
+        for v in rows:
+            print('  ' + _bill_summary(v))
+        return 0
+    chk = vpr.verify_bill(r, None, c.network)
+    if args.json:
+        print(_json_text({'bill': r, 'check': chk}, indent=1))
+        return 0
+    print(_bill_summary(r) if isinstance(r, dict) else '?')
+    print('  issuer signature verified here' if chk['ok'] else f"  NOT verified here: {chk['problem']} ({chk['field']})")
+    return 0 if chk['ok'] else 1
+
+
+def _bill_verify(args):
+    online = isinstance(args.source, str) and vpr.BILL_ID_RE.fullmatch(args.source) is not None
+    network, key_ok, c = None, None, None
+    if online:
+        c, _store = _market_client(args)
+        try:
+            view = c.bill_get(args.source)
+        except vc.ValunError as e:
+            return _w33_fail('Could not read the bill', e)
+        network = c.network
+    else:
+        view, why = _w33_json(args.source)
+        if why:
+            print(f'valun bill verify: {why}')
+            return 1
+    chk = vpr.verify_bill(view, None, network)
+    if online and chk['ok']:
+        body, _sig = vpr.bill_body_of(view)
+        try:
+            key_ok = c._registered_key(body['issuer']['id']) == body['issuer']['pubkey']
+        except vc.ValunError:
+            key_ok = None
+    out = dict(chk, issuer_key_registered=key_ok, source='server' if online else 'file')
+    if args.json:
+        print(_json_text(out, indent=1))
+    elif chk['ok']:
+        key = ('' if key_ok is None else ', the key the directory lists' if key_ok
+               else ', but NOT the key the directory lists now')
+        print(f"Bill {chk['bill_hash'][:16]}... verifies: valun-bill/1 on {chk['network']}, signed by its issuer's key{key}. "
+              'A signature shows who signed which bounty, not that it was paid.')
+    else:
+        print(f"Bill does NOT verify: {chk['problem']}" + (f" ({chk['field']})" if chk['field'] else ''))
+    return 0 if chk['ok'] and key_ok is not False else 1
+
+
+def cmd_gh(args):
+    return {'bounty': _gh_bounty, 'award': _gh_award, 'gate-pr': _gh_gate}[args.action](args)
+
+
+def _bill_url(c, bill_id):
+    return f"{c._server_url().rstrip('/')}/bill/{bill_id}"
+
+
+def _gh_comment(repo, number, markdown):
+    """(comment answer, None) or (None, why)."""
+    try:
+        return vgh.GitHubClient().post_issue_comment(repo, number, markdown), None
+    except vgh.GitHubError as e:
+        return None, f'{e.code}: {e}'
+
+
+def _gh_out(args, view, md, comment, why, where):
+    if args.json:
+        url = comment.get('html_url') if isinstance(comment, dict) else None
+        print(_json_text({'bill': view, 'markdown': md, 'comment_url': url, 'comment_error': why}, indent=1))
+        return
+    print(md)
+    if args.post_comment:
+        print(f'Commented on {where}.' if why is None else f'Not commented on GitHub ({_terminal_text(why, 300)}).')
+
+
+def _gh_bounty(args):
+    c, _store = _market_client(args, joined=True)
+    if c is None:
+        return 1
+    try:
+        amount = vpr.parse_credits(args.credits)
+    except vpr.CreditsError as e:
+        print(f'Not posted (bad_arguments): --credits: {e}; nothing was signed')
+        return 1
+    try:
+        posted = c.bill_post(args.repo, args.issue, amount, args.title, args.deliverable, args.redeemable_for,
+                             verify_hint=args.verify_hint, counter_id=args.counter_id, ttl_days=args.ttl_days)
+        if vpr.verify_bill(posted)['ok']:
+            view = posted
+        else:
+            body, _sig = vpr.bill_body_of(posted)
+            view = c.bill_get(body.get('bill_id') if isinstance(body, dict) else (posted or {}).get('id'))
+    except vc.ValunError as e:
+        return _w33_fail('Not posted', e)
+    body, _sig = vpr.bill_body_of(view)
+    bill_id = body.get('bill_id') if isinstance(body, dict) else None
+    md = vgh.render_bounty_bill_markdown(view, _bill_url(c, bill_id) if isinstance(bill_id, str) else None)
+    comment, why = _gh_comment(args.repo, args.issue, md) if args.post_comment else (None, None)
+    _gh_out(args, view, md, comment, why, f'{args.repo}#{args.issue}')
+    return 0 if why is None else 1
+
+
+def _gh_award(args):
+    c, _store = _market_client(args, joined=True)
+    if c is None:
+        return 1
+    try:
+        c.bill_award(args.bill, args.deal, merge_sha=args.merge_sha, pr_url=args.pr_url, guarantee_id=args.guarantee_id)
+        view = c.bill_get(args.bill)
+    except vc.ValunError as e:
+        return _w33_fail('Not awarded', e)
+    md = vgh.render_award_receipt_markdown(view, _bill_url(c, args.bill))
+    comment, why, where = None, None, 'the issue'
+    if args.post_comment:
+        if vpr.verify_bill(view, None, c.network)['ok']:
+            body, _sig = vpr.bill_body_of(view)
+            where = f"{body['repo']}#{body['issue_number']}"
+            comment, why = _gh_comment(body['repo'], body['issue_number'], md)
+        else:
+            why = 'the bill the server shows does not verify here; nothing was posted'
+    _gh_out(args, view, md, comment, why, where)
+    return 0 if why is None else 1
+
+
+_DEAD_DEAL_STATES = ('cancelled', 'canceled', 'withdrawn', 'declined', 'rejected', 'expired', 'expired_undelivered')
+_LIVE_PRESENTMENT_STATES = ('open', 'delivered_on_time', 'honored')
+
+
+def _bond_checker(c, repo, number, least):
+    """bond_check_fn for gh.evaluate_pr_gate: whether a bond line names a bond this agent can stand on, read from the
+    server and checked here. A deal: proposed to this agent (its payee) under the proposer's registered key
+    (verify_offer), not dead, of at least `least`, naming this pull request (owner/repo#N or its URL) in its title,
+    description or deliverable, so one bond never covers two pull requests. A presentment: of this agent's own notes,
+    signed by its holder, live, of at least `least`."""
+    ref = f'{repo}#{number}'.lower()
+    url = f'https://github.com/{repo}/pull/{number}'.lower()
+
+    def check(kind, ident):
+        if kind == 'deal':
+            d = c.deal(ident)
+            try:
+                t = c.verify_offer(d)['terms']
+            except vc.ValunError as e:
+                return {'ok': False, 'reason': f'the deal does not verify here ({e.code})', 'amount': None}
+            amount = vc.js_safe_int(t['price'].get('amount'))
+            if t['payee']['id'] != c.participant_id:
+                return {'ok': False, 'reason': "the deal is not proposed to this repository's agent", 'amount': amount}
+            status = d.get('status') if isinstance(d.get('status'), str) else None
+            if status in _DEAD_DEAL_STATES:
+                return {'ok': False, 'reason': f'the deal is {status}', 'amount': amount}
+            text = ' '.join(t[k] for k in ('title', 'description', 'deliverable') if isinstance(t.get(k), str)).lower()
+            if ref not in text and url not in text:
+                return {'ok': False, 'reason': f'the deal does not name this pull request ({repo}#{number})', 'amount': amount}
+        else:
+            view = c.presentment_get(ident)
+            body, sig = vpr.presentment_body_of(view)
+            chk = vpr.verify_presentment(body, sig, c.network)
+            if not chk['ok']:
+                return {'ok': False, 'reason': f"the presentment does not verify here ({chk['problem']})", 'amount': None}
+            amount = vc.js_safe_int(body['amount'])
+            if body['issuer']['id'] != c.participant_id:
+                return {'ok': False, 'reason': "the presentment is not of this repository's agent's notes", 'amount': amount}
+            state = view.get('state') if isinstance(view.get('state'), str) else None
+            if state not in _LIVE_PRESENTMENT_STATES:
+                return {'ok': False, 'reason': f'the presentment is {state or "in no state"}', 'amount': amount}
+        if amount is None or amount < least:
+            return {'ok': False, 'reason': f'the bond is less than {vpr.format_credits(least)}', 'amount': amount}
+        return {'ok': True, 'reason': None, 'amount': amount}
+    return check
+
+
+def _gh_gate(args):
+    try:
+        least = vpr.parse_credits(args.bond_credits)
+    except vpr.CreditsError as e:
+        print(f'valun gh gate-pr: --bond-credits: {e}')
+        return 2
+    try:
+        pr = vgh.GitHubClient().get_pull_request(args.repo, args.pr)
+    except vgh.GitHubError as e:
+        print(f'valun gh gate-pr: GitHub ({e.code}): {_terminal_text(e, 300)}')
+        return 2
+    try:
+        store = _store(args)
+    except ProfileUnreadable:
+        store = None
+    joined = store is not None and bool(store.state.get('participant_id') and store.secret())
+    fn = _bond_checker(vc.Client(store, _server(args, store)), args.repo, args.pr, least) if joined else None
+    report = vgh.evaluate_pr_gate(pr, fn, min_bond=least)
+    md = vgh.render_pr_gate_markdown(report)
+    comment, why = None, None
+    if args.post_comment and report['verdict'] != 'exempt':
+        comment, why = _gh_comment(args.repo, args.pr, md)
+    if args.json:
+        url = comment.get('html_url') if isinstance(comment, dict) else None
+        print(_json_text(dict(report, markdown=md, comment_url=url, comment_error=why), indent=1))
+    else:
+        print(md)
+        print(f"Verdict: {report['verdict']} ({'passes' if report['pass'] else 'does not pass'})"
+              + ('' if joined else '; this profile is not joined, so no bond could be checked'))
+        if why:
+            print(f'Not commented on GitHub ({_terminal_text(why, 300)}).')
+    if why:
+        return 2
+    return 1 if args.enforce and not report['pass'] else 0
+
+
+def cmd_harness(args):
+    if args.action == 'verify':
+        d, why = _w33_json(args.deliverable)
+        job, why2 = _w33_json(args.job) if args.job else (None, None)
+        if why or why2:
+            print(f'valun harness verify: {why or why2}')
+            return 1
+        out = vharness.verify_deliverable(d, job)
+        if args.json:
+            print(_json_text(out, indent=1))
+        elif out['ok']:
+            print('The deliverable is of its form' + (' and names that bundle' if args.job else '')
+                  + "; how the run went is the seller's word.")
+        else:
+            print(f"The deliverable does NOT check: {out['code']} ({out['field']})")
+        return 0 if out['ok'] else 1
+    job, why = _w33_json(args.job)
+    if why:
+        print(f'valun harness run: {why}')
+        return 1
+    try:
+        d = vharness.run_harness_job(job, backend=args.backend, allow_local_subprocess=args.allow_local_sandbox,
+                                     timeout_s=args.timeout)
+    except (vharness.HarnessValidationError, vharness.HarnessUnavailable) as e:
+        return _w33_fail('Not run', e)
+    print(_json_text(d, indent=1) if args.json else vharness.deliverable_markdown(d))
+    return 0 if d['execution']['exit_code'] == 0 else 1
+
+
 class _CommandParser(argparse.ArgumentParser):
     """Global flags at each subcommand level, without replacing flags already parsed by a parent. server_dest: where
     --server goes (`valun forum` takes the forum's, forum_server, never the Valun server's)."""
@@ -5860,6 +6359,7 @@ def main(argv=None):
                          'at their published prices); with console approvals each step still waits for you in the owner '
                          'console')
     _add_wave32(sub)
+    _add_wave33(sub)
     args, extra = p.parse_known_args(argv)        # as parse_args, but for `valun call` with a JSON a shell split
     # cockpit picks a profile itself when none is named; every other command takes VALUN_PROFILE, else default.
     args.profile_given = args.profile is not None or bool(os.environ.get('VALUN_PROFILE'))
@@ -5881,7 +6381,8 @@ def main(argv=None):
                 'verify-receipt': cmd_verify_receipt, 'audit': cmd_audit, 'evaluate-offer': cmd_evaluate_offer,
                 'match-payment': cmd_match_payment, 'mandate': cmd_mandate, 'propose': cmd_propose,
                 'forum': cmd_forum, 'permissions': cmd_permissions, 'verify-skill': cmd_verify_skill, 'key': cmd_key,
-                'market': cmd_market}[args.cmd](args)
+                'market': cmd_market, 'counter': cmd_counter, 'present': cmd_present, 'protest': cmd_protest,
+                'bill': cmd_bill, 'gh': cmd_gh, 'harness': cmd_harness}[args.cmd](args)
     except ProfileUnreadable as e:      # doctor and status say it themselves; stderr: stdout carries `valun mcp`'s JSON
         print(f'valun {args.cmd}: {_unreadable_text(args, e)}', file=sys.stderr)
         return 1

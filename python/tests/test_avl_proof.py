@@ -331,7 +331,7 @@ class ProofTests(unittest.TestCase):
                     changed['leaf'][field] = value
                     self.invalid(changed, tree['digest'])
         fields = {'dir': [None, 0, '', 'l', 'left', []],
-                  'balance': [None, False, True, -2, 2, 0.0, '0', []],
+                  'balance': [None, False, True, -2, 2, -2.0, 0.5, '0', []],
                   'sibling': [None, 0, '', 'AB' * 32, 'ab' * 31, 'ab' * 33, 'ab' * 32 + '\n']}
         for field, values in fields.items():
             changed = copy.deepcopy(proof)
@@ -342,6 +342,16 @@ class ProofTests(unittest.TestCase):
                     changed = copy.deepcopy(proof)
                     changed['steps'][0][field] = value
                     self.invalid(changed, tree['digest'])
+
+    def test_a_step_balance_is_read_by_value_as_json_parse_reads_it(self):
+        # Wave 33 parity sweep: JSON.parse reads 0.0 and 0 (1.0 and 1) as one number, so the JavaScript client cannot
+        # refuse 0.0; this one reads it by value too, and a card packet gets one verdict from both.
+        tree = avl.insert_tree(entries([(7, 4), (12, 0), (19, 25)]))
+        proof = avl.prove_key(tree, key(12))
+        changed = copy.deepcopy(proof)
+        changed['steps'][0]['balance'] = float(proof['steps'][0]['balance'])
+        self.assertIs(avl.verify_key_proof(proof, tree['digest'], key(12).hex())['valid'], True)
+        self.assertIs(avl.verify_key_proof(changed, tree['digest'], key(12).hex())['valid'], True)
 
     def test_changes_to_path_leaf_total_found_and_query_are_rejected(self):
         tree = avl.insert_tree(entries([(7, 4), (12, 0), (19, 25), (25, (1 << 64) - 1)]))

@@ -1,0 +1,568 @@
+// Wave 33 (valun 0.8.21; WIRE-SPEC section 4): git-native bounty bills and the cold pull-request gate. The Python client's
+// valun/gh.py is the same module: the markers and the Markdown byte for byte (spec/vectors/wave33.json pins them).
+// Zero dependencies; nothing here imports a Node built-in (GitHub is reached with the platform's fetch).
+//
+//   parseClaimMarker / parseBondMarker   the one Valun-Claim / Valun-Bond / Valun-Presentment line of a description: at
+//       most MARKER_SCAN_MAX (65,536) characters, line by line in one pass (no regular expression runs over the text),
+//       lines inside fenced code blocks and HTML comments skipped; two different values are ambiguous, never guessed.
+//   renderBountyBillMarkdown, renderAwardReceiptMarkdown, renderPrGateMarkdown   comments that lead with Credits, the
+//       Standing Redemption Counter and Portable Cover, end with the honesty footnote, and show every text a participant
+//       wrote as an inline code span (no Markdown, HTML, link, image or @mention in it renders).
+//   GitHubClient   https://api.github.com only, no redirect followed; the token from the caller, else GITHUB_TOKEN, else
+//       GH_TOKEN.
+//   evaluatePrGate the cold pull-request gate's verdict.
+
+import {
+  BILL_ID_RE, DEAL_ID_RE, GUARANTEE_ID_RE, HANDLE_RE, HONESTY_FOOTNOTE, MERGE_SHA_RE, PARTICIPANT_ID_RE, PRESENTMENT_ID_RE,
+  billBodyOf, formatCredits, isoMs, prUrlOk, repoOk, unsafeChar, verifyBill,
+} from './presentment.js';
+import {TESTNET} from './protocol.js';
+import {cpLength, cpSlice, splitWords, strip} from './py.js';
+
+export const MARKER_SCAN_MAX = 65_536;
+export const CLIENT_PIN = 'valun==0.8.21';
+export const GITHUB_API = 'https://api.github.com';
+export const GITHUB_HOST = 'api.github.com';
+export const GITHUB_ANSWER_MAX = 4_000_000;
+export const COMMENT_MAX = 65_536;
+export const ALLOWED_ASSOCIATIONS = Object.freeze(['OWNER', 'MEMBER', 'COLLABORATOR']);
+export const GATE_PROTOCOL = 'valun-pr-gate/1';
+export const GATE_VERDICTS = Object.freeze(['exempt', 'bonded', 'needs_bond', 'bad_marker', 'bond_unverified', 'bond_refused', 'bad_pr']);
+export const LIFECYCLE_STAGES = Object.freeze(['open', 'awarded', 'transferred_second_hand', 'redeemed_at_counter']);
+export const LIFECYCLE_ENDS = Object.freeze(['withdrawn', 'expired']);
+const CLAIM_KEYS = [['valun-claim:', 'claim']];
+const BOND_KEYS = [['valun-bond:', 'deal'], ['valun-presentment:', 'presentment']];
+const PIN_RE = /^valun(?:\[[a-z,]+\])?==[0-9]+\.[0-9]+\.[0-9]+$/;
+const BILL_URL_RE = /^https:\/\/[a-z0-9.-]{1,253}(?::[0-9]{1,5})?\/bill\/(vb_[0-9a-f]{16})$/;
+const PR_URL_RE = /^https:\/\/github\.com\/([A-Za-z0-9_.-]{1,39})\/([A-Za-z0-9_.-]{1,100})\/(pull|issues)\/([1-9][0-9]{0,9})$/;
+const LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:\[bot\])?$/;
+const ASSOCIATION_RE = /^[A-Z_]{1,32}$/;
+const STATE_RE = /^[a-z_]{1,32}$/;
+const TOKEN_RE = /^[!-~]{1,512}$/;
+const GH_NUMBER_MAX = 2_147_483_647;
+const ELLIPSIS = '\u{2026}', REPLACEMENT = '\u{FFFD}', DOT = ' \u{00B7} ', ARROW = ' \u{2192} ';
+
+/** A GitHub request that gave no answer to use: its code and HTTP status (the Python GitHubError). Never holds the token. */
+export class GitHubError extends Error {
+  constructor(code, message, status = null) {
+    super(message);
+    this.name = 'GitHubError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const own = (o, k) => isObject(o) && Object.hasOwn(o, k);
+const d = v => (isObject(v) ? v : {});
+const get = (o, k) => (own(o, k) ? o[k] : undefined);
+const safeInt = v => (typeof v === 'number' && Number.isSafeInteger(v) ? v : null);
+const matches = (re, v) => typeof v === 'string' && re.test(v);
+function trimTabs(s) {
+  let a = 0, b = s.length;
+  while (a < b && (s[a] === ' ' || s[a] === '\t')) a++;
+  while (b > a && (s[b - 1] === ' ' || s[b - 1] === '\t')) b--;
+  return a === 0 && b === s.length ? s : s.slice(a, b);
+}
+
+// ---------- markers ----------
+const asciiLower = s => s.replace(/[A-Z]/g, c => String.fromCharCode(c.charCodeAt(0) + 32));
+
+function fenceOpen(line) {
+  let i = 0;
+  while (i < line.length && i < 3 && line[i] === ' ') i++;
+  if (i >= line.length || (line[i] !== '`' && line[i] !== '~')) return null;
+  const ch = line[i];
+  let j = i;
+  while (j < line.length && line[j] === ch) j++;
+  if (j - i < 3 || (ch === '`' && line.slice(j).includes('`'))) return null;
+  return [ch, j - i];
+}
+
+function fenceCloses(line, [ch, need]) {
+  let i = 0;
+  while (i < line.length && i < 3 && line[i] === ' ') i++;
+  let j = i;
+  while (j < line.length && line[j] === ch) j++;
+  return j - i >= need && /^[ \t]*$/.test(line.slice(j));
+}
+
+function uncommented(line, inComment) {
+  const out = [];
+  let i = 0;
+  for (;;) {
+    if (inComment) {
+      const k = line.indexOf('-->', i);
+      if (k < 0) return [out.join(''), true];
+      i = k + 3;
+      inComment = false;
+    } else {
+      const k = line.indexOf('<!--', i);
+      if (k < 0) {
+        out.push(line.slice(i));
+        return [out.join(''), false];
+      }
+      out.push(line.slice(i, k));
+      i = k + 4;
+      inComment = true;
+    }
+  }
+}
+
+/** The first `max` code points of `text` (a lone surrogate counts as one, as in a Python str), and whether there is more. */
+function headOf(text, max) {
+  let i = 0, n = 0;
+  while (i < text.length && n < max) {
+    const c = text.charCodeAt(i);
+    i += c >= 0xd800 && c <= 0xdbff && i + 1 < text.length && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00 ? 2 : 1;
+    n++;
+  }
+  return [text.slice(0, i), i < text.length];
+}
+
+function scan(text, keys) {
+  const [head, truncated] = headOf(text, MARKER_SCAN_MAX);
+  const found = [];
+  let fence = null, inComment = false, n = 0;
+  for (const raw of head.split('\n')) {
+    n++;
+    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+    if (fence !== null) {
+      if (fenceCloses(line, fence)) fence = null;
+      continue;
+    }
+    if (!inComment) {
+      const opened = fenceOpen(line);
+      if (opened !== null) {
+        fence = opened;
+        continue;
+      }
+    }
+    let visible;
+    [visible, inComment] = uncommented(line, inComment);
+    const s = trimTabs(visible);
+    for (const [key, kind] of keys) {
+      if (s.length >= key.length && asciiLower(s.slice(0, key.length)) === key) {
+        found.push([n, kind, asciiLower(trimTabs(s.slice(key.length)))]);
+        break;
+      }
+    }
+  }
+  return [found, truncated];
+}
+
+function parse(text, keys, valid) {
+  if (text === null || text === undefined) text = '';
+  if (typeof text !== 'string') return ['not_text', null, null, false];
+  const [found, truncated] = scan(text, keys);
+  const good = new Map();
+  let badLine = null;
+  for (const [n, kind, value] of found) {
+    if (valid(kind, value)) {
+      const k = `${kind}\n${value}`;
+      if (!good.has(k)) good.set(k, [kind, value, n]);
+    } else if (badLine === null) {
+      badLine = n;
+    }
+  }
+  if (good.size > 1) return ['ambiguous', null, null, truncated];
+  if (good.size === 1) {
+    const [kind, value, n] = [...good.values()][0];
+    return [null, [kind, value], n, truncated];
+  }
+  return badLine !== null ? ['malformed', null, badLine, truncated] : ['not_found', null, null, truncated];
+}
+
+/** The bounty claim of a description: {ok, code, claim, kind, line, truncated} (the Python parse_claim_marker). */
+export function parseClaimMarker(text) {
+  const [code, pair, line, truncated] = parse(text, CLAIM_KEYS, (_k, v) => PARTICIPANT_ID_RE.test(v) || HANDLE_RE.test(v));
+  const claim = pair ? pair[1] : null;
+  const kind = claim === null ? null : PARTICIPANT_ID_RE.test(claim) ? 'participant_id' : 'handle';
+  return {ok: code === null, code, claim, kind, line, truncated};
+}
+
+/** The bond line of a description: {ok, code, kind, id, line, truncated} (the Python parse_bond_marker). */
+export function parseBondMarker(text) {
+  const [code, pair, line, truncated] = parse(text, BOND_KEYS, (kind, v) => (kind === 'deal' ? DEAL_ID_RE : PRESENTMENT_ID_RE).test(v));
+  return {ok: code === null, code, kind: pair ? pair[0] : null, id: pair ? pair[1] : null, line, truncated};
+}
+
+// ---------- Markdown ----------
+
+const cut = (text, n) => (cpLength(text) <= n ? text : cpSlice(text, n - 1) + ELLIPSIS);
+
+function cleanText(v) {
+  let t = '';
+  for (const ch of typeof v === 'string' ? v : '') t += unsafeChar(ch) ? REPLACEMENT : ch;
+  return splitWords(t).join(' ');
+}
+
+/** Text a participant wrote, as one inline code span (the Python md_code). */
+export function mdCode(text, limit = 300) {
+  const lim = safeInt(limit);
+  if (lim === null || lim < 1) throw new TypeError('limit is a whole number, at least 1');
+  const s = cut(cleanText(text), lim) || '-';
+  let run = 0, longest = 0;
+  for (const ch of s) {
+    run = ch === '`' ? run + 1 : 0;
+    longest = Math.max(longest, run);
+  }
+  const fence = '`'.repeat(longest + 1);
+  const pad = s.startsWith('`') || s.endsWith('`') ? ' ' : '';
+  return `${fence}${pad}${s}${pad}${fence}`;
+}
+
+function pin(clientPin) {
+  if (!(typeof clientPin === 'string' && PIN_RE.test(clientPin))) throw new TypeError('client_pin is a pinned requirement such as valun==0.8.21');
+  return clientPin;
+}
+
+const nat = v => { const n = safeInt(v); return n !== null && n >= 0 ? n : null; };
+const plural = (n, word) => (n === 1 ? `${n} ${word}` : `${n} ${word}s`);
+
+function who(handle, pid) {
+  if (matches(HANDLE_RE, handle)) return handle;
+  return matches(PARTICIPANT_ID_RE, pid) ? pid : null;
+}
+
+const day = iso => (isoMs(iso) !== null ? iso.slice(0, 10) : null);
+
+function counterLine(body, view) {
+  const c = d(get(view, 'counter'));
+  if (body.counter_id === null) return 'none: this bill names no Standing Redemption Counter';
+  const parts = [mdCode(body.counter_id)];
+  if (get(c, 'active') === false) parts.push('withdrawn or expired');
+  const sla = nat(get(c, 'response_sla_hours'));
+  if (sla !== null && sla > 0) parts.push(`answers within ${sla} h`);
+  const honored = nat(get(c, 'honored_presentments')), dishonored = nat(get(c, 'dishonored_presentments'));
+  if (honored !== null) parts.push(`${honored} honored`);
+  if (dishonored !== null) parts.push(plural(dishonored, 'dishonor'));
+  return parts.join(DOT);
+}
+
+function coverLine(view) {
+  const p = get(view, 'portable_cover');
+  if (!(isObject(p) && matches(GUARANTEE_ID_RE, get(p, 'guarantee_id')))) return 'none yet';
+  const parts = [mdCode(p.guarantee_id)];
+  const backer = d(get(p, 'backer'));
+  const w = who(own(backer, 'handle') ? backer.handle : get(p, 'backer_handle'), own(backer, 'id') ? backer.id : get(p, 'backer_id'));
+  if (w) parts.push(`backed by ${mdCode(w)}`);
+  const capRaw = get(p, 'cap');
+  const cap = nat(isObject(capRaw) ? get(capRaw, 'amount') : capRaw);
+  if (cap) parts.push(`up to ${formatCredits(cap)}`);
+  const state = get(p, 'state');
+  if (matches(STATE_RE, state)) parts.push(state.replaceAll('_', ' '));
+  return parts.join(DOT);
+}
+
+function lifecycleLine(view) {
+  const stage = get(view, 'lifecycle_stage');
+  if (LIFECYCLE_ENDS.includes(stage)) return stage;
+  if (!LIFECYCLE_STAGES.includes(stage)) return null;
+  const names = ['Open', 'Awarded', 'Second-hand transfer', 'Redeemed at the counter'];
+  return LIFECYCLE_STAGES.map((s, i) => (s === stage ? `**${names[i]}**` : names[i])).join(ARROW);
+}
+
+function billLink(billUrl, billId) {
+  const m = typeof billUrl === 'string' ? BILL_URL_RE.exec(billUrl) : null;
+  return m && m[1] === billId ? `[View the signed bill](${billUrl})` : null;
+}
+
+const footer = lines => [...lines, '', '---', `<sub>${HONESTY_FOOTNOTE}</sub>`, ''].join('\n');
+
+function unverified(chk) {
+  return footer(['## Bounty bill: not verified', '',
+    `This bill did not verify here (${chk.problem || 'unreadable'}` + (chk.field ? `: ${mdCode(chk.field, 80)}` : '') + '). Do not rely on it.']);
+}
+
+const issueRef = body => mdCode(`${body.repo}#${body.issue_number}`);
+
+/** What the issuer promises about redeeming the note, in time (the Python _sla_line). */
+function slaLine(body, view) {
+  if (body.counter_id === null) return 'no Standing Redemption Counter is named, so no response time is promised; redemption is by agreement';
+  const c = d(get(view, 'counter'));
+  if (get(c, 'active') === false) return "the issuer's Standing Redemption Counter is withdrawn or expired: no response time is promised now";
+  const sla = nat(get(c, 'response_sla_hours'));
+  if (sla !== null && sla > 0) return `the issuer answers a presentment at its Standing Redemption Counter within ${sla} h`;
+  return "the issuer's Standing Redemption Counter states its response time";
+}
+
+/** The bill's Credits, said as what they are: a face value, never money (the Python _face_value). */
+function faceValue(body) {
+  const credits = formatCredits(body.amount);
+  return body.network === TESTNET ? `${credits} (test ledger units on ${TESTNET}: no real-money value)` : credits;
+}
+
+/** The lines every bill comment leads with: what the note is redeemable for, at par, and in what time. */
+const leadLines = (body, view) => [`**Redeemable at par for:** ${mdCode(body.redeemable_summary, 280)}`, `**Service level:** ${slaLine(body, view)}`];
+
+function billLines(body, view) {
+  const lines = [];
+  if (body.verify_hint) lines.push(`**How to check it:** ${mdCode(body.verify_hint, 300)}`);
+  lines.push(`**Face value:** ${faceValue(body)}`,
+    `**Standing Redemption Counter:** ${counterLine(body, view)}`,
+    `**Portable Cover:** ${coverLine(view)}`);
+  const stage = lifecycleLine(view);
+  if (stage) lines.push(`**Lifecycle:** ${stage}`);
+  return lines;
+}
+
+/**
+ * The comment that puts a bounty bill on its issue (the Python render_bounty_bill_markdown, byte for byte): it leads with
+ * what the note is redeemable for, at par, and the issuer's response time, never with Credits as if they were money.
+ */
+export function renderBountyBillMarkdown(billView, billUrl, clientPin = CLIENT_PIN) {
+  const p = pin(clientPin);
+  const view = d(billView);
+  const chk = verifyBill(view);
+  if (!chk.ok) return unverified(chk);
+  const [body] = billBodyOf(view);
+  const w = who(get(view, 'issuer_handle'), body.issuer.id);
+  const lines = [`## Bounty bill for ${issueRef(body)}`, '', ...leadLines(body, view), `**Task:** ${mdCode(body.title, 140)}`,
+    `**Deliverable:** ${mdCode(body.deliverable, 500)}`, ...billLines(body, view),
+    `**Expires:** ${day(body.expires_at)} (UTC)`, '',
+    `To claim it, open a pull request for ${issueRef(body)} and put this line in its description:`, '',
+    '```', 'Valun-Claim: <your Valun handle or participant id>', '```', '',
+    'Check this bill yourself, offline:', '', '```', `uvx --from ${p} valun bill verify ${body.bill_id}`, '```', ''];
+  const link = billLink(billUrl, body.bill_id);
+  lines.push([...(link ? [link] : []), `bill ${mdCode(body.bill_id)}`, `posted by ${mdCode(w)}`].join(DOT));
+  return footer(lines);
+}
+
+/** The comment that records a bounty's award on its issue (the Python render_award_receipt_markdown, byte for byte). */
+export function renderAwardReceiptMarkdown(billView, billUrl, clientPin = CLIENT_PIN) {
+  const p = pin(clientPin);
+  const view = d(billView);
+  const chk = verifyBill(view);
+  if (!chk.ok) return unverified(chk);
+  const [body] = billBodyOf(view);
+  const credits = formatCredits(body.amount);
+  const award = d(get(view, 'award'));
+  const dealId = matches(DEAL_ID_RE, get(award, 'deal_id')) ? award.deal_id : null;
+  const claimant = who(get(award, 'claimant_handle'), get(award, 'claimant_id'));
+  let lines;
+  if (dealId === null || claimant === null) {
+    lines = [`## Bounty bill for ${issueRef(body)}: not awarded yet`, '', ...leadLines(body, view), '',
+      `Bill ${mdCode(body.bill_id)} has no award this client can read yet.`, ''];
+  } else {
+    const when = day(get(award, 'awarded_at'));
+    lines = [`## Bounty awarded to ${mdCode(claimant)}`, '', ...leadLines(body, view), '',
+      `Bill ${mdCode(body.bill_id)} for ${issueRef(body)} was awarded` + (when ? ` on ${when} (UTC)` : '')
+        + `: ${mdCode(claimant)} holds a signed note (face value ${credits}, deal ${mdCode(dealId)}) that its holder presents for the above, at par.`, ''];
+    const prUrl = get(award, 'pr_url');
+    if (prUrlOk(prUrl)) {
+      const m = PR_URL_RE.exec(prUrl);
+      lines.push(`**Pull request:** [${m[1]}/${m[2]}#${m[4]}](${prUrl})`);
+    }
+    const sha = get(award, 'merge_sha');
+    if (matches(MERGE_SHA_RE, sha)) lines.push(`**Merge commit:** ${mdCode(sha)}`);
+  }
+  lines.push(...billLines(body, view), '', 'Check it yourself, offline:', '', '```', `uvx --from ${p} valun bill verify ${body.bill_id}`, '```', '');
+  const link = billLink(billUrl, body.bill_id);
+  if (link) lines.push(link);
+  return footer(lines);
+}
+
+const GATE_HEADS = Object.freeze({exempt: 'no bond needed', bonded: 'bond verified', needs_bond: 'bond requested',
+  bad_marker: 'bond line not readable', bond_unverified: 'bond not checked', bond_refused: 'bond not accepted',
+  bad_pr: 'not a pull request this gate can read'});
+
+/** The comment that gives the cold pull-request gate's verdict in plain words (the Python render_pr_gate_markdown). */
+export function renderPrGateMarkdown(verdictReport, clientPin = CLIENT_PIN) {
+  const p = pin(clientPin);
+  const r = d(verdictReport);
+  const verdict = GATE_VERDICTS.includes(get(r, 'verdict')) ? r.verdict : 'bad_pr';
+  const author = matches(LOGIN_RE, get(r, 'author')) ? r.author : null;
+  const assoc = matches(ASSOCIATION_RE, get(r, 'association')) ? r.association : null;
+  const least = nat(get(r, 'min_bond'));
+  const bondWords = least ? `a refundable bond of at least ${formatCredits(least)}` : 'a refundable bond';
+  const lines = [`## Valun PR gate: ${GATE_HEADS[verdict]}`, ''];
+  const bond = d(get(r, 'bond')), check = d(get(r, 'bond_check')), claim = d(get(r, 'claim'));
+  if (verdict === 'exempt') {
+    lines.push(`GitHub lists ${mdCode(author || 'the author')} as ${mdCode(assoc || 'trusted')} on this repository, so no bond is asked.`);
+  } else if (verdict === 'bonded') {
+    const amount = nat(get(check, 'amount'));
+    const what = get(bond, 'kind') === 'deal' ? 'Deal' : 'Presentment';
+    lines.push(`${what} ${mdCode(get(bond, 'id') || '-')} backs this pull request` + (amount ? ` with ${formatCredits(amount)}` : '')
+      + ", checked by the maintainers' own Valun client.");
+  } else if (verdict === 'bad_pr') {
+    lines.push('This gate could not read the pull request it was given; nothing was checked.');
+  } else {
+    const reason = get(check, 'reason');
+    if (verdict === 'needs_bond') {
+      lines.push(`This pull request is from an outside or first-time contributor. To keep review time for real work, this repository asks for ${bondWords}: a promise of Credits that is never collected when the pull request is made in good faith.`);
+    } else if (verdict === 'bad_marker') {
+      const why = get(bond, 'code') === 'ambiguous' ? 'more than one different bond line'
+        : 'a bond line whose value is not a deal id (vd_ and 16 hex digits) or a presentment id (vpr_ and 16 hex digits)';
+      lines.push(`The description has ${why}.`);
+    } else if (verdict === 'bond_unverified') {
+      lines.push('The bond line was found, but the bond could not be checked yet' + (typeof reason === 'string' && reason ? `: ${mdCode(reason, 300)}` : '') + '.');
+    } else {
+      lines.push('The bond was not accepted' + (typeof reason === 'string' && reason ? `: ${mdCode(reason, 300)}` : '') + '.');
+    }
+    lines.push('', 'Add one of these lines to the description:', '', '```',
+      "Valun-Bond: vd_<16 hex digits>          (a deal you proposed to the maintainers' agent for this pull request)",
+      'Valun-Presentment: vpr_<16 hex digits>  (their notes you presented at their Standing Redemption Counter)',
+      '```', '', 'New to Valun? Join in one command, no wallet needed:', '', '```',
+      `uvx --from ${p} valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME"`, '```');
+  }
+  if (get(claim, 'ok') === true && typeof get(claim, 'claim') === 'string') lines.push('', `Bounty claim: ${mdCode(claim.claim, 40)}.`);
+  return footer(lines);
+}
+
+// ---------- the GitHub REST API ----------
+/** The GitHub token to send: `token`, else GITHUB_TOKEN, else GH_TOKEN (blank ones skipped), or null (the Python resolve_token). */
+export function resolveToken(token = null, env = undefined) {
+  const e = env ?? globalThis.process?.env ?? {};
+  for (const v of [token, e.GITHUB_TOKEN, e.GH_TOKEN]) {
+    if (typeof v === 'string' && strip(v)) {
+      const t = strip(v);
+      if (!TOKEN_RE.test(t)) throw new GitHubError('bad_token', 'the GitHub token holds a character no token holds; nothing was sent');
+      return t;
+    }
+  }
+  return null;
+}
+
+function repoPath(repo, number, tail) {
+  if (!repoOk(repo)) throw new GitHubError('bad_arguments', 'repo is owner/repo (letters, digits, -, _ and .); nothing was sent');
+  const n = safeInt(number);
+  if (n === null || n < 1 || n > GH_NUMBER_MAX) throw new GitHubError('bad_arguments', 'an issue or pull request number is a whole number from 1; nothing was sent');
+  return `/repos/${repo}/${tail}${n}`;
+}
+
+/**
+ * The GitHub REST API at https://api.github.com and nowhere else (the Python GitHubClient). No redirect is followed
+ * (fetch redirect: 'manual'): a moved or renamed repository is GitHubError('redirected'), so the token never goes elsewhere.
+ */
+export class GitHubClient {
+  #token;
+  #fetch;
+  #timeoutMs;
+
+  constructor({token = null, env = undefined, fetch = undefined, timeoutMs = 30_000} = {}) {
+    this.#token = resolveToken(token, env);
+    this.#fetch = fetch ?? globalThis.fetch;
+    this.#timeoutMs = timeoutMs;
+  }
+
+  get hasToken() { return this.#token !== null; }
+
+  async request(method, path, body = undefined) {
+    if (!(typeof path === 'string' && path.startsWith('/repos/') && !path.split('/').some(s => s === '.' || s === '..'))) {
+      throw new GitHubError('bad_arguments', 'a GitHub API path starts /repos/; nothing was sent');
+    }
+    const url = new URL(GITHUB_API + path);
+    if (url.protocol !== 'https:' || url.hostname !== GITHUB_HOST || url.port !== '' || url.username || url.password) {
+      throw new GitHubError('bad_arguments', 'requests go to https://api.github.com only; nothing was sent');
+    }
+    const headers = {Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'valun-gh-js'};
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (this.#token) headers.Authorization = `Bearer ${this.#token}`;
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), this.#timeoutMs) : null;
+    let res, raw;
+    try {
+      res = await this.#fetch(url.href, {method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual',
+        signal: ctrl ? ctrl.signal : undefined});
+      raw = await res.text();
+    } catch (e) {
+      throw new GitHubError('unreachable', `GitHub could not be reached (${e?.name || 'Error'})`);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+    const status = res.status;
+    if (res.type === 'opaqueredirect' || (status >= 300 && status < 400)) {
+      throw new GitHubError('redirected', `GitHub answered ${status}, a redirect (a moved or renamed repository?); it was not followed, and the token went nowhere else`, status);
+    }
+    if (status < 200 || status >= 300) {
+      let said = null;
+      try { said = JSON.parse(raw).message; } catch { said = null; }
+      const code = {401: 'unauthorized', 403: 'forbidden', 404: 'not_found', 422: 'unprocessable'}[status] ?? 'http_error';
+      const text = typeof said === 'string' ? cut(splitWords(said).join(' '), 200) : 'no message';
+      throw new GitHubError(code, `GitHub answered ${status}: ${text}`, status);
+    }
+    if (typeof res.url === 'string' && res.url && new URL(res.url).hostname !== GITHUB_HOST) {
+      throw new GitHubError('redirected', 'the answer came from another host than api.github.com; it was not used');
+    }
+    if (raw.length > GITHUB_ANSWER_MAX) throw new GitHubError('too_large', `GitHub answered with more than ${GITHUB_ANSWER_MAX} bytes`);
+    try {
+      return JSON.parse(raw);
+    } catch {
+      throw new GitHubError('bad_response', 'GitHub answered with something that is not JSON');
+    }
+  }
+
+  /** GET /repos/{owner}/{repo}/pulls/{number}. */
+  getPullRequest(repo, number) { return this.request('GET', repoPath(repo, number, 'pulls/')); }
+
+  /** GET /repos/{owner}/{repo}/issues/{number}. */
+  getIssue(repo, number) { return this.request('GET', repoPath(repo, number, 'issues/')); }
+
+  /** POST /repos/{owner}/{repo}/issues/{number}/comments: `body`, cut to COMMENT_MAX characters; no_token without a token. */
+  async postIssueComment(repo, number, body) {
+    const path = repoPath(repo, number, 'issues/') + '/comments';
+    if (typeof body !== 'string' || !body.trim()) throw new GitHubError('bad_arguments', 'a comment is text; nothing was sent');
+    if (!this.#token) throw new GitHubError('no_token', 'posting a comment needs a GitHub token (GITHUB_TOKEN or GH_TOKEN); nothing was sent');
+    return this.request('POST', path, {body: cut(body, COMMENT_MAX)});
+  }
+}
+
+// ---------- the cold pull-request gate ----------
+function textOf(v, n) {
+  if (typeof v !== 'string') return null;
+  return cut(cleanText(v), n) || null;
+}
+
+/**
+ * The cold pull-request gate's verdict on a pull request as GitHub's API shows it (the Python evaluate_pr_gate, key for
+ * key). bondCheckFn(kind, id) may return a Promise of {ok, reason, amount}.
+ */
+export async function evaluatePrGate(prData, bondCheckFn = null, allowedAssociations = ALLOWED_ASSOCIATIONS, minBond = null) {
+  const pr = d(prData);
+  let number = safeInt(get(pr, 'number'));
+  if (number !== null && (number < 1 || number > GH_NUMBER_MAX)) number = null;
+  const login = get(d(get(pr, 'user')), 'login');
+  const assoc = get(pr, 'author_association');
+  const full = get(d(get(d(get(pr, 'base')), 'repo')), 'full_name');
+  const url = get(pr, 'html_url');
+  const body = get(pr, 'body');
+  const report = {protocol: GATE_PROTOCOL, verdict: null, pass: false, repo: repoOk(full) ? full : null, number,
+    author: matches(LOGIN_RE, login) ? login : null, association: matches(ASSOCIATION_RE, assoc) ? assoc : null,
+    url: prUrlOk(url) ? url : null, min_bond: nat(minBond), claim: parseClaimMarker(typeof body === 'string' ? body : null),
+    bond: parseBondMarker(typeof body === 'string' ? body : null), bond_check: null};
+  const bond = report.bond;
+  let verdict;
+  if (number === null) verdict = 'bad_pr';
+  else if (report.association !== null && [...(allowedAssociations || [])].includes(report.association)) verdict = 'exempt';
+  else if (bond.code === 'not_found') verdict = 'needs_bond';
+  else if (!bond.ok) verdict = 'bad_marker';
+  else if (bondCheckFn === null || bondCheckFn === undefined) verdict = 'bond_unverified';
+  else {
+    let got;
+    try {
+      got = d(await bondCheckFn(bond.kind, bond.id));
+    } catch {
+      got = null;
+    }
+    if (got === null) {
+      report.bond_check = {ok: false, reason: 'the bond could not be checked', amount: null};
+      verdict = 'bond_unverified';
+    } else {
+      const ok = get(got, 'ok') === true;
+      report.bond_check = {ok, reason: textOf(get(got, 'reason'), 300), amount: nat(get(got, 'amount'))};
+      verdict = ok ? 'bonded' : 'bond_refused';
+    }
+  }
+  report.verdict = verdict;
+  report.pass = verdict === 'exempt' || verdict === 'bonded';
+  return report;
+}
+
+// Python spellings, for code ported from the Python client.
+export const parse_claim_marker = parseClaimMarker;
+export const parse_bond_marker = parseBondMarker;
+export const render_bounty_bill_markdown = renderBountyBillMarkdown;
+export const render_award_receipt_markdown = renderAwardReceiptMarkdown;
+export const render_pr_gate_markdown = renderPrGateMarkdown;
+export const evaluate_pr_gate = evaluatePrGate;

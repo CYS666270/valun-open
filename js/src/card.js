@@ -14,6 +14,7 @@ import {debtKey, PROOF_PROTOCOL, r5Hex, R5_PREFIX, R5_SUFFIX, verifyKeyProof} fr
 import {verifyHex} from './basis.js';
 import {bytesToHex, utf8} from './bytes.js';
 import {canonicalStrict, sha256Hex} from './protocol.js';
+import {cpLength} from './py.js';
 import {verifyMandateOffline} from './records.js';
 
 const HEX64 = /^[0-9a-f]{64}(?![\s\S])/, DIGEST = /^[0-9a-f]{66}(?![\s\S])/, PUBLIC_KEY = /^0[23][0-9a-f]{64}(?![\s\S])/;
@@ -57,7 +58,7 @@ function attestationOf(att, card, cardHash, agentKeys, tracker) {
   } catch {
     return null;
   }
-  const signedAt = typeof att.signed_at === 'string' && att.signed_at.length > 0 && att.signed_at.length <= 40 ? att.signed_at : null;
+  const signedAt = typeof att.signed_at === 'string' && cpLength(att.signed_at) > 0 && cpLength(att.signed_at) <= 40 ? att.signed_at : null;  // code points, as Python's len
   const matches = tracker ? tracker.box_id === box && tracker.digest === digest : null;
   return {pubkey, card_hash: h, tracker_box_id: box, tracker_digest: digest, signed_at: signedAt, signature: sig,
     matches_tracker_commitment: matches};
@@ -138,21 +139,9 @@ export function verifyCardPacket(card, options = {}) {
     const mandateKey = options.mandate_record_pubkey ?? options.mandateRecordPubkey ?? null;
     const strictIdentity = options.strictIdentity ?? options.strict_identity ?? false;
     if (typeof strictIdentity !== 'boolean') return fail('invalid_card', 'strict_identity must be true or false');
-    let signedMandate = null, agentKey = null;
-    if (plain(card) && Object.hasOwn(card, 'signed_mandate') && card.signed_mandate !== null) {
-      if (mandateKey === null) {
-        return fail('mandate_key_not_pinned', 'the card carries a signed_mandate, so a pinned mandate_record_pubkey is required to verify it');
-      }
-      signedMandate = verifyMandateOffline(card.signed_mandate, {server_pubkey: mandateKey, now: options.now ?? null});
-      if (!signedMandate.ok || card.signed_mandate.body.agent.participant_id !== card.agent?.id
-          || card.signed_mandate.body.network !== card.network
-          || card.signed_mandate.body.tracker_nft_id !== card.anchor_proof?.tracker_nft_id
-          || (card.unit !== undefined && card.unit !== card.signed_mandate.body.unit)
-          || (card.agent?.pubkey !== undefined && card.agent.pubkey !== card.signed_mandate.body.agent.pubkey)) {
-        return fail('invalid_mandate', 'the signed mandate did not verify for this card');
-      }
-      agentKey = card.signed_mandate.body.agent.pubkey;   // the one key the owner, the agent and the record bind to it
-    }
+    // Wave 33 parity sweep: every check in the order, and with the code, of the Python reference (card_verify.py):
+    // the card and its hash, the anchor's protocols and tracker, the expected tracker, then the signed mandate, then the
+    // anchor's R5 and denomination. A packet with two problems gets the same code from both clients.
     if (!plain(card) || !plain(card.agent) || !plain(card.mandate) || card.card !== 1
         || typeof card.network !== 'string' || typeof card.agent.id !== 'string') {
       return fail('invalid_card', 'card must include its version, network, agent, mandate and lowercase card_hash');
@@ -164,12 +153,27 @@ export function verifyCardPacket(card, options = {}) {
     if (cardHash !== card.card_hash) return fail('card_hash_mismatch', 'card_hash does not match the card mandate');
     const anchor = card.anchor_proof;
     if (!plain(anchor) || anchor.protocol !== 'valun-card-proof/1' || anchor.construction !== 'basis-avl/1'
-        || anchor.proof_protocol !== PROOF_PROTOCOL || !text(anchor.tracker_nft_id, HEX64)
-        || !text(anchor.tree_digest, DIGEST) || r5Hex(anchor.tree_digest) !== anchor.r5_hex
-        || !text(anchor.denomination, /^(erg|token:[0-9a-f]{64})(?![\s\S])/)) return fail('invalid_anchor', 'invalid card anchor proof');
+        || anchor.proof_protocol !== PROOF_PROTOCOL || !text(anchor.tracker_nft_id, HEX64)) return fail('invalid_anchor', 'invalid card anchor proof');
     if (expectedTrackerNft !== null && (!text(expectedTrackerNft, HEX64) || expectedTrackerNft !== anchor.tracker_nft_id)) {
       return fail('tracker_mismatch', 'tracker NFT does not match the expected tracker');
     }
+    let signedMandate = null, agentKey = null;
+    if (Object.hasOwn(card, 'signed_mandate') && card.signed_mandate !== null) {
+      if (mandateKey === null) {
+        return fail('mandate_key_not_pinned', 'the card carries a signed_mandate, so a pinned mandate_record_pubkey is required to verify it');
+      }
+      signedMandate = verifyMandateOffline(card.signed_mandate, {server_pubkey: mandateKey, now: options.now ?? null});
+      if (!signedMandate.ok) return {...fail('invalid_signed_mandate', 'the signed mandate failed verification'), signed_mandate: signedMandate};
+      const body = card.signed_mandate.body;
+      if (body.agent.participant_id !== card.agent.id || body.network !== card.network || body.tracker_nft_id !== anchor.tracker_nft_id
+          || (Object.hasOwn(card, 'unit') && card.unit !== body.unit)
+          || (Object.hasOwn(card.agent, 'pubkey') && card.agent.pubkey !== body.agent.pubkey)) {
+        return fail('signed_mandate_mismatch', 'the signed mandate names another agent, network, tracker or unit');
+      }
+      agentKey = body.agent.pubkey;   // the one key the owner, the agent and the record bind to it
+    }
+    if (!text(anchor.tree_digest, DIGEST) || r5Hex(anchor.tree_digest) !== anchor.r5_hex
+        || !text(anchor.denomination, /^(erg|token:[0-9a-f]{64})(?![\s\S])/)) return fail('invalid_anchor', 'invalid card anchor proof');
     if (expectedDigest !== null && (asDigest(expectedDigest) === null || asDigest(expectedDigest) !== anchor.tree_digest)) {
       return fail('invalid_proof', 'tree digest does not match the expected digest');
     }
@@ -196,14 +200,16 @@ export function verifyCardPacket(card, options = {}) {
     const seen = new Set(), edges = [], agentKeys = new Set(anchor.agent_pubkeys);
     for (let index = 0; index < anchor.edges.length; index++) {
       const edge = anchor.edges[index];
-      if (!plain(edge) || !text(edge.debt_key, HEX64) || seen.has(edge.debt_key)) return fail('invalid_edge', `edge ${index} has an invalid or duplicate debt key`);
-      seen.add(edge.debt_key);
-      const direction = agentKeys.has(edge.issuer_pubkey) ? 'owes' : agentKeys.has(edge.recipient_pubkey) ? 'holds' : null;
-      if (direction === null || edge.direction !== direction) return fail('edge_direction_invalid', 'edge_direction_invalid');
+      // The Python reference's order (Wave 33 parity sweep): the debt key from the edge's keys first, then that it is the
+      // one the edge names and no other edge's, then the direction.
+      if (!plain(edge)) return fail('invalid_edge', `edge ${index} must be an object`);
       let key;
       try { key = bytesToHex(debtKey(edge.issuer_pubkey, edge.recipient_pubkey, anchor.denomination)); }
       catch { return fail('invalid_edge', `edge ${index} has invalid public keys or denomination`); }
-      if (key !== edge.debt_key) return fail('invalid_edge', `edge ${index} debt key does not match its public keys and denomination`);
+      if (edge.debt_key !== key || seen.has(key)) return fail('invalid_edge', `edge ${index} has a wrong or duplicate debt key`);
+      seen.add(key);
+      const direction = agentKeys.has(edge.issuer_pubkey) ? 'owes' : agentKeys.has(edge.recipient_pubkey) ? 'holds' : null;
+      if (direction === null || edge.direction !== direction) return fail('edge_direction_invalid', 'edge_direction_invalid');
       const result = verifyKeyProof(edge.avl_proof, expectedDigest ?? anchor.r5_hex, edge.debt_key);
       if (!result.valid) return fail('invalid_proof', `edge ${index}: ${result.reason}`);
       if ((result.found ? result.total : null) !== edge.recorded_total) return fail('recorded_total_mismatch', `edge ${index} recorded_total does not match its AVL proof`);

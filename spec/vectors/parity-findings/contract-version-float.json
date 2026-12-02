@@ -1,0 +1,17 @@
+{
+ "kind": "contract",
+ "name": "transfer_version 4.0 is 4 (by value) in both",
+ "credit": "Wave 33 verifier sweep",
+ "args": {
+  "info": {
+   "tracker_build": "valun-circulating-credit/4",
+   "transfer_version": 4.0,
+   "bound_note_version": 3,
+   "prior_ack": "basis/prior-ack/1"
+  }
+ },
+ "expect": {
+  "problem": null
+ },
+ "generated_by": "spec/vectors/generate_wave33.py"
+}

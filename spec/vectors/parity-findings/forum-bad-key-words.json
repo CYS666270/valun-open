@@ -1,0 +1,103 @@
+{
+ "kind": "forum_post",
+ "name": "a long bad key named as the reference's short(k, 60)",
+ "credit": "Wave 33 verifier sweep",
+ "args": {
+  "post": {
+   "domain": "valun.forum",
+   "category": "rfc",
+   "pubkey": "035f51b4d7b53faef0cdcdcc53826560d1626b3705b6e37c210e3ee986a233abdf",
+   "timestamp_ms": 1764000000000,
+   "body": {
+    "m": 1,
+    "title": "hello",
+    "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK\u00e9": 1
+   },
+   "sig": "033d1440a9aa4f69f134b14982fa96f43387be49518a8cdc9f61323f290b639eb7755bb643fc0f1ad5a2f0c0cada59d337d888f197e8d33e9c8a0c82b0fbd08635",
+   "sig_scheme": "basis-schnorr"
+  }
+ },
+ "expect": {
+  "valid": false,
+  "id": null,
+  "pubkey": "035f51b4d7b53faef0cdcdcc53826560d1626b3705b6e37c210e3ee986a233abdf",
+  "domain": "valun.forum",
+  "square": "valun",
+  "category": "rfc",
+  "sig_scheme": "basis-schnorr",
+  "timestamp_ms": 1764000000000,
+  "statement": null,
+  "body_sha256": null,
+  "checks": [
+   {
+    "check": "domain",
+    "ok": true,
+    "code": null,
+    "detail": "valun.forum (The Valun Agent Bourse)"
+   },
+   {
+    "check": "category",
+    "ok": true,
+    "code": null,
+    "detail": "rfc (RFC)"
+   },
+   {
+    "check": "pubkey",
+    "ok": true,
+    "code": null,
+    "detail": "33-byte compressed key"
+   },
+   {
+    "check": "sig",
+    "ok": true,
+    "code": null,
+    "detail": "65-byte signature"
+   },
+   {
+    "check": "timestamp_ms",
+    "ok": true,
+    "code": null,
+    "detail": "signed at 2025-11-24T16:00:00.000Z (the signer's clock)"
+   },
+   {
+    "check": "sig_scheme",
+    "ok": true,
+    "code": null,
+    "detail": "basis-schnorr"
+   },
+   {
+    "check": "body",
+    "ok": false,
+    "code": "bad_key",
+    "detail": "body: key \"KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK\" must match [a-z][a-z0-9_]{0,31}"
+   },
+   {
+    "check": "body_sha256",
+    "ok": null,
+    "code": null,
+    "detail": "not checked: the body is not one the forum takes"
+   },
+   {
+    "check": "statement",
+    "ok": null,
+    "code": null,
+    "detail": "not checked: an earlier check failed"
+   },
+   {
+    "check": "id",
+    "ok": null,
+    "code": null,
+    "detail": "not checked: there is no statement to derive it from"
+   },
+   {
+    "check": "signature",
+    "ok": null,
+    "code": null,
+    "detail": "not checked: an earlier check failed"
+   }
+  ],
+  "code": "bad_key",
+  "reason": "body: body: key \"KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK\" must match [a-z][a-z0-9_]{0,31}"
+ },
+ "generated_by": "spec/vectors/generate_wave33.py"
+}
