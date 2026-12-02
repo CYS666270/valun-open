@@ -98,6 +98,8 @@ export {
   COUNTER_STATUS_READ_WORDS, counterStatusNextSteps,
   // Wave 37: valun_verify_bundle's words and its bundle argument
   VERIFY_BUNDLE_READ_WORDS, VERIFY_BUNDLE_TEXT_MAX, bundleArgument,
+  // Wave 38: valun_gh_claim_status's words
+  GH_CLAIM_STATUS_READ_WORDS,
 } from './agent.js';
 export {
   valunTools, NO_APPROVAL_STEP, approvalPromptDismissed, elicitationRefusal, startConsentLoop, CONSENT_LOOP_MS,
@@ -149,9 +151,17 @@ export {
   BILL_BUNDLE_PROTOCOL, buildBillBundle, verifyBillBundle, COUNTER_BUNDLE_PROTOCOL, buildCounterBundle, verifyCounterBundle,
   // Wave 37: one offline check for any portable file (valun_verify_bundle)
   BUNDLE_PROTOCOLS, verifyBundle,
+  // Wave 38: a bill view's award, checked as a bundle's is (Client.claimStatus)
+  verifyBillAward,
 } from './presentment.js';
 export * as gh from './gh.js';
 export {parseClaimMarker, parseBondMarker, evaluatePrGate, GitHubClient, GitHubError, findVerifiedAuthorClaim, renderClaimPayoutMarkdown} from './gh.js';
+// Wave 38 (valun 0.8.26): the two files valun gh init writes, and the contributor's claim inspector (Client.claimStatus)
+export {
+  GH_INIT_PROTOCOL, GH_INIT_WORKFLOW_PATH, GH_INIT_README_PATH, buildRepoInitFiles, CLAIM_STATUS_PROTOCOL, CLAIM_STATUS_STAGES,
+  inspectClaimStatus, claimStatusStage, claimOfItem, issueCommentClaim, authorClaimStatus, githubApiBase,
+} from './gh.js';
+export {titleNamesIssue} from './client.js';
 
 // Wave 35 (valun 0.8.23): the harness verifier (port of the Python harness.py's checks; nothing here runs a job): the
 // patch-audit job type and its valun-harness-result/1, re-derived offline, and the valun-deliverable/1 form check.

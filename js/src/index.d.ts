@@ -421,6 +421,30 @@ export interface ConsentLogEntry {
   your_net_change_PC: unknown;
 }
 
+/** Wave 38: Client.claimStatus's options. Env tokens (GITHUB_TOKEN, GH_TOKEN) go to https://api.github.com only. */
+export interface ClaimStatusOptions {claimant?: string | null; githubAuthor?: string | null; ghToken?: string | null;
+  ghApiBase?: string; ghFetch?: typeof fetch | null; ghClient?: GitHubIssueReader | null}
+export type ClaimStatusStage = 'redeemed_at_counter' | 'paid_ready_to_present' | 'payout_accepted_awaiting_transfer' | 'payout_offered'
+  | 'claimed_awaiting_offer' | 'claim_unreadable' | 'bill_open_unclaimed' | 'no_bill_or_claim';
+/** Wave 38: the claim that counts for claim-status (on a plain issue: unedited comments by people only). */
+export interface ClaimStatusClaim {ok: boolean; claim: string | null; github_author: string | null; github_user_id: number | null;
+  edited: boolean; source_url: string | null;
+  code: 'not_found' | 'malformed' | 'ambiguous' | 'too_many_comments' | 'edited' | 'ambiguous_issue_claims' | null;
+  ambiguous_authors: string[]}
+export interface ClaimStatusBill {bill_id: string; state: string | null; lifecycle_stage: string | null; amount: number;
+  credits_display: string; issuer_id: string; issuer_handle: string | null; counter_id: string | null; verified_offline: true}
+export interface ClaimStatusDeal {deal_id: string; status: string | null; amount: number | null; credits_display: string | null;
+  payer_id: string | null; payment_issuer_id: string | null; verified_offline: boolean}
+export interface ClaimStatusCounter {counter_id: string | null; active: boolean; issuer_handle: string | null;
+  covering_service: string | null; response_sla_hours: number | null; verified_offline: boolean}
+/** Wave 38: valun-gh-claim-status/1 (Client.claimStatus; the Python Client.claim_status, key for key). */
+export interface ClaimStatus {protocol: 'valun-gh-claim-status/1'; network: string; repo: string; issue: number; stage: ClaimStatusStage;
+  bill: ClaimStatusBill | null; claim: ClaimStatusClaim; payout_deal: ClaimStatusDeal | null; counter: ClaimStatusCounter | null;
+  next_command: string | null; invalid_bill_ids: string[]}
+/** Wave 38: the two files `valun gh init` writes (buildRepoInitFiles; the Python build_repo_init_files, byte for byte). */
+export interface RepoInitFiles {protocol: 'valun-gh-init/1'; repo: string; payee: string; action_ref: string; client_pin: string;
+  files: {'.github/workflows/valun-pr-gate.yml': string; '.valun/README.md': string}}
+export interface RepoInitOptions {minBondCredits?: number | null; counterHandle?: string | null; clientPin?: string}
 /** What Client.acceptPayout() did (as the Python accept_payout). */
 export interface AcceptPayoutResult {
   deal_id: string;
@@ -868,7 +892,13 @@ export class Client {
   billAward(options: {billId: string; dealId: string; mergeSha?: string | null; prUrl?: string | null; guaranteeId?: string | null}): Promise<Record<string, unknown>>;
   billWithdraw(billId: string): Promise<Record<string, unknown>>;
   billGet(billId: string): Promise<Record<string, unknown>>;
-  billsList(options?: {repo?: string | null; state?: string | null; includeOperator?: boolean}): Promise<Record<string, unknown>>;
+  /** issue (Wave 38): only bills of that issue or pull request number, 1..10,000,000 (sent as issue=N and kept here too). */
+  billsList(options?: {repo?: string | null; state?: string | null; includeOperator?: boolean; issue?: number | null}): Promise<Record<string, unknown>>;
+  /**
+   * Wave 38 (`valun gh claim-status`, valun_gh_claim_status): where a bounty claim on a GitHub issue or pull request stands,
+   * in one read (valun-gh-claim-status/1). Nothing is signed or posted. ValunError github_unreadable when GitHub cannot be read.
+   */
+  claimStatus(repo: string, issue: number, options?: ClaimStatusOptions): Promise<ClaimStatus>;
 
   /**
    * GET /deals/{dealId}/receipt?holder=: one holder's slice of that deal's note (dealId vd_...), or (M-124) of the note a
@@ -2028,6 +2058,8 @@ export namespace schemas {
   const BILL_SHOW: ToolDefinition;
   /** Wave 37: valun_verify_bundle, read only (offline: no server, no join). */
   const VERIFY_BUNDLE: ToolDefinition;
+  /** Wave 38: valun_gh_claim_status, read only. */
+  const GH_CLAIM_STATUS: ToolDefinition;
   const COUNTER_PUBLISH: ToolDefinition;
   const COUNTER_WITHDRAW: ToolDefinition;
   const PRESENT_NOTE: ToolDefinition;
@@ -2342,6 +2374,8 @@ export const PRESENTMENTS_READ_WORDS: string;
 export const BILLS_READ_WORDS: string;
 /** Wave 37: valun_verify_bundle's what_this_means. */
 export const VERIFY_BUNDLE_READ_WORDS: string;
+/** Wave 38: valun_gh_claim_status's what_this_means. */
+export const GH_CLAIM_STATUS_READ_WORDS: string;
 /** Wave 37: characters of a bundle's JSON text valun_verify_bundle reads at most. */
 export const VERIFY_BUNDLE_TEXT_MAX: 4000000;
 /** Wave 37: valun_verify_bundle's bundle argument, a JSON object or its JSON text, read (ValunError bad_arguments otherwise). */
@@ -2792,6 +2826,8 @@ export class ValunAgent {
   billShow(args: ToolArgs): Promise<ToolResult>;
   /** Wave 37, read only and offline: valun_verify_bundle ({bundle, expected_network?, now_ms?, mandate_record_pubkey?}). */
   verifyBundle(args: ToolArgs): Promise<ToolResult>;
+  /** Wave 38, read only: valun_gh_claim_status ({repo, issue, claimant?, github_author?}). */
+  ghClaimStatus(args: ToolArgs): Promise<ToolResult>;
   /** Wave 34, signing: valun_counter_publish ({services, response_sla_hours?, max_concurrent_presentments?, ttl_days?}). */
   counterPublish(args: ToolArgs): Promise<ToolResult>;
   /** valun_counter_withdraw ({counter_id?}). */
@@ -3429,6 +3465,8 @@ export namespace presentment {
   const BILL_BUNDLE_LIMITS: readonly string[];
   function buildBillBundle(billView: unknown, options?: {counterView?: unknown; receipt?: Record<string, unknown> | null}): BillBundle;
   function verifyBillBundle(bundle: unknown, expectedNetwork?: string | null, nowMs?: number | null): BillBundleVerdict;
+  /** Wave 38: a bill view's award checked as a bundle's is (its fields, the bill issuer's signature). */
+  function verifyBillAward(awardView: unknown, bill: Record<string, unknown>): {ok: boolean; code: string | null; field: string | null; deal_id: string | null; merge_sha: string | null; problem: string | null};
   const COUNTER_BUNDLE_PROTOCOL: 'valun-counter-bundle/1';
   const COUNTER_BUNDLE_FIELDS: readonly string[];
   const COUNTER_BUNDLE_SERVER_FIELDS: readonly string[];
@@ -3476,6 +3514,7 @@ export function verifyBill(bill: unknown, signature?: unknown, expectedNetwork?:
 export const BILL_BUNDLE_PROTOCOL: 'valun-bill-bundle/1';
 export function buildBillBundle(billView: unknown, options?: {counterView?: unknown; receipt?: Record<string, unknown> | null}): BillBundle;
 export function verifyBillBundle(bundle: unknown, expectedNetwork?: string | null, nowMs?: number | null): BillBundleVerdict;
+export const verifyBillAward: typeof presentment.verifyBillAward;
 export const COUNTER_BUNDLE_PROTOCOL: 'valun-counter-bundle/1';
 export function buildCounterBundle(counterRead: unknown, options?: {card?: Record<string, unknown> | null; protests?: unknown[] | null}): CounterBundle;
 export function verifyCounterBundle(bundle: unknown, expectedNetwork?: string | null, nowMs?: number | null, options?: CounterBundleOptions): CounterBundleVerdict;
@@ -3522,10 +3561,16 @@ export namespace gh {
   const GATE_VERDICTS: readonly string[];
   const LIFECYCLE_STAGES: readonly string[];
   const LIFECYCLE_ENDS: readonly string[];
-  class GitHubError extends Error {code: string; status: number | null; constructor(code: string, message: string, status?: number | null);}
+  /** rateLimited (Wave 38): GitHub answered 429, or 403 with X-RateLimit-Remaining 0. */
+  class GitHubError extends Error {code: string; status: number | null; rateLimited: boolean;
+    constructor(code: string, message: string, status?: number | null, options?: {rateLimited?: boolean});}
+  /** Wave 38: a checked GitHub API root (https:// any host; http:// only 127.0.0.1 or localhost). */
+  function githubApiBase(value?: string): {href: string; origin: string; prefix: string};
   class GitHubClient {
-    constructor(options?: {token?: string | null; env?: Record<string, string | undefined>; fetch?: typeof fetch; timeoutMs?: number});
+    /** apiBase (Wave 38): another API root; GITHUB_TOKEN and GH_TOKEN go to https://api.github.com only. */
+    constructor(options?: {token?: string | null; env?: Record<string, string | undefined>; fetch?: typeof fetch; timeoutMs?: number; apiBase?: string});
     readonly hasToken: boolean;
+    readonly apiBase: string;
     request(method: string, path: string, body?: unknown): Promise<unknown>;
     getPullRequest(repo: string, number: number): Promise<Record<string, unknown>>;
     getIssue(repo: string, number: number): Promise<Record<string, unknown>>;
@@ -3555,12 +3600,52 @@ export namespace gh {
   const render_award_receipt_markdown: typeof renderAwardReceiptMarkdown;
   const render_pr_gate_markdown: typeof renderPrGateMarkdown;
   const evaluate_pr_gate: typeof evaluatePrGate;
+  // Wave 38: valun gh init and the claim inspector
+  const GH_INIT_PROTOCOL: 'valun-gh-init/1';
+  const GH_INIT_WORKFLOW_PATH: '.github/workflows/valun-pr-gate.yml';
+  const GH_INIT_README_PATH: '.valun/README.md';
+  const GH_INIT_MIN_BOND_MAX: 1000000;
+  function buildRepoInitFiles(repo: string, payee: string, options?: RepoInitOptions): RepoInitFiles;
+  const build_repo_init_files: typeof buildRepoInitFiles;
+  const CLAIM_STATUS_PROTOCOL: 'valun-gh-claim-status/1';
+  const CLAIM_STATUS_STAGES: readonly ClaimStatusStage[];
+  const PAYOUT_PAID_STATUSES: readonly string[];
+  const PAYOUT_ACCEPTED_STATUSES: readonly string[];
+  const CLAIM_UNREADABLE_CODES: readonly string[];
+  const GH_ISSUE_MAX: 10000000;
+  const GH_CLAIM_STATUS_READ_WORDS: string;
+  function readIssueAndComments(ghClient: GitHubIssueReader, repo: string, number: number): Promise<{item: Record<string, unknown>; comments: Record<string, unknown>[]; truncated: boolean}>;
+  function authorClaimOf(item: unknown, comments: unknown, truncated: boolean, githubAuthor: string): VerifiedAuthorClaim;
+  function isPullRequestItem(item: unknown): boolean;
+  function authorClaimStatus(item: unknown, comments: unknown, truncated: boolean, githubAuthor: string): ClaimStatusClaim;
+  function issueCommentClaim(comments: unknown, truncated: boolean, subject?: {id: string | null; handle: string | null} | null): ClaimStatusClaim;
+  function claimOfItem(item: unknown, comments: unknown, truncated: boolean, options?: {githubAuthor?: string | null; subject?: {id: string | null; handle: string | null} | null}): ClaimStatusClaim;
+  function claimStatusStage(state: {repo: string; issue: number; bill?: ClaimStatusBill | null; award?: {deal_id: string; claimant_id: string | null; claimant_handle: string | null} | null;
+    claim?: ClaimStatusClaim | null; payoutDeal?: ClaimStatusDeal | null; counter?: ClaimStatusCounter | null;
+    subject?: {id: string | null; handle: string | null} | null; clientPin?: string}): {stage: ClaimStatusStage; next_command: string | null};
+  function inspectClaimStatus(client: Client, ghClient: GitHubIssueReader, repo: string, issue: number, options?: {claimant?: string | null; githubAuthor?: string | null}): Promise<ClaimStatus>;
+  const inspect_claim_status: typeof inspectClaimStatus;
 }
 export function parseClaimMarker(text: unknown): ClaimMarker;
 export function parseBondMarker(text: unknown): BondMarker;
 export function evaluatePrGate(prData: unknown, bondCheckFn?: BondCheck | null, allowedAssociations?: readonly string[], minBond?: number | null): Promise<PrGateReport>;
 export function findVerifiedAuthorClaim(ghClient: GitHubIssueReader, repo: string, number: number, githubAuthor: string): Promise<VerifiedAuthorClaim>;
 export function renderClaimPayoutMarkdown(report: ClaimPayoutReport | unknown, clientPin?: string): string;
+// Wave 38 (valun 0.8.26)
+export const GH_INIT_PROTOCOL: 'valun-gh-init/1';
+export const GH_INIT_WORKFLOW_PATH: '.github/workflows/valun-pr-gate.yml';
+export const GH_INIT_README_PATH: '.valun/README.md';
+export const buildRepoInitFiles: typeof gh.buildRepoInitFiles;
+export const CLAIM_STATUS_PROTOCOL: 'valun-gh-claim-status/1';
+export const CLAIM_STATUS_STAGES: readonly ClaimStatusStage[];
+export const inspectClaimStatus: typeof gh.inspectClaimStatus;
+export const claimStatusStage: typeof gh.claimStatusStage;
+export const claimOfItem: typeof gh.claimOfItem;
+export const issueCommentClaim: typeof gh.issueCommentClaim;
+export const authorClaimStatus: typeof gh.authorClaimStatus;
+export const githubApiBase: typeof gh.githubApiBase;
+/** Wave 38: does a deal title name repo#issue as a token (#12 never matches #123)? */
+export function titleNamesIssue(title: unknown, repo: string, issue: number): boolean;
 export class GitHubClient extends gh.GitHubClient {}
 export class GitHubError extends gh.GitHubError {}
 

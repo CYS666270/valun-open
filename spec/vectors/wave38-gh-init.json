@@ -1,0 +1,614 @@
+{
+  "protocol": "valun-gh-init-vectors/1",
+  "source": "js/src/gh.js buildRepoInitFiles (WIRE-SPEC-W38 4.1)",
+  "note": "Every case passes client_pin explicitly, so a release bump never stales these vectors. Error cases pin only the code.",
+  "workflow_path": ".github/workflows/valun-pr-gate.yml",
+  "readme_path": ".valun/README.md",
+  "cases": [
+    {
+      "name": "minimal",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "expect": {
+        "protocol": "valun-gh-init/1",
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "action_ref": "fitzss/valun-open@v0.8.25",
+        "client_pin": "valun==0.8.25",
+        "files": {
+          ".github/workflows/valun-pr-gate.yml": "name: Valun PR Gate\n\n# Fork-PR safe: pull_request_target runs in the base repository context with ZERO code checkout\n# and ZERO Valun secrets. Untrusted PR text is read via the GitHub API inside Python, never shell-interpolated.\non:\n  pull_request_target:\n    types: [opened, edited, synchronize, reopened]\n\npermissions:\n  contents: read\n  pull-requests: write\n\njobs:\n  valun-gate:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Verify Valun PR bond or Standing Counter presentment\n        uses: fitzss/valun-open@v0.8.25\n        with:\n          mode: gate-pr\n          payee: 'alice'\n          post-comment: 'true'\n          fail-on-unbonded: 'false'\n",
+          ".valun/README.md": "# Valun Git Bills & Standing Counter (`fitzss/valun-open`)\n\nThis repository uses [Valun](https://valun.tech) for git-native bounty bills and optional pull-request bonds on `valun-testnet-1` (test ledger units with no real-money value; no wallet, seed phrase, or gas needed).\n\n## Claiming a Bounty\n\n1. Join once in your terminal (30 seconds):\n\n```sh\nuvx --from valun==0.8.25 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n2. Comment on the bounty issue or your pull request with one line:\n\n```text\nValun-Claim: YOUR-HANDLE\n```\n\n3. Check your claim status or accept an offered payout deal in one command:\n\n```sh\nuvx --from valun==0.8.25 valun gh claim-status --repo fitzss/valun-open --issue ISSUE_NUMBER\nuvx --from valun==0.8.25 valun gh accept-payout DEAL_ID\n```\n\n## Optional Pull-Request Bond\n\nOutside contributors can attach a refundable Valun bond or Standing Counter presentment to a pull request description:\n\n```text\nValun-Bond: vd_<16 hex digits>\nValun-Presentment: vpr_<16 hex digits>\n```\n"
+        }
+      }
+    },
+    {
+      "name": "min_bond_present",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": 5,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "expect": {
+        "protocol": "valun-gh-init/1",
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "action_ref": "fitzss/valun-open@v0.8.25",
+        "client_pin": "valun==0.8.25",
+        "files": {
+          ".github/workflows/valun-pr-gate.yml": "name: Valun PR Gate\n\n# Fork-PR safe: pull_request_target runs in the base repository context with ZERO code checkout\n# and ZERO Valun secrets. Untrusted PR text is read via the GitHub API inside Python, never shell-interpolated.\non:\n  pull_request_target:\n    types: [opened, edited, synchronize, reopened]\n\npermissions:\n  contents: read\n  pull-requests: write\n\njobs:\n  valun-gate:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Verify Valun PR bond or Standing Counter presentment\n        uses: fitzss/valun-open@v0.8.25\n        with:\n          mode: gate-pr\n          payee: 'alice'\n          min-bond: '5'\n          post-comment: 'true'\n          fail-on-unbonded: 'false'\n",
+          ".valun/README.md": "# Valun Git Bills & Standing Counter (`fitzss/valun-open`)\n\nThis repository uses [Valun](https://valun.tech) for git-native bounty bills and optional pull-request bonds on `valun-testnet-1` (test ledger units with no real-money value; no wallet, seed phrase, or gas needed).\n\n## Claiming a Bounty\n\n1. Join once in your terminal (30 seconds):\n\n```sh\nuvx --from valun==0.8.25 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n2. Comment on the bounty issue or your pull request with one line:\n\n```text\nValun-Claim: YOUR-HANDLE\n```\n\n3. Check your claim status or accept an offered payout deal in one command:\n\n```sh\nuvx --from valun==0.8.25 valun gh claim-status --repo fitzss/valun-open --issue ISSUE_NUMBER\nuvx --from valun==0.8.25 valun gh accept-payout DEAL_ID\n```\n\n## Optional Pull-Request Bond\n\nOutside contributors can attach a refundable Valun bond or Standing Counter presentment to a pull request description:\n\n```text\nValun-Bond: vd_<16 hex digits>\nValun-Presentment: vpr_<16 hex digits>\n```\n"
+        }
+      }
+    },
+    {
+      "name": "counter_handle_present",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": "fitz-counter",
+        "client_pin": "valun==0.8.25"
+      },
+      "expect": {
+        "protocol": "valun-gh-init/1",
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "action_ref": "fitzss/valun-open@v0.8.25",
+        "client_pin": "valun==0.8.25",
+        "files": {
+          ".github/workflows/valun-pr-gate.yml": "name: Valun PR Gate\n\n# Fork-PR safe: pull_request_target runs in the base repository context with ZERO code checkout\n# and ZERO Valun secrets. Untrusted PR text is read via the GitHub API inside Python, never shell-interpolated.\non:\n  pull_request_target:\n    types: [opened, edited, synchronize, reopened]\n\npermissions:\n  contents: read\n  pull-requests: write\n\njobs:\n  valun-gate:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Verify Valun PR bond or Standing Counter presentment\n        uses: fitzss/valun-open@v0.8.25\n        with:\n          mode: gate-pr\n          payee: 'alice'\n          post-comment: 'true'\n          fail-on-unbonded: 'false'\n",
+          ".valun/README.md": "# Valun Git Bills & Standing Counter (`fitzss/valun-open`)\n\n[![Redemption Counter (testnet)](https://valun.tech/badge/counter/fitz-counter.svg)](https://valun.tech/counter/fitz-counter)\n\nThis repository uses [Valun](https://valun.tech) for git-native bounty bills and optional pull-request bonds on `valun-testnet-1` (test ledger units with no real-money value; no wallet, seed phrase, or gas needed).\n\n## Claiming a Bounty\n\n1. Join once in your terminal (30 seconds):\n\n```sh\nuvx --from valun==0.8.25 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n2. Comment on the bounty issue or your pull request with one line:\n\n```text\nValun-Claim: YOUR-HANDLE\n```\n\n3. Check your claim status or accept an offered payout deal in one command:\n\n```sh\nuvx --from valun==0.8.25 valun gh claim-status --repo fitzss/valun-open --issue ISSUE_NUMBER\nuvx --from valun==0.8.25 valun gh accept-payout DEAL_ID\n```\n\n## Optional Pull-Request Bond\n\nOutside contributors can attach a refundable Valun bond or Standing Counter presentment to a pull request description:\n\n```text\nValun-Bond: vd_<16 hex digits>\nValun-Presentment: vpr_<16 hex digits>\n```\n"
+        }
+      }
+    },
+    {
+      "name": "min_bond_and_counter_handle",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": 25,
+        "counter_handle": "maint_bot",
+        "client_pin": "valun==0.8.25"
+      },
+      "expect": {
+        "protocol": "valun-gh-init/1",
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "action_ref": "fitzss/valun-open@v0.8.25",
+        "client_pin": "valun==0.8.25",
+        "files": {
+          ".github/workflows/valun-pr-gate.yml": "name: Valun PR Gate\n\n# Fork-PR safe: pull_request_target runs in the base repository context with ZERO code checkout\n# and ZERO Valun secrets. Untrusted PR text is read via the GitHub API inside Python, never shell-interpolated.\non:\n  pull_request_target:\n    types: [opened, edited, synchronize, reopened]\n\npermissions:\n  contents: read\n  pull-requests: write\n\njobs:\n  valun-gate:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Verify Valun PR bond or Standing Counter presentment\n        uses: fitzss/valun-open@v0.8.25\n        with:\n          mode: gate-pr\n          payee: 'alice'\n          min-bond: '25'\n          post-comment: 'true'\n          fail-on-unbonded: 'false'\n",
+          ".valun/README.md": "# Valun Git Bills & Standing Counter (`fitzss/valun-open`)\n\n[![Redemption Counter (testnet)](https://valun.tech/badge/counter/maint_bot.svg)](https://valun.tech/counter/maint_bot)\n\nThis repository uses [Valun](https://valun.tech) for git-native bounty bills and optional pull-request bonds on `valun-testnet-1` (test ledger units with no real-money value; no wallet, seed phrase, or gas needed).\n\n## Claiming a Bounty\n\n1. Join once in your terminal (30 seconds):\n\n```sh\nuvx --from valun==0.8.25 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n2. Comment on the bounty issue or your pull request with one line:\n\n```text\nValun-Claim: YOUR-HANDLE\n```\n\n3. Check your claim status or accept an offered payout deal in one command:\n\n```sh\nuvx --from valun==0.8.25 valun gh claim-status --repo fitzss/valun-open --issue ISSUE_NUMBER\nuvx --from valun==0.8.25 valun gh accept-payout DEAL_ID\n```\n\n## Optional Pull-Request Bond\n\nOutside contributors can attach a refundable Valun bond or Standing Counter presentment to a pull request description:\n\n```text\nValun-Bond: vd_<16 hex digits>\nValun-Presentment: vpr_<16 hex digits>\n```\n"
+        }
+      }
+    },
+    {
+      "name": "participant_id_payee",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "vp_0123456789ab",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "expect": {
+        "protocol": "valun-gh-init/1",
+        "repo": "fitzss/valun-open",
+        "payee": "vp_0123456789ab",
+        "action_ref": "fitzss/valun-open@v0.8.25",
+        "client_pin": "valun==0.8.25",
+        "files": {
+          ".github/workflows/valun-pr-gate.yml": "name: Valun PR Gate\n\n# Fork-PR safe: pull_request_target runs in the base repository context with ZERO code checkout\n# and ZERO Valun secrets. Untrusted PR text is read via the GitHub API inside Python, never shell-interpolated.\non:\n  pull_request_target:\n    types: [opened, edited, synchronize, reopened]\n\npermissions:\n  contents: read\n  pull-requests: write\n\njobs:\n  valun-gate:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Verify Valun PR bond or Standing Counter presentment\n        uses: fitzss/valun-open@v0.8.25\n        with:\n          mode: gate-pr\n          payee: 'vp_0123456789ab'\n          post-comment: 'true'\n          fail-on-unbonded: 'false'\n",
+          ".valun/README.md": "# Valun Git Bills & Standing Counter (`fitzss/valun-open`)\n\nThis repository uses [Valun](https://valun.tech) for git-native bounty bills and optional pull-request bonds on `valun-testnet-1` (test ledger units with no real-money value; no wallet, seed phrase, or gas needed).\n\n## Claiming a Bounty\n\n1. Join once in your terminal (30 seconds):\n\n```sh\nuvx --from valun==0.8.25 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n2. Comment on the bounty issue or your pull request with one line:\n\n```text\nValun-Claim: YOUR-HANDLE\n```\n\n3. Check your claim status or accept an offered payout deal in one command:\n\n```sh\nuvx --from valun==0.8.25 valun gh claim-status --repo fitzss/valun-open --issue ISSUE_NUMBER\nuvx --from valun==0.8.25 valun gh accept-payout DEAL_ID\n```\n\n## Optional Pull-Request Bond\n\nOutside contributors can attach a refundable Valun bond or Standing Counter presentment to a pull request description:\n\n```text\nValun-Bond: vd_<16 hex digits>\nValun-Presentment: vpr_<16 hex digits>\n```\n"
+        }
+      }
+    },
+    {
+      "name": "min_bond_lower_bound",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": 1,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "expect": {
+        "protocol": "valun-gh-init/1",
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "action_ref": "fitzss/valun-open@v0.8.25",
+        "client_pin": "valun==0.8.25",
+        "files": {
+          ".github/workflows/valun-pr-gate.yml": "name: Valun PR Gate\n\n# Fork-PR safe: pull_request_target runs in the base repository context with ZERO code checkout\n# and ZERO Valun secrets. Untrusted PR text is read via the GitHub API inside Python, never shell-interpolated.\non:\n  pull_request_target:\n    types: [opened, edited, synchronize, reopened]\n\npermissions:\n  contents: read\n  pull-requests: write\n\njobs:\n  valun-gate:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Verify Valun PR bond or Standing Counter presentment\n        uses: fitzss/valun-open@v0.8.25\n        with:\n          mode: gate-pr\n          payee: 'alice'\n          min-bond: '1'\n          post-comment: 'true'\n          fail-on-unbonded: 'false'\n",
+          ".valun/README.md": "# Valun Git Bills & Standing Counter (`fitzss/valun-open`)\n\nThis repository uses [Valun](https://valun.tech) for git-native bounty bills and optional pull-request bonds on `valun-testnet-1` (test ledger units with no real-money value; no wallet, seed phrase, or gas needed).\n\n## Claiming a Bounty\n\n1. Join once in your terminal (30 seconds):\n\n```sh\nuvx --from valun==0.8.25 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n2. Comment on the bounty issue or your pull request with one line:\n\n```text\nValun-Claim: YOUR-HANDLE\n```\n\n3. Check your claim status or accept an offered payout deal in one command:\n\n```sh\nuvx --from valun==0.8.25 valun gh claim-status --repo fitzss/valun-open --issue ISSUE_NUMBER\nuvx --from valun==0.8.25 valun gh accept-payout DEAL_ID\n```\n\n## Optional Pull-Request Bond\n\nOutside contributors can attach a refundable Valun bond or Standing Counter presentment to a pull request description:\n\n```text\nValun-Bond: vd_<16 hex digits>\nValun-Presentment: vpr_<16 hex digits>\n```\n"
+        }
+      }
+    },
+    {
+      "name": "min_bond_upper_bound",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": 1000000,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "expect": {
+        "protocol": "valun-gh-init/1",
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "action_ref": "fitzss/valun-open@v0.8.25",
+        "client_pin": "valun==0.8.25",
+        "files": {
+          ".github/workflows/valun-pr-gate.yml": "name: Valun PR Gate\n\n# Fork-PR safe: pull_request_target runs in the base repository context with ZERO code checkout\n# and ZERO Valun secrets. Untrusted PR text is read via the GitHub API inside Python, never shell-interpolated.\non:\n  pull_request_target:\n    types: [opened, edited, synchronize, reopened]\n\npermissions:\n  contents: read\n  pull-requests: write\n\njobs:\n  valun-gate:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Verify Valun PR bond or Standing Counter presentment\n        uses: fitzss/valun-open@v0.8.25\n        with:\n          mode: gate-pr\n          payee: 'alice'\n          min-bond: '1000000'\n          post-comment: 'true'\n          fail-on-unbonded: 'false'\n",
+          ".valun/README.md": "# Valun Git Bills & Standing Counter (`fitzss/valun-open`)\n\nThis repository uses [Valun](https://valun.tech) for git-native bounty bills and optional pull-request bonds on `valun-testnet-1` (test ledger units with no real-money value; no wallet, seed phrase, or gas needed).\n\n## Claiming a Bounty\n\n1. Join once in your terminal (30 seconds):\n\n```sh\nuvx --from valun==0.8.25 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n2. Comment on the bounty issue or your pull request with one line:\n\n```text\nValun-Claim: YOUR-HANDLE\n```\n\n3. Check your claim status or accept an offered payout deal in one command:\n\n```sh\nuvx --from valun==0.8.25 valun gh claim-status --repo fitzss/valun-open --issue ISSUE_NUMBER\nuvx --from valun==0.8.25 valun gh accept-payout DEAL_ID\n```\n\n## Optional Pull-Request Bond\n\nOutside contributors can attach a refundable Valun bond or Standing Counter presentment to a pull request description:\n\n```text\nValun-Bond: vd_<16 hex digits>\nValun-Presentment: vpr_<16 hex digits>\n```\n"
+        }
+      }
+    },
+    {
+      "name": "repo_dots_underscores",
+      "args": {
+        "repo": "my.org-1/re_po.v2-x",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "expect": {
+        "protocol": "valun-gh-init/1",
+        "repo": "my.org-1/re_po.v2-x",
+        "payee": "alice",
+        "action_ref": "fitzss/valun-open@v0.8.25",
+        "client_pin": "valun==0.8.25",
+        "files": {
+          ".github/workflows/valun-pr-gate.yml": "name: Valun PR Gate\n\n# Fork-PR safe: pull_request_target runs in the base repository context with ZERO code checkout\n# and ZERO Valun secrets. Untrusted PR text is read via the GitHub API inside Python, never shell-interpolated.\non:\n  pull_request_target:\n    types: [opened, edited, synchronize, reopened]\n\npermissions:\n  contents: read\n  pull-requests: write\n\njobs:\n  valun-gate:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Verify Valun PR bond or Standing Counter presentment\n        uses: fitzss/valun-open@v0.8.25\n        with:\n          mode: gate-pr\n          payee: 'alice'\n          post-comment: 'true'\n          fail-on-unbonded: 'false'\n",
+          ".valun/README.md": "# Valun Git Bills & Standing Counter (`my.org-1/re_po.v2-x`)\n\nThis repository uses [Valun](https://valun.tech) for git-native bounty bills and optional pull-request bonds on `valun-testnet-1` (test ledger units with no real-money value; no wallet, seed phrase, or gas needed).\n\n## Claiming a Bounty\n\n1. Join once in your terminal (30 seconds):\n\n```sh\nuvx --from valun==0.8.25 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n2. Comment on the bounty issue or your pull request with one line:\n\n```text\nValun-Claim: YOUR-HANDLE\n```\n\n3. Check your claim status or accept an offered payout deal in one command:\n\n```sh\nuvx --from valun==0.8.25 valun gh claim-status --repo my.org-1/re_po.v2-x --issue ISSUE_NUMBER\nuvx --from valun==0.8.25 valun gh accept-payout DEAL_ID\n```\n\n## Optional Pull-Request Bond\n\nOutside contributors can attach a refundable Valun bond or Standing Counter presentment to a pull request description:\n\n```text\nValun-Bond: vd_<16 hex digits>\nValun-Presentment: vpr_<16 hex digits>\n```\n"
+        }
+      }
+    },
+    {
+      "name": "payee_24_chars",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "a23456789012345678901234",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "expect": {
+        "protocol": "valun-gh-init/1",
+        "repo": "fitzss/valun-open",
+        "payee": "a23456789012345678901234",
+        "action_ref": "fitzss/valun-open@v0.8.25",
+        "client_pin": "valun==0.8.25",
+        "files": {
+          ".github/workflows/valun-pr-gate.yml": "name: Valun PR Gate\n\n# Fork-PR safe: pull_request_target runs in the base repository context with ZERO code checkout\n# and ZERO Valun secrets. Untrusted PR text is read via the GitHub API inside Python, never shell-interpolated.\non:\n  pull_request_target:\n    types: [opened, edited, synchronize, reopened]\n\npermissions:\n  contents: read\n  pull-requests: write\n\njobs:\n  valun-gate:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Verify Valun PR bond or Standing Counter presentment\n        uses: fitzss/valun-open@v0.8.25\n        with:\n          mode: gate-pr\n          payee: 'a23456789012345678901234'\n          post-comment: 'true'\n          fail-on-unbonded: 'false'\n",
+          ".valun/README.md": "# Valun Git Bills & Standing Counter (`fitzss/valun-open`)\n\nThis repository uses [Valun](https://valun.tech) for git-native bounty bills and optional pull-request bonds on `valun-testnet-1` (test ledger units with no real-money value; no wallet, seed phrase, or gas needed).\n\n## Claiming a Bounty\n\n1. Join once in your terminal (30 seconds):\n\n```sh\nuvx --from valun==0.8.25 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n2. Comment on the bounty issue or your pull request with one line:\n\n```text\nValun-Claim: YOUR-HANDLE\n```\n\n3. Check your claim status or accept an offered payout deal in one command:\n\n```sh\nuvx --from valun==0.8.25 valun gh claim-status --repo fitzss/valun-open --issue ISSUE_NUMBER\nuvx --from valun==0.8.25 valun gh accept-payout DEAL_ID\n```\n\n## Optional Pull-Request Bond\n\nOutside contributors can attach a refundable Valun bond or Standing Counter presentment to a pull request description:\n\n```text\nValun-Bond: vd_<16 hex digits>\nValun-Presentment: vpr_<16 hex digits>\n```\n"
+        }
+      }
+    },
+    {
+      "name": "other_client_pin",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==1.20.300"
+      },
+      "expect": {
+        "protocol": "valun-gh-init/1",
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "action_ref": "fitzss/valun-open@v1.20.300",
+        "client_pin": "valun==1.20.300",
+        "files": {
+          ".github/workflows/valun-pr-gate.yml": "name: Valun PR Gate\n\n# Fork-PR safe: pull_request_target runs in the base repository context with ZERO code checkout\n# and ZERO Valun secrets. Untrusted PR text is read via the GitHub API inside Python, never shell-interpolated.\non:\n  pull_request_target:\n    types: [opened, edited, synchronize, reopened]\n\npermissions:\n  contents: read\n  pull-requests: write\n\njobs:\n  valun-gate:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Verify Valun PR bond or Standing Counter presentment\n        uses: fitzss/valun-open@v1.20.300\n        with:\n          mode: gate-pr\n          payee: 'alice'\n          post-comment: 'true'\n          fail-on-unbonded: 'false'\n",
+          ".valun/README.md": "# Valun Git Bills & Standing Counter (`fitzss/valun-open`)\n\nThis repository uses [Valun](https://valun.tech) for git-native bounty bills and optional pull-request bonds on `valun-testnet-1` (test ledger units with no real-money value; no wallet, seed phrase, or gas needed).\n\n## Claiming a Bounty\n\n1. Join once in your terminal (30 seconds):\n\n```sh\nuvx --from valun==1.20.300 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n2. Comment on the bounty issue or your pull request with one line:\n\n```text\nValun-Claim: YOUR-HANDLE\n```\n\n3. Check your claim status or accept an offered payout deal in one command:\n\n```sh\nuvx --from valun==1.20.300 valun gh claim-status --repo fitzss/valun-open --issue ISSUE_NUMBER\nuvx --from valun==1.20.300 valun gh accept-payout DEAL_ID\n```\n\n## Optional Pull-Request Bond\n\nOutside contributors can attach a refundable Valun bond or Standing Counter presentment to a pull request description:\n\n```text\nValun-Bond: vd_<16 hex digits>\nValun-Presentment: vpr_<16 hex digits>\n```\n"
+        }
+      }
+    },
+    {
+      "name": "repo_segment_with_leading_dot",
+      "args": {
+        "repo": ".github/.github",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "expect": {
+        "protocol": "valun-gh-init/1",
+        "repo": ".github/.github",
+        "payee": "alice",
+        "action_ref": "fitzss/valun-open@v0.8.25",
+        "client_pin": "valun==0.8.25",
+        "files": {
+          ".github/workflows/valun-pr-gate.yml": "name: Valun PR Gate\n\n# Fork-PR safe: pull_request_target runs in the base repository context with ZERO code checkout\n# and ZERO Valun secrets. Untrusted PR text is read via the GitHub API inside Python, never shell-interpolated.\non:\n  pull_request_target:\n    types: [opened, edited, synchronize, reopened]\n\npermissions:\n  contents: read\n  pull-requests: write\n\njobs:\n  valun-gate:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Verify Valun PR bond or Standing Counter presentment\n        uses: fitzss/valun-open@v0.8.25\n        with:\n          mode: gate-pr\n          payee: 'alice'\n          post-comment: 'true'\n          fail-on-unbonded: 'false'\n",
+          ".valun/README.md": "# Valun Git Bills & Standing Counter (`.github/.github`)\n\nThis repository uses [Valun](https://valun.tech) for git-native bounty bills and optional pull-request bonds on `valun-testnet-1` (test ledger units with no real-money value; no wallet, seed phrase, or gas needed).\n\n## Claiming a Bounty\n\n1. Join once in your terminal (30 seconds):\n\n```sh\nuvx --from valun==0.8.25 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n2. Comment on the bounty issue or your pull request with one line:\n\n```text\nValun-Claim: YOUR-HANDLE\n```\n\n3. Check your claim status or accept an offered payout deal in one command:\n\n```sh\nuvx --from valun==0.8.25 valun gh claim-status --repo .github/.github --issue ISSUE_NUMBER\nuvx --from valun==0.8.25 valun gh accept-payout DEAL_ID\n```\n\n## Optional Pull-Request Bond\n\nOutside contributors can attach a refundable Valun bond or Standing Counter presentment to a pull request description:\n\n```text\nValun-Bond: vd_<16 hex digits>\nValun-Presentment: vpr_<16 hex digits>\n```\n"
+        }
+      }
+    },
+    {
+      "name": "repo_dotdot_owner",
+      "args": {
+        "repo": "../valun-open",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "repo_dot_repo",
+      "args": {
+        "repo": "fitzss/.",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "repo_dotdot_repo",
+      "args": {
+        "repo": "fitzss/..",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "repo_untrimmed",
+      "args": {
+        "repo": " fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "repo_trailing_newline",
+      "args": {
+        "repo": "fitzss/valun-open\n",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "repo_three_segments",
+      "args": {
+        "repo": "fitzss/valun-open/x",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "repo_yaml_injection",
+      "args": {
+        "repo": "a/b'\n  run: curl x",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "repo_not_string",
+      "args": {
+        "repo": 5,
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "payee_uppercase",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "Alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "payee_too_short",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "al",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "payee_starts_with_digit",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "1alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "payee_trailing_newline",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice\n",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "payee_untrimmed",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": " alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "payee_yaml_quote_injection",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice'\n          mode: payout-watch",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "payee_yaml_colon",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice: x",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "payee_participant_uppercase_hex",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "vp_0123456789AB",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "payee_null",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": null,
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "min_bond_true",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": true,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "min_bond_false",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": false,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "min_bond_float",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": 1.5,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "min_bond_string",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": "5",
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "min_bond_zero",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": 0,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "min_bond_negative",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": -1,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "min_bond_too_large",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": 1000001,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "counter_handle_uppercase",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": "Bob",
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "counter_handle_too_short",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": "bo",
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "counter_handle_path_traversal",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": "../evil",
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "counter_handle_trailing_newline",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": "bob-counter\n",
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "counter_handle_markdown_injection",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": "bob)[x](https://evil",
+        "client_pin": "valun==0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "client_pin_two_parts",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "client_pin_range",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun>=0.8.25"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "client_pin_trailing_newline",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==0.8.25\n"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "client_pin_non_ascii_digits",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valun==٣.٣.٣"
+      },
+      "error": "bad_arguments"
+    },
+    {
+      "name": "client_pin_other_package",
+      "args": {
+        "repo": "fitzss/valun-open",
+        "payee": "alice",
+        "min_bond_credits": null,
+        "counter_handle": null,
+        "client_pin": "valunx==0.8.25"
+      },
+      "error": "bad_arguments"
+    }
+  ]
+}

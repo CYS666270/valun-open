@@ -543,7 +543,8 @@ export const BILL_LIST = deepFreeze({
   parameters: {type: 'object', properties: {
     repo: {type: 'string', description: 'Only bills of this GitHub owner/repo'},
     state: {type: 'string', description: 'Only this state: open, awarded, withdrawn or expired'},
-    include_operator: {type: 'boolean', description: "true: also the operator's and the team's bills"}},
+    include_operator: {type: 'boolean', description: "true: also the operator's and the team's bills"},
+    issue: {type: 'integer', minimum: 1, maximum: 10000000, description: 'Only bills of this issue or pull request number'}},
   required: []},
 });
 export const BILL_SHOW = deepFreeze({
@@ -572,6 +573,22 @@ export const VERIFY_BUNDLE = deepFreeze({
       description: "Optional: the time signed dates are judged at, epoch ms (default: this machine's clock)"},
     mandate_record_pubkey: {type: 'string', description: "Optional: the mandate record key a counter bundle's signed mandate is checked with"}},
   required: ['bundle']},
+});
+export const GH_CLAIM_STATUS = deepFreeze({
+  name: 'valun_gh_claim_status',
+  description: "Where a bounty claim on a GitHub issue or pull request stands, in one read: the issue's bounty bill (its issuer's "
+    + "signature checked on this machine), the Valun-Claim line that counts (on a pull request only its author's; on an issue "
+    + 'only unedited comments, and claims by two different authors are ambiguous, never guessed), the payout deal that pays '
+    + "the claimant (its signatures checked here) and the issuer's Standing Redemption Counter. stage: redeemed_at_counter, "
+    + 'paid_ready_to_present, payout_accepted_awaiting_transfer, payout_offered, claimed_awaiting_offer, claim_unreadable, '
+    + 'bill_open_unclaimed or no_bill_or_claim; next_command: the one command or comment line to run next, or null. Read '
+    + 'only: nothing is signed or posted.',
+  parameters: {type: 'object', properties: {
+    repo: {type: 'string', description: 'The GitHub owner/repo'},
+    issue: {type: 'integer', minimum: 1, maximum: 10000000, description: 'The issue or pull request number'},
+    claimant: {type: 'string', description: 'Optional: whose claim, a Valun handle or participant id (default: you, when joined)'},
+    github_author: {type: 'string', description: "Optional: the GitHub login whose Valun-Claim line counts (default: a pull request's author)"}},
+  required: ['repo', 'issue']},
 });
 export const COUNTER_PUBLISH = deepFreeze({
   name: 'valun_counter_publish',
@@ -635,9 +652,9 @@ export const PROTEST_PRESENTMENT = deepFreeze({
     presentment_id: {type: 'string', description: "The presentment's id: vpr_ followed by 16 hex characters"}},
   required: ['presentment_id']},
 });
-/** The Wave 34 tools, in the order of the Python schemas.PRESENTMENT_TOOLS: the seven reads (valun_verify_bundle: Wave 37), then the four that sign. */
+/** The Wave 34 tools, in the order of the Python schemas.PRESENTMENT_TOOLS: the eight reads (valun_verify_bundle: Wave 37; valun_gh_claim_status: Wave 38), then the four that sign. */
 export const PRESENTMENT_TOOLS = Object.freeze([COUNTER_SHOW, COUNTER_LIST, COUNTER_STATUS, PRESENTMENTS_LIST, BILL_LIST, BILL_SHOW,
-  VERIFY_BUNDLE, COUNTER_PUBLISH, COUNTER_WITHDRAW, PRESENT_NOTE, PROTEST_PRESENTMENT]);
+  VERIFY_BUNDLE, GH_CLAIM_STATUS, COUNTER_PUBLISH, COUNTER_WITHDRAW, PRESENT_NOTE, PROTEST_PRESENTMENT]);
 export const PRESENTMENT_TOOL_NAMES = Object.freeze(PRESENTMENT_TOOLS.map(t => t.name));
 // Exactly Python schemas._PRESENTMENT_COMPACT_DESCRIPTIONS.
 const PRESENTMENT_COMPACT_DESCRIPTIONS = {
@@ -648,6 +665,7 @@ const PRESENTMENT_COMPACT_DESCRIPTIONS = {
   valun_bill_list: 'Bounty bills, each verified here.',
   valun_bill_show: 'One bounty bill (vb_), verified here.',
   valun_verify_bundle: 'Check a bill bundle, counter bundle or note receipt offline (no server, no join).',
+  valun_gh_claim_status: 'Where a bounty claim on a GitHub issue or PR stands: bill, claim, payout deal, counter.',
   valun_counter_publish: 'Sign and publish your Standing Redemption Counter (prices in base units); console approvals refuse it.',
   valun_counter_withdraw: 'Withdraw your Standing Redemption Counter; console approvals refuse it.',
   valun_present_note: "Present an issuer's notes you hold at its counter for a service; console approvals refuse it.",
