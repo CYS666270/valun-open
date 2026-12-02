@@ -5674,14 +5674,16 @@ def _add_wave33(sub):
     gp.add_argument('--json', action='store_true')
     hz = sub.add_parser('harness', help='the sandboxed verification harness (valun-harness/1)')
     hzs = hz.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
-    hr = hzs.add_parser('run', help='run a valun-harness-job/1 bundle and print its valun-deliverable/1')
+    hr = hzs.add_parser('run', help='run a valun-harness-job/1 bundle and print its valun-deliverable/1 (a patch-audit '
+                                    'job: audit the patch, nothing runs, and print its valun-harness-result/1)')
     hr.add_argument('job', metavar='JOB.json', help='the job bundle (- for standard input)')
     hr.add_argument('--backend', choices=('auto',) + vharness.BACKENDS, default='auto')
     hr.add_argument('--allow-local-sandbox', action='store_true',
                     help='let the job run as this user when Docker is not there (NOT isolated: your own jobs only)')
     hr.add_argument('--timeout', type=int, default=vharness.TIMEOUT_MAX_S, help='seconds (1-30)')
     hr.add_argument('--json', action='store_true')
-    hv = hzs.add_parser('verify', help='check a valun-deliverable/1, and with --job that it names that bundle')
+    hv = hzs.add_parser('verify', help='check a valun-deliverable/1 (with --job: that it names that bundle) or a '
+                                       'valun-harness-result/1 (with --job: the audit run again)')
     hv.add_argument('deliverable', metavar='DELIVERABLE.json')
     hv.add_argument('--job', metavar='JOB.json')
     hv.add_argument('--json', action='store_true')
@@ -6450,9 +6452,14 @@ def cmd_harness(args):
         if why or why2:
             print(f'valun harness verify: {why or why2}')
             return 1
-        out = vharness.verify_deliverable(d, job)
+        result = isinstance(d, dict) and d.get('protocol') == vharness.HARNESS_RESULT_PROTOCOL
+        out = vharness.verify_harness_result(d, job) if result else vharness.verify_deliverable(d, job)
         if args.json:
             print(_json_text(out, indent=1))
+        elif out['ok'] and result:
+            print(f"The patch-audit result is of its form ({out['verdict']})"
+                  + ('; the audit was run again here and is exactly it.' if args.job else
+                     '; pass --job to run the audit again and compare.'))
         elif out['ok']:
             print('The deliverable is of its form' + (' and names that bundle' if args.job else '')
                   + "; how the run went is the seller's word.")
@@ -6468,6 +6475,9 @@ def cmd_harness(args):
                                      timeout_s=args.timeout)
     except (vharness.HarnessValidationError, vharness.HarnessUnavailable) as e:
         return _w33_fail('Not run', e)
+    if d.get('protocol') == vharness.HARNESS_RESULT_PROTOCOL:       # a patch-audit job: nothing ran
+        print(_json_text(d, indent=1) if args.json else vharness.harness_result_markdown(d))
+        return 0 if d['verdict'] == 'clean' else 1
     print(_json_text(d, indent=1) if args.json else vharness.deliverable_markdown(d))
     return 0 if d['execution']['exit_code'] == 0 else 1
 

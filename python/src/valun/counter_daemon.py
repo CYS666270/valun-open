@@ -18,7 +18,8 @@ services, within the counter's SLA. This daemon keeps that promise unattended. E
      the presentment's amount;
   4. for a deal still open: within the per-holder daily cap and before sla_due_at, counts the job against the holder
      and records the attempt in the state file, then does the job (the sandboxed
-     harness for --runner sandbox-harness, else a model or command runner of valun.ai_seller, the buyer's text fenced
+     harness for --runner sandbox-harness: a valun-harness-job/1 bundle run in the sandbox, or a patch-audit job (a
+     job_type 'patch-audit' bundle, or a ```diff / ```patch block in the description) audited in-process; else a model or command runner of valun.ai_seller, the buyer's text fenced
      as untrusted data), keeps the work in its state file, then accepts with settlement_mode='bilateral_discharge' and
      delivers; for a deal already agreed and not delivered (a crash between accepting and delivering), delivers the
      kept work, or does the job again when none was kept. A job that fails ATTEMPTS_MAX times (counted before it
@@ -371,9 +372,10 @@ class JobRefused(Exception):
 
 class CounterJobs:
     """Does the job a presentment's deal describes, BEFORE any acceptance: do(body, terms) -> {content, title, model}
-    or JobRefused. runner 'sandbox-harness': the valun-harness-job/1 bundle in the description, run by
-    harness.run_harness_job (`run_job`; backend and allow_local_sandbox as given), reviewed by `analysis` (a runner,
-    harness.analysis_prompt) when one is set. Any other runner: `model` (an object with run(system, user, spec) and
+    or JobRefused. runner 'sandbox-harness': the job in the description (harness.parse_job_spec): an entry bundle is
+    run by harness.run_harness_job (`run_job`; backend and allow_local_sandbox as given) and reviewed by `analysis` (a
+    runner, harness.analysis_prompt) when one is set; a patch-audit job (job_type 'patch-audit', or a ```diff /
+    ```patch block) is answered by harness.run_patch_audit's valun-harness-result/1, which runs nothing. Any other runner: `model` (an object with run(system, user, spec) and
     retryable(e), as valun.ai_seller.runner_for makes) with COUNTER_SYSTEM and fenced_request."""
 
     def __init__(self, runner=DEFAULT_RUNNER, model=None, analysis=None, harness_backend='auto', allow_local_sandbox=False,
@@ -411,15 +413,18 @@ class CounterJobs:
         return self._model(body, terms, entry if isinstance(entry, dict) else {})
 
     def _harness(self, body, description):
-        job = vharness.find_harness_job(description)
-        if job is None:
-            raise JobRefused('no_harness_job', 'the description holds no valun-harness-job/1 bundle')
         try:
-            norm = vharness.validate_harness_job(job)
+            norm = vharness.parse_job_spec(description)
         except vharness.HarnessValidationError as e:
+            if e.code == 'no_job':
+                raise JobRefused('no_harness_job', 'the description holds no valun-harness-job/1 bundle and no '
+                                                   '```diff or ```patch block') from None
             raise JobRefused('bad_harness_job', f'{e.code}: {e.field}') from None
-        if body['service'] in vharness.HARNESS_SERVICES and norm['service'] != body['service']:
+        service = norm.get('service', vharness.JOB_PATCH_AUDIT)
+        if body['service'] in vharness.HARNESS_SERVICES and service != body['service']:
             raise JobRefused('service_mismatch', 'the bundle names another harness service than the presentment')
+        if vharness.job_type_of(norm) == vharness.JOB_PATCH_AUDIT:
+            return self._patch_audit(body, norm)
         d = self.run_job(norm, backend=self.backend, allow_local_subprocess=self.allow_local, timeout_s=self.timeout_s)
         if self.analysis is not None:
             r = self.analysis.run(vharness.ANALYSIS_SYSTEM, vharness.analysis_prompt(norm, d), MODEL_SPEC)
@@ -431,6 +436,14 @@ class CounterJobs:
         content, _d = fit_deliverable(d)
         return {'content': content, 'title': self._title(body), 'model': self.name,
                 'bundle_sha256': d['bundle_sha256'], 'exit_code': d['execution']['exit_code']}
+
+    def _patch_audit(self, body, norm):
+        """A patch-audit job (Wave 35): harness.run_patch_audit's valun-harness-result/1, deterministic and run here
+        (nothing executes, so no backend is needed and the analysis runner is not asked)."""
+        r = vharness.run_patch_audit(norm)
+        return {'content': fit_text(vharness.harness_result_markdown(r)),
+                'title': f"{body['service']} at {self.handle}'s counter ({vharness.HARNESS_MODEL})"[:TITLE_MAX],
+                'model': vharness.HARNESS_MODEL, 'job_sha256': r['job_sha256'], 'verdict': r['verdict']}
 
     def _model(self, body, terms, entry):
         # The issuer's own words only (its verified counter): what the holder wrote stays inside fenced_request.
@@ -809,7 +822,8 @@ def _do_job(jobs, body, terms, entry=None):
     for attempt in range(3):
         try:
             return {k: v for k, v in jobs.do(body, terms, entry).items() if k in ('content', 'title', 'model',
-                                                                                  'bundle_sha256', 'exit_code')}
+                                                                                  'bundle_sha256', 'exit_code',
+                                                                                  'job_sha256', 'verdict')}
         except JobRefused:
             raise
         except Exception as e:  # noqa: BLE001
