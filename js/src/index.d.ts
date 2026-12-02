@@ -40,6 +40,17 @@ export interface Terms {
   settlement_mode?: SettlementMode;
   /** With settlement_mode 'rollover' or 'bilateral_discharge': the earlier deal these terms replace or pay off (vd_ + 16 hex). */
   supersedes_deal_id?: string;
+  /**
+   * Wave 34 (WIRE-SPEC-W34 §2.1), 'bilateral_discharge' only: 2..8 origin lots paid off at once, summing to price.amount,
+   * the first being supersedes_deal_id. Absent for a one-lot discharge, so its terms hash as before.
+   */
+  supersedes_deal_ids?: DischargeSlice[];
+}
+
+/** One origin lot (vd_ or vgc_ + 16 hex) a multi-lot bilateral discharge pays off, and how much of it. */
+export interface DischargeSlice {
+  amount: number;
+  origin_id: string;
 }
 
 /** What completing a deal does to what is owed (#265; QUEUE 350). 'discharge' is not available on any server. */
@@ -88,6 +99,20 @@ export function isBilateralDischarge(terms: unknown): boolean;
  * settlement_mode_unavailable) for terms this client signs nothing for.
  */
 export function settlementOf(terms: unknown): ['additional', null] | ['rollover' | 'bilateral_discharge', string];
+/** Wave 34: a multi-lot bilateral discharge has 2 to 8 slices. */
+export const MIN_DISCHARGE_SLICES: 2;
+export const MAX_DISCHARGE_SLICES: 8;
+/**
+ * Why `slices` is not a valid supersedes_deal_ids (WIRE-SPEC-W34 §2.1), or null when it is; supersedesDealId, price and
+ * dealId are checked against it when given.
+ */
+export function dischargeSlicesProblem(slices: unknown,
+  options?: {supersedesDealId?: string | null; price?: number | null; dealId?: string | null}): string | null;
+/**
+ * The origin lots a bilateral discharge pays off: its supersedes_deal_ids, or the single slice {price.amount,
+ * supersedes_deal_id}; null for other terms. Throws ValunError as settlementOf does.
+ */
+export function dischargeSlicesOf(terms: unknown): DischargeSlice[] | null;
 
 export type JsonValue = null | boolean | number | string | JsonValue[] | {[key: string]: JsonValue};
 
@@ -608,6 +633,8 @@ export interface BuildTermsRequest {
   /** #265: 'rollover' (with supersedesDealId, no payment issuer) signs both into the terms; 'additional' signs neither. */
   settlementMode?: SettlementMode | null;
   supersedesDealId?: string | null;
+  /** Wave 34: 'bilateral_discharge' of 2..8 origin lots, led by supersedesDealId and summing to the price; null for one lot. */
+  supersedesDealIds?: DischargeSlice[] | null;
 }
 
 export type ProposeRequest = Omit<BuildTermsRequest, 'dealId' | 'version' | 'prior' | 'priorExpiresAt' | 'paymentIssuer'> & {
@@ -641,6 +668,8 @@ export interface CounterRequest {
   /** #265: left out, the counter keeps the offer's (a rollover stays a rollover); 'additional' makes it new debt. */
   settlementMode?: SettlementMode | null;
   supersedesDealId?: string | null;
+  /** Wave 34: null keeps the offer's slices while the counter discharges the same first origin; a list names new ones. */
+  supersedesDealIds?: DischargeSlice[] | null;
 }
 
 /** How long a counter-offer stays open by default, at most (hours). */
@@ -791,10 +820,14 @@ export class Client {
   /**
    * Wave 33: present notes of `issuer` this agent holds at its Standing Redemption Counter (checked first), proposing the
    * bilateral-discharge deal the counter promises with a signed valun-presentment/1 (POST /pilot/v1/presentments).
+   * Wave 34: without originDealId, the oldest held lot is presented alone when it covers the price, else up to 8 of the
+   * oldest (a contiguous FIFO prefix, all presentable at the oldest one's counter) are bundled into supersedes_deal_ids;
+   * originDealIds (oldest first) bundles those lots. Skipping an older held lot is refused with older_claim_first.
    */
   /** expectedAmount (Wave 34): a pin, refused with stale_counter before anything is signed unless the counter asks exactly that. */
   presentNote(options: {issuer: string; service: string; description: string; originDealId?: string | null; title?: string | null;
-    deliverable?: string | null; counter?: Record<string, unknown> | null; counterSig?: string | null; expectedAmount?: number | null}): Promise<Record<string, unknown>>;
+    deliverable?: string | null; counter?: Record<string, unknown> | null; counterSig?: string | null; expectedAmount?: number | null;
+    originDealIds?: string[] | null}): Promise<Record<string, unknown>>;
   presentmentGet(presentmentId: string): Promise<Record<string, unknown>>;
   presentmentsList(options?: {issuer?: string | null; holder?: string | null; state?: string | null}): Promise<Record<string, unknown>>;
   /** Wave 33: protest a presentment of this agent's the issuer did not honor in time (refused before signing otherwise). */
