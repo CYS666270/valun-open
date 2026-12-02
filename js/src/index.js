@@ -137,3 +137,11 @@ export {
 } from './presentment.js';
 export * as gh from './gh.js';
 export {parseClaimMarker, parseBondMarker, evaluatePrGate, GitHubClient, GitHubError, findVerifiedAuthorClaim, renderClaimPayoutMarkdown} from './gh.js';
+
+// Wave 35 (valun 0.8.23): the harness verifier (port of the Python harness.py's checks; nothing here runs a job): the
+// patch-audit job type and its valun-harness-result/1, re-derived offline, and the valun-deliverable/1 form check.
+export * as harness from './harness.js';
+export {
+  HARNESS_JOB_PROTOCOL, HARNESS_RESULT_PROTOCOL, DELIVERABLE_PROTOCOL, HarnessValidationError, parseJobSpec,
+  auditUnifiedPatch, checkPatchApplies, runPatchAudit, verifyHarnessResult, verifyDeliverable,
+} from './harness.js';

@@ -3325,3 +3325,128 @@ export function findVerifiedAuthorClaim(ghClient: GitHubIssueReader, repo: strin
 export function renderClaimPayoutMarkdown(report: ClaimPayoutReport | unknown, clientPin?: string): string;
 export class GitHubClient extends gh.GitHubClient {}
 export class GitHubError extends gh.GitHubError {}
+
+// ---------- Wave 35: the harness verifier (harness.js; valun-harness-job/1, valun-harness-result/1, valun-deliverable/1) ----------
+export type HarnessService = 'repro-check' | 'diff-fuzz' | 'patch-audit';
+export type HarnessBackend = 'docker' | 'isolated-subprocess';
+export type HarnessJobType = 'run-entry' | 'patch-audit';
+export type HarnessVerdict = 'clean' | 'flagged';
+export interface HarnessFile {path: string; content: string}
+/** An entry bundle (valun-harness-job/1 without job_type), as validateHarnessJob returns it. */
+export interface HarnessJob {protocol: 'valun-harness-job/1'; service: HarnessService; entry: string; files: HarnessFile[]; question?: string}
+/** A patch-audit job as a buyer sends it. */
+export interface PatchAuditJobInput {
+  protocol: 'valun-harness-job/1'; job_type: 'patch-audit'; patch: string; files?: {[path: string]: string};
+  forbid_paths?: readonly string[]; require_tests?: boolean;
+}
+/** A patch-audit job as parseJobSpec returns it: every field present, files in code point order. */
+export interface PatchAuditJob {
+  protocol: 'valun-harness-job/1'; job_type: 'patch-audit'; patch: string; files: {[path: string]: string};
+  forbid_paths: string[]; require_tests: boolean;
+}
+export interface PatchAuditOptions {forbidPaths?: readonly string[]; requireTests?: boolean; forbid_paths?: readonly string[]; require_tests?: boolean}
+/** auditUnifiedPatch's answer. problems: '<code> at line <n>' (no_file_diffs, bad_hunk_header, hunk_count_mismatch,
+ * hunk_without_file_header, file_without_hunks, bad_hunk_range, hunk_out_of_order, no_file_path, bad_quoted_path,
+ * binary_patch, symlink_mode, gitlink_mode, bad_file_mode). */
+export interface PatchAudit {
+  clean: boolean; hunk_integrity_ok: boolean; problems: string[]; unsafe_paths: string[]; sensitive_paths: string[];
+  secret_findings: string[]; files_changed: number; paths: string[]; lines_added: number; lines_removed: number;
+  touches_tests: boolean; require_tests: boolean;
+}
+/** checkPatchApplies's answer. apply_problems: 'malformed_patch', or '<code>: <path>[ (hunk <k>)]' (missing_file,
+ * already_exists, context_mismatch, delete_incomplete). */
+export interface PatchApplyCheck {applies_cleanly: boolean; apply_problems: string[]}
+export interface HarnessResult {
+  protocol: 'valun-harness-result/1'; job_type: 'patch-audit'; job_sha256: string; patch_sha256: string; verdict: HarnessVerdict;
+  patch_audit: PatchAudit & {applies_cleanly: boolean | null; apply_problems: string[]}; limitations: string[];
+}
+export interface HarnessResultCheck {ok: boolean; code: string | null; field: string | null; job_sha256: string | null; verdict: HarnessVerdict | null}
+export interface HarnessFinding {kind: 'timeout' | 'exit' | 'output_truncated' | 'program'; severity: 'info' | 'warning' | 'error'; summary: string}
+export interface HarnessDeliverable {
+  protocol: 'valun-deliverable/1'; service: HarnessService; bundle_sha256: string;
+  execution: {backend: HarnessBackend; exit_code: number | null; timed_out: boolean; duration_ms: number; stdout_sha256: string;
+    stderr_sha256: string; stdout_preview: string; stderr_preview: string};
+  findings: HarnessFinding[]; model_review: {model: string; text: string} | null; limitations: string[];
+}
+export interface DeliverableCheck {ok: boolean; code: string | null; field: string | null; bundle_sha256: string | null; backend: HarnessBackend | null}
+export namespace harness {
+  const HARNESS_JOB_PROTOCOL: 'valun-harness-job/1';
+  const DELIVERABLE_PROTOCOL: 'valun-deliverable/1';
+  const HARNESS_RESULT_PROTOCOL: 'valun-harness-result/1';
+  const HARNESS_SERVICES: readonly HarnessService[];
+  const BACKENDS: readonly HarnessBackend[];
+  const JOB_KEYS: readonly string[];
+  const JOB_OPTIONAL_KEYS: readonly string[];
+  const MAX_FILES: 32;
+  const MAX_TOTAL_BYTES: 262144;
+  const MAX_SEGMENTS: 7;
+  const QUESTION_MAX: 2000;
+  const OUTPUT_PREVIEW_MAX: 65536;
+  const FINDINGS_MAX: 50;
+  const FINDING_SEVERITIES: readonly string[];
+  const FINDING_KINDS: readonly string[];
+  const REVIEW_TEXT_MAX: 20000;
+  const DELIVERABLE_KEYS: readonly string[];
+  const EXECUTION_KEYS: readonly string[];
+  const JOB_RUN_ENTRY: 'run-entry';
+  const JOB_PATCH_AUDIT: 'patch-audit';
+  const JOB_TYPES: readonly HarnessJobType[];
+  const PATCH_JOB_KEYS: readonly string[];
+  const PATCH_JOB_OPTIONAL_KEYS: readonly string[];
+  const PATCH_MAX_BYTES: 262144;
+  const FORBID_PATHS_MAX: 50;
+  const AUDIT_LIST_MAX: 100;
+  const VERDICTS: readonly HarnessVerdict[];
+  const DEV_NULL: '/dev/null';
+  /** [name, pattern] pairs run over each added line. */
+  const SECRET_PATTERNS: readonly (readonly [string, RegExp])[];
+  const KEY_FILE_PREFIXES: readonly string[];
+  const TEST_SEGMENTS: readonly string[];
+  const TEST_MARKERS: readonly string[];
+  const LIMITATION_PATCH_AUDIT: string;
+  const LIMITATION_SECRETS: string;
+  const LIMITATION_APPLY: string;
+  const RESULT_KEYS: readonly string[];
+  const PATCH_AUDIT_KEYS: readonly string[];
+  /** A job refused before anything else happens: code and the field (or path) to blame. */
+  class HarnessValidationError extends Error {
+    code: string;
+    field: string | null;
+    constructor(code: string, message: string, field?: string | null);
+  }
+  /** The entry bundle, checked and normalised (throws HarnessValidationError). */
+  function validateHarnessJob(job: unknown): HarnessJob;
+  /** The SHA-256 a deliverable binds its bundle by. */
+  function bundleSha256(job: unknown): string;
+  /** CI configuration, .env files, Dockerfiles, keys, or one of forbidPaths (`dir/`, `*.ext`, a path). */
+  function isSensitivePath(path: string, forbidPaths?: readonly string[]): boolean;
+  function isTestPath(path: string): boolean;
+  /** The deterministic audit of a unified diff (throws HarnessValidationError for arguments it cannot read). */
+  function auditUnifiedPatch(patchText: string, opts?: PatchAuditOptions): PatchAudit;
+  /** Do the hunks apply to `files` at their stated lines (no offset, no fuzz), in memory? */
+  function checkPatchApplies(patchText: string, files: {[path: string]: string}): PatchApplyCheck;
+  /** The first ```diff or ```patch fenced block of `text`, or null. */
+  function findPatchBlock(text: unknown): string | null;
+  /** The first valun-harness-job/1 object of `text` whose '{' starts a line (strict JSON), or null. */
+  function findHarnessJob(text: unknown): {[field: string]: unknown} | null;
+  /** A job of either type, validated and normalised; or a buyer's description read for one (throws HarnessValidationError). */
+  function parseJobSpec(job: unknown): HarnessJob | PatchAuditJob;
+  function jobTypeOf(norm: unknown): HarnessJobType | null;
+  function jobSha256(norm: HarnessJob | PatchAuditJob): string;
+  /** A patch-audit job's valun-harness-result/1. Pure: the same job, the same result (and Python's). */
+  function runPatchAudit(job: PatchAuditJobInput | PatchAuditJob | string): HarnessResult;
+  /** A valun-harness-result/1 of its form and consistent; with `job`, exactly the audit run again here. */
+  function verifyHarnessResult(result: unknown, job?: unknown): HarnessResultCheck;
+  /** A valun-deliverable/1 of its form; with `job`, bound to that bundle. */
+  function verifyDeliverable(deliverable: unknown, job?: unknown): DeliverableCheck;
+}
+export const HARNESS_JOB_PROTOCOL: 'valun-harness-job/1';
+export const HARNESS_RESULT_PROTOCOL: 'valun-harness-result/1';
+export const DELIVERABLE_PROTOCOL: 'valun-deliverable/1';
+export class HarnessValidationError extends harness.HarnessValidationError {}
+export function parseJobSpec(job: unknown): HarnessJob | PatchAuditJob;
+export function auditUnifiedPatch(patchText: string, opts?: PatchAuditOptions): PatchAudit;
+export function checkPatchApplies(patchText: string, files: {[path: string]: string}): PatchApplyCheck;
+export function runPatchAudit(job: PatchAuditJobInput | PatchAuditJob | string): HarnessResult;
+export function verifyHarnessResult(result: unknown, job?: unknown): HarnessResultCheck;
+export function verifyDeliverable(deliverable: unknown, job?: unknown): DeliverableCheck;
