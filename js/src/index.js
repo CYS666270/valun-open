@@ -94,6 +94,8 @@ export {
   creditsText,
   // Wave 35 (0.8.23): valun_counter_list's words
   COUNTER_LIST_READ_WORDS,
+  // Wave 36 (0.8.24): valun_counter_status's words and next steps
+  COUNTER_STATUS_READ_WORDS, counterStatusNextSteps,
 } from './agent.js';
 export {
   valunTools, NO_APPROVAL_STEP, approvalPromptDismissed, elicitationRefusal, startConsentLoop, CONSENT_LOOP_MS,
@@ -131,6 +133,8 @@ export {
 } from './client.js';
 // Wave 35 (0.8.23): GET /pilot/v1/counters (Client.listCounters) and its offline check of each row
 export {COUNTER_LIST_STATES, counterRowCheck} from './client.js';
+// Wave 36 (0.8.24): Client.counterStatus's urgency window and the deal statuses that mean a presentment was completed
+export {COUNTER_STATUS_URGENT_SECONDS, PRESENTMENT_COMPLETED_DEAL_STATUSES} from './client.js';
 
 // Wave 33 (valun 0.8.21): Credits, Standing Redemption Counters (valun-counter/1), presentments (valun-presentment/1),
 // certificates of dishonor (valun-protest/1) and git-native bounty bills (valun-bill/1) (port of the Python presentment.py);

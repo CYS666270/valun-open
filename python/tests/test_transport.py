@@ -1309,7 +1309,9 @@ class PlainHttp(unittest.TestCase):
                       'for it', out)
         self.assertIn('ok    Agent accepted by the server as tester', out)
         self.assertEqual(self.p.seen, [])
-        self.assertEqual(seen, [None, 'Bearer ' + TOKEN])
+        # GET /info, GET /me, then (0.8.24, WIRE-SPEC-W36 3) the redemption status doctor's alert lines read: the
+        # agent's counter and its presentments as issuer and as holder (public), and its presentable origins (its token)
+        self.assertEqual(seen, [None, 'Bearer ' + TOKEN, None, None, None, 'Bearer ' + TOKEN])
         for server, mine in (('http://127.0.0.1:8080', True), ('http://localhost:8080', True), ('http://[::1]:9', True),
                              ('http://localhost.:8080', False), ('http://192.168.1.10:8080', False),
                              ('http://valun.tech', False)):

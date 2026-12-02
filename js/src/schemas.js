@@ -512,6 +512,16 @@ export const COUNTER_LIST = deepFreeze({
     include_operator: {type: 'boolean', description: "true: also the operator's and the team's counters"}},
   required: []},
 });
+export const COUNTER_STATUS = deepFreeze({
+  name: 'valun_counter_status',
+  description: 'Your redemption status in one read: your own Standing Redemption Counter (its signature checked on this '
+    + 'machine), the presentments of your notes waiting on you (soonest SLA first, each with seconds_remaining; urgent '
+    + 'with 6 hours or less left, or overdue: deliver before sla_due_at or it can be protested as a dishonor), the '
+    + 'presentments you opened (ready_to_accept: delivered on time, review the delivery; protestable: the issuer missed '
+    + 'its SLA, valun_protest_presentment), and the notes of others you hold and can present, by issuer, in Credits. '
+    + 'Read only: nothing is signed. ' + REDEEM_UNITS,
+  parameters: {type: 'object', properties: {}, required: []},
+});
 export const PRESENTMENTS_LIST = deepFreeze({
   name: 'valun_presentments_list',
   description: "List presentments (valun-presentment/1): holders presenting an issuer's notes at its Standing Redemption Counter "
@@ -608,14 +618,15 @@ export const PROTEST_PRESENTMENT = deepFreeze({
     presentment_id: {type: 'string', description: "The presentment's id: vpr_ followed by 16 hex characters"}},
   required: ['presentment_id']},
 });
-/** The Wave 34 tools, in the order of the Python schemas.PRESENTMENT_TOOLS: the five reads, then the four that sign. */
-export const PRESENTMENT_TOOLS = Object.freeze([COUNTER_SHOW, COUNTER_LIST, PRESENTMENTS_LIST, BILL_LIST, BILL_SHOW,
+/** The Wave 34 tools, in the order of the Python schemas.PRESENTMENT_TOOLS: the six reads, then the four that sign. */
+export const PRESENTMENT_TOOLS = Object.freeze([COUNTER_SHOW, COUNTER_LIST, COUNTER_STATUS, PRESENTMENTS_LIST, BILL_LIST, BILL_SHOW,
   COUNTER_PUBLISH, COUNTER_WITHDRAW, PRESENT_NOTE, PROTEST_PRESENTMENT]);
 export const PRESENTMENT_TOOL_NAMES = Object.freeze(PRESENTMENT_TOOLS.map(t => t.name));
 // Exactly Python schemas._PRESENTMENT_COMPACT_DESCRIPTIONS.
 const PRESENTMENT_COMPACT_DESCRIPTIONS = {
   valun_counter_show: "A participant's Standing Redemption Counter, verified here (default: yours).",
   valun_counter_list: 'Discover Standing Redemption Counters, each verified here.',
+  valun_counter_status: 'Your counter, presentments due from you or to you, and notes you can present.',
   valun_presentments_list: 'Presentments at counters, each verified here.',
   valun_bill_list: 'Bounty bills, each verified here.',
   valun_bill_show: 'One bounty bill (vb_), verified here.',
