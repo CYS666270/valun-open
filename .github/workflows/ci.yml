@@ -3,7 +3,7 @@ name: ci
 #   test         the `valun` package: unit tests (the 0.4 circulation tests included), MCP protocol tests over real
 #                stdio pipes, official MCP SDK interop, CLI
 #   conformance  the protocol vectors (generated from the server's own code, release v16) against the package and the
-#                Hermes plugin 0.8.19, both also held to the circulation and consent tiers (--require circulation/1),
+#                Hermes plugin 0.8.20, both also held to the circulation and consent tiers (--require circulation/1),
 #                and against the plugin 0.3.0 the Hermes catalog pins until its entry moves to 0.4.0
 #   fixtures     CPython 3.14 regenerates the JS client's Python fixtures; they must equal the committed ones
 #   js           the zero-dependency JavaScript/TypeScript client: every vector, transcript replay, type check; Node 18 to
@@ -62,12 +62,12 @@ jobs:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
         with:
           persist-credentials: false
-      # Hermes plugin 0.8.19: the commit pushed to fitzss/hermes-plugin-valun main, whose valun_core is valun 0.8.19.
+      # Hermes plugin 0.8.20: the commit pushed to fitzss/hermes-plugin-valun main, whose valun_core is valun 0.8.20.
       # PLUGIN_SHA in release.yml is the same commit (its verify job compares the two).
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
         with:
           repository: fitzss/hermes-plugin-valun
-          ref: 723f7d02ba44b43fb88327595f5c2a1479ee0574     # plugin 0.8.19
+          ref: 934d1bd64a35c5dd2575a45e665e89e73dc175ff     # plugin 0.8.20
           path: hermes-plugin-valun
           persist-credentials: false
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
@@ -83,11 +83,11 @@ jobs:
         run: python spec/vectors/check_python.py --client package
       - name: Vectors vs the valun package, circulation and consent tiers required
         run: python spec/vectors/check_python.py --client package --require circulation/1
-      - name: Vectors vs the Hermes plugin 0.8.19, circulation and consent tiers required
+      - name: Vectors vs the Hermes plugin 0.8.20, circulation and consent tiers required
         run: python spec/vectors/check_python.py --client plugin --plugin-dir hermes-plugin-valun --require circulation/1
       - name: Vectors vs the Hermes plugin 0.3.0 (the catalog pin, until the catalog entry moves to 0.4.0)
         run: python spec/vectors/check_python.py --client plugin --plugin-dir hermes-plugin-valun-0.3.0
-      - name: The plugin 0.8.19 carries the valun package's core unchanged
+      - name: The plugin 0.8.20 carries the valun package's core unchanged
         run: python scripts/check_plugin_core.py hermes-plugin-valun
 
   fixtures:

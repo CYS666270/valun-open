@@ -14,10 +14,10 @@
   "offers.py": "477da19ebeb4906128961934f431679f0506aca3ce16cf5bac7d52ffab373bc1",
   "permissions.py": "d2111c3a36461842f6da1e225b43a8334543f0eafbc99ba474868762b2251944",
   "private_envelope.py": "59f01a899c03984f92fb5b070087a9d36b3605ab3ebc2b6883c842a24416c51e",
-  "records.py": "3c3848e67c2cbcd5b3ad53073bd694da29e203d793c162b2fdd178131132bd71",
+  "records.py": "9dd0da746b1eee7a24dfcf0ed25c7520f6a89ad036704020c1f039e46258d40c",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
   "schemas.py": "ed029541e7ba28fe3fc60efa479864d86c3fd65f16e810f7802321153bf7b7c7",
-  "skill_pin.py": "92a937386ca765e48036a5e9ff6a4182be8ae1bfe19297a3cce6811c36cf6bd1"
+  "skill_pin.py": "ef3a94df35bbdda96062856d1732c030bb78e4f941dbbd25935fff6ca40b4131"
  },
  "python_tests_sha256": {
   "test_novation.py": "eea150e2572441099bad25f6af353881a0cd455c21adc98783acba5eae2e08c9"

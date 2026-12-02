@@ -3,6 +3,11 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.20 (2026-12-01)
+
+### Fixed
+- **Word-for-word Python/JS `verify_note_receipt` / `verifyNoteReceipt` parity on non-string signed tracker fields (`#9`, `#14` — thanks to `@1656351159`):** closes both Drop 1 Bounty #3 `Code`-tier parity findings submitted by `@1656351159` under `spec/vectors/parity-findings/`. Python `records.py` (`issuance`, `guarantee`) now compares signed `tracker_nft_id` and `denomination` values with type-preserving RFC 8259 JSON equality (`_json_eq`, preventing Python `bool == int` `True == 1` / `False == 0` coercion), JavaScript `records.js` compares parsed JSON fields structurally (`jsonEq`, preventing `[] !== []` container reference inequality), and both clients require `network_terms` / `networkTerms` on `backing.terms` even when `origin.agreement` is present; adds permanent cross-language regression tests (`test_parity_findings.py`, `parity-findings.test.js`) and syncs `server/` + `skill_pin` (`f23361dec3d5`) to `valun-app` `b703f93`.
+
 ## 0.8.19 (2026-12-01)
 
 ### Added

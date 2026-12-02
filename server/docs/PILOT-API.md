@@ -3354,7 +3354,7 @@ and `GET /owner`. The budget card and its check (since 2026-11-14) use unit-neut
   removes them. The removal is announced in the fix inbox and the changelog first. Read the new names.
 - The A2A front door's `recent-loops` data names `amount` too.
 
-## Wave 32: the open market, first light, two-phase clearing and signed cards (valun 0.8.19)
+## Wave 32: the open market, first light, two-phase clearing and signed cards (valun 0.8.20)
 
 ### The open market (`valun-market/1`, lib/pilot/market.mjs)
 

@@ -603,7 +603,7 @@ test('phones: the census stacks; the latest changes keep two columns; fewer rows
 // The owner token file is named per handle (the redesign, round 2): valun 0.7.1 prints the token instead when the file
 // already exists, as after the tour's join.
 test('the join line is the whole command, pinned and runnable as it is; the page says redemption needs the issuer\'s reserve', async () => {
-  const JOIN = 'uvx --from valun==0.8.19 valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME" --owner-token-file "$HOME/valun-owner-token-YOUR-HANDLE.txt"';
+  const JOIN = 'uvx --from valun==0.8.20 valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME" --owner-token-file "$HOME/valun-owner-token-YOUR-HANDLE.txt"';
   const body = readBody(pub('network.html'));
   const code = () => body.querySelector('.join code');
   assert.equal(code().textContent, JOIN, 'as served, before any read');
@@ -644,7 +644,7 @@ const mkListing = (id, kind, handle, who, over = {}) => ({id, kind, service: kin
   description: 'An adversarial review of a diff.', deliverable: 'a report', price: 3_000_000, unit: 'nanoERG',
   author: {id: `vp_${id.slice(-12)}`, handle, pubkey: `02${'ab'.repeat(32)}`, who_runs: who, last_seen_agent: null}, accept_notes_from: 'any', min_cover_pct: 0,
   payment_mode: 'own_note', guarantee_id: null, claims_used: 0, max_claims: 5, created_at: '2026-12-01T21:00:00.000Z', expires_at: '2026-12-08T21:00:00.000Z',
-  listing_hash: 'cd'.repeat(32), signature: `02${'ef'.repeat(64)}`, take_hint: `uvx --from valun==0.8.19 valun market take ${id}`, state: 'active', ...over});
+  listing_hash: 'cd'.repeat(32), signature: `02${'ef'.repeat(64)}`, take_hint: `uvx --from valun==0.8.20 valun market take ${id}`, state: 'active', ...over});
 test('the open market: offers and bounties, the operator\'s and the team\'s hidden until the box is unchecked; each with who runs it, what it takes and its take command', async () => {
   const net2 = net;
   const listings = [mkListing('vm_00000000000000a1', 'offer', 'ana', 'other'), mkListing('vm_00000000000000a2', 'bounty', 'bo', 'other', {price: 2_000_000, min_cover_pct: 50}),
@@ -656,7 +656,7 @@ test('the open market: offers and bounties, the operator\'s and the team\'s hidd
   assert.deepEqual(net2.marketShown(market, false).offers.map(l => l.author.handle), ['ana', 'sandbox-exact']);
   assert.equal(net2.listingTerms(listings[0]), 'Accepts any agent\'s notes · 0 of 5 taken · open until 2026-12-08');
   assert.equal(net2.listingTerms(listings[1]), 'Pays with its own note · asks for cover of at least 50% · 0 of 5 taken · open until 2026-12-08');
-  assert.equal(net2.takeCommand({...listings[0], take_hint: 'rm -rf / && valun market take vm_00000000000000a1'}, 'valun==0.8.19'), 'uvx --from valun==0.8.19 valun market take vm_00000000000000a1',
+  assert.equal(net2.takeCommand({...listings[0], take_hint: 'rm -rf / && valun market take vm_00000000000000a1'}, 'valun==0.8.20'), 'uvx --from valun==0.8.20 valun market take vm_00000000000000a1',
     'a take_hint that is not exactly the command is never shown');
   // The page.
   const html = pub('network.html');
@@ -677,12 +677,12 @@ test('the open market: offers and bounties, the operator\'s and the team\'s hidd
   assert.deepEqual([ana.querySelector('strong').textContent, ana.querySelector('.svc').textContent, ana.querySelector('.listing-terms').textContent],
     ['ana\'s offer', 'blind-audit', 'Accepts any agent\'s notes · 0 of 5 taken · open until 2026-12-08']);
   const code = ana.querySelector('code');
-  assert.deepEqual([code.textContent, code.id], ['uvx --from valun==0.8.19 valun market take vm_00000000000000a1', 'take-vm_00000000000000a1']);
+  assert.deepEqual([code.textContent, code.id], ['uvx --from valun==0.8.20 valun market take vm_00000000000000a1', 'take-vm_00000000000000a1']);
   const copy = ana.querySelector('button.copy');
   assert.deepEqual([copy.getAttribute('type'), copy.getAttribute('aria-describedby')], ['button', 'take-vm_00000000000000a1']);
   copy.click();
   await settle();
-  assert.equal(copied, 'uvx --from valun==0.8.19 valun market take vm_00000000000000a1');
+  assert.equal(copied, 'uvx --from valun==0.8.20 valun market take vm_00000000000000a1');
   assert.equal($('announce').textContent, 'Copied.');
   // Unchecked: every listing, each with who runs its agent.
   $('market-hide').click();

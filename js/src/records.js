@@ -44,6 +44,16 @@ import {PyError, get as pyGet, isDict, isoUtcMs, pyEq, str, truthy} from './py.j
 /** 2^64: totals and timestamps are unsigned 64-bit on the tracker (here: safe integers, 0 <= v < 2^53). */
 export const MAX_U64 = 2 ** 64;
 
+function jsonEq(a, b) {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => jsonEq(x, b[i]));
+  if (isDict(a) && isDict(b)) {
+    const ks = Object.keys(a);
+    return ks.length === Object.keys(b).length && ks.every(k => Object.hasOwn(b, k) && jsonEq(a[k], b[k]));
+  }
+  return false;
+}
+
 const valueError = message => new PyError('ValueError', message);
 
 /** '<issuer_pubkey>><recipient_pubkey>'. */
@@ -564,7 +574,7 @@ class Receipt {
       if (agreement.amount !== null && total < agreement.amount) {
         problems.push(honor ? "the pair's total is less than the honored call's amount" : "the pair's total is less than the deal's price");
       }
-      if (net && Object.keys(net).some(k => net[k] !== field(agreement.terms, k))) {
+      if (net && Object.keys(net).some(k => !jsonEq(net[k], field(agreement.terms, k)))) {
         problems.push(honor ? 'the note names another tracker or unit than the guarantee' : 'the note names another tracker or unit than the agreement');
       }
     } else if (this.slice.amount > total) {
@@ -629,13 +639,19 @@ class Receipt {
     if (capAmount === null || field(cap, 'unit') !== sl.unit) problems.push("the cap is not a positive amount of the slice's unit");
     else if (covered !== null && covered > Math.min(sl.amount, capAmount)) problems.push('covered_units exceeds the slice or the cap');
     if (due === null || expires === null || !(due < expires)) problems.push('due_at and expires_at must be ISO 8601 UTC times, due before expiry');
+    let mismatch = false;
     if (agreement) {
-      if (['tracker_nft_id', 'denomination'].some(k => field(terms, k) !== field(agreement.terms, k))) {
+      if (['tracker_nft_id', 'denomination'].some(k => !jsonEq(field(terms, k), field(agreement.terms, k)))) {
         problems.push(this.isHonor ? "another tracker or unit than the honored guarantee's" : "another tracker or unit than the deal's");
+        mismatch = true;
       }
     } else if (this.noteNet) {
-      if (Object.entries(this.noteNet).some(([k, v]) => field(terms, k) !== v)) problems.push("another tracker or unit than the note's");
-    } else if (!this.networkTerms(terms, this.network)) {
+      if (Object.entries(this.noteNet).some(([k, v]) => !jsonEq(field(terms, k), v))) {
+        problems.push("another tracker or unit than the note's");
+        mismatch = true;
+      }
+    }
+    if (!mismatch && !this.networkTerms(terms, this.network)) {
       problems.push("the tracker or denomination is not this network's");
     }
     this.check('backing.parties_and_units', problems.length === 0, problems.join('; ') || 'its scope, deal, issuer, cap and unit');
