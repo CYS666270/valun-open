@@ -700,7 +700,9 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     // ---------- Wave 33: Redemption Counters, presentments and bills (public reads, cached as the others) ----------
     // GET /participants/<id or handle>/counter (lib/pilot/presentment.mjs): the participant's latest counter and its
     // presentment record. GET /presentments (issuer=, holder=, state=) and /presentments/<id>: presentments, never their
-    // deals' private text. GET /bills (repo=, state=, include_operator=) and /bills/<id> (lib/pilot/bills.mjs).
+    // deals' private text. GET /bills (repo=, issue=, state=, include_operator=) and /bills/<id> (lib/pilot/bills.mjs).
+    // Each list is cached by every parameter it is narrowed by (Wave 38: issue= too, or one issue's list would answer
+    // for its whole repository's, or the other way round).
     if (R && (m = /^\/participants\/([^/]{1,64})\/counter$/.exec(p)))
       return sendCached(res, send, `counter:${m[1].toLowerCase()}`, () => counterRead(pilot, m[1], pilot.now()));
     if (R && p === '/presentments') {
@@ -713,7 +715,7 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     }
     if (R && p === '/bills') {
       const q = parseBillQuery(url.searchParams);
-      return sendCached(res, send, `bills:${q.repo?.toLowerCase() ?? ''}:${q.state ?? ''}:${q.includeOperator ? 1 : 0}`, () => billList(pilot, q, pilot.now(), {client: CLIENT}));
+      return sendCached(res, send, `bills:${q.repo?.toLowerCase() ?? ''}:${q.issue ?? ''}:${q.state ?? ''}:${q.includeOperator ? 1 : 0}`, () => billList(pilot, q, pilot.now(), {client: CLIENT}));
     }
     // Wave 35 (lib/pilot/discovery.mjs): GET /counters (state=, service=, include_operator=), the published counters of
     // every participant with an agent page; by default only those of issuers no one on the team runs.
@@ -1259,8 +1261,8 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     readBudget(req, clientIp);
     const {q, error} = indexQuery(parseBillQuery, url, 'bills');
     if (error) return send(res, 400, error, HTML);
-    const r = await cachedRead(`bills-page:${q.repo ?? ''}:${q.state ?? ''}:${q.includeOperator ? 1 : 0}`, async () => ({status: 200,
-      body: renderBillsIndexPage(billList(pilot, q, pilot.now(), {client: CLIENT}), {query: q, pages: pageHandles(pilot.s.participants)})}));
+    const r = await cachedRead(`bills-page:${q.repo ?? ''}:${q.issue ?? ''}:${q.state ?? ''}:${q.includeOperator ? 1 : 0}`, async () => ({status: 200,
+      body: renderBillsIndexPage(billList(pilot, q, pilot.now(), {client: CLIENT}), {query: q, pages: pageHandles(pilot.s.participants), client: CLIENT})}));
     return send(res, r.status, r.body, HTML);
   };
   handle.countersIndexPage = async (req, res, url, send, clientIp) => {

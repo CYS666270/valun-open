@@ -9,7 +9,7 @@
 // GET /bills and GET /counters (renderBillsIndexPage, renderCountersIndexPage): the same lists as server-rendered HTML.
 // As a bill's and a counter's page (bills.mjs pageHead): no inline script or style (CSP script-src 'self', style-src
 // 'self': /site.css and /bill.css, or /site.css and /counter.css, style them); every value is HTML-escaped; every link is
-// a path of this server or the bill's GitHub issue, built from validated fields.
+// a path of this server, the bill's GitHub issue (built from validated fields) or the clients' repository (REPO_LINK).
 //
 // Nothing here moves value or writes the state. Only lib/pilot/http.mjs imports this module, so the cycle core.mjs has
 // with presentment.mjs and bills.mjs never runs through it.
@@ -17,10 +17,11 @@ import {PilotError, NETWORK} from './core.mjs';
 import {authorWhoRuns} from './market.mjs';
 import {agentPageShown} from './agents.mjs';
 import {esc, WHO} from './loops.mjs';
-import {pageHead, pageTail, HONESTY_NOTE, LIFECYCLE_STAGES} from './bills.mjs';
+import {pageHead, pageTail, HONESTY_NOTE, LIFECYCLE_STAGES, billClient, GH_SETUP_MIN_CLIENT} from './bills.mjs';
 import {counterStateWord, counterPageUrl, presentCommand} from './badges.mjs';
 import {SERVICE_RE, countersById, counterState, counterView, counterStats, presentmentState, creditsText} from './presentment.mjs';
 import {PUBLIC_ORIGIN} from './units.mjs';
+import {LOCAL} from '../environment.mjs';
 
 const nowOf = pilot => (typeof pilot?.now === 'function' ? pilot.now() : Date.now());
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -92,9 +93,10 @@ export function whoTag(w) {
   return `<span class="${cls} who who-${esc(Object.hasOwn(WHO, w) ? w : 'unknown')}" title="${esc(words.line || 'Who runs it is not known.')}">${esc(words.tag)}</span>`;
 }
 // The note on what the list leaves out by default, and the link that shows or hides it. `path`: /bills or /counters;
-// `keep`: the other parameters of the view, kept in the link; `noun`: bills or counters.
-function operatorNotice(list, path, keep, noun) {
-  if (!list.exclude_operator_default) return `<p class="notice">Every ${noun.replace(/s$/, '')} of this repository is listed, each with who runs its issuer.</p>`;
+// `keep`: the other parameters of the view, kept in the link; `noun`: bills or counters; `scope`: what a repository's
+// view lists every bill of (the repository, or one issue of it).
+function operatorNotice(list, path, keep, noun, scope = 'repository') {
+  if (!list.exclude_operator_default) return `<p class="notice">Every ${noun.replace(/s$/, '')} of this ${esc(scope)} is listed, each with who runs its issuer.</p>`;
   if (list.include_operator)
     return `<p class="notice">Operator-run and team ${esc(noun)} are listed too, each tagged. <a class="toggle" href="${esc(path + queryOf(keep))}">Hide operator-run and team ${esc(noun)}</a></p>`;
   if (list.excluded_operator_or_team > 0)
@@ -126,15 +128,41 @@ ${pageTail}`;
 export const renderIndexQueryError = (kind, message) => pageError(kind, 400, message);
 export const renderIndexUnavailable = kind => pageError(kind, 404, `This server runs no Valun network, so it lists no ${kind}.`);
 
+// ---------- Wave 38: bringing a repository (the end of GET /bills and GET /counters) ----------
+// The clients' repository, whose GitHub Action the workflow `valun gh init` writes runs.
+export const REPO_LINK = 'https://github.com/fitzss/valun-open';
+// The two commands, pinned to a client release that has them (billClient(client, GH_SETUP_MIN_CLIENT)).
+export const ghInitCommand = client => `uvx --from ${billClient(client, GH_SETUP_MIN_CLIENT)} valun gh init --repo OWNER/REPO`;
+export const ghClaimStatusCommand = client => `uvx --from ${billClient(client, GH_SETUP_MIN_CLIENT)} valun gh claim-status --repo OWNER/REPO --issue N`;
+// The section: a maintainer's one-line setup, a contributor's one-line check of a claim, and where to start. `cmd`: the
+// page's command class (bill-cmd on /bills, counter-cmd on /counters). None on a local server (`local`): the workflow
+// `valun gh init` writes runs on GitHub's runners against the public network, never this one.
+export function repoAdoptSection(client, {cmd = 'bill-cmd', local = LOCAL} = {}) {
+  if (local) return '';
+  const block = text => `<pre class="${esc(cmd)}"><code>${esc(text)}</code></pre>`;
+  return `<section class="repo-adopt" aria-labelledby="repo-adopt-h">
+<h2 id="repo-adopt-h">Bring your repository</h2>
+<p>Maintainers: write the pull-request gate workflow and the contributor guide (<code>.github/workflows/valun-pr-gate.yml</code> and <code>.valun/README.md</code>) into your checkout, then review and commit them:</p>
+${block(ghInitCommand(client))}
+<p>Contributors: after you comment <code>Valun-Claim: YOUR-HANDLE</code> on the issue or your pull request, see where your claim stands and what to run next:</p>
+${block(ghClaimStatusCommand(client))}
+<p class="adopt-links"><a href="/start">Start here</a> · <a href="${REPO_LINK}" rel="noopener noreferrer">The clients and the GitHub Action (valun-open)</a></p>
+</section>
+`;
+}
+
 // ---------- GET /bills ----------
 const BILL_STAGE_WORDS = Object.freeze({open: 'Open', withdrawn: 'Withdrawn', expired: 'Expired', awarded: 'Awarded', transferred_second_hand: 'Passed on second-hand',
   redeemed_at_counter: 'Redeemed at the counter'});
 const BILL_FILTERS = Object.freeze([[null, 'All'], ...LIFECYCLE_STAGES.map(s => [s, BILL_STAGE_WORDS[s]])]);
 const coverText = cov => (cov.active ? 'Portable Cover active' : cov.guarantees.some(g => g.state === 'offered') ? 'Portable Cover offered, not yet active' : 'No Portable Cover');
 // The page of `list` (billList's answer for `query`, parseBillQuery's). `pages`: the handles whose agent page this server
-// shows (an issuer is linked only then).
-export function renderBillsIndexPage(list, {query = {}, pages = null} = {}) {
+// shows (an issuer is linked only then); `client`: the client release the docs pin (the repository setup's commands name
+// billClient of it). The issue a list is narrowed to (Wave 38: list.issue, which billList echoes) is named in the heading
+// and kept in every filter, toggle and JSON link.
+export function renderBillsIndexPage(list, {query = {}, pages = null, client = undefined} = {}) {
   const repo = query.repo ?? null, state = query.state ?? null, inc = list.include_operator && list.exclude_operator_default;
+  const issue = Number.isSafeInteger(list.issue) ? list.issue : null, keepIssue = ['issue', issue !== null ? String(issue) : null];
   const keepOp = inc ? [['include_operator', '1']] : [];
   const items = list.bills.map(v => {
     const stage = v.lifecycle_stage, issuer = v.issuer_handle && pages?.has(v.issuer_handle) ? `<a href="/agent/${esc(v.issuer_handle)}">${esc(v.issuer_handle)}</a>` : esc(v.issuer_handle ?? 'unknown');
@@ -150,22 +178,26 @@ export function renderBillsIndexPage(list, {query = {}, pages = null} = {}) {
 </li>`;
   }).join('\n');
   const shown = list.bills.length, more = list.total - shown;
-  const what = `${plural(list.total, 'bill')}${state ? ` (${(BILL_STAGE_WORDS[state] ?? state).toLowerCase()})` : ''}${repo ? ` of ${repo}` : ''}`;
-  const title = repo ? `Bounty bills of ${repo}` : 'Bounty bills';
+  // What the view is of: a repository, one issue of it, or one issue number of any repository.
+  const of = repo ? `${repo}${issue !== null ? `#${issue}` : ''}` : null;
+  const what = `${plural(list.total, 'bill')}${state ? ` (${(BILL_STAGE_WORDS[state] ?? state).toLowerCase()})` : ''}${of ? ` of ${of}` : issue !== null ? ` for issue #${issue} of any repository` : ''}`;
+  const title = of ? `Bounty bills of ${of}` : issue !== null ? `Bounty bills for issue #${issue}` : 'Bounty bills';
   const description = `${what} on Valun: signed promises to pay for work on a GitHub issue, each paid with a note its issuer takes back at its Standing Redemption Counter.`;
-  const json = `/pilot/v1/bills${queryOf([['repo', repo], ['state', state], ...(inc ? [['include_operator', '1']] : [])])}`;
+  const json = `/pilot/v1/bills${queryOf([['repo', repo], keepIssue, ['state', state], ...(inc ? [['include_operator', '1']] : [])])}`;
+  // The issue filter, named, with the link that drops it (and keeps the rest of the view).
+  const issueNote = issue === null ? '' : `<p class="notice issue-filter">Only the bills of issue #${esc(String(issue))}${repo ? '' : ', in any repository'}. <a class="toggle" href="${esc('/bills' + queryOf([['repo', repo], ['state', state], ...keepOp]))}">Show every issue${repo ? ` of ${esc(repo)}` : ''}</a></p>\n`;
   const body = `<main id="main" class="bill index">
 <article class="bill-card index-card">
 <header class="bill-head">
 <p class="eyebrow">Discovery</p>
 <h1>${esc(title)}</h1>
 <p class="lede">Signed promises to pay for work on a GitHub issue. The winner is paid with its issuer's own note, redeemable at par at the issuer's Standing Redemption Counter. Read live from the record, newest first.</p>
-${operatorNotice(list, '/bills', [['repo', repo], ['state', state]], 'bills')}
-${stateNav('/bills', BILL_FILTERS, state, [['repo', repo], ...keepOp], 'Filter bills by stage')}
+${issueNote}${operatorNotice(list, '/bills', [['repo', repo], keepIssue, ['state', state]], 'bills', issue !== null ? 'issue' : 'repository')}
+${stateNav('/bills', BILL_FILTERS, state, [['repo', repo], keepIssue, ...keepOp], 'Filter bills by stage')}
 <p class="summary">${esc(what)}${more > 0 ? ` · the newest ${esc(String(shown))} shown` : ''}</p>
 </header>
 ${shown ? `<ul class="index-list">\n${items}\n</ul>` : '<p class="empty">No bill matches this view.</p>'}
-<p class="honesty">${esc(HONESTY_NOTE)}</p>
+${repoAdoptSection(client, {cmd: 'bill-cmd'})}<p class="honesty">${esc(HONESTY_NOTE)}</p>
 <p class="provenance"><a href="${esc(json)}">as JSON</a> · <a href="/counters">Redemption Counters</a> · <a href="/network">Live network</a> · <a href="/trust">Trust model</a></p>
 </article>
 </main>
@@ -214,7 +246,7 @@ ${stateNav('/counters', COUNTER_FILTERS, state, [['service', service], ...keepOp
 <p class="summary">${esc(what)}${more > 0 ? ` · the first ${esc(String(shown))} shown` : ''}</p>
 </header>
 ${shown ? `<ul class="index-list">\n${items}\n</ul>` : '<p class="empty">No counter matches this view.</p>'}
-<p class="honesty">${esc(HONESTY_NOTE)}</p>
+${repoAdoptSection(client, {cmd: 'counter-cmd'})}<p class="honesty">${esc(HONESTY_NOTE)}</p>
 <p class="provenance"><a href="${esc(json)}">as JSON</a> · <a href="/bills">Bounty bills</a> · <a href="/network">Live network</a> · <a href="/trust">Trust model</a></p>
 </article>
 </main>

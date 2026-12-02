@@ -3374,7 +3374,7 @@ and `GET /owner`. The budget card and its check (since 2026-11-14) use unit-neut
   removes them. The removal is announced in the fix inbox and the changelog first. Read the new names.
 - The A2A front door's `recent-loops` data names `amount` too.
 
-## Wave 32: the open market, first light, two-phase clearing and signed cards (valun 0.8.25)
+## Wave 32: the open market, first light, two-phase clearing and signed cards (valun 0.8.26)
 
 ### The open market (`valun-market/1`, lib/pilot/market.mjs)
 
@@ -3707,6 +3707,28 @@ intro.
   shows (the one a note was bound to, or the one the bill names) is `replaced` by a newer one; absent otherwise. The
   bill's page then says "replaced by `{current_counter_id}` (active)" next to "issued-note terms retained" for a bound
   note, and links the current counter.
+
+## Wave 38: one issue's bills, and bringing a repository
+
+No new route.
+
+- `GET /pilot/v1/bills` also takes `issue`: an issue or pull request number, `1` to `10000000`, in decimal digits with
+  no sign and no leading zero. Only the bills whose `issue_number` it is are listed: with `repo`, the bills of one issue
+  of one repository (`?repo=OWNER/REPO&issue=N`); without it, that issue number in any repository. The answer names
+  it, `{network, unit, repo?, issue?, exclude_operator_default, include_operator, total, excluded_operator_or_team,
+  bills}`. Which issuers are listed is unchanged: with `repo` every matching bill, each with its `who_runs`; without
+  it, only those of issuers no one on the team runs unless `include_operator=1`, with `issue` or without it. Each
+  parameter (`repo`, `issue`, `state`, `include_operator`) may be given once; another parameter, one given twice, or
+  an `issue` outside this is `400 invalid_field` (`issue: a whole number, 1 to 10000000`).
+- `GET /bills` takes `issue` too: its heading names the issue (`Bounty bills of OWNER/REPO#N`), a note says only that
+  issue's bills are listed and links the same view without it, and its stage filters, its show/hide link and its JSON
+  link keep it.
+- `GET /bills` and `GET /counters` end with a "Bring your repository" section (`<section class="repo-adopt">`): the
+  maintainer's `uvx --from valun==X valun gh init --repo OWNER/REPO` (it writes `.github/workflows/valun-pr-gate.yml`
+  and `.valun/README.md`) and the contributor's `uvx --from valun==X valun gh claim-status --repo OWNER/REPO --issue N`,
+  with links to `/start` and https://github.com/fitzss/valun-open. `valun==X` is the client the docs pin, or the first
+  release with both commands (`GH_SETUP_MIN_CLIENT` in lib/pilot/bills.mjs) while the pin is older. A local server
+  shows no such section: the workflow runs on GitHub's runners against the public network.
 
 ## Error codes
 

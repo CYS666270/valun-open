@@ -417,7 +417,7 @@ test('public bills filter operator listings, verify signatures, and escape hosti
   assert.doesNotMatch(page.headers.get('content-security-policy'), /unsafe-inline|unsafe-eval/);
   assert.doesNotMatch(page.text, /<script\b|<style\b|\sstyle=/i); assert.equal(page.text.includes(xss), false); assert.equal(page.text.includes(script), false);
   assert.ok(page.text.includes('&lt;img src=x onerror=alert(1)&gt;')); assert.ok(page.text.includes('&lt;script&gt;'));
-  for (const text of ['5 Credits', 'Standing Redemption Counter', 'Portable Cover', '0 dishonors', 'Second-hand transfer', 'uvx --from valun==0.8.25 valun bill verify', HONESTY_NOTE])
+  for (const text of ['5 Credits', 'Standing Redemption Counter', 'Portable Cover', '0 dishonors', 'Second-hand transfer', 'uvx --from valun==0.8.26 valun bill verify', HONESTY_NOTE])
     assert.ok(page.text.includes(text), text);
   assert.equal((await w.req('GET', '/bill/vb_0000000000000000', {raw: true})).status, 404);
   assert.equal((await w.req('GET', '/bill.css', {raw: true})).status, 200);

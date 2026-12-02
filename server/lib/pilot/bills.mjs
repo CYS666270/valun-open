@@ -50,11 +50,14 @@ export const billStatements = {
 export const HONESTY_NOTE = 'Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.';
 // The first client release with `valun bill`: a page's commands name the newer of it and the release the docs pin.
 export const BILLS_MIN_CLIENT = 'valun==0.8.21';
+// Wave 38: the first client release with `valun gh init` and `valun gh claim-status`. The repository setup the discovery
+// pages show (lib/pilot/discovery.mjs) names billClient(client, GH_SETUP_MIN_CLIENT): never a release without them.
+export const GH_SETUP_MIN_CLIENT = 'valun==0.8.26';
 const versionOf = pin => (/^valun==(\d+)\.(\d+)\.(\d+)$/.exec(String(pin)) ?? []).slice(1).map(Number);
-export function billClient(client) {
-  const a = versionOf(client), b = versionOf(BILLS_MIN_CLIENT);
-  if (a.length !== 3) return BILLS_MIN_CLIENT;
-  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? client : BILLS_MIN_CLIENT;
+export function billClient(client, min = BILLS_MIN_CLIENT) {
+  const a = versionOf(client), b = versionOf(min);
+  if (a.length !== 3) return min;
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? client : min;
   return client;
 }
 
@@ -206,28 +209,37 @@ export function billGet(pilot, id, now = nowOf(pilot), {client = undefined} = {}
 }
 
 const FLAG = v => (v === null || v === '0' || v === 'false' ? false : v === '1' || v === 'true' ? true : bad('include_operator: 0 or 1'));
-// GET /bills's parameters: repo (owner/repo), state (a state or a later stage of an awarded bill) and include_operator.
+export const BILL_QUERY_PARAMS = Object.freeze(['repo', 'issue', 'state', 'include_operator']);
+// An issue number as a query writes it: decimal digits, no sign, no leading zero, at most 8 of them (ISSUE_NUMBER_MAX
+// has 8).
+const ISSUE_PARAM_RE = /^[1-9][0-9]{0,7}$/;
+// GET /bills's parameters: repo (owner/repo), issue (Wave 38: an issue or pull request number, 1 to ISSUE_NUMBER_MAX),
+// state (a state or a later stage of an awarded bill) and include_operator. Each at most once; anything else refused.
 export function parseBillQuery(params) {
-  for (const k of params.keys()) if (!['repo', 'state', 'include_operator'].includes(k)) bad(`unknown parameter ${k}: GET /bills takes repo, state and include_operator`);
-  for (const k of ['repo', 'state', 'include_operator']) if (params.getAll(k).length > 1) bad(`${k} is given more than once`);
+  for (const k of params.keys()) if (!BILL_QUERY_PARAMS.includes(k)) bad(`unknown parameter ${k}: GET /bills takes repo, issue, state and include_operator`);
+  for (const k of BILL_QUERY_PARAMS) if (params.getAll(k).length > 1) bad(`${k} is given more than once`);
   const repo = params.get('repo');
   if (repo !== null && !repoOk(repo)) bad('repo: owner/repo');
+  const issueText = params.get('issue'), issue = issueText === null ? null : ISSUE_PARAM_RE.test(issueText) ? Number(issueText) : NaN;
+  if (issue !== null && !(Number.isSafeInteger(issue) && issue >= 1 && issue <= ISSUE_NUMBER_MAX)) bad(`issue: a whole number, 1 to ${ISSUE_NUMBER_MAX}`);
   const state = params.get('state');
   if (state !== null && !LIFECYCLE_STAGES.includes(state)) bad(`state: one of ${LIFECYCLE_STAGES.join(', ')}`);
-  return {repo, state, includeOperator: FLAG(params.get('include_operator'))};
+  return {repo, issue, state, includeOperator: FLAG(params.get('include_operator'))};
 }
 // GET /bills (public): newest first, at most BILLS_LISTED. Without repo= only the bills whose issuer no one on the team
 // runs (who_runs 'other'), unless include_operator=1; with repo= every bill of that repository (GitHub's names compared
-// without case), each with its who_runs. state= is a state (open, withdrawn, expired, awarded: every awarded bill) or a
-// later stage of an awarded one (transferred_second_hand, redeemed_at_counter).
-export function billList(pilot, {repo = null, state = null, includeOperator = false} = {}, now = nowOf(pilot), {client = undefined} = {}) {
+// without case), each with its who_runs. issue= (Wave 38) keeps only the bills of that issue number (of any repository
+// without repo=: the issuer rule above is the same with it or without it). state= is a state (open, withdrawn, expired,
+// awarded: every awarded bill) or a later stage of an awarded one (transferred_second_hand, redeemed_at_counter).
+export function billList(pilot, {repo = null, issue = null, state = null, includeOperator = false} = {}, now = nowOf(pilot), {client = undefined} = {}) {
   const want = repo?.toLowerCase() ?? null;
-  const views = Object.values(billsOf(pilot)).filter(b => want === null || b.body.repo.toLowerCase() === want).map(b => billView(pilot, b, now, {client}))
+  const views = Object.values(billsOf(pilot)).filter(b => (want === null || b.body.repo.toLowerCase() === want) && (issue === null || b.body.issue_number === issue))
+    .map(b => billView(pilot, b, now, {client}))
     .filter(v => state === null || (BILL_STATES.includes(state) ? v.state === state : v.lifecycle_stage === state))
     .sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at) || (x.bill_id < y.bill_id ? -1 : 1));
   const shown = repo !== null || includeOperator ? views : views.filter(v => v.who_runs === 'other');
-  return {network: NETWORK, unit: pilot.unit, ...(repo !== null ? {repo} : {}), exclude_operator_default: repo === null, include_operator: repo !== null || includeOperator,
-    total: shown.length, excluded_operator_or_team: views.length - shown.length, bills: shown.slice(0, BILLS_LISTED)};
+  return {network: NETWORK, unit: pilot.unit, ...(repo !== null ? {repo} : {}), ...(issue !== null ? {issue} : {}), exclude_operator_default: repo === null,
+    include_operator: repo !== null || includeOperator, total: shown.length, excluded_operator_or_team: views.length - shown.length, bills: shown.slice(0, BILLS_LISTED)};
 }
 
 // Ended bills never awarded, past ENDED_KEEP_MS, are dropped (with the lock held); and of those still kept, at most
