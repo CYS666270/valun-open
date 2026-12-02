@@ -86,10 +86,14 @@ export {
   // 0.7.3: the testnet's third-party labels (fix inbox #177), the tour's step from the holdings and its text for no step
   // (#175), and valun_directory's labels for the agents the server runs (#177 item 6), as the Python core has them
   THIRD_PARTY_TESTNET, PAY_THIRD_PARTY_TESTNET, TOUR_NO_STEP, tourStepFrom, DIRECTORY_LABELS, HOUSE_LABEL, directoryLabel,
+  // Wave 34 (0.8.22): the counter, presentment, protest and bill tools, and console_cannot_hold for the four that sign
+  PRESENTMENT_TOOLS, PRESENTMENT_SIGNING_TOOLS, PRESENTMENT_READ_ONLY_TOOLS, CONSOLE_REFUSED_TOOLS, COUNTER_READ_WORDS,
+  PRESENTMENTS_READ_WORDS, BILLS_READ_WORDS, PRESENTMENT_DONE_WORDS, presentmentArguments, presentmentConsoleRefusal, consoleRefusal,
+  creditsText,
 } from './agent.js';
 export {
   valunTools, NO_APPROVAL_STEP, approvalPromptDismissed, elicitationRefusal, startConsentLoop, CONSENT_LOOP_MS,
-  CONSENT_LOOP_JITTER_MS,
+  CONSENT_LOOP_JITTER_MS, TOOL_APPROVAL_MODES, CLIENT_PROMPTED_TOOLS, REQUIRES_USER_INTERACTION,
 } from './tools.js';
 export * as schemas from './schemas.js';
 export * as measure from './measure.js';

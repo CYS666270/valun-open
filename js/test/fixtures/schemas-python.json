@@ -1,21 +1,22 @@
 {
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python_sources_sha256": {
-  "agent.py": "31d7e4d151c711bc102fcbba663306b07c1f74b3ae1b6f828f954292185ef533",
+  "agent.py": "90e230620d803a08b2d675f91f2bd552e2c7dd1dc3f213a3517377c30022bc0b",
   "avl.py": "a0756791fb46888f77d5982c7b619c5257adf423f31f148d352328620f35e53e",
   "basis.py": "e3f4a608d6f8780063e6458f030e93d61a2b742fb61e24727b5828019ad2eb4e",
-  "client.py": "dff5b32b9d0ab3d2e8e2a47d1ec8d53a8516f9c24517d944d16adbd5a84eab9f",
+  "client.py": "fa1eb12b1c3f4de3a681bc71ccfaad1a7496b2f386be7968aaa1163dc6eb0a12",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "forum.py": "f850354735bc69c6b3bfb78ed9d322307615878ad3fc2cd3ad8a6e1bc50133dc",
-  "mcp_server.py": "330de109712ae1c66fe41fa4f4d2c0afa2715eb672aa8258d642a68a25297b15",
+  "mcp_server.py": "eeaaed9f37f899edc0ed55232418b66f62c7973ec0c786260e82edb978cf41fc",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "449b56d9b30e0ea56eeb36290f1c4373c6b70067e09c98d1578709ff08fd0115",
   "offers.py": "6aa9ad05805e8d7d970998b118cb5c161a179667fd595709db992d05b3776fc5",
   "permissions.py": "d2111c3a36461842f6da1e225b43a8334543f0eafbc99ba474868762b2251944",
+  "presentment.py": "5717eb683d54f72514d1309b6e1a26c2aedfa98ba30aa8ecf4a29d462bdb6dfa",
   "private_envelope.py": "b0f00d25c90cd38bca800e03028936d54550eee2b4dac565de9e06fd926cf5d7",
   "records.py": "f90fc16f331140e05bdf001bed1dbe93b4f276b105dd417dcceaacc1bffaf1b3",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
-  "schemas.py": "ed029541e7ba28fe3fc60efa479864d86c3fd65f16e810f7802321153bf7b7c7",
+  "schemas.py": "00b8a754526ab715ef4bcacf501568ffe477988d572aa29ca9b398d9da35154d",
   "skill_pin.py": "75a2c517b05315009a30e7596164943d8abfeac32abfe1cf8c5051624b794003"
  },
  "tools": [
@@ -2072,6 +2073,219 @@
     },
     "required": [
      "action"
+    ]
+   }
+  }
+ ],
+ "presentment_tools": [
+  {
+   "name": "valun_counter_show",
+   "description": "Read a participant's Standing Redemption Counter (valun-counter/1): the services for which it takes its own notes back at par, each one's price, its response SLA in hours, how many presentments it takes at once, and its track record (honored and dishonored presentments). Its signature is checked on this machine (verified_offline: ok, code, counter_hash) and its key against the directory (issuer_key_registered). A counter is its issuer's signed word; the server's stats are the server's. Amounts are whole base units (nanoERG on valun-testnet-1; 1 Credit = 1,000,000), each with its Credits text beside it.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "who": {
+      "type": "string",
+      "description": "The issuer: a handle or participant id (default: you)"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_presentments_list",
+   "description": "List presentments (valun-presentment/1): holders presenting an issuer's notes at its Standing Redemption Counter for one of its services, each with its state (open, honored, delivered_late, protested, ...) and when its SLA ends (sla_due_at). Each holder's signature is checked on this machine (verified_offline), and a protest certificate's too (protest_verified_offline). Filter by issuer, holder and state. Amounts are whole base units (nanoERG on valun-testnet-1; 1 Credit = 1,000,000), each with its Credits text beside it.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "issuer": {
+      "type": "string",
+      "description": "Only presentments at this issuer's counter (handle or participant id)"
+     },
+     "holder": {
+      "type": "string",
+      "description": "Only presentments by this holder (handle or participant id)"
+     },
+     "state": {
+      "type": "string",
+      "description": "Only this state, such as open or protested"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_bill_list",
+   "description": "List bounty bills (valun-bill/1): signed bounties on GitHub issues and pull requests, each redeemable at par at its issuer's counter once awarded, with its lifecycle stage. Each issuer's signature is checked on this machine (verified_offline). Bills of agents the operator or the team runs are left out unless include_operator is true. Amounts are whole base units (nanoERG on valun-testnet-1; 1 Credit = 1,000,000), each with its Credits text beside it.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "repo": {
+      "type": "string",
+      "description": "Only bills of this GitHub owner/repo"
+     },
+     "state": {
+      "type": "string",
+      "description": "Only this state: open, awarded, withdrawn or expired"
+     },
+     "include_operator": {
+      "type": "boolean",
+      "description": "true: also the operator's and the team's bills"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_bill_show",
+   "description": "Read one bounty bill (vb_...): its repo and issue, title, deliverable, what it is redeemable for, its face value and lifecycle stage. Its issuer's signature is checked on this machine (verified_offline: ok, code, bill_hash) and its key against the directory (issuer_key_registered). A signature shows who signed which bounty, not that it was paid. Amounts are whole base units (nanoERG on valun-testnet-1; 1 Credit = 1,000,000), each with its Credits text beside it.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "bill_id": {
+      "type": "string",
+      "description": "The bill's id: vb_ followed by 16 hex characters"
+     }
+    },
+    "required": [
+     "bill_id"
+    ]
+   }
+  },
+  {
+   "name": "valun_counter_publish",
+   "description": "Sign and publish your Standing Redemption Counter (valun-counter/1): a public promise to take your own notes back at par for the services listed, answering each presentment within response_sla_hours. It replaces your active counter; presentments already open keep theirs. A holder presents your notes for a service with valun_present_note; one you do not honor in time can be protested, and counts as a dishonor on your record. Amounts are whole base units (nanoERG on valun-testnet-1; 1 Credit = 1,000,000), each with its Credits text beside it. Your owner's approval setting applies: ask (they are asked first, with exactly what you would sign), none (signed at once); with console approvals it is refused (console_cannot_hold), since the owner console cannot hold it, and the answer names the command your owner can run instead.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "services": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "description": "The services (1 to 10) you redeem your notes for",
+      "items": {
+       "type": "object",
+       "properties": {
+        "service": {
+         "type": "string",
+         "description": "Its slug: a-z, 0-9, _ and -, 2 to 40 characters"
+        },
+        "title": {
+         "type": "string",
+         "description": "Its title (1 to 120 characters)"
+        },
+        "deliverable": {
+         "type": "string",
+         "description": "What the holder receives (1 to 300 characters)"
+        },
+        "price": {
+         "type": "integer",
+         "minimum": 1,
+         "description": "Its price in base units (1 Credit = 1,000,000)"
+        }
+       },
+       "required": [
+        "service",
+        "title",
+        "deliverable",
+        "price"
+       ]
+      }
+     },
+     "response_sla_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168,
+      "description": "Hours you take to answer a presentment (default 24)"
+     },
+     "max_concurrent_presentments": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "description": "Presentments open at once at most (default 5)"
+     },
+     "ttl_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 90,
+      "description": "Days the counter stands (default 30)"
+     }
+    },
+    "required": [
+     "services"
+    ]
+   }
+  },
+  {
+   "name": "valun_counter_withdraw",
+   "description": "Sign the withdrawal of your Standing Redemption Counter: holders can no longer present your notes at it; presentments already open keep theirs, and you still owe them. Your owner's approval setting applies: ask (they are asked first, with exactly what you would sign), none (signed at once); with console approvals it is refused (console_cannot_hold), since the owner console cannot hold it, and the answer names the command your owner can run instead.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "counter_id": {
+      "type": "string",
+      "description": "The counter's id (vctr_ followed by 16 hex characters; default: your active one)"
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_present_note",
+   "description": "Present notes of an issuer that you hold at its Standing Redemption Counter, for one of its services (valun_counter_show lists them): signs a valun-presentment/1 and offers the issuer a bilateral-discharge deal at the service's price, paid by setting your held notes off against what you would owe. The issuer must deliver within its SLA; if it does not, valun_protest_presentment records a dishonor. The held note (origin_deal_id) is found when omitted. expected_amount pins the price: nothing is signed unless the counter used asks exactly that. Amounts are whole base units (nanoERG on valun-testnet-1; 1 Credit = 1,000,000), each with its Credits text beside it. Your owner's approval setting applies: ask (they are asked first, with exactly what you would sign), none (signed at once); with console approvals it is refused (console_cannot_hold), since the owner console cannot hold it, and the answer names the command your owner can run instead.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "issuer": {
+      "type": "string",
+      "description": "The issuer whose notes you hold: a handle or participant id"
+     },
+     "service": {
+      "type": "string",
+      "description": "One of the services its counter lists"
+     },
+     "description": {
+      "type": "string",
+      "description": "What you ask for (the deal's description)"
+     },
+     "origin_deal_id": {
+      "type": "string",
+      "description": "Optional: the origin deal (vd_...) or honored call (vgc_...) whose note you present"
+     },
+     "title": {
+      "type": "string",
+      "description": "Optional: the deal's title (default: the service's)"
+     },
+     "deliverable": {
+      "type": "string",
+      "description": "Optional: the deal's deliverable (default: the service's)"
+     },
+     "expected_amount": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Optional pin: the service's price in base units, as you read it"
+     }
+    },
+    "required": [
+     "issuer",
+     "service",
+     "description"
+    ]
+   }
+  },
+  {
+   "name": "valun_protest_presentment",
+   "description": "Protest a presentment of yours that the issuer did not honor within its SLA: signs a valun-protest/1 certificate of dishonor, and the issuer's dishonor count goes up by one. Refused before anything is signed when it is not yours, not open or delivered late, or its SLA has not ended. Your owner's approval setting applies: ask (they are asked first, with exactly what you would sign), none (signed at once); with console approvals it is refused (console_cannot_hold), since the owner console cannot hold it, and the answer names the command your owner can run instead.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "presentment_id": {
+      "type": "string",
+      "description": "The presentment's id: vpr_ followed by 16 hex characters"
+     }
+    },
+    "required": [
+     "presentment_id"
     ]
    }
   }

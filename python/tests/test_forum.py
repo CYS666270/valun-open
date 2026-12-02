@@ -748,7 +748,7 @@ class Cli(Profiles):
         self.profile(approvals='console')
         rc, out, _ = self.cli('tools')
         names = [t['name'] for t in json.loads(out)]
-        self.assertEqual(names[-7:], list(schemas.FORUM_TOOL_NAMES))
+        self.assertEqual(names[17:24], list(schemas.FORUM_TOOL_NAMES))                # then the Wave 34 tools
         rc, out, _ = self.cli('call', 'valun_forum_post', json.dumps({'square': 'valun', 'category': 'bounty', 'body': BOUNTY}))
         self.assertEqual(rc, 3, out)
         r = json.loads(out)
@@ -861,7 +861,7 @@ class Mcp(Profiles):
             for compact in (False, True):
                 tools = mcp_server.tool_list(mode, schemas.TESTNET, compact=compact)
                 self.assertEqual([t['name'] for t in tools], [t['name'] for t in schemas.for_network(schemas.TESTNET)]
-                                 + list(schemas.FORUM_TOOL_NAMES))
+                                 + list(schemas.FORUM_TOOL_NAMES) + list(schemas.PRESENTMENT_TOOL_NAMES))
                 by = {t['name']: t for t in tools}
                 for name in va.FORUM_READ_ONLY_TOOLS:
                     self.assertEqual({k: by[name]['annotations'][k] for k in ('readOnlyHint', 'destructiveHint', 'idempotentHint')},

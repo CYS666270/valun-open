@@ -8,10 +8,22 @@
 // refused (approval_unbound) and the owner is never asked with a generic text. The Valun server enforces the owner's
 // mandate in every mode.
 
-import {APPROVAL_TEXT, errorPayload, UNBOUND_MESSAGE} from './agent.js';
+import {
+  APPROVAL_TEXT, CONSOLE_REFUSED_TOOLS, LIMIT_TOOLS, PRESENTMENT_SIGNING_TOOLS, SIGNING_TOOLS, UNBOUND_MESSAGE, consoleRefusal, errorPayload,
+} from './agent.js';
 import {ValunError} from './errors.js';
 import {profileNetwork} from './protocol.js';
-import {toolSchemas} from './schemas.js';
+import {allToolSchemas} from './schemas.js';
+
+/** The approval modes valunTools() takes (the Python adapters' four, as `valun config approvals` sets them). */
+export const TOOL_APPROVAL_MODES = Object.freeze(['ask', 'none', 'console', 'client-prompt']);
+/**
+ * client-prompt mode: the tools whose definitions carry Claude Code's requiresUserInteraction flag (_meta), so that the
+ * app asks before every call of them, as the Python MCP server's PROMPTED_ALL (without its .forum post): every tool that
+ * can sign a commitment, valun_set_limits (which can loosen the owner's recorded limits), and the Wave 34 tools that sign.
+ */
+export const CLIENT_PROMPTED_TOOLS = Object.freeze([...SIGNING_TOOLS, ...LIMIT_TOOLS, ...PRESENTMENT_SIGNING_TOOLS]);
+export const REQUIRES_USER_INTERACTION = Object.freeze({'anthropic/requiresUserInteraction': true});
 
 /** What the model is told about approvals when no approve hook is given (valun_status shows it). */
 export const NO_APPROVAL_STEP = 'Commitments cannot be signed here: this app has no way to ask your owner, so every '
@@ -121,7 +133,12 @@ async function run(agent, name, raw, mode, approve, command, server) {
   } catch (e) {
     return {error: 'bad_arguments', message: `arguments must be a JSON object: ${e?.message || e}`};
   }
-  if (mode !== 'none') {
+  // console approvals: what no owner console can hold (the Wave 34 tools that sign) is refused before anything is read,
+  // with the exact command the owner can run instead (console_cannot_hold, as the Python MCP server and `valun call`)
+  if (mode === 'console' && CONSOLE_REFUSED_TOOLS.includes(name)) return consoleRefusal(name, command, args);
+  // none, console and client-prompt sign without asking here: none acts within the owner's mandate, console leaves the
+  // server to hold what the owner console holds, and in client-prompt mode the app's own confirmation was the approval
+  if (mode === 'ask' || mode === 'unavailable') {
     let commits;
     try {
       commits = await agent.isCommitment(name, args);
@@ -171,9 +188,16 @@ async function run(agent, name, raw, mode, approve, command, server) {
  *   approvals  'none' to sign commitments without asking anyone (the server still enforces the owner's mandate). Without
  *              an approve hook and without 'none', every commitment is refused with approval_unavailable (fail closed);
  *              before the profile has joined, with not_connected and how to join, as valun_status answers.
+ *              'console': the profile's owner console holds what it can (the server holds the commitments signed here
+ *              by the owner's mandate); the Wave 34 tools that sign, which no console can hold, are refused with
+ *              console_cannot_hold and the `valun` command the owner can run instead (options.command: `valun --profile
+ *              NAME`). 'client-prompt': the app confirms each tool that signs itself (CLIENT_PROMPTED_TOOLS carry
+ *              _meta {'anthropic/requiresUserInteraction': true}) and whatever it lets run is signed without asking here.
+ *              Both are the Python adapters' modes of the same names; neither takes an approve hook.
  *   compact    true for shorter descriptions, false for full prose; null or omitted reads VALUN_COMPACT_SCHEMAS.
  * Includes valun_mandate: show/verify are reads, call_cover claims cover, and honor_cover asks approval for the
- * exact amount and recipient key before issuing the owner's note.
+ * exact amount and recipient key before issuing the owner's note. After the credit tools come the eight Wave 34 tools
+ * (schemas.PRESENTMENT_TOOLS: counters, presentments, protests and bounty bills), as the Python MCP server lists them.
  * If agent.approvals (the sentence valun_status shows the model) is empty, it is set to match the mode chosen here.
  */
 export function valunTools(agent, options = {}) {
@@ -182,10 +206,12 @@ export function valunTools(agent, options = {}) {
   }
   const {approve = null, approvals = null} = options;
   if (approve !== null && typeof approve !== 'function') throw new TypeError('approve must be a function');
-  if (approvals !== null && approvals !== 'ask' && approvals !== 'none') throw new TypeError("approvals must be 'ask' or 'none'");
-  if (approvals === 'none' && approve) throw new TypeError("approvals: 'none' and an approve hook contradict each other");
-  const mode = approvals === 'none' ? 'none' : approve ? 'ask' : 'unavailable';
-  if (!agent.approvals) agent.approvals = mode === 'none' ? APPROVAL_TEXT.none : mode === 'ask' ? APPROVAL_TEXT.ask : NO_APPROVAL_STEP;
+  if (approvals !== null && !TOOL_APPROVAL_MODES.includes(approvals)) {
+    throw new TypeError("approvals must be 'ask', 'none', 'console' or 'client-prompt'");
+  }
+  if (approvals !== null && approvals !== 'ask' && approve) throw new TypeError(`approvals: '${approvals}' and an approve hook contradict each other`);
+  const mode = approvals !== null && approvals !== 'ask' ? approvals : approve ? 'ask' : 'unavailable';
+  if (!agent.approvals) agent.approvals = mode === 'unavailable' ? NO_APPROVAL_STEP : APPROVAL_TEXT[mode];
   // In the words of the profile's network (toolSchemas, profileNetwork): the testnet's for an agent that has not joined
   // yet (the one network it would join; fix inbox #15), the pilot's only for a profile of the pilot.
   let network = options.network ?? null;
@@ -198,10 +224,11 @@ export function valunTools(agent, options = {}) {
     } catch { if (network === null) network = null; }
   }
   const command = typeof options.command === 'string' && options.command ? options.command : 'valun';
-  return toolSchemas(network, options.compact ?? null).map(def => ({
+  return allToolSchemas(network, options.compact ?? null).map(def => ({
     name: def.name,
     description: def.description,
     parameters: JSON.parse(JSON.stringify(def.parameters)),
+    ...(mode === 'client-prompt' && CLIENT_PROMPTED_TOOLS.includes(def.name) ? {_meta: {...REQUIRES_USER_INTERACTION}} : {}),
     execute: args => run(agent, def.name, args, mode, approve, command, server),
   }));
 }

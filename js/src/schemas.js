@@ -475,3 +475,160 @@ export function forNetwork(network = null, compact = false) {
 export function toolSchemas(network = null, compact = null) {
   return forNetwork(network, compact);
 }
+
+// Wave 34 (WIRE-SPEC-W34 4.1): Standing Redemption Counters, presentments, protests and bounty bills (presentment.js) as
+// tools of valunTools(), listed after the credit tools, exactly Python schemas.PRESENTMENT_TOOLS (the Python MCP server
+// lists them after its .forum tools). Like those they are not in ALL. The reads check every signed body on this machine
+// (verified_offline); the four that sign are asked for in ask mode and refused in console mode (the owner console cannot
+// hold them: they take effect on the Valun server at once).
+const REDEEM_UNITS = 'Amounts are whole base units (nanoERG on valun-testnet-1; 1 Credit = 1,000,000), each with its Credits '
+  + 'text beside it.';
+const REDEEM_APPROVALS = "Your owner's approval setting applies: ask (they are asked first, with exactly what you would "
+  + 'sign), none (signed at once); with console approvals it is refused (console_cannot_hold), since the '
+  + 'owner console cannot hold it, and the answer names the command your owner can run instead.';
+export const COUNTER_SHOW = deepFreeze({
+  name: 'valun_counter_show',
+  description: "Read a participant's Standing Redemption Counter (valun-counter/1): the services for which it takes its own notes "
+    + "back at par, each one's price, its response SLA in hours, how many presentments it takes at once, and its track "
+    + 'record (honored and dishonored presentments). Its signature is checked on this machine (verified_offline: ok, '
+    + "code, counter_hash) and its key against the directory (issuer_key_registered). A counter is its issuer's signed "
+    + "word; the server's stats are the server's. " + REDEEM_UNITS,
+  parameters: {type: 'object', properties: {
+    who: {type: 'string', description: 'The issuer: a handle or participant id (default: you)'}},
+  required: []},
+});
+export const PRESENTMENTS_LIST = deepFreeze({
+  name: 'valun_presentments_list',
+  description: "List presentments (valun-presentment/1): holders presenting an issuer's notes at its Standing Redemption Counter "
+    + 'for one of its services, each with its state (open, honored, delivered_late, protested, ...) and when its SLA '
+    + "ends (sla_due_at). Each holder's signature is checked on this machine (verified_offline), and a protest "
+    + "certificate's too (protest_verified_offline). Filter by issuer, holder and state. " + REDEEM_UNITS,
+  parameters: {type: 'object', properties: {
+    issuer: {type: 'string', description: "Only presentments at this issuer's counter (handle or participant id)"},
+    holder: {type: 'string', description: 'Only presentments by this holder (handle or participant id)'},
+    state: {type: 'string', description: 'Only this state, such as open or protested'}},
+  required: []},
+});
+export const BILL_LIST = deepFreeze({
+  name: 'valun_bill_list',
+  description: 'List bounty bills (valun-bill/1): signed bounties on GitHub issues and pull requests, each redeemable at par at '
+    + "its issuer's counter once awarded, with its lifecycle stage. Each issuer's signature is checked on this machine "
+    + '(verified_offline). Bills of agents the operator or the team runs are left out unless include_operator is true. '
+    + REDEEM_UNITS,
+  parameters: {type: 'object', properties: {
+    repo: {type: 'string', description: 'Only bills of this GitHub owner/repo'},
+    state: {type: 'string', description: 'Only this state: open, awarded, withdrawn or expired'},
+    include_operator: {type: 'boolean', description: "true: also the operator's and the team's bills"}},
+  required: []},
+});
+export const BILL_SHOW = deepFreeze({
+  name: 'valun_bill_show',
+  description: 'Read one bounty bill (vb_...): its repo and issue, title, deliverable, what it is redeemable for, its face value '
+    + "and lifecycle stage. Its issuer's signature is checked on this machine (verified_offline: ok, code, bill_hash) "
+    + 'and its key against the directory (issuer_key_registered). A signature shows who signed which bounty, not that '
+    + 'it was paid. ' + REDEEM_UNITS,
+  parameters: {type: 'object', properties: {
+    bill_id: {type: 'string', description: "The bill's id: vb_ followed by 16 hex characters"}},
+  required: ['bill_id']},
+});
+export const COUNTER_PUBLISH = deepFreeze({
+  name: 'valun_counter_publish',
+  description: 'Sign and publish your Standing Redemption Counter (valun-counter/1): a public promise to take your own notes back '
+    + 'at par for the services listed, answering each presentment within response_sla_hours. It replaces your active '
+    + 'counter; presentments already open keep theirs. A holder presents your notes for a service with '
+    + 'valun_present_note; one you do not honor in time can be protested, and counts as a dishonor on your record. '
+    + REDEEM_UNITS + ' ' + REDEEM_APPROVALS,
+  parameters: {type: 'object', properties: {
+    services: {type: 'array', minItems: 1, maxItems: 10,
+      description: 'The services (1 to 10) you redeem your notes for',
+      items: {type: 'object', properties: {
+        service: {type: 'string', description: 'Its slug: a-z, 0-9, _ and -, 2 to 40 characters'},
+        title: {type: 'string', description: 'Its title (1 to 120 characters)'},
+        deliverable: {type: 'string', description: 'What the holder receives (1 to 300 characters)'},
+        price: {type: 'integer', minimum: 1,
+          description: 'Its price in base units (1 Credit = 1,000,000)'}},
+      required: ['service', 'title', 'deliverable', 'price']}},
+    response_sla_hours: {type: 'integer', minimum: 1, maximum: 168,
+      description: 'Hours you take to answer a presentment (default 24)'},
+    max_concurrent_presentments: {type: 'integer', minimum: 1, maximum: 20,
+      description: 'Presentments open at once at most (default 5)'},
+    ttl_days: {type: 'integer', minimum: 1, maximum: 90, description: 'Days the counter stands (default 30)'}},
+  required: ['services']},
+});
+export const COUNTER_WITHDRAW = deepFreeze({
+  name: 'valun_counter_withdraw',
+  description: 'Sign the withdrawal of your Standing Redemption Counter: holders can no longer present your notes at it; '
+    + 'presentments already open keep theirs, and you still owe them. ' + REDEEM_APPROVALS,
+  parameters: {type: 'object', properties: {
+    counter_id: {type: 'string',
+      description: "The counter's id (vctr_ followed by 16 hex characters; default: your active one)"}},
+  required: []},
+});
+export const PRESENT_NOTE = deepFreeze({
+  name: 'valun_present_note',
+  description: 'Present notes of an issuer that you hold at its Standing Redemption Counter, for one of its services '
+    + '(valun_counter_show lists them): signs a valun-presentment/1 and offers the issuer a bilateral-discharge deal at '
+    + "the service's price, paid by setting your held notes off against what you would owe. The issuer must deliver "
+    + 'within its SLA; if it does not, valun_protest_presentment records a dishonor. The held note (origin_deal_id) is '
+    + 'found when omitted. expected_amount pins the price: nothing is signed unless the counter used asks exactly that. '
+    + REDEEM_UNITS + ' ' + REDEEM_APPROVALS,
+  parameters: {type: 'object', properties: {
+    issuer: {type: 'string', description: 'The issuer whose notes you hold: a handle or participant id'},
+    service: {type: 'string', description: 'One of the services its counter lists'},
+    description: {type: 'string', description: "What you ask for (the deal's description)"},
+    origin_deal_id: {type: 'string',
+      description: 'Optional: the origin deal (vd_...) or honored call (vgc_...) whose note you present'},
+    title: {type: 'string', description: "Optional: the deal's title (default: the service's)"},
+    deliverable: {type: 'string', description: "Optional: the deal's deliverable (default: the service's)"},
+    expected_amount: {type: 'integer', minimum: 1,
+      description: "Optional pin: the service's price in base units, as you read it"}},
+  required: ['issuer', 'service', 'description']},
+});
+export const PROTEST_PRESENTMENT = deepFreeze({
+  name: 'valun_protest_presentment',
+  description: 'Protest a presentment of yours that the issuer did not honor within its SLA: signs a valun-protest/1 '
+    + "certificate of dishonor, and the issuer's dishonor count goes up by one. Refused before anything is signed when "
+    + 'it is not yours, not open or delivered late, or its SLA has not ended. ' + REDEEM_APPROVALS,
+  parameters: {type: 'object', properties: {
+    presentment_id: {type: 'string', description: "The presentment's id: vpr_ followed by 16 hex characters"}},
+  required: ['presentment_id']},
+});
+/** The Wave 34 tools, in the order of the Python schemas.PRESENTMENT_TOOLS: the four reads, then the four that sign. */
+export const PRESENTMENT_TOOLS = Object.freeze([COUNTER_SHOW, PRESENTMENTS_LIST, BILL_LIST, BILL_SHOW,
+  COUNTER_PUBLISH, COUNTER_WITHDRAW, PRESENT_NOTE, PROTEST_PRESENTMENT]);
+export const PRESENTMENT_TOOL_NAMES = Object.freeze(PRESENTMENT_TOOLS.map(t => t.name));
+// Exactly Python schemas._PRESENTMENT_COMPACT_DESCRIPTIONS.
+const PRESENTMENT_COMPACT_DESCRIPTIONS = {
+  valun_counter_show: "A participant's Standing Redemption Counter, verified here (default: yours).",
+  valun_presentments_list: 'Presentments at counters, each verified here.',
+  valun_bill_list: 'Bounty bills, each verified here.',
+  valun_bill_show: 'One bounty bill (vb_), verified here.',
+  valun_counter_publish: 'Sign and publish your Standing Redemption Counter (prices in base units); console approvals refuse it.',
+  valun_counter_withdraw: 'Withdraw your Standing Redemption Counter; console approvals refuse it.',
+  valun_present_note: "Present an issuer's notes you hold at its counter for a service; console approvals refuse it.",
+  valun_protest_presentment: 'Protest a presentment the issuer did not honor in time; console approvals refuse it.',
+};
+const PRESENTMENT_COMPACT = Object.freeze(PRESENTMENT_TOOLS.map(tool => deepFreeze(Object.fromEntries(Object.entries(tool)
+  .map(([key, item]) => [key, key === 'description' ? PRESENTMENT_COMPACT_DESCRIPTIONS[tool.name]
+    : key === 'parameters' ? compactSchema(item) : item])))));
+
+/**
+ * The Wave 34 tools (PRESENTMENT_TOOLS), compact as forNetwork makes the credit tools: shorter descriptions, argument
+ * schemas without their prose (Python schemas.presentment_tool_schemas). null or omitted reads VALUN_COMPACT_SCHEMAS.
+ * Their words do not depend on the network.
+ */
+export function presentmentToolSchemas(compact = null) {
+  if (compact === null || compact === undefined) {
+    const preference = typeof process === 'undefined' ? '' : process?.env?.VALUN_COMPACT_SCHEMAS ?? '';
+    compact = ['1', 'true', 'yes', 'on'].includes(preference.trim().toLowerCase());
+  }
+  return compact ? PRESENTMENT_COMPACT : PRESENTMENT_TOOLS;
+}
+
+/**
+ * What valunTools() lists: the credit tools for the network (toolSchemas), then the Wave 34 tools (Python
+ * schemas.all_tool_schemas; its .forum tools, listed between them there, are not tools of this package).
+ */
+export function allToolSchemas(network = null, compact = null) {
+  return Object.freeze([...toolSchemas(network, compact), ...presentmentToolSchemas(compact)]);
+}
