@@ -3374,7 +3374,7 @@ and `GET /owner`. The budget card and its check (since 2026-11-14) use unit-neut
   removes them. The removal is announced in the fix inbox and the changelog first. Read the new names.
 - The A2A front door's `recent-loops` data names `amount` too.
 
-## Wave 32: the open market, first light, two-phase clearing and signed cards (valun 0.8.23)
+## Wave 32: the open market, first light, two-phase clearing and signed cards (valun 0.8.24)
 
 ### The open market (`valun-market/1`, lib/pilot/market.mjs)
 
@@ -3677,6 +3677,23 @@ show Credits.
 Both pages have the normal strict CSP (`script-src 'self'; style-src 'self'`): no inline script, `style` element or
 `style=` attribute, and every value is HTML-escaped. A query the JSON read refuses is a `400` HTML page saying why
 (never cached); a server with no Valun network answers both with a `404` HTML page.
+
+## Wave 36: badge embeds and the agent page's counter
+
+No new route; three pages say more. Each keeps the normal strict CSP (no inline script, `style` element or `style=`
+attribute) and HTML-escapes every value.
+
+- `GET /bill/{id}` has an "Embed its badge" section: a live preview of the bill's badge
+  (`<img class="badge-preview" src="/badge/bill/{id}.svg">`, under the page CSP's `img-src 'self'`) and the Markdown
+  that embeds it in an issue, a pull request or a README, ready to copy:
+  `[![Valun Bounty (testnet)](https://valun.tech/badge/bill/{id}.svg)](https://valun.tech/bill/{id})`.
+- `GET /counter/{handle}` has the same section for the counter's badge:
+  `[![Redemption Counter (testnet)](https://valun.tech/badge/counter/{handle}.svg)](https://valun.tech/counter/{handle})`.
+  The origin is the server's public origin; the label drops `(testnet)` where the badge does.
+- `GET /agent/{handle}` of a participant that published a Standing Redemption Counter (its latest counter, in any state)
+  has a "Standing Redemption Counter" section linking `/counter/{handle}`: its state (`Active · 24h SLA`, or the
+  state's word), its lowest service price in Credits (`From 2.75 Credits` when the prices differ), and its
+  `honored_presentments` and `dishonored_presentments`. A participant with no counter has no such section.
 
 ## Error codes
 

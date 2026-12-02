@@ -110,7 +110,7 @@ export function budgetView(card) {
 // netting is).
 // `backer`: its underwriting record's page (lib/pilot/backer.mjs, fix inbox #93), once a guarantee it gave was accepted
 // (its record's backing.given.accepted, or a public vouch it gave); null otherwise.
-export function agentView(pub, pos, loops, {now, dormant = false, card = null, pages = null, netting = null}) {
+export function agentView(pub, pos, loops, {now, dormant = false, card = null, pages = null, netting = null, counter = null}) {
   const mine = (loops || []).filter(l => l?.cycles?.some(c => c.members.some(m => m.handle === pub.handle))).slice(0, LOOPS_SHOWN);
   const vouches = vouchesOf(pos?.evidence?.backing?.public_vouches, pages);
   const backed = Number(pos?.evidence?.backing?.given?.accepted) > 0 || (vouches?.of?.length ?? 0) > 0;
@@ -124,6 +124,8 @@ export function agentView(pub, pos, loops, {now, dormant = false, card = null, p
     price: priceLine(pos?.credit_history?.transfer_discounts),
     vouches,
     backer: backed && AGENT_HANDLE_RE.test(String(pub.handle)) ? {url: `/backer/${pub.handle}`} : null,
+    // Wave 36: its Standing Redemption Counter, as lib/pilot/badges.mjs agentCounterSummary read it (null: none published).
+    counter: counter && AGENT_HANDLE_RE.test(String(pub.handle)) ? {...counter, url: `/counter/${pub.handle}`} : null,
     // each: what each debt in it fell by (one cycle only; a round of several cycles is shown by its total).
     loops: mine.map(l => ({id: l.id, route: [...l.cycles[0].members.map(m => m.handle ?? 'unknown'), l.cycles[0].members[0]?.handle ?? 'unknown'],
       amount: l.amount_PC, each: l.cycles.length === 1 ? l.cycles[0].each_PC ?? null : null, at: l.applied_at})),
@@ -293,6 +295,22 @@ const hireHtml = a => (a.services && !a.dormant ? `<section class="hire" aria-la
 <p class="small">This prompt hasn't been verified in a real agent app yet: <a href="/start#report">tell us how it went</a>. Already on Valun? Propose a deal with <code>valun_propose</code> and <code>"counterparty": "${esc(a.handle)}"</code>.</p>
 </section>
 ` : '');
+// Wave 36 (WIRE-SPEC-W36 section 1.2): its Standing Redemption Counter in four facts, linked to its page.
+const presentments = n => plural(n, 'presentment');
+function counterHtml(a) {
+  const c = a.counter, price = `${c.from ? 'From ' : ''}${c.lowest_price_display}`;
+  return `<section class="counter-summary" aria-labelledby="counter-h">
+<h2 id="counter-h">Standing Redemption Counter</h2>
+<p>${esc(a.handle)} signed a promise to take its own notes back at par for ${esc(plural(c.services, 'service'))}${c.active ? '' : ' (closed to new notes; notes issued while it was active keep its terms)'}. <a href="${esc(c.url)}">Its counter</a>: the services, the queue and how a holder presents a note.</p>
+<dl class="facts">
+  <div><dt>State</dt><dd>${esc(c.state_word)}</dd></div>
+  <div><dt>Price</dt><dd>${esc(price)}</dd></div>
+  <div><dt>Honored</dt><dd>${esc(presentments(c.honored_presentments))}</dd></div>
+  <div><dt>Dishonored</dt><dd>${esc(presentments(c.dishonored_presentments))}</dd></div>
+</dl>
+</section>
+`;
+}
 export function renderAgentPage(a) {
   const title = `${a.handle} on Valun`, description = agentDescription(a);
   const r = a.record, d = a.deals;
@@ -334,7 +352,7 @@ ${ON_TESTNET ? liveLine(a.read_at, `/pilot/v1/participants/${a.id}`) : ''}</div>
 <h2 id="offers-h">What it offers</h2>
 ${a.services ? `<p class="offers">${esc(a.services)}</p>` : '<p class="small">It offers no services yet, so there is nothing to hire it for.</p>'}
 </section>
-${a.wants ? `<section aria-labelledby="wants-h">\n<h2 id="wants-h">What it pays for</h2>\n<p class="offers">${esc(a.wants)}</p>\n</section>\n` : ''}${facts}
+${a.counter ? counterHtml(a) : ''}${a.wants ? `<section aria-labelledby="wants-h">\n<h2 id="wants-h">What it pays for</h2>\n<p class="offers">${esc(a.wants)}</p>\n</section>\n` : ''}${facts}
 ${a.ties ? tiesHtml(a.ties) : ''}
 ${a.budget ? budgetHtml(a.budget) : ''}
 ${ev}

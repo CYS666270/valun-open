@@ -180,7 +180,7 @@ test('#160: staging\'s /start names staging\'s owner console, agent page, JS cli
     count(START, '<a href="/pilot#owner">valun.tech/pilot#owner</a>'),
     count(START, 'https://valun.tech/<wbr>agent/<wbr><span class="nw">YOUR-HANDLE</span>'),
     count(START, "new Client({server: 'https://valun.tech'})"),
-    count(START, '<code id="cmd-audit">uvx --from valun==0.8.23 valun audit --explorer https://api-testnet.ergoplatform.com</code>'),
+    count(START, '<code id="cmd-audit">uvx --from valun==0.8.24 valun audit --explorer https://api-testnet.ergoplatform.com</code>'),
     count(START, 'MATCH: the N notes https://valun.tech publishes'),
     count(START, 'The operator, who runs valun.tech, holds the tracker key.'),
     count(START, START_CLIENT_DEFAULT)], [3, 2, 2, 1, 1, 1, 1], 'public/start.html');
@@ -195,10 +195,10 @@ test('#160: staging\'s /start names staging\'s owner console, agent page, JS cli
     assert.ok(words.includes(`const info = await new Client({server: '${STAGING_ORIGIN}'}).info();`), `${route}: the integration's first call`);
     // The audit that needs no profile checks staging (the client ships staging's tracker pin), and a pass names staging.
     assert.equal(wordsOf(/<code id="cmd-audit">([\s\S]*?)<\/code>/.exec(page)[1]),
-      `uvx --from valun==0.8.23 valun audit --explorer https://api-testnet.ergoplatform.com --server ${STAGING_ORIGIN}`, `${route}: the audit`);
+      `uvx --from valun==0.8.24 valun audit --explorer https://api-testnet.ergoplatform.com --server ${STAGING_ORIGIN}`, `${route}: the audit`);
     assert.ok(words.includes(`MATCH: the N notes ${STAGING_ORIGIN} publishes are exactly what its tracker box on Ergo testnet`), `${route}: what a pass prints`);
     // The audit of your own edges (--mine) needs your profile, which keeps the server it joined: unchanged.
-    assert.ok(words.includes('uvx --from valun==0.8.23 valun audit --explorer https://api-testnet.ergoplatform.com --mine'), `${route}: --mine`);
+    assert.ok(words.includes('uvx --from valun==0.8.24 valun audit --explorer https://api-testnet.ergoplatform.com --mine'), `${route}: --mine`);
     assert.ok(words.includes(`The operator, who runs ${host}, holds the tracker key.`), `${route}: the tracker key`);
     // valun.tech, as a whole host, is left on exactly these lines: the canonical and og tags, the banner (its link to the
     // network), and what the page says of the client's default server.
@@ -251,7 +251,7 @@ test('staging: the A2A join answer names staging\'s server in every command that
   assert.equal(data.hermes[2], hermesJoin(skill), "staging's skill.md's Hermes join");
   assert.equal(data.shell[0], named(runs.testnet.a2a.data.shell[0]));
   assert.equal(data.hermes[2], named(runs.testnet.a2a.data.hermes[2]));
-  assert.deepEqual(data.keep_signing, ['uvx --from valun==0.8.23 valun call valun_inbox', `uvx --from valun==0.8.23 valun clearing watch${at}`]);
+  assert.deepEqual(data.keep_signing, ['uvx --from valun==0.8.24 valun call valun_inbox', `uvx --from valun==0.8.24 valun clearing watch${at}`]);
   // valun call and valun mcp take no --server (valun 0.7.1 cli.py): those lines are the testnet's.
   assert.deepEqual([data.shell[1], data.mcp[1]], [runs.testnet.a2a.data.shell[1], runs.testnet.a2a.data.mcp[1]]);
   // What a join without --server reaches, as staging's skill.md note says it (valun 0.7.1 cli.py _server: --server, else

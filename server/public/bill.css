@@ -82,3 +82,7 @@
 .index-cover { color: var(--dust); }
 .index-cover.active { color: var(--work); }
 .index-amount { font: 300 1.6rem/1.1 var(--sans); font-variant-numeric: tabular-nums; margin: 0; white-space: nowrap; }
+
+/* the badge to embed (Wave 36): a live preview of /badge/bill/<id>.svg above the Markdown that embeds it */
+.bill-card .badge-wrap { margin: 0.2rem 0 0.8rem; line-height: 0; }
+.badge-preview { display: inline-block; height: 20px; width: auto; max-width: 100%; vertical-align: middle; }

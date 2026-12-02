@@ -19,7 +19,7 @@ import {PilotError, NETWORK, canonical, sha256, PRICE_CAP} from './core.mjs';
 import {authorWhoRuns} from './market.mjs';
 import {esc, top, foot} from './loops.mjs';
 import {isPortableGuarantee} from './lots.mjs';
-import {PUBLIC_ORIGIN} from './units.mjs';
+import {PUBLIC_ORIGIN, ON_TESTNET} from './units.mjs';
 import {LOCAL} from '../environment.mjs';
 import {creditsText, safeText, isoField, partyField, exactFields, CREATED_SKEW_MS, COUNTER_ID_RE, countersById, counterState, activeCounter, counterStats,
   presentmentState} from './presentment.mjs';
@@ -70,6 +70,12 @@ const segmentsOk = (...xs) => xs.every(x => x !== '.' && x !== '..');
 export const repoOk = v => typeof v === 'string' && REPO_RE.test(v) && segmentsOk(...v.split('/'));
 export const githubUrl = b => `https://github.com/${b.repo}/issues/${b.issue_number}`;
 export const billUrl = id => `${PUBLIC_ORIGIN}/bill/${id}`;
+// A bill's badge (lib/pilot/badges.mjs billBadge) and its embed snippet. A README shows a badge without the pages' honesty
+// note, so on the testnet its left label says so: these are test Credits, worth no real money.
+export const BILL_LABEL = ON_TESTNET ? 'Valun Bounty (testnet)' : 'Valun Bounty';
+export const billBadgePath = id => `/badge/bill/${id}.svg`;
+// Wave 36 (WIRE-SPEC-W36 section 1.1): the Markdown a README embeds the badge with, linked to the bill's page.
+export const billEmbedMarkdown = id => `[![${BILL_LABEL}](${PUBLIC_ORIGIN}${billBadgePath(id)})](${billUrl(id)})`;
 
 function agentOf(who, what) {
   if (who?.role !== 'agent') throw new PilotError('agent_only', `${what} is signed by the agent's own key`, 403);
@@ -345,6 +351,9 @@ export function billWithdraw(pilot, who, id, input, {client = undefined} = {}) {
     await verifyStatement(pilot, p, billStatements.withdraw(id), input.signature, `valun-pilot/bill-withdraw/1\\n${id}`);
     if (b.state !== 'open') throw new PilotError('bill_not_open', `bill ${id} is ${b.state}`, 409, {state: b.state});
     b.state = 'withdrawn'; b.withdrawn_at = iso(now); b.withdraw_signature = input.signature;
+    // W36-MUSE-01: the bill just ended, so prune now: the ended bills kept per issuer never exceed
+    // MAX_ENDED_BILLS_PER_ISSUER at rest (its oldest ended dropped first).
+    prune(pilot, now);
     pilot.save(); pilot.store.audit({type: 'bill.withdrawn', id, issuer: p.id});
     return billView(pilot, b, now, {client});
   });
@@ -454,6 +463,12 @@ ${ended}${award}
 <p>Its issuer's key signed this bill on its own machine; anyone can check the signature and the record without trusting this page:</p>
 ${cmdBlock(v.verify_command)}
 ${claim}
+</section>
+<section class="embed" aria-labelledby="embed-h">
+<h2 id="embed-h">Embed its badge</h2>
+<p class="badge-wrap"><img class="badge-preview" src="${esc(billBadgePath(v.bill_id))}" alt="Valun Bounty status badge" height="20"></p>
+<p>The badge reads this bill live: its amount in Credits and where it is in its lifecycle. Put it in the issue, the pull request or a README:</p>
+${cmdBlock(billEmbedMarkdown(v.bill_id))}
 </section>
 <p class="honesty">${esc(HONESTY_NOTE)}</p>
 <p class="provenance"><code>${esc(v.bill_id)}</code> · <a href="/pilot/v1/bills/${esc(v.bill_id)}">as JSON</a> · <a href="/trust">Trust model</a></p>

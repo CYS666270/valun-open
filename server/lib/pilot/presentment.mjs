@@ -335,6 +335,9 @@ export function counterPublish(pilot, who, input) {
     const rec = {body: structuredClone(body), counter_hash: h, signature: input.signature, state: 'active', published_at: iso(now)};
     all[body.counter_id] = rec;
     latestCounterIds(pilot)[p.id] = body.counter_id;
+    // W36-MUSE-01: prune again now that the replaced counter has ended and is no longer its issuer's latest, so the
+    // ended counters kept per issuer never exceed MAX_ENDED_COUNTERS_PER_ISSUER at rest (the prune above frees room).
+    pruneCounters(pilot, now);
     pilot.save(); pilot.store.audit({type: 'counter.published', id: body.counter_id, issuer: p.id, counter_hash: h, ...(old ? {replaces: old.body.counter_id} : {})});
     return counterView(pilot, rec, now);
   });

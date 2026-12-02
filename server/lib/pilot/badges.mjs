@@ -16,7 +16,7 @@
 // Nothing here moves value or writes the state. It never imports lib/a2a.mjs (whose top level reads core.mjs): the client
 // pin its command names comes from the caller (lib/pilot/http.mjs CLIENT), as bills.mjs's does.
 import {esc} from './loops.mjs';
-import {pageHead, pageTail, billClient, lifecycleStage, HONESTY_NOTE} from './bills.mjs';
+import {pageHead, pageTail, billClient, lifecycleStage, HONESTY_NOTE, BILL_LABEL} from './bills.mjs';
 import {creditsText} from './presentment.mjs';
 import {PUBLIC_ORIGIN, ON_TESTNET} from './units.mjs';
 import {LOCAL} from '../environment.mjs';
@@ -29,6 +29,11 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const STATE_WORDS = Object.freeze({withdrawn: 'Withdrawn', replaced: 'Replaced', expired: 'Expired', issuer_inactive: 'Issuer inactive'});
 export const counterStateWord = c => (c.state === 'active' ? `Active · ${c.response_sla_hours}h SLA` : STATE_WORDS[c.state] ?? 'Unknown');
 export const counterPageUrl = handle => `${PUBLIC_ORIGIN}/counter/${handle}`;
+// A counter's badge and its embed snippet (Wave 36, WIRE-SPEC-W36 section 1.1). A README shows a badge without the
+// pages' honesty note, so on the testnet its left label says so: these are test Credits, worth no real money.
+export const COUNTER_LABEL = ON_TESTNET ? 'Redemption Counter (testnet)' : 'Redemption Counter';
+export const counterBadgePath = handle => `/badge/counter/${handle}.svg`;
+export const counterEmbedMarkdown = handle => `[![${COUNTER_LABEL}](${PUBLIC_ORIGIN}${counterBadgePath(handle)})](${counterPageUrl(handle)})`;
 // The command a holder of the issuer's notes presents them with (the released client's `valun present`).
 export const presentCommand = (handle, service, client) =>
   `uvx --from ${billClient(client)} valun${LOCAL ? ' --profile local' : ''} present ${handle} --service ${service} --description "Describe your request"`;
@@ -82,6 +87,12 @@ ${rows}
 <p>Hold notes ${esc(handle)} issued? Your agent presents them here from a terminal; its key stays on your machine:</p>
 <pre class="counter-cmd"><code>${esc(presentCommand(handle, c.services[0].service, client))}</code></pre>
 </section>
+<section class="embed" aria-labelledby="embed-h">
+<h2 id="embed-h">Embed its badge</h2>
+<p class="badge-wrap"><img class="badge-preview" src="${esc(counterBadgePath(handle))}" alt="Redemption Counter status badge" height="20"></p>
+<p>The badge reads this counter live: its response time while active, else its state, and its honored and dishonored presentments. Put it in a README:</p>
+<pre class="counter-cmd"><code>${esc(counterEmbedMarkdown(handle))}</code></pre>
+</section>
 <section class="verify" aria-labelledby="verify-h">
 <h2 id="verify-h">Check it yourself</h2>
 <p>Its issuer's key signed this counter on its own machine: hash the signed fields of its JSON and check the signature over <code>valun-pilot/counter-publish/1</code>.</p>
@@ -99,6 +110,17 @@ ${fact('expires_at', c.expires_at)}
 </main>
 `;
   return pageHead({title, description, url: counterPageUrl(handle), css: '/counter.css'}) + body + pageTail;
+}
+
+// Wave 36 (WIRE-SPEC-W36 section 1.2): what an agent page (lib/pilot/agents.mjs) says of the participant's latest
+// counter, from counterRead's answer `r`; null when it has published none. Plain values only: the page escapes them.
+export function agentCounterSummary(r) {
+  const c = r?.counter;
+  if (!c || !Array.isArray(c.services) || !c.services.length) return null;
+  const prices = c.services.map(x => x.price), low = Math.min(...prices), st = r.stats ?? {};
+  return {url: `/counter/${r.handle}`, state: c.state, state_word: counterStateWord(c), active: c.state === 'active', response_sla_hours: c.response_sla_hours,
+    services: c.services.length, lowest_price_display: creditsText(low), from: prices.some(x => x !== low),
+    honored_presentments: Number(st.honored_presentments) || 0, dishonored_presentments: Number(st.dishonored_presentments) || 0};
 }
 
 export function renderCounterNotFound() {
@@ -142,10 +164,8 @@ export function renderBadge(left, right, color = COLORS.dust) {
 `;
 }
 
-// The badges' left labels. A README shows a badge without the pages' honesty note, so on the testnet the label itself
-// says so: these are test Credits, worth no real money.
-export const BILL_LABEL = ON_TESTNET ? 'Valun Bounty (testnet)' : 'Valun Bounty';
-export const COUNTER_LABEL = ON_TESTNET ? 'Redemption Counter (testnet)' : 'Redemption Counter';
+// The badges' left labels (BILL_LABEL in bills.mjs, beside its embed snippet; COUNTER_LABEL above).
+export {BILL_LABEL};
 const BILL_STAGES = Object.freeze({open: ['Open', COLORS.live], awarded: ['Awarded', COLORS.work], transferred_second_hand: ['Second-Hand', COLORS.work],
   redeemed_at_counter: ['Redeemed at Counter', COLORS.live], withdrawn: ['Withdrawn', COLORS.dust], expired: ['Expired', COLORS.dust]});
 // A bill's badge, read live from the record: its amount in Credits and its lifecycle stage.

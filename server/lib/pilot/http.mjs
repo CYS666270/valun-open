@@ -32,7 +32,7 @@ import {attestCard} from './card.mjs';
 import {counterStatements, presentmentStatements, counterPublish, counterWithdraw, counterRead, presentableOrigins, presentmentOpen, presentmentProtest, presentmentGet, presentmentList,
   parsePresentmentQuery, PRESENTMENT_ID_RE} from './presentment.mjs';
 import {billStatements, billPost, billAward, billWithdraw, billGet, billList, billView, parseBillQuery, renderBillPage, renderBillNotFound, BILL_ID_RE} from './bills.mjs';
-import {renderCounterPage, renderCounterNotFound, billBadge, counterBadge, notFoundBadge, BADGE_TYPE, BADGE_HEADERS} from './badges.mjs';
+import {renderCounterPage, renderCounterNotFound, billBadge, counterBadge, notFoundBadge, agentCounterSummary, BADGE_TYPE, BADGE_HEADERS} from './badges.mjs';
 // Wave 35: the discovery indexes, GET /counters (JSON) and the pages GET /bills and GET /counters.
 import {parseCounterListQuery, counterList, renderBillsIndexPage, renderCountersIndexPage, renderIndexQueryError} from './discovery.mjs';
 
@@ -1190,10 +1190,13 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
       let pos = null, card = null;
       try { pos = await pilot.publicPosition(x); } catch { pos = null; }   // the page still shows, without the record
       if (cardPublic(x, pilot)) { try { card = await budgetCard(pilot, x); } catch { card = null; } }   // and without the card
+      // and without its counter (Wave 36: a summary linked to /counter/<handle>, once it published one)
+      let counter = null;
+      try { counter = agentCounterSummary(counterRead(pilot, x.id, pilot.now())); } catch { counter = null; }
       const loops = loopsOf(pilot.s.setoffs, pilot.s.participants, publicOf);
       // A counterparty or a vouch is linked only to a page this server shows (pageHandles; fix inbox #141). Its loops
       // are cleared, and committed once a tracker box commits them, as their cards say (nettingOf).
-      return {status: 200, body: renderAgentPage(agentView(pilot.directoryRecord(x), pos, loops, {now: Date.now(), dormant: !!pilot.dormant?.(x), card,
+      return {status: 200, body: renderAgentPage(agentView(pilot.directoryRecord(x), pos, loops, {now: Date.now(), dormant: !!pilot.dormant?.(x), card, counter,
         pages: pageHandles(pilot.s.participants), netting: await nettingOf(x)}))};
     });
     return send(res, r.status, r.body, HTML);

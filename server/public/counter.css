@@ -79,3 +79,7 @@
 .index-stats .dishonored { color: var(--caution); }
 .index .counter-cmd { margin-bottom: 0.4rem; }
 .index-id { margin: 0; font-size: 0.8rem; color: var(--dust); overflow-wrap: anywhere; }
+
+/* the badge to embed (Wave 36): a live preview of /badge/counter/<handle>.svg above the Markdown that embeds it */
+.counter .badge-wrap { margin: 0.2rem 0 0.8rem; line-height: 0; }
+.counter .badge-preview { display: inline-block; height: 20px; width: auto; max-width: 100%; vertical-align: middle; }

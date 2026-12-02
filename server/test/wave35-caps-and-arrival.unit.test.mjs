@@ -279,8 +279,8 @@ test('F-04: one participant republishing keeps at most 10 unreferenced ended cou
   const all = P35.countersById(w.pilot), mine = Object.values(all).filter(r => r.body.issuer.id === M.id);
   const latest = w.pilot.s.redemption_counters[M.id];
   const endedUnref = mine.filter(r => r.body.counter_id !== latest && r.body.counter_id !== bound.body.counter_id);
-  // Pruning runs before each publish stores its counter, so the publish that just replaced one may leave 11.
-  assert.ok(endedUnref.length <= P35.MAX_ENDED_COUNTERS_PER_ISSUER + 1, `kept ${endedUnref.length} ended counters`);
+  // W36-MUSE-01: each publish prunes again after it replaces the previous counter, so at rest never more than 10.
+  assert.equal(endedUnref.length, P35.MAX_ENDED_COUNTERS_PER_ISSUER, `kept ${endedUnref.length} ended counters`);
   assert.ok(Object.hasOwn(all, bound.body.counter_id), 'the counter a note is bound to is kept');
   assert.ok(Object.hasOwn(all, latest), 'the issuer\'s latest counter is kept');
   // The oldest go first: the newest ended ones are kept, the earliest replaced ones are gone.
@@ -303,6 +303,9 @@ test('F-05: post+withdraw spam keeps at most 20 unawarded ended bills per issuer
   await award(w, M, awarded, origin);
   const spam = [];
   for (let i = 0; i < 30; i++) { w.advance(1000); const b = await postBill(w, M, null); await withdrawBill(w, M, b); spam.push(b); }
+  // W36-MUSE-01: each withdrawal prunes after the bill ends, so at rest (before any later post) never more than 20.
+  assert.equal(Object.values(B35.billsOf(w.pilot)).filter(b => b.body.issuer.id === M.id && B35.billState(b, w.now) === 'withdrawn').length,
+    B35.MAX_ENDED_BILLS_PER_ISSUER, 'the withdrawal prunes M\'s ended bills to the cap');
   w.advance(1000); const last = await postBill(w, M, null);
   const all = B35.billsOf(w.pilot), mine = Object.values(all).filter(b => b.body.issuer.id === M.id);
   const ended = mine.filter(b => B35.billState(b, w.now) === 'withdrawn');
