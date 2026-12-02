@@ -227,18 +227,18 @@ class Tool(unittest.TestCase):
         self.assertEqual(schemas.VERIFY_BUNDLE['parameters']['properties']['bundle']['type'], ['object', 'string'])
         for compact in (False, True):
             listed = schemas.all_tool_schemas(schemas.TESTNET, compact=compact)
-            self.assertEqual(len(listed), 35)                  # 17 + 7 .forum + 11 (Wave 34 to 37)
+            self.assertEqual(len(listed), 36)                  # 17 + 7 .forum + 12 (Wave 34 to 38)
             mine = next(t for t in listed if t['name'] == NAME)
             self.assertEqual(list(mine['parameters']['properties']),
                              ['bundle', 'expected_network', 'now_ms', 'mandate_record_pubkey'])
         compact = next(t for t in schemas.presentment_tool_schemas(compact=True) if t['name'] == NAME)
         self.assertLessEqual(len(compact['description']), 90)
 
-    def test_mcp_lists_35_with_the_tool_read_only_and_closed_world_in_every_mode(self):
+    def test_mcp_lists_36_with_the_tool_read_only_and_closed_world_in_every_mode(self):
         for mode in ('ask', 'none', 'client-prompt', 'console'):
             with self.subTest(mode):
                 tools = mcp_server.tool_list(mode, schemas.TESTNET)
-                self.assertEqual(len(tools), 35)
+                self.assertEqual(len(tools), 36)
                 t = next(x for x in tools if x['name'] == NAME)
                 self.assertEqual(t['title'], mcp_server.TITLES[NAME])
                 self.assertEqual(t['annotations'], {'title': mcp_server.TITLES[NAME], 'readOnlyHint': True,
@@ -292,13 +292,13 @@ class Tool(unittest.TestCase):
         r = json.loads(out.getvalue())
         self.assertEqual((r['ok'], r['code'], r['protocol']), (False, 'unknown_bundle_protocol', 'x/1'))
 
-    def test_valun_tools_prints_35_and_the_tool(self):
+    def test_valun_tools_prints_36_and_the_tool(self):
         self.profile('none')
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             rc = cli.main(['--profile', 'p', 'tools'])
         names = [t['name'] for t in json.loads(out.getvalue())]
-        self.assertEqual((rc, len(names)), (0, 35))
+        self.assertEqual((rc, len(names)), (0, 36))
         self.assertEqual(names[-11:], list(schemas.PRESENTMENT_TOOL_NAMES))
         self.assertIn(NAME, names)
 

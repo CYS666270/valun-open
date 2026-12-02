@@ -485,8 +485,13 @@ test('claimStatus: the award\'s deal is preferred; a verified award to this agen
   const fake = new FakeValun({bills: [bill], deals: [dealView({status: 'open'}), dealView({id: DEAL2, status: 'note_issued', title: 'Payout'})]});
   const r = await status(fake, ghReader());
   assert.deepEqual([r.payout_deal.deal_id, r.stage], [DEAL2, 'paid_ready_to_present']);
+  // REDTEAM CS-3: without the award's own deal verified here, the award's (unsigned) claimant_id never says paid.
   const noDeal = await status(new FakeValun({bills: [bill]}), ghReader());
-  assert.deepEqual([noDeal.payout_deal, noDeal.stage], [null, 'paid_ready_to_present']);
+  assert.equal(noDeal.payout_deal, null);
+  assert.notEqual(noDeal.stage, 'paid_ready_to_present');
+  const otherDeal = await status(new FakeValun({bills: [bill], deals: [dealView({status: 'payment_due'})]}), ghReader());
+  assert.notEqual(otherDeal.payout_deal.deal_id, DEAL2);
+  assert.notEqual(otherDeal.stage, 'paid_ready_to_present');
 });
 
 test('claimStatus: a forged award (not the issuer\'s signature) counts for nothing', async () => {

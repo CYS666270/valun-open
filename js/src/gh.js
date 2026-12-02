@@ -1015,8 +1015,12 @@ export function claimStatusStage({repo, issue, bill = null, award = null, claim 
   const deal = isObject(payoutDeal) && payoutDeal.verified_offline === true ? payoutDeal : null;
   const status = deal !== null ? deal.status : null;
   if (isObject(bill) && bill.lifecycle_stage === 'redeemed_at_counter') return {stage: 'redeemed_at_counter', next_command: null};
-  const awardMine = isObject(award) && ((sid !== null && award.claimant_id === sid) || (sh !== null && award.claimant_handle === sh));
-  if (PAYOUT_PAID_STATUSES.includes(status) || awardMine) {
+  // REDTEAM CS-3: the award's claimant_id is the server's word (the issuer's award statement does not name it), so an
+  // award says "paid" only when the payout deal verified offline here (whose payee is this claimant) is the very deal the
+  // issuer's signed award names; never on claimant_id alone.
+  const awardBacked = isObject(award) && deal !== null && typeof award.deal_id === 'string' && award.deal_id === deal.deal_id
+    && isObject(bill) && (bill.lifecycle_stage === 'awarded' || bill.lifecycle_stage === 'transferred_second_hand');
+  if (PAYOUT_PAID_STATUSES.includes(status) || awardBacked) {
     const c = isObject(counter) ? counter : null;
     const issuerId = (deal !== null ? deal.payment_issuer_id : null) ?? (isObject(bill) ? bill.issuer_id : null);
     const ref = (c !== null ? c.issuer_handle : null) ?? (isObject(bill) ? bill.issuer_handle : null) ?? issuerId ?? null;

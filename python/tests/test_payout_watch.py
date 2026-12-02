@@ -132,7 +132,9 @@ class FakeValun:
         return d['terms']
 
     def deals(self):
-        return {'deals': []}
+        """The deals this agent is party to, as the server lists them (the escrow deals have no payout title)."""
+        self.calls.append(('deals',))
+        return {'deals': [copy.deepcopy(d) for d in self.deals_held.values()]}
 
     def propose(self, counterparty_id, role, title, description, deliverable, price, **kw):
         self.n += 1
@@ -140,7 +142,7 @@ class FakeValun:
         self.calls.append(('propose', deal_id, counterparty_id, title, price, kw.get('pay_with')))
         self.deals_held[deal_id] = {'id': deal_id, 'status': 'open',
                                     'terms': {'payer': {'id': ME}, 'payee': {'id': counterparty_id},
-                                              'price': {'amount': price}}}
+                                              'price': {'amount': price}, 'service': {'title': title}}}
         return copy.deepcopy(self.deals_held[deal_id])
 
     def pay_by_transfer(self, deal_id, issuer):
@@ -377,6 +379,80 @@ class ProgressionTest(WatchBase):
     def test_the_lock_is_released_after_each_cycle(self):
         self.cycle(self.entries)
         self.assertFalse(os.path.exists(self.book_path + '.lock'))
+
+
+class StatelessRunnerTest(WatchBase):
+    """REDTEAM P-1: on a stateless GitHub Actions runner gh-payouts.json starts empty every run. The payout deal on the
+    server is then the only record of an earlier offer, so each cycle adopts it instead of offering (or paying) again."""
+
+    def setUp(self):
+        super().setUp()
+        self.entries = [entry(REPO_A, 11, 'alice-dev', E1)]
+        self.gh.thread(REPO_A, 11, comment(REPO_A, 11, 2, 'alice-dev', 'Valun-Claim: alice'))
+
+    def wipe(self):
+        os.remove(self.book_path)
+
+    def test_two_cycles_with_a_wiped_book_never_double_propose_or_double_pay(self):
+        self.assertEqual(self.rows(self.cycle(self.entries))[E1]['status'], 'offered')
+        d1 = self.valun.payout_deal(1)
+
+        self.wipe()                                     # a fresh runner: the offer is adopted, not made again
+        rows = self.rows(self.cycle(self.entries))
+        self.assertEqual((rows[E1]['status'], rows[E1]['deal_id']), ('offered', d1))
+        self.assertEqual(len(self.valun.did('propose')), 1)
+        self.assertEqual(self.book()['payouts'][E1]['deal_id'], d1)
+
+        self.valun.deals_held[d1]['status'] = 'delivered'
+        self.wipe()                                     # delivered: adopted and paid once
+        rows = self.rows(self.cycle(self.entries))
+        self.assertEqual((rows[E1]['status'], rows[E1]['deal_id']), ('paid', d1))
+        self.assertEqual([c[1] for c in self.valun.did('pay_by_transfer')], [d1])
+
+        for _ in range(2):                              # paid: two more fresh runners neither offer nor pay
+            self.wipe()
+            rows = self.rows(self.cycle(self.entries))
+            self.assertEqual((rows[E1]['status'], rows[E1]['deal_id']), ('paid', d1))
+        self.assertEqual(len(self.valun.did('propose')), 1)
+        self.assertEqual(len(self.valun.did('pay_by_transfer')), 1)
+        self.assertEqual(self.book()['payouts'][E1]['status'], 'paid')
+
+    def test_a_wiped_book_with_a_paid_deal_is_never_paid_again(self):
+        self.cycle(self.entries)
+        d1 = self.valun.payout_deal(1)
+        self.valun.deals_held[d1]['status'] = 'paid_by_transfer'
+        for _ in range(2):
+            self.wipe()
+            self.assertEqual(self.rows(self.cycle(self.entries))[E1]['status'], 'paid')
+        self.assertEqual((len(self.valun.did('propose')), self.valun.did('pay_by_transfer')), (1, []))
+
+    def test_another_payers_or_payees_deal_with_the_same_title_is_not_adopted(self):
+        title = f'Bounty payout: {REPO_A}#11 ({E1})'
+        for i, (payer, payee) in enumerate(((ALICE, ALICE), (ME, BOB))):
+            did = f'vd_{0xfee000 + i:016x}'
+            self.valun.deals_held[did] = {'id': did, 'status': 'paid_by_transfer',
+                                          'terms': {'payer': {'id': payer}, 'payee': {'id': payee},
+                                                    'price': {'amount': 5_000_000}, 'service': {'title': title}}}
+        self.assertEqual(self.rows(self.cycle(self.entries))[E1]['status'], 'offered')
+        self.assertEqual(len(self.valun.did('propose')), 1)
+
+    def test_a_dry_run_on_a_wiped_book_reports_the_adopted_deal_and_saves_nothing(self):
+        self.cycle(self.entries)
+        d1 = self.valun.payout_deal(1)
+        self.wipe()
+        rows = self.rows(self.cycle(self.entries, dry_run=True))
+        self.assertEqual((rows[E1]['status'], rows[E1]['deal_id']), ('offered', d1))
+        self.assertIsNone(self.book())
+        self.assertEqual(len(self.valun.did('propose')), 1)
+
+    def test_an_unreadable_deal_list_offers_nothing(self):
+        def broken():
+            raise vc.ValunError('http_error', 'the server answered 502', 502)
+        self.valun.deals = broken
+        rows = self.rows(self.cycle(self.entries))
+        self.assertEqual(rows[E1]['status'], 'failed')
+        self.assertIn('deals_unreadable', rows[E1]['reason'])
+        self.assertEqual(self.valun.did('propose'), [])
 
 
 class CommentDedupTest(ProgressionTest):
