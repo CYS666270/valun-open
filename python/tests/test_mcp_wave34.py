@@ -175,6 +175,8 @@ class FakeValun:
             return self.bill
         if method == 'GET' and p.startswith('/pilot/v1/bills/'):
             raise vc.ValunError('not_found', 'unknown bill', 404)
+        if method == 'GET' and p == '/pilot/v1/deals':
+            return []
         raise AssertionError(f'unexpected {method} {path}')
 
 

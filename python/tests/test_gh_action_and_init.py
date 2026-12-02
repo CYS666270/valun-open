@@ -62,7 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Verify Valun PR bond or Standing Counter presentment
-        uses: fitzss/valun-open@v{valun.__version__}
+        uses: fitzss/valun-open@v{vgh.CLIENT_PIN.split('==', 1)[1]}
         with:
           mode: gate-pr
           payee: 'alice'
@@ -370,7 +370,7 @@ class OutputTest(unittest.TestCase):
         for name in inputs:
             if name != 'valun-version':
                 self.assertIn(f"INPUT_{name.upper().replace('-', '_')}: ${{{{ inputs.{name} }}}}", text)
-        self.assertEqual(text.count(f"default: '{valun.__version__}'"), 1)
+        self.assertEqual(text.count(f"default: '{vgh.CLIENT_PIN.split('==', 1)[1]}'"), 1)
         # -P: neither the script's folder nor the current folder (the workspace, maybe a pull request's files) goes
         # on sys.path, so no file there shadows a module the runner (or pip) imports.
         self.assertIn('python -P "${GITHUB_ACTION_PATH}/scripts/gh_action_runner.py"', text)
