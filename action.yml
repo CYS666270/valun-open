@@ -61,7 +61,7 @@ inputs:
   valun-version:
     description: "the valun release installed when this action's checkout has no python/src"
     required: false
-    default: '0.8.25'
+    default: '0.8.26'
 
 outputs:
   ok:
