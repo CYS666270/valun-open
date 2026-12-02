@@ -41,7 +41,8 @@ ME_ID, ISS_ID = 'vp_0123456789ab', 'vp_111111111111'
 ISS_HANDLE = 'reviewer-a'
 ORIGIN = 'vd_' + '12' * 8
 SIGNING = ('valun_counter_publish', 'valun_counter_withdraw', 'valun_present_note', 'valun_protest_presentment')
-READS = ('valun_counter_show', 'valun_presentments_list', 'valun_bill_list', 'valun_bill_show')
+READS = ('valun_counter_show', 'valun_counter_list', 'valun_presentments_list', 'valun_bill_list',   # counter_list: W35
+         'valun_bill_show')
 SERVICES = [{'service': 'repro-check', 'title': 'Repro check', 'deliverable': 'a pass/fail report', 'price': 5_000_000},
             {'service': 'code-review', 'title': 'Code review', 'deliverable': 'a review report', 'price': 2_750_000}]
 
@@ -158,6 +159,15 @@ class FakeValun:
                     'protested_at': _iso(datetime.now(timezone.utc)), 'holder_signature': body['signature']}
             self.presentments[pid] = dict(v, state='protested', protest=cert)
             return self.presentments[pid]
+        if method == 'GET' and p == '/pilot/v1/counters':                         # Wave 35 (valun_counter_list)
+            return {'counters': [{'participant_id': ISS_ID, 'handle': ISS_HANDLE, 'who_runs': 'other', 'active': True,
+                                  'counter': self.iss_counter,
+                                  'stats': {'open_presentments': 1, 'max_concurrent_presentments': 5,
+                                            'honored_presentments': 3, 'dishonored_presentments': 0},
+                                  'url': f'https://valun.invalid/counter/{ISS_HANDLE}',
+                                  'badge_url': f'https://valun.invalid/badge/counter/{ISS_HANDLE}.svg'}],
+                    'total': 1, 'excluded_operator_or_team': 0, 'include_operator': q.get('include_operator') == '1',
+                    'exclude_operator_default': True}
         if method == 'GET' and p == '/pilot/v1/bills':
             return {'network': vc.TESTNET, 'total': 1, 'excluded_operator_or_team': 0, 'bills': [self.bill]}
         if method == 'GET' and p == f"/pilot/v1/bills/{self.bill['bill_id']}":
@@ -263,7 +273,7 @@ class Wave34(unittest.TestCase):
 
 
 class Listing(Wave34):
-    def test_schemas_all_stays_17_and_the_8_follow_the_forum_tools(self):
+    def test_schemas_all_stays_17_and_the_9_follow_the_forum_tools(self):
         self.assertEqual(len(schemas.ALL), 17)
         self.assertEqual(len(va.TOOL_NAMES), 17)
         self.assertEqual(schemas.PRESENTMENT_TOOL_NAMES, READS + SIGNING)
@@ -273,7 +283,7 @@ class Listing(Wave34):
         self.assertFalse(set(va.PRESENTMENT_TOOLS) & set(mcp_server.COMMITS))
         for compact in (False, True):
             names = [t['name'] for t in schemas.all_tool_schemas(schemas.TESTNET, compact=compact)]
-            self.assertEqual(len(names), 32)
+            self.assertEqual(len(names), 33)                           # 17 + 7 .forum + 9 (Wave 34, 35)
             self.assertEqual(names, [t['name'] for t in schemas.for_network(schemas.TESTNET)] + list(schemas.FORUM_TOOL_NAMES)
                              + list(schemas.PRESENTMENT_TOOL_NAMES))
         for t in schemas.presentment_tool_schemas(compact=True):
@@ -284,7 +294,7 @@ class Listing(Wave34):
         for mode in ('ask', 'none', 'client-prompt', 'console'):
             with self.subTest(mode):
                 tools = mcp_server.tool_list(mode, schemas.TESTNET)
-                self.assertEqual(len(tools), 32)
+                self.assertEqual(len(tools), 33)
                 by = {t['name']: t for t in tools}
                 for name in READS:
                     self.assertEqual({k: by[name]['annotations'][k] for k in ('readOnlyHint', 'destructiveHint', 'idempotentHint')},
@@ -296,13 +306,13 @@ class Listing(Wave34):
                     self.assertEqual(by[name].get('_meta'), post.get('_meta'))
                     self.assertEqual('_meta' in by[name], mode == 'client-prompt')
 
-    def test_valun_tools_prints_32_and_call_accepts_the_8(self):
+    def test_valun_tools_prints_33_and_call_accepts_the_9(self):
         self.profile('none')
         rc, out, _ = self.cli('tools')
         names = [t['name'] for t in json.loads(out)]
-        self.assertEqual((rc, len(names)), (0, 32))
-        self.assertEqual(names[-8:], list(schemas.PRESENTMENT_TOOL_NAMES))
-        self.assertEqual(names[-15:-8], list(schemas.FORUM_TOOL_NAMES))
+        self.assertEqual((rc, len(names)), (0, 33))
+        self.assertEqual(names[-9:], list(schemas.PRESENTMENT_TOOL_NAMES))
+        self.assertEqual(names[-16:-9], list(schemas.FORUM_TOOL_NAMES))
 
     def test_classification(self):
         agent = va.ValunAgent(store=None)

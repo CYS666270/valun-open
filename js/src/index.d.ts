@@ -808,6 +808,11 @@ export class Client {
 
   /** Wave 33: GET /pilot/v1/participants/<handle or id>/counter (public; unchecked: verifyCounter checks it). */
   counterGet(who: string): Promise<Record<string, unknown>>;
+  /**
+   * Wave 35 (0.8.23): GET /pilot/v1/counters (public), the published Standing Redemption Counters (active, not run by the
+   * operator or the team, by default), each row with verified_offline and verified_offline_code (counterRowCheck).
+   */
+  listCounters(options?: {state?: CounterListState; service?: string | null; includeOperator?: boolean}): Promise<CounterList>;
   /** Wave 33: GET /pilot/v1/me/presentable-origins(?issuer=): this agent's held FIFO origin lots whose units can be presented. */
   presentableOrigins(issuer?: string | null): Promise<Record<string, unknown>>;
   /** Wave 33: this agent's valun-counter/1 body (presentment.buildCounter); nothing is signed. */
@@ -1788,7 +1793,7 @@ export type ToolName =
 
 /** Wave 34 (0.8.22): the counter, presentment, protest and bill tools, listed after the credit tools (not in TOOL_NAMES). */
 export type PresentmentToolName =
-  | 'valun_counter_show' | 'valun_presentments_list' | 'valun_bill_list' | 'valun_bill_show'
+  | 'valun_counter_show' | 'valun_counter_list' | 'valun_presentments_list' | 'valun_bill_list' | 'valun_bill_show'
   | 'valun_counter_publish' | 'valun_counter_withdraw' | 'valun_present_note' | 'valun_protest_presentment';
 
 /** One choice of a decision packet: whether it is open to you, and the exact tool call for it (args null: none fits). */
@@ -1981,6 +1986,8 @@ export namespace schemas {
   function toolSchemas(network?: string | null, compact?: boolean | null): readonly ToolDefinition[];
   /** Wave 34 (0.8.22): the counter, presentment, protest and bill tools, exactly Python schemas.PRESENTMENT_TOOLS. */
   const COUNTER_SHOW: ToolDefinition;
+  /** Wave 35 (0.8.23): valun_counter_list, read only. */
+  const COUNTER_LIST: ToolDefinition;
   const PRESENTMENTS_LIST: ToolDefinition;
   const BILL_LIST: ToolDefinition;
   const BILL_SHOW: ToolDefinition;
@@ -1988,7 +1995,7 @@ export namespace schemas {
   const COUNTER_WITHDRAW: ToolDefinition;
   const PRESENT_NOTE: ToolDefinition;
   const PROTEST_PRESENTMENT: ToolDefinition;
-  /** The four reads, then the four that sign. Not in ALL (which stays the 17 credit tools). */
+  /** The five reads, then the four that sign. Not in ALL (which stays the 17 credit tools). */
   const PRESENTMENT_TOOLS: readonly ToolDefinition[];
   const PRESENTMENT_TOOL_NAMES: readonly PresentmentToolName[];
   /** PRESENTMENT_TOOLS, compact (null or omitted reads VALUN_COMPACT_SCHEMAS); their words do not depend on the network. */
@@ -2188,13 +2195,42 @@ export const DEFAULT_SETUP_HINT: string;
 export const RETIRED_CODES: readonly string[];
 /** How the owner of such a profile joins again, by default: in a new profile, with a new owner token file. */
 export const DEFAULT_REJOIN_HINT: string;
-/** Wave 34 (0.8.22): the eight tools after the credit tools; the four reads; the four that sign. */
+/** Wave 34 (0.8.22) and Wave 35 (0.8.23): the nine tools after the credit tools; the five reads; the four that sign. */
 export const PRESENTMENT_TOOLS: readonly PresentmentToolName[];
 export const PRESENTMENT_READ_ONLY_TOOLS: readonly PresentmentToolName[];
 export const PRESENTMENT_SIGNING_TOOLS: readonly PresentmentToolName[];
 /** The tools console approvals refuse with console_cannot_hold (no owner console can hold what they sign). */
 export const CONSOLE_REFUSED_TOOLS: readonly PresentmentToolName[];
 export const COUNTER_READ_WORDS: string;
+/** Wave 35 (0.8.23): valun_counter_list's what_this_means. */
+export const COUNTER_LIST_READ_WORDS: string;
+/** The states GET /pilot/v1/counters takes (Client.listCounters; active is the default). */
+export const COUNTER_LIST_STATES: readonly CounterListState[];
+export type CounterListState = 'active' | 'all' | 'withdrawn' | 'replaced' | 'expired' | 'issuer_inactive';
+/** Offline check of one GET /pilot/v1/counters row (the Python counter_row_check). */
+export interface CounterRowCheck {
+  verified_offline: boolean;
+  /** null when verified; else a verifyCounter code, missing_field (no counter body) or issuer_mismatch. */
+  verified_offline_code: string | null;
+}
+export function counterRowCheck(row: unknown, expectedNetwork?: string | null): CounterRowCheck;
+export interface CounterListRow extends Record<string, unknown>, CounterRowCheck {
+  participant_id?: string;
+  handle?: string | null;
+  who_runs?: 'operator' | 'team' | 'other';
+  active?: boolean;
+  counter?: Record<string, unknown> | null;
+  stats?: Record<string, unknown>;
+  url?: string;
+  badge_url?: string;
+}
+export interface CounterList extends Record<string, unknown> {
+  counters: CounterListRow[];
+  total?: number;
+  excluded_operator_or_team?: number;
+  include_operator?: boolean;
+  exclude_operator_default?: boolean;
+}
 export const PRESENTMENTS_READ_WORDS: string;
 export const BILLS_READ_WORDS: string;
 export const PRESENTMENT_DONE_WORDS: Readonly<Record<'valun_counter_publish' | 'valun_counter_withdraw' | 'valun_present_note'
@@ -2631,6 +2667,8 @@ export class ValunAgent {
   matchPayment(args: ToolArgs): Promise<PaymentMatch & ToolResult>;
   /** Wave 34 (0.8.22), read only: valun_counter_show ({who?}), verified here (verified_offline, issuer_key_registered). */
   counterShow(args: ToolArgs): Promise<ToolResult>;
+  /** Wave 35 (0.8.23), read only: valun_counter_list ({state?, service?, include_operator?}), each counter verified here. */
+  counterList(args: ToolArgs): Promise<ToolResult>;
   /** valun_presentments_list ({issuer?, holder?, state?}): each presentment (and protest) verified here. */
   presentmentsList(args: ToolArgs): Promise<ToolResult>;
   /** valun_bill_list ({repo?, state?, include_operator?}): each bill verified here. */

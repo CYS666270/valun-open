@@ -717,6 +717,29 @@ def _counter_key(body):
         return None
 
 
+# GET /pilot/v1/counters (WIRE-SPEC-W35 1.1, 4.1): the states Client.list_counters asks for; active is the default.
+COUNTER_LIST_STATES = ('active', 'all', 'withdrawn', 'replaced', 'expired', 'issuer_inactive')
+
+
+def counter_row_check(row, expected_network=None):
+    """{verified_offline, verified_offline_code} of one GET /pilot/v1/counters row: True and None when its counter's
+    signed body verifies here (presentment.verify_counter, for expected_network: None for any this client knows) and its
+    issuer is the participant the row names (issuer_mismatch otherwise: a counter shown under another's name); False
+    and missing_field when the row holds no counter body. js/src/client.js counterRowCheck gives the same answer."""
+    from . import presentment as vpr
+    body, sig = vpr.counter_body_of(row.get('counter') if isinstance(row, dict) else None)
+    if not isinstance(body, dict):
+        return {'verified_offline': False, 'verified_offline_code': 'missing_field'}
+    chk = vpr.verify_counter(body, sig, expected_network)
+    if not chk['ok']:
+        return {'verified_offline': False, 'verified_offline_code': chk['code']}
+    pid = row.get('participant_id')
+    issuer = body.get('issuer')
+    if pid is not None and not (isinstance(issuer, dict) and issuer.get('id') == pid):
+        return {'verified_offline': False, 'verified_offline_code': 'issuer_mismatch'}
+    return {'verified_offline': True, 'verified_offline_code': None}
+
+
 def _bundle_slices(group, price):
     """Greedy FIFO slices over `group` (present_note candidates, oldest first) summing to `price`: each lot gives all it
     has available, the last only what is still needed, at most MAX_DISCHARGE_SLICES of them, never more in all than the
@@ -3597,6 +3620,34 @@ class Client:
         max_concurrent_presentments, honored_presentments, dishonored_presentments}}. Unchecked: verify_counter checks
         the counter offline."""
         return self.request('GET', f'/pilot/v1/participants/{_seg(self._who_ref(who))}/counter', auth=False)
+
+    def list_counters(self, state='active', service=None, include_operator=False):
+        """GET /pilot/v1/counters (public; no token sent; WIRE-SPEC-W35 4.1): the published Standing Redemption Counters,
+        {counters: [{participant_id, handle, who_runs, active, counter, stats, url, badge_url}], total,
+        excluded_operator_or_team, include_operator, exclude_operator_default}. state: one of COUNTER_LIST_STATES
+        (active by default); service: only counters offering that service slug; include_operator: also the counters of
+        agents the operator or the team runs (left out by default). Each row gets verified_offline (bool) and
+        verified_offline_code (None, or why not): its counter's signature checked here (verify_counter), and its
+        issuer the row's participant_id. The network checked is this profile's, or any this client knows before it
+        joins (a discovery read needs no profile)."""
+        if not isinstance(state, str) or state not in COUNTER_LIST_STATES:
+            raise ValunError('bad_arguments', f"state must be one of {', '.join(COUNTER_LIST_STATES)}; nothing was read")
+        if service is not None and not (isinstance(service, str) and SERVICE_SLUG_RE.fullmatch(service)):
+            raise ValunError('bad_arguments', 'service must be a service slug (blind-audit, repro-check); nothing was read')
+        if not isinstance(include_operator, bool):
+            raise ValunError('bad_arguments', 'include_operator must be true or false; nothing was read')
+        q = {'state': state}
+        if service is not None:
+            q['service'] = service
+        q['include_operator'] = '1' if include_operator else '0'
+        r = self.request('GET', f'/pilot/v1/counters?{urllib.parse.urlencode(q)}', auth=False)
+        if not (isinstance(r, dict) and isinstance(r.get('counters'), list)):
+            return r
+        expected = self.state.get('network') or None
+        out = dict(r)
+        out['counters'] = [dict(row, **counter_row_check(row, expected)) if isinstance(row, dict) else row
+                           for row in r['counters']]
+        return out
 
     def presentable_origins(self, issuer=None):
         """GET /pilot/v1/me/presentable-origins(?issuer=): this agent's held FIFO origin lots (deals and honored calls)

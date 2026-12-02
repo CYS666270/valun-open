@@ -92,6 +92,8 @@ export {
   PRESENTMENT_TOOLS, PRESENTMENT_SIGNING_TOOLS, PRESENTMENT_READ_ONLY_TOOLS, CONSOLE_REFUSED_TOOLS, COUNTER_READ_WORDS,
   PRESENTMENTS_READ_WORDS, BILLS_READ_WORDS, PRESENTMENT_DONE_WORDS, presentmentArguments, presentmentConsoleRefusal, consoleRefusal,
   creditsText,
+  // Wave 35 (0.8.23): valun_counter_list's words
+  COUNTER_LIST_READ_WORDS,
 } from './agent.js';
 export {
   valunTools, NO_APPROVAL_STEP, approvalPromptDismissed, elicitationRefusal, startConsentLoop, CONSENT_LOOP_MS,
@@ -127,6 +129,8 @@ export {
   MARKET_TEXT_MAX, LISTING_ID_RE, SERVICE_SLUG_RE, marketPostStatement, marketWithdrawStatement, listingHash, listingBodyOf, verifyListing,
   LISTING_PROBLEMS,
 } from './client.js';
+// Wave 35 (0.8.23): GET /pilot/v1/counters (Client.listCounters) and its offline check of each row
+export {COUNTER_LIST_STATES, counterRowCheck} from './client.js';
 
 // Wave 33 (valun 0.8.21): Credits, Standing Redemption Counters (valun-counter/1), presentments (valun-presentment/1),
 // certificates of dishonor (valun-protest/1) and git-native bounty bills (valun-bill/1) (port of the Python presentment.py);

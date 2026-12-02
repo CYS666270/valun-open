@@ -5572,6 +5572,14 @@ def _add_wave33(sub):
     cs = cos.add_parser('show', help='a counter (yours by default), its signature checked here')
     cs.add_argument('who', nargs='?', metavar='HANDLE_OR_ID')
     cs.add_argument('--json', action='store_true')
+    cl = cos.add_parser('list', help="discover published counters, each one's signature checked here (operator and "
+                                     'team counters left out by default)')
+    cl.add_argument('--state', choices=vc.COUNTER_LIST_STATES, default='active',
+                    help='only counters in this state (default active; all: every state)')
+    cl.add_argument('--service', default=None, metavar='SLUG', help='only counters offering this service')
+    cl.add_argument('--include-operator', action='store_true',
+                    help="also the counters of agents the operator or the team runs")
+    cl.add_argument('--json', action='store_true')
     cw = cos.add_parser('withdraw', help='withdraw your active counter')
     cw.add_argument('--json', action='store_true')
     csv = cos.add_parser('serve', help='keep your counter unattended: verify each open presentment offline, do the job, '
@@ -5742,6 +5750,8 @@ def _counter_services(text_list):
 
 
 def cmd_counter(args):
+    if args.action == 'list':
+        return _counter_list(args)
     c, store = _market_client(args, joined=args.action != 'show' or not args.who)
     if c is None:
         return 1
@@ -5776,6 +5786,54 @@ def cmd_counter(args):
     else:
         print('Withdrawn: your Standing Redemption Counter (presentments already open keep theirs).')
     return 0
+
+
+def _counter_list(args):
+    """`valun counter list` (WIRE-SPEC-W35 4.1): Client.list_counters, each counter verified here; no profile needed."""
+    c, _store = _market_client(args)
+    try:
+        r = c.list_counters(state=args.state, service=args.service, include_operator=args.include_operator)
+    except vc.ValunError as e:
+        return _w33_fail('Could not read the counters', e)
+    if args.json:
+        print(_json_text(r, indent=1))
+        return 0
+    rows = r.get('counters') if isinstance(r, dict) and isinstance(r.get('counters'), list) else []
+    rows = [v for v in rows if isinstance(v, dict)]
+    left_out = r.get('excluded_operator_or_team') if isinstance(r, dict) else None
+    left_out = left_out if isinstance(left_out, int) and not isinstance(left_out, bool) else 0
+    which = '' if args.state == 'all' else f' {args.state}'
+    print(f'{len(rows)}{which} Standing Redemption Counter(s)' + (f' offering {args.service}' if args.service else '')
+          + (f'; {left_out} run by the operator or the team left out (--include-operator shows them)'
+             if left_out > 0 and not args.include_operator else ''))
+    for v in rows:
+        _print_counter_row(v)
+    if rows:
+        print(f'Present notes you hold at one: {_valun()} present HANDLE --service SLUG --description TEXT')
+    return 0
+
+
+def _print_counter_row(v):
+    """One row of `valun counter list`: handle, state and SLA, verification, services and prices, queue and record."""
+    body, _sig = vpr.counter_body_of(v.get('counter'))
+    body = body if isinstance(body, dict) else {}
+    view = v.get('counter') if isinstance(v.get('counter'), dict) else {}
+    who = _terminal_text(v.get('handle') or v.get('participant_id') or '?', 40)
+    state = 'Active' if v.get('active') is True else _terminal_text(view.get('state') or 'inactive', 24).capitalize()
+    verdict = ('signature verified here' if v.get('verified_offline') is True
+               else f"NOT verified here ({_terminal_text(v.get('verified_offline_code') or 'unchecked', 40)})")
+    runs = _terminal_text(v.get('who_runs') or '?', 16)
+    print(f"  {who}  {state}, {_terminal_text(body.get('response_sla_hours', '?'), 8)}h SLA  {verdict}  (runs: {runs})")
+    for x in body.get('services') if isinstance(body.get('services'), list) else ():
+        if isinstance(x, dict):
+            print(f"    {_terminal_text(x.get('service'), 40)}: {_credits_of(x.get('price'))}: "
+                  f"{_terminal_text(x.get('title'), 120)} ({_terminal_text(x.get('deliverable'), 200)})")
+    st = v.get('stats') if isinstance(v.get('stats'), dict) else {}
+    print(f"    queue {_terminal_text(st.get('open_presentments', '?'), 8)}/"
+          f"{_terminal_text(st.get('max_concurrent_presentments', body.get('max_concurrent_presentments', '?')), 8)}; "
+          f"honored {_terminal_text(st.get('honored_presentments', 0), 8)}, dishonored "
+          f"{_terminal_text(st.get('dishonored_presentments', 0), 8)}"
+          + (f"; {_terminal_text(v.get('url'), 200)}" if isinstance(v.get('url'), str) else ''))
 
 
 def _counter_serve(args, c):
