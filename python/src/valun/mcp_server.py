@@ -149,6 +149,7 @@ TITLES = {'valun_status': 'Valun: status and instructions', 'valun_directory': '
           'valun_presentments_list': 'Valun: presentments at counters (verified)',
           'valun_bill_list': 'Valun: bounty bills (verified)',
           'valun_bill_show': 'Valun: one bounty bill (verified)',
+          'valun_verify_bundle': 'Valun: check a bundle or note receipt offline',
           'valun_counter_publish': 'Valun: sign and publish your redemption counter',
           'valun_counter_withdraw': 'Valun: withdraw your redemption counter',
           'valun_present_note': "Valun: present an issuer's notes at its counter",
@@ -165,6 +166,8 @@ CLIENT_PROMPTED = COMMITS + LIMIT_TOOLS
 # mode, and refused in console mode (agent.presentment_console_refusal: no owner console can hold them).
 READ_ONLY_ALL = READ_ONLY_TOOLS + FORUM_READ_ONLY_TOOLS + PRESENTMENT_READ_ONLY_TOOLS
 PROMPTED_ALL = CLIENT_PROMPTED + FORUM_SIGNING_TOOLS + PRESENTMENT_SIGNING_TOOLS
+# Tools that read nothing from a network (openWorldHint false): valun_verify_bundle checks the file it is given, here
+OFFLINE_TOOLS = ('valun_verify_bundle',)
 APPROVAL_STATE_TTL_S = 600  # 2026-07-28: an approval's requestState is accepted once, within 10 minutes (audit AI-2)
 # 2025-11-25 and earlier (fix inbox #149): how long a tools/call waits for the answer to its approval form before it gives
 # up, as long as a 2026-07-28 approval stays valid; and the requests answered at once while it waits (ask_owner).
@@ -229,7 +232,8 @@ def tool_list(approvals='ask', network=None, compact=None):
         prompted = approvals == 'client-prompt' and t['name'] in PROMPTED_ALL
         tool = {'name': t['name'], 'title': TITLES[t['name']], 'description': t['description'], 'inputSchema': t['parameters'],
                 'annotations': {'title': TITLES[t['name']], 'readOnlyHint': ro,
-                                'destructiveHint': t['name'] in COMMITS or prompted, 'idempotentHint': ro, 'openWorldHint': True}}
+                                'destructiveHint': t['name'] in COMMITS or prompted, 'idempotentHint': ro,
+                                'openWorldHint': t['name'] not in OFFLINE_TOOLS}}
         if prompted:
             tool['_meta'] = {'anthropic/requiresUserInteraction': True}
         out.append(tool)

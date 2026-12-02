@@ -929,6 +929,45 @@ export function verifyCounterBundle(bundle, expectedNetwork = null, nowMs = null
   return done(null);
 }
 
+// ---------- one offline check for any portable file (Wave 37: verifyBundle, the valun_verify_bundle tool) ----------
+export const NOTE_RECEIPT_PROTOCOL = 'valun-note-receipt/1'; // records.NOTE_RECEIPT_PROTOCOL
+export const BUNDLE_PROTOCOLS = Object.freeze([BILL_BUNDLE_PROTOCOL, COUNTER_BUNDLE_PROTOCOL, NOTE_RECEIPT_PROTOCOL]);
+export const UNKNOWN_BUNDLE_PROBLEM = 'it is not a valun-bill-bundle/1, a valun-counter-bundle/1 or a valun-note-receipt/1 (its '
+  + 'protocol names none of them)';
+export const RECEIPT_BUNDLE_PROBLEMS = Object.freeze({bad_receipt: 'its note receipt does not verify', wrong_network: PROBLEMS.wrong_network});
+// A protocol name echoed back as it is written: lower-case ASCII words and a version (else null: text from a stranger)
+const PROTOCOL_WORD_RE = /^[a-z0-9][a-z0-9._-]{0,63}\/[0-9]{1,4}$/;
+
+/**
+ * Check any portable Valun file offline, reading no network, by its `protocol`: a valun-bill-bundle/1 (verifyBillBundle),
+ * a valun-counter-bundle/1 (verifyCounterBundle, with mandateRecordPubkey for a card that carries a signed mandate) or a
+ * valun-note-receipt/1 (verifyNoteReceipt at nowMs: {ok, code, field, protocol, network, offline, problem, result}, ok its
+ * `valid`, and wrong_network when it verifies but names another network than expectedNetwork). Any other protocol, none,
+ * or a bundle that is not a JSON object: {ok: false, code 'unknown_bundle_protocol', field, protocol (the one it names
+ * when it is a protocol word, else null), known_protocols, offline, problem}. TypeError for an expectedNetwork that is
+ * not text; it does not throw for a malformed bundle. The Python verify_bundle gives the same verdict.
+ */
+export function verifyBundle(bundle, expectedNetwork = null, nowMs = null, {mandateRecordPubkey = null, mandate_record_pubkey = null} = {}) {
+  const exp = expected(expectedNetwork);
+  const named = isObject(bundle) ? field(bundle, 'protocol') : undefined;
+  if (named === BILL_BUNDLE_PROTOCOL) return verifyBillBundle(bundle, exp, nowMs);
+  if (named === COUNTER_BUNDLE_PROTOCOL) {
+    return verifyCounterBundle(bundle, exp, nowMs, {mandateRecordPubkey: mandateRecordPubkey ?? mandate_record_pubkey});
+  }
+  if (named === NOTE_RECEIPT_PROTOCOL) {
+    const r = verifyNoteReceipt(bundle, {nowMs});
+    const said = field(bundle, 'network');
+    const network = typeof said === 'string' && Object.hasOwn(NETWORKS, said) ? said : null;
+    let [code, f] = r.valid ? [null, null] : ['bad_receipt', null];
+    if (code === null && exp !== null && said !== exp) [code, f] = ['wrong_network', 'network'];
+    return {ok: code === null, code, field: f, protocol: NOTE_RECEIPT_PROTOCOL, network, offline: true,
+      problem: code === null ? null : RECEIPT_BUNDLE_PROBLEMS[code], result: r};
+  }
+  const shown = typeof named === 'string' && PROTOCOL_WORD_RE.test(named) ? named : null;
+  return {ok: false, code: 'unknown_bundle_protocol', field: isObject(bundle) ? 'protocol' : null, protocol: shown,
+    known_protocols: [...BUNDLE_PROTOCOLS], offline: true, problem: UNKNOWN_BUNDLE_PROBLEM};
+}
+
 // ---------- building bodies (nothing is signed here) ----------
 const isoSeconds = ms => new Date(Math.floor(ms / 1000) * 1000).toISOString();
 
@@ -1027,3 +1066,4 @@ export const verify_bill_bundle = verifyBillBundle;
 export const build_counter_bundle = buildCounterBundle;
 export const verify_counter_bundle = (bundle, expectedNetwork = null, nowMs = null, options = {}) =>
   verifyCounterBundle(bundle, expectedNetwork, nowMs, options);
+export const verify_bundle = (bundle, expectedNetwork = null, nowMs = null, options = {}) => verifyBundle(bundle, expectedNetwork, nowMs, options);

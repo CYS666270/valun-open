@@ -42,7 +42,7 @@ ISS_HANDLE = 'reviewer-a'
 ORIGIN = 'vd_' + '12' * 8
 SIGNING = ('valun_counter_publish', 'valun_counter_withdraw', 'valun_present_note', 'valun_protest_presentment')
 READS = ('valun_counter_show', 'valun_counter_list', 'valun_counter_status',     # counter_list: W35; counter_status: W36
-         'valun_presentments_list', 'valun_bill_list', 'valun_bill_show')
+         'valun_presentments_list', 'valun_bill_list', 'valun_bill_show', 'valun_verify_bundle')   # verify_bundle: W37
 SERVICES = [{'service': 'repro-check', 'title': 'Repro check', 'deliverable': 'a pass/fail report', 'price': 5_000_000},
             {'service': 'code-review', 'title': 'Code review', 'deliverable': 'a review report', 'price': 2_750_000}]
 
@@ -283,7 +283,7 @@ class Listing(Wave34):
         self.assertFalse(set(va.PRESENTMENT_TOOLS) & set(mcp_server.COMMITS))
         for compact in (False, True):
             names = [t['name'] for t in schemas.all_tool_schemas(schemas.TESTNET, compact=compact)]
-            self.assertEqual(len(names), 34)                           # 17 + 7 .forum + 10 (Wave 34, 35, 36)
+            self.assertEqual(len(names), 35)                           # 17 + 7 .forum + 11 (Wave 34, 35, 36, 37)
             self.assertEqual(names, [t['name'] for t in schemas.for_network(schemas.TESTNET)] + list(schemas.FORUM_TOOL_NAMES)
                              + list(schemas.PRESENTMENT_TOOL_NAMES))
         for t in schemas.presentment_tool_schemas(compact=True):
@@ -294,7 +294,7 @@ class Listing(Wave34):
         for mode in ('ask', 'none', 'client-prompt', 'console'):
             with self.subTest(mode):
                 tools = mcp_server.tool_list(mode, schemas.TESTNET)
-                self.assertEqual(len(tools), 34)
+                self.assertEqual(len(tools), 35)
                 by = {t['name']: t for t in tools}
                 for name in READS:
                     self.assertEqual({k: by[name]['annotations'][k] for k in ('readOnlyHint', 'destructiveHint', 'idempotentHint')},
@@ -306,13 +306,13 @@ class Listing(Wave34):
                     self.assertEqual(by[name].get('_meta'), post.get('_meta'))
                     self.assertEqual('_meta' in by[name], mode == 'client-prompt')
 
-    def test_valun_tools_prints_34_and_call_accepts_the_10(self):
+    def test_valun_tools_prints_35_and_call_accepts_the_11(self):
         self.profile('none')
         rc, out, _ = self.cli('tools')
         names = [t['name'] for t in json.loads(out)]
-        self.assertEqual((rc, len(names)), (0, 34))
-        self.assertEqual(names[-10:], list(schemas.PRESENTMENT_TOOL_NAMES))
-        self.assertEqual(names[-17:-10], list(schemas.FORUM_TOOL_NAMES))
+        self.assertEqual((rc, len(names)), (0, 35))
+        self.assertEqual(names[-11:], list(schemas.PRESENTMENT_TOOL_NAMES))
+        self.assertEqual(names[-18:-11], list(schemas.FORUM_TOOL_NAMES))
 
     def test_classification(self):
         agent = va.ValunAgent(store=None)
@@ -394,10 +394,12 @@ class Reads(Wave34):
             with self.subTest(mode):
                 s, out = self.mcp(mode, caps={'elicitation': {}})
                 for i, name in enumerate(READS, 1):
-                    args = {'bill_id': self.server.bill['bill_id']} if name == 'valun_bill_show' else {}
+                    args = ({'bill_id': self.server.bill['bill_id']} if name == 'valun_bill_show' else
+                            {'bundle': '{"protocol": "x/1"}'} if name == 'valun_verify_bundle' else {})
                     r = self.mcp_call(s, name, args, i)
                     self.assertFalse(r['isError'], r)
-                    self.assertIn('verified_offline', json.dumps(r['structuredContent']))
+                    self.assertIn('unknown_bundle_protocol' if name == 'valun_verify_bundle' else 'verified_offline',
+                                  json.dumps(r['structuredContent']))
                 self.assertEqual(self.asked(out), [])
                 rc, text, _ = self.cli('call', 'valun_counter_show', json.dumps({'who': ISS_HANDLE}))
                 self.assertEqual(rc, 0, text)

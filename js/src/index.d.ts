@@ -1801,7 +1801,8 @@ export type ToolName =
 /** Wave 34 (0.8.22): the counter, presentment, protest and bill tools, listed after the credit tools (not in TOOL_NAMES). */
 export type PresentmentToolName =
   | 'valun_counter_show' | 'valun_counter_list' | 'valun_counter_status' | 'valun_presentments_list' | 'valun_bill_list'
-  | 'valun_bill_show' | 'valun_counter_publish' | 'valun_counter_withdraw' | 'valun_present_note' | 'valun_protest_presentment';
+  | 'valun_bill_show' | 'valun_verify_bundle' | 'valun_counter_publish' | 'valun_counter_withdraw' | 'valun_present_note'
+  | 'valun_protest_presentment';
 
 /** One choice of a decision packet: whether it is open to you, and the exact tool call for it (args null: none fits). */
 export interface DecisionOption extends Record<string, unknown> {
@@ -2000,6 +2001,8 @@ export namespace schemas {
   const PRESENTMENTS_LIST: ToolDefinition;
   const BILL_LIST: ToolDefinition;
   const BILL_SHOW: ToolDefinition;
+  /** Wave 37: valun_verify_bundle, read only (offline: no server, no join). */
+  const VERIFY_BUNDLE: ToolDefinition;
   const COUNTER_PUBLISH: ToolDefinition;
   const COUNTER_WITHDRAW: ToolDefinition;
   const PRESENT_NOTE: ToolDefinition;
@@ -2312,6 +2315,12 @@ export interface CounterStatusStep {
 export function counterStatusNextSteps(status: Partial<CounterStatus>): CounterStatusStep[];
 export const PRESENTMENTS_READ_WORDS: string;
 export const BILLS_READ_WORDS: string;
+/** Wave 37: valun_verify_bundle's what_this_means. */
+export const VERIFY_BUNDLE_READ_WORDS: string;
+/** Wave 37: characters of a bundle's JSON text valun_verify_bundle reads at most. */
+export const VERIFY_BUNDLE_TEXT_MAX: 4000000;
+/** Wave 37: valun_verify_bundle's bundle argument, a JSON object or its JSON text, read (ValunError bad_arguments otherwise). */
+export function bundleArgument(v: unknown): unknown;
 export const PRESENTMENT_DONE_WORDS: Readonly<Record<'valun_counter_publish' | 'valun_counter_withdraw' | 'valun_present_note'
   | 'valun_protest_presentment', string>>;
 /** A Wave 34 tool's arguments, checked before anything is read or signed (bad_arguments otherwise); returns them. */
@@ -2756,6 +2765,8 @@ export class ValunAgent {
   billList(args: ToolArgs): Promise<ToolResult>;
   /** valun_bill_show ({bill_id}): one bill verified here. */
   billShow(args: ToolArgs): Promise<ToolResult>;
+  /** Wave 37, read only and offline: valun_verify_bundle ({bundle, expected_network?, now_ms?, mandate_record_pubkey?}). */
+  verifyBundle(args: ToolArgs): Promise<ToolResult>;
   /** Wave 34, signing: valun_counter_publish ({services, response_sla_hours?, max_concurrent_presentments?, ttl_days?}). */
   counterPublish(args: ToolArgs): Promise<ToolResult>;
   /** valun_counter_withdraw ({counter_id?}). */
@@ -3315,6 +3326,14 @@ export interface CounterBundleVerdict {ok: boolean; code: CounterBundleCode | nu
   counter: (PresentmentVerdict & {counter_id: string | null}) | null; card: CounterBundleCardVerdict | null; protests: PresentmentVerdict[] | null;
   dishonored_count: number | null; protests_verified: number | null; offline: true; problem: string | null; limitations: string[]}
 export interface CounterBundleOptions {mandateRecordPubkey?: string | null; mandate_record_pubkey?: string | null}
+/** Wave 37: a valun-note-receipt/1 checked by verifyBundle (result: verifyNoteReceipt's report). */
+export interface NoteReceiptBundleVerdict {ok: boolean; code: 'bad_receipt' | 'wrong_network' | null; field: string | null;
+  protocol: 'valun-note-receipt/1'; network: string | null; offline: true; problem: string | null; result: Record<string, unknown>}
+/** Wave 37: what verifyBundle answers for a bundle of no protocol it knows (or one that is not a JSON object). */
+export interface UnknownBundleVerdict {ok: false; code: 'unknown_bundle_protocol'; field: 'protocol' | null; protocol: string | null;
+  known_protocols: string[]; offline: true; problem: string}
+/** The verdict of verifyBundle (the Python verify_bundle, field for field), by the bundle's protocol. */
+export type BundleVerdict = BillBundleVerdict | CounterBundleVerdict | NoteReceiptBundleVerdict | UnknownBundleVerdict;
 export namespace presentment {
   const CREDIT_SCALE: 1000000;
   const PRICE_CAP: number;
@@ -3393,6 +3412,11 @@ export namespace presentment {
   const COUNTER_BUNDLE_LIMITS: readonly string[];
   function buildCounterBundle(counterRead: unknown, options?: {card?: Record<string, unknown> | null; protests?: unknown[] | null}): CounterBundle;
   function verifyCounterBundle(bundle: unknown, expectedNetwork?: string | null, nowMs?: number | null, options?: CounterBundleOptions): CounterBundleVerdict;
+  const NOTE_RECEIPT_PROTOCOL: 'valun-note-receipt/1';
+  const BUNDLE_PROTOCOLS: readonly ['valun-bill-bundle/1', 'valun-counter-bundle/1', 'valun-note-receipt/1'];
+  const UNKNOWN_BUNDLE_PROBLEM: string;
+  const RECEIPT_BUNDLE_PROBLEMS: Readonly<Record<'bad_receipt' | 'wrong_network', string>>;
+  function verifyBundle(bundle: unknown, expectedNetwork?: string | null, nowMs?: number | null, options?: CounterBundleOptions): BundleVerdict;
   function counterService(service: string, title: string, deliverable: string, price: number, unit?: string): Record<string, unknown>;
   function buildCounter(options: {issuerId: string; issuerPubkey: string; services: CounterServiceInput[]; responseSlaHours?: number;
     maxConcurrentPresentments?: number; ttlDays?: number; network?: string; counterId?: string | null; now?: number | null;
@@ -3413,6 +3437,7 @@ export namespace presentment {
   const verify_bill_bundle: typeof verifyBillBundle;
   const build_counter_bundle: typeof buildCounterBundle;
   const verify_counter_bundle: typeof verifyCounterBundle;
+  const verify_bundle: typeof verifyBundle;
 }
 export const CREDIT_SCALE: 1000000;
 export const HONESTY_FOOTNOTE: string;
@@ -3429,6 +3454,8 @@ export function verifyBillBundle(bundle: unknown, expectedNetwork?: string | nul
 export const COUNTER_BUNDLE_PROTOCOL: 'valun-counter-bundle/1';
 export function buildCounterBundle(counterRead: unknown, options?: {card?: Record<string, unknown> | null; protests?: unknown[] | null}): CounterBundle;
 export function verifyCounterBundle(bundle: unknown, expectedNetwork?: string | null, nowMs?: number | null, options?: CounterBundleOptions): CounterBundleVerdict;
+export const BUNDLE_PROTOCOLS: readonly ['valun-bill-bundle/1', 'valun-counter-bundle/1', 'valun-note-receipt/1'];
+export function verifyBundle(bundle: unknown, expectedNetwork?: string | null, nowMs?: number | null, options?: CounterBundleOptions): BundleVerdict;
 
 /** Wave 33 (gh.js): a description's Valun-Claim line, and its Valun-Bond / Valun-Presentment line. */
 export interface ClaimMarker {ok: boolean; code: 'not_found' | 'malformed' | 'ambiguous' | 'not_text' | null; claim: string | null;

@@ -23,7 +23,7 @@ function hook(answer) {
 
 test('the tools in the common framework shape; parameters are mutable copies of the Python-equal schemas', async () => {
   const tools = valunTools(world().agent, {approvals: 'none'});
-  const listed = [...schemas.ALL, ...schemas.PRESENTMENT_TOOLS];   // the 17 credit tools, then the 10 of Wave 34, 35 and 36
+  const listed = [...schemas.ALL, ...schemas.PRESENTMENT_TOOLS];   // the 17 credit tools, then the 11 of Wave 34 to 37
   assert.deepEqual(tools.map(t => t.name), listed.map(t => t.name));
   for (const [i, t] of tools.entries()) {
     assert.deepEqual(Object.keys(t), ['name', 'description', 'parameters', 'execute']);

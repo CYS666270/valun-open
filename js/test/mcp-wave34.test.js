@@ -37,7 +37,7 @@ const ME_HANDLE = 'me-agent', ISS_HANDLE = 'reviewer-a';
 const ORIGIN = 'vd_' + '12'.repeat(8);
 const SIGNING = ['valun_counter_publish', 'valun_counter_withdraw', 'valun_present_note', 'valun_protest_presentment'];
 const READS = ['valun_counter_show', 'valun_counter_list', 'valun_counter_status', 'valun_presentments_list', 'valun_bill_list',
-  'valun_bill_show'];   // valun_counter_list: Wave 35; valun_counter_status: Wave 36
+  'valun_bill_show', 'valun_verify_bundle'];   // valun_counter_list: Wave 35; valun_counter_status: Wave 36; valun_verify_bundle: Wave 37
 const SERVICES = [{service: 'repro-check', title: 'Repro check', deliverable: 'a pass/fail report', price: 5_000_000},
   {service: 'code-review', title: 'Code review', deliverable: 'a review report', price: 2_750_000}];
 const MODES = ['none', 'console', 'ask', 'client-prompt'];
@@ -226,7 +226,7 @@ function toolsIn(agent, mode, {answers = [], asked = [], command = 'valun --prof
 }
 
 // ---------- the listing ----------
-test('schemas.ALL stays 17; the 10 follow the credit tools, exactly the Python schemas (full and compact)', () => {
+test('schemas.ALL stays 17; the 11 follow the credit tools, exactly the Python schemas (full and compact)', () => {
   assert.equal(schemas.ALL.length, 17);
   assert.equal(TOOL_NAMES.length, 17);
   assert.deepEqual([...schemas.PRESENTMENT_TOOL_NAMES], [...READS, ...SIGNING]);
@@ -244,12 +244,12 @@ test('schemas.ALL stays 17; the 10 follow the credit tools, exactly the Python s
     for (const network of [TESTNET, schemas.PILOT, null]) {
       const names = schemas.allToolSchemas(network, compact).map(t => t.name);
       assert.deepEqual(names, [...schemas.forNetwork(network, compact).map(t => t.name), ...READS, ...SIGNING]);
-      assert.equal(names.length, 27);                  // 17 + 10 (valun_counter_list: Wave 35; valun_counter_status: Wave 36)
+      assert.equal(names.length, 28);                  // 17 + 11 (valun_counter_list: Wave 35; valun_counter_status: Wave 36; valun_verify_bundle: Wave 37)
     }
   }
 });
 
-test('valunTools() lists 27 tools in every mode; client-prompt alone marks what signs with requiresUserInteraction', () => {
+test('valunTools() lists 28 tools in every mode; client-prompt alone marks what signs with requiresUserInteraction', () => {
   for (const mode of [...MODES, 'no-hook']) {
     for (const compact of [false, true]) {
       const {agent} = world();
@@ -364,9 +364,10 @@ test('the reads never ask and run in every mode; nothing is posted', async () =>
     const asked = [];
     const tools = toolsIn(agent, mode, {asked});
     for (const name of READS) {
-      const r = await tools[name].execute(name === 'valun_bill_show' ? {bill_id: fake.bill.bill_id} : {});
+      const r = await tools[name].execute(name === 'valun_bill_show' ? {bill_id: fake.bill.bill_id}
+        : name === 'valun_verify_bundle' ? {bundle: '{"protocol": "x/1"}'} : {});
       assert.equal(r.error, undefined, `${mode} ${name}: ${JSON.stringify(r)}`);
-      assert.match(JSON.stringify(r), /verified_offline/);
+      assert.match(JSON.stringify(r), name === 'valun_verify_bundle' ? /unknown_bundle_protocol/ : /verified_offline/);
     }
     assert.equal((await tools.valun_counter_show.execute(JSON.stringify({who: ISS_HANDLE}))).verified_offline.ok, true, mode);
     assert.deepEqual(asked, [], `${mode}: never asked`);
