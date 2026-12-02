@@ -582,6 +582,69 @@ class Serve(Base):
         self.assertIn('0 open presentment(s)', out.getvalue())
 
 
+class DeliveryTitleHandle(Base):
+    """The live 0.8.22 canary: `valun join` saves no handle, so delivery titles named the participant id. Without a
+    saved handle the daemon titles with the handle the server shows beside the presentment (counter_snapshot's
+    issuer_handle, else the view's issuer_handle), only when it is a well-formed handle."""
+
+    def setUp(self):
+        super().setUp()
+        self.c.store.state.pop('handle')
+
+    def delivered_title(self):
+        return next(c for c in self.c.calls if c[0] == 'deliver')[3]
+
+    def harness_opts(self):
+        return dict(runner='sandbox-harness', harness_backend='isolated-subprocess', allow_local_sandbox=True,
+                    run_job=self.run_job)
+
+    def test_view_handle(self):
+        snap = {'counter_snapshot': {'issuer_handle': 'from-snap'}, 'issuer_handle': 'from-view'}
+        self.assertEqual(vcd.view_handle(snap), 'from-snap')
+        self.assertEqual(vcd.view_handle({'counter_snapshot': {}, 'issuer_handle': 'from-view'}), 'from-view')
+        self.assertEqual(vcd.view_handle({'counter_snapshot': {'issuer_handle': 'Bad Handle!'}, 'issuer_handle': 'ok-one'}),
+                         'ok-one')
+        for bad in ({}, {'issuer_handle': None}, {'issuer_handle': 'x' * 40}, {'issuer_handle': "a's\ncounter"}, None, []):
+            self.assertIsNone(vcd.view_handle(bad), bad)
+
+    def test_cycle_without_a_saved_handle_titles_with_the_snapshot_handle(self):
+        v = self.world.present()
+        v['counter_snapshot']['issuer_handle'] = 'issuer-a'
+        s = vcd.run_counter_cycle(self.c, state_path=self.path, now=NOW, **self.harness_opts())
+        self.assertEqual(len(s['fulfilled']), 1)
+        self.assertEqual(self.delivered_title(), "repro-check at issuer-a's counter (sandbox-harness)")
+
+    def test_cycle_falls_back_to_the_views_issuer_handle(self):
+        v = self.world.present()
+        v['issuer_handle'] = 'issuer-a'
+        vcd.run_counter_cycle(self.c, state_path=self.path, now=NOW, **self.harness_opts())
+        self.assertIn("issuer-a's counter", self.delivered_title())
+
+    def test_serve_without_a_saved_handle_titles_with_the_view_handle(self):
+        v = self.world.present()
+        v['issuer_handle'] = 'issuer-a'
+        rc = vcd.serve_counter(self.c, once=True, out=io.StringIO(), sleep=self.fail, state_path=self.path, now=NOW,
+                               **self.harness_opts())
+        self.assertEqual(rc, 0)
+        self.assertIn("issuer-a's counter", self.delivered_title())
+
+    def test_no_handle_anywhere_keeps_the_participant_id(self):
+        self.world.present()
+        vcd.run_counter_cycle(self.c, state_path=self.path, now=NOW, **self.harness_opts())
+        self.assertIn(f"{A_ID}'s counter", self.delivered_title())
+
+    def test_a_saved_handle_wins_over_the_view(self):
+        self.c.store.state['handle'] = 'saved-one'
+        v = self.world.present()
+        v['counter_snapshot']['issuer_handle'] = 'issuer-a'
+        vcd.serve_counter(self.c, once=True, out=io.StringIO(), sleep=self.fail, state_path=self.path, now=NOW,
+                          **self.harness_opts())
+        self.assertIn("saved-one's counter", self.delivered_title())
+
+    def fail(self, *_a):
+        raise AssertionError('slept')
+
+
 class Cli(Base):
     def _run(self, *argv):
         buf = io.StringIO()

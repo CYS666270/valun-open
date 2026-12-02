@@ -254,7 +254,7 @@ class BillBundleCliTest(unittest.TestCase):
         v = json.loads(out)
         self.assertEqual((rc, v['ok'], v['source'], v['issuer_key_registered']), (0, True, 'server', True))
         self.assertEqual(rc_show, 0, out_show)
-        self.assertIn('issuer signature verified here', out_show)
+        self.assertIn('Fetched from server; issuer signature verified locally.', out_show)
 
     def test_export_refuses_a_bad_id(self):
         rc, out, _ = self.run_cli(['bill', 'export', 'vb_nope'])

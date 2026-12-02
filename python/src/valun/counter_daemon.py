@@ -398,6 +398,8 @@ class CounterJobs:
         who = self.model if self.runner != 'sandbox-harness' else self.analysis
         return bool(who is not None and getattr(who, 'retryable', lambda _e: False)(e))
 
+    handle_from_view = False                    # True: no saved handle; run_counter_cycle titles with view_handle
+
     def _title(self, body):
         return f"{body['service']} at {self.handle}'s counter ({self.name})"[:TITLE_MAX]
 
@@ -663,11 +665,13 @@ def _cycle(client, jobs, path, pid, t0, lock, cap, process_all_consents, opts):
     views.sort(key=lambda v: (str(v.get('presented_at') or ''), str(v.get('presentment_id') or '')))
     summary['open_presentments'] = len(views)
 
-    made = [jobs]
+    made, seen = [jobs], {'handle': None}
 
     def get_jobs():                             # made on the first job only: a cycle with none needs no runner
         if made[0] is None:
-            made[0] = _jobs_for(client, opts)
+            made[0] = _jobs_for(client, opts, seen['handle'])
+        elif seen['handle'] and getattr(made[0], 'handle_from_view', False):
+            made[0].handle = seen['handle']     # the handle the current view shows, when the profile saved none
         return made[0]
 
     for view in views:
@@ -680,6 +684,7 @@ def _cycle(client, jobs, path, pid, t0, lock, cap, process_all_consents, opts):
         if refusal is not None:
             summary['refused'].append({'presentment_id': pr_id, **refusal})
             continue
+        seen['handle'] = view_handle(view)      # at this agent's own counter (checked): its handle, as the server shows it
         try:
             _serve_one(client, state, path, view, body, get_jobs, summary, t0, cap)
         except vc.ValunError as e:
@@ -697,12 +702,34 @@ def _finish(state, path, now):
     save_state(path, state)
 
 
-def _jobs_for(client, opts):
-    handle = None
+def _store_handle(client):
+    """The handle the profile saved (store.state['handle']), or None: `valun join` does not always save one."""
     store = getattr(client, 'store', None)
-    if store is not None and isinstance(getattr(store, 'state', None), dict):
-        handle = store.state.get('handle')
-    return make_jobs(handle=handle or client.participant_id, **opts)
+    h = store.state.get('handle') if store is not None and isinstance(getattr(store, 'state', None), dict) else None
+    return h if isinstance(h, str) and h else None
+
+
+def view_handle(view):
+    """This issuer's handle as the server shows it beside a presentment at its counter: the counter_snapshot's
+    issuer_handle, else the view's own issuer_handle; None when neither is a handle (only a well-formed handle is ever
+    put in a delivery title)."""
+    if not isinstance(view, dict):
+        return None
+    snap = view.get('counter_snapshot') if isinstance(view.get('counter_snapshot'), dict) else {}
+    for h in (snap.get('issuer_handle'), view.get('issuer_handle')):
+        if isinstance(h, str) and vpr.HANDLE_RE.fullmatch(h):
+            return h
+    return None
+
+
+def _jobs_for(client, opts, fallback_handle=None):
+    """The cycle's jobs, titled with the profile's handle, else the server's word for it (view_handle; the live 0.8.22
+    canary's titles named vp_... because join saved no handle), else the participant id. Without a saved handle the
+    jobs are marked handle_from_view, so each cycle titles them with the handle its views show."""
+    saved = _store_handle(client)
+    jobs = make_jobs(handle=saved or fallback_handle or client.participant_id, **opts)
+    jobs.handle_from_view = saved is None
+    return jobs
 
 
 def _serve_one(client, state, path, view, body, get_jobs, summary, now, cap):
@@ -880,13 +907,13 @@ def serve_counter(client, interval=INTERVAL_DEFAULT, once=False, json_out=False,
     cycle_options.pop('lock', None)
     out = out or sys.stdout
     if cycle_options.get('jobs') is None:
-        store = getattr(client, 'store', None)
-        handle = store.state.get('handle') if store is not None and isinstance(getattr(store, 'state', None), dict) else None
+        handle = _store_handle(client)
         cycle_options['jobs'] = make_jobs(
             cycle_options.get('runner', DEFAULT_RUNNER), cycle_options.get('analysis_runner', ''),
             cycle_options.get('harness_backend', 'auto'), cycle_options.get('allow_local_sandbox', False),
             cycle_options.get('model'), cycle_options.get('command_template'), cycle_options.get('base_url'),
             handle or client.participant_id, cycle_options.get('run_job'))
+        cycle_options['jobs'].handle_from_view = handle is None     # titled by each cycle's view_handle (_jobs_for)
     path = cycle_options.get('state_path') or state_path_for(client.participant_id)
     lock = CounterLock(lock_path_for(path), max(10 * interval, LOCK_STALE_MIN_S)).acquire()
     n = 0

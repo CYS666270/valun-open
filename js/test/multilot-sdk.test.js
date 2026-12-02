@@ -196,6 +196,20 @@ test('offer cases', async () => {
   }
 });
 
+test('requireTarget is a boolean: any other value is bad_arguments, never read by truthiness (fuzz W35 G1)', () => {
+  for (const bad of [{}, [], 0, 1, '', 'yes', null]) {
+    for (const [settlementMode, supersedesDealId] of [['bilateral_discharge', null], ['rollover', null], [null, null],
+      ['bilateral_discharge', 'vd_' + 'a'.repeat(16)]]) {
+      assert.throws(() => checkOfferSettlement({settlementMode, supersedesDealId, requireTarget: bad}),
+        e => e.code === 'bad_arguments', JSON.stringify([bad, settlementMode, supersedesDealId]));
+    }
+  }
+  assert.equal(checkOfferSettlement({settlementMode: 'bilateral_discharge', requireTarget: false}), undefined);
+  assert.throws(() => checkOfferSettlement({settlementMode: 'bilateral_discharge', requireTarget: true}),
+    e => e.code === 'bad_arguments');
+  assert.equal(checkOfferSettlement({settlementMode: 'bilateral_discharge', supersedesDealId: 'vd_' + 'a'.repeat(16)}), undefined);
+});
+
 test('bundle cases', async t => {
   for (const c of FX.bundle_cases) {
     await t.test(c.name, async () => {

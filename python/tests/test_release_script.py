@@ -86,6 +86,15 @@ class Release(unittest.TestCase):
         self.assertNotRegex((ROOT / '.claude-plugin/marketplace.json').read_text(encoding='utf-8'), r'\d+\.\d+\.\d+')
         self.assertIn(('plugins/valun/.claude-plugin/plugin.json', 'valun {v}', 1), release.SITES)
 
+    def test_the_gh_client_pin_is_a_site_and_its_vectors_follow_the_bump(self):
+        """`valun gh` comments print gh.CLIENT_PIN as the install line; 0.8.22 shipped it still naming 0.8.21 (fuzz W35
+        observation). Both clients' pins are sites, and fixtures() regenerates spec/vectors/gh-payout.json."""
+        self.assertIn(('python/src/valun/gh.py', "CLIENT_PIN = 'valun=={v}'", 1), release.SITES)
+        self.assertIn(('js/src/gh.js', "export const CLIENT_PIN = 'valun=={v}';", 1), release.SITES)
+        self.assertIn('gh_payout', release.VECTOR_WAVES)
+        v = release.current_version()
+        self.assertIn(f"CLIENT_PIN = 'valun=={v}'", (ROOT / 'python/src/valun/gh.py').read_text(encoding='utf-8'))
+
     def test_a_plugin_pin_moves_in_ci_and_the_release_workflow_together(self):
         tmp = copy_tree(['.github/workflows/ci.yml', '.github/workflows/release.yml'])
         try:

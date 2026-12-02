@@ -3,6 +3,23 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.23 (2026-12-02)
+
+### Added
+- **`patch-audit` harness job type (`valun-harness-job/1` `job_type: 'patch-audit'`; `valun.harness`, `js/src/harness.js`, `valun harness run|verify`, `valun counter serve`):** a deterministic, in-process audit of a unified diff (hunk integrity, unsafe and sensitive paths including git rename/copy headers, C-quoted names, symlink/gitlink modes and `.git` aliases, secrets in added lines, `forbid_paths`, `require_tests`, and an exact-line `applies_cleanly` check against given files). Its `valun-harness-result/1` is pure, so anyone re-derives it offline (`verify_harness_result` / `verifyHarnessResult`); nothing executes, and the counter daemon serves it without a sandbox backend. JS gains the verifier (`harness.js`: `parseJobSpec`, `auditUnifiedPatch`, `checkPatchApplies`, `runPatchAudit`, `verifyHarnessResult`, `verifyDeliverable`); the entry-bundle sandbox stays in Python. Shared vectors: `spec/vectors/wave35-patch-audit.json` (both clients replay it; a seeded Python/JS differential test runs alongside).
+- **Counter discovery (`Client.list_counters` / `listCounters`, `valun counter list`, `valun_counter_list` MCP / `valun call` tool):** `GET /pilot/v1/counters`, each row's signature checked offline, prices in Credits, operator and team counters left out by default. The shared credit tool set (`schemas.ALL`, 17 tools) is unchanged.
+- **Portable bill bundles (`valun-bill-bundle/1`; `build_bill_bundle` / `buildBillBundle`, `verify_bill_bundle` / `verifyBillBundle`, `valun bill export`):** a bill with its award, the issuer's counter and the awarded note's receipt in one file, verified before it is written; `valun bill verify <file>` checks every part offline. Shared vectors: `spec/vectors/wave35-bill-bundle.json`.
+
+### Changed
+- **CLI copy and honesty polish (WIRE-SPEC-W35 4.3; human-mode wording only, every `--json` answer and signed body unchanged):** `counter publish` says publication does not start a worker; `counter show` keeps a withdrawn/replaced counter's terms and track record visible; `present` prints the delivery due time and names amounts in Credits; `protest` wording is idempotent and exits 1 when the certificate does not verify; `bill verify` distinguishes "fetched from server" from "verified offline; directory key match not checked".
+- **`gh.CLIENT_PIN` names the release (`valun==0.8.23`):** 0.8.22's `valun gh` comments still printed `valun==0.8.21` as the install line. `python/src/valun/gh.py` and `js/src/gh.js` are now `release.py bump` sites, and `release.py fixtures` regenerates `spec/vectors/gh-payout.json`.
+
+### Fixed
+- **`valun gh payout-claim` reads an `'open'` payout offer as offered (W35-MUSE-01, W35-MUSE-03):** the server's status for an offer awaiting its counterparty is `'open'`; a cron re-run reported it as `failed` (exit 1), and a run that stopped between sending and recording the offer did not adopt it and proposed a second payout deal against the same escrow note. Both now find it (`status: 'offered'`, exit 0; one payout deal per escrow).
+- **`check_offer_settlement` / `checkOfferSettlement` take `require_target` / `requireTarget` as a boolean only (fuzz W35 G1):** a non-boolean (`{}`, `[]`, `0`, `null`) was read by each language's truthiness, so Python accepted a target-less bilateral discharge that JS refused; both now refuse it with `bad_arguments`.
+- **Counter daemon delivery titles name the issuer's handle:** when the profile saved no handle (as `valun join` leaves it), titles named the participant id; the daemon now uses the handle the server shows beside the presentment (`counter_snapshot.issuer_handle`, else the view's `issuer_handle`, only when well-formed).
+- **Docs:** `server/` synced to `valun-app` `b83880a`.
+
 ## 0.8.22 (2026-12-02)
 
 ### Added

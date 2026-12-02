@@ -383,6 +383,34 @@ class PayoutCommandTest(unittest.TestCase):
         self.assertEqual((rc, out['status'], out['deal_id']), (0, 'offered', 'vd_' + '7' * 16))
         self.assertEqual(self.valun.did('propose'), [])
 
+    def test_an_open_payout_offer_on_the_server_is_offered_not_failed(self):
+        """W35-MUSE-01: the server shows a payout offer waiting for the claimant as status 'open'; a cron re-run reads
+        it as offered (exit 0), proposes nothing more and records the deal status."""
+        rc, out = self.run_cli()
+        self.assertEqual((rc, out['status'], out['deal_id']), (0, 'offered', PAYOUT))
+        self.valun.deals_held[PAYOUT]['status'] = 'open'
+        rc, out = self.run_cli()
+        self.assertEqual((rc, out['status'], out['deal_status'], out['deal_id']), (0, 'offered', 'open', PAYOUT))
+        self.assertIsNone(out['reason'])
+        self.assertEqual(len(self.valun.did('propose')), 1)
+        entry = self.book()['payouts'][ESCROW]
+        self.assertEqual((entry['status'], entry['deal_status']), ('offered', 'open'))
+
+    def test_a_stopped_run_adopts_an_open_payout_offer(self):
+        """W35-MUSE-03: a run that stopped between sending the offer and recording it ('proposing') finds the live offer
+        in status 'open' and adopts it; no second payout deal is proposed against the same escrow note."""
+        path = os.path.join(self.tmp.name, cli.GH_PAYOUTS_FILE)
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump({'protocol': cli.GH_PAYOUTS_PROTOCOL, 'payouts': {ESCROW: {
+                'repo': REPO, 'issue': ISSUE, 'github_author': 'alice-dev', 'github_user_id': 51001,
+                'status': 'proposing'}}}, f)
+        self.valun.listed = [{'id': 'vd_' + '7' * 16, 'status': 'open',
+                              'title': f'Bounty payout: {REPO}#{ISSUE} ({ESCROW})', 'payee': {'id': ALICE}}]
+        rc, out = self.run_cli()
+        self.assertEqual((rc, out['status'], out['deal_id']), (0, 'offered', 'vd_' + '7' * 16))
+        self.assertEqual(self.valun.did('propose'), [])
+        self.assertEqual(self.book()['payouts'][ESCROW]['deal_id'], 'vd_' + '7' * 16)
+
     def test_a_stopped_run_never_adopts_another_escrows_deal_on_the_same_issue(self):
         other = 'vd_' + '3' * 16
         path = os.path.join(self.tmp.name, cli.GH_PAYOUTS_FILE)

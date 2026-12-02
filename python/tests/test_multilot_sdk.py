@@ -261,6 +261,27 @@ class SharedVectorsTest(unittest.TestCase):
                 self.assertTrue(chk['ok'], chk)
 
 
+class RequireTargetIsABooleanTest(unittest.TestCase):
+    """Fuzz W35 G1: require_target is True or False; any other value is bad_arguments, never read by truthiness (the
+    JS checkOfferSettlement refuses the same values, js/test/multilot-sdk.test.js)."""
+
+    def test_non_booleans_are_refused(self):
+        for bad in ({}, [], 0, 1, '', 'yes', None):
+            for mode, target in (('bilateral_discharge', None), ('rollover', None), (None, None),
+                                 ('bilateral_discharge', 'vd_' + 'a' * 16)):
+                with self.subTest(require_target=bad, mode=mode, target=target):
+                    with self.assertRaises(vc.ValunError) as e:
+                        vc.check_offer_settlement(mode, target, require_target=bad)
+                    self.assertEqual(e.exception.code, 'bad_arguments')
+
+    def test_booleans_keep_their_meaning(self):
+        self.assertIsNone(vc.check_offer_settlement('bilateral_discharge', None, require_target=False))
+        with self.assertRaises(vc.ValunError) as e:
+            vc.check_offer_settlement('bilateral_discharge', None, require_target=True)
+        self.assertEqual(e.exception.code, 'bad_arguments')
+        self.assertIsNone(vc.check_offer_settlement('bilateral_discharge', 'vd_' + 'a' * 16))
+
+
 class ClientMultiLotTest(unittest.TestCase):
     def _offer_from_holder(self):
         """A signed multi-lot offer from the holder (real clock: it must still be open), as the server shows it."""

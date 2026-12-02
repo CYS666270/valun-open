@@ -1595,10 +1595,12 @@ export function checkSettlementMode(settlementMode) {
  * (settlement_intent_conflict: neither names a payment issuer); a supersedesDealId that is not a deal id,
  * supersedesDealIds that are not 2..8 slices {origin_id, amount} led by supersedesDealId (dischargeSlicesProblem; their
  * sum is checked against the price in buildTerms) and, with requireTarget, a rollover or bilateral discharge without a
- * target (bad_arguments).
+ * target (bad_arguments). requireTarget is true or false (left out: true): any other value (null, 0, [], {}) is
+ * bad_arguments, so a flag is never read by truthiness (the Python check_offer_settlement agrees).
  */
 export function checkOfferSettlement({settlementMode = null, supersedesDealId = null, payWith = null, consideration = null,
   requireTarget = true, supersedesDealIds = null} = {}) {
+  if (typeof requireTarget !== 'boolean') throw new ValunError('bad_arguments', 'require_target is true or false; nothing was signed');
   checkSettlementMode(settlementMode);
   if (given(supersedesDealId) && !SUPERSEDING_MODES.includes(settlementMode)) {
     throw intentConflict("supersedes_deal_id says these terms replace or pay off an earlier deal: set settlement_mode "

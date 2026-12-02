@@ -6379,7 +6379,9 @@ _PAID_DEAL_STATES = ('note_issued', 'paid_by_transfer')
 _PAYING_DEAL_STATES = ('issuing_note', 'paying_by_transfer', 'completion_awaiting_owner')
 _DELIVERED_DEAL_STATES = ('delivered', 'payment_due', 'note_failed')
 _AGREED_DEAL_STATES = ('agreed', 'accepted_awaiting_owner')
-_OFFERED_DEAL_STATES = ('offered', 'proposed_awaiting_owner')
+# 'open' is the status the server gives an offer still waiting for its counterparty (W35-MUSE-01/03): a re-run finds it
+# offered (exit 0) and _payout_reconcile adopts it rather than proposing a second payout. 'offered' stays for older views.
+_OFFERED_DEAL_STATES = ('open', 'offered', 'proposed_awaiting_owner')
 _PAYOUT_COMMENTED = ('offered', 'paid', 'claim_changed', 'offer_ended')
 _PAYOUT_FAILS = ('failed', 'claim_changed', 'offer_ended')
 _PAYOUT_DELIVER_HOURS = 168

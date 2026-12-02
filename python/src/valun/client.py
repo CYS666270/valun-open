@@ -869,7 +869,10 @@ def check_offer_settlement(settlement_mode, supersedes_deal_id=None, pay_with=No
     consideration (settlement_intent_conflict: neither names a payment issuer); a supersedes_deal_id that is not a deal
     id, supersedes_deal_ids that are not 2..8 slices {origin_id, amount} led by supersedes_deal_id
     (discharge_slices_problem; their sum is checked against the price in build_terms) and, with require_target, a
-    rollover or bilateral discharge without a target (bad_arguments)."""
+    rollover or bilateral discharge without a target (bad_arguments). require_target is True or False: any other value
+    (None, 0, [], {}) is bad_arguments, so a flag is never read by truthiness (the JS checkOfferSettlement agrees)."""
+    if not isinstance(require_target, bool):
+        raise ValunError('bad_arguments', 'require_target is true or false; nothing was signed')
     check_settlement_mode(settlement_mode)
     if supersedes_deal_id is not None and settlement_mode not in _SUPERSEDING_MODES:
         raise _intent_conflict("supersedes_deal_id says these terms replace or pay off an earlier deal: set settlement_mode "

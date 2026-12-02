@@ -42,6 +42,9 @@ SITES = [
     ('docs/GETTING-STARTED.md', 'valun=={v}', None),
     ('docs/GETTING-STARTED.md', 'valun[ergo]=={v}', None),
     ('python/README.md', 'valun=={v}', None),        # the PyPI page: its commands pin the release they are published with
+    # The install line `valun gh` comments print ("Join in one command"): the release itself, not the one before it.
+    ('python/src/valun/gh.py', "CLIENT_PIN = 'valun=={v}'", 1),
+    ('js/src/gh.js', "export const CLIENT_PIN = 'valun=={v}';", 1),
 ]
 # The documents whose commands pin the client: every pin names the release (SITES bumps them; check() refuses a pin of
 # another version there, as it does in SKILL.md).
@@ -49,8 +52,9 @@ PINNED_DOCS = ('README.md', 'docs/GETTING-STARTED.md', 'python/README.md')
 PIN_RE = re.compile(r'valun(?:\[[a-z,]+\])?==(\d+\.\d+\.\d+)')
 VERSION_RE = re.compile(r'^\d+\.\d+\.\d+$')
 SHA_RE = re.compile(r'^[0-9a-f]{40}$')
-# The waves whose shared vectors fixtures() regenerates (spec/vectors/generate_<wave>.py), in this order.
-VECTOR_WAVES = ('wave32', 'wave33')
+# The shared vectors fixtures() regenerates (spec/vectors/generate_<name>.py), in this order.
+# gh_payout pins gh.CLIENT_PIN in its markdown, so it follows every bump.
+VECTOR_WAVES = ('wave32', 'wave33', 'gh_payout')
 # What spec/vectors/check_parity.py prints last when the two clients agree on every case.
 PARITY_RE = re.compile(r'^\d+ cases, 0 disagreements$')
 
