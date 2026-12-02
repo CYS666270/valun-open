@@ -9,6 +9,8 @@ export {
   COUNTER_OFFER_HOURS, checkOfferHours, OWNER_HELD_KINDS, HELD_MATCH_MS, holdEnded, isoToMs,
   // settlement modes of a deal's terms (fix inbox #265; QUEUE 350)
   SETTLEMENT_MODES, settlementOf, isRollover, isBilateralDischarge,
+  // Wave 34 (WIRE-SPEC-W34 §2.1): bilateral discharge of several FIFO origin lots (supersedes_deal_ids)
+  MIN_DISCHARGE_SLICES, MAX_DISCHARGE_SLICES, dischargeSlicesProblem, dischargeSlicesOf,
   // valun-guarantee/3 (fix inbox #92, #105): the backing levels, the signed fee and what is wrong with /3 fields
   GUARANTEE_PROTOCOL_V3, GUARANTEE_BACKING_LEVELS, suretyFields, suretyFeeAmount, suretyProblems,
   // fix inbox #131: an enrollment whose answer is lost keeps its key (Client.enroll)

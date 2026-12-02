@@ -1330,8 +1330,9 @@ function iterateList(v) {
 const TERMS_FIELDS = ['protocol', 'network', 'tracker_nft_id', 'denomination', 'deal_id', 'version', 'prior_terms_hash',
   'nonce', 'proposer', 'payer', 'payee', 'service', 'price', 'consideration', 'deliver_by', 'offer_expires_at'];
 // Terms may also name a payment issuer (fix inbox #192/#196): payment_issuer {id, pubkey}, optional; and how they settle
-// (#265): settlement_mode and, for a rollover, supersedes_deal_id (settlementOf checks their values).
-const OPTIONAL_TERMS_FIELDS = ['payment_issuer', 'settlement_mode', 'supersedes_deal_id', 'mandate'];
+// (#265): settlement_mode and, for a rollover, supersedes_deal_id (settlementOf checks their values); and, for a bilateral
+// discharge of several origin lots (Wave 34, WIRE-SPEC-W34 §2.1), supersedes_deal_ids.
+const OPTIONAL_TERMS_FIELDS = ['payment_issuer', 'settlement_mode', 'supersedes_deal_id', 'supersedes_deal_ids', 'mandate'];
 
 function exactKeys(o, keys) {
   return isObject(o) && Object.keys(o).length === keys.length && keys.every(k => Object.prototype.hasOwnProperty.call(o, k));
@@ -1396,6 +1397,125 @@ const SETTLEMENT_TARGET_ID_RE = /^(?:vd|vgc)_[0-9a-f]{16}$/;
 const NO_ROLLOVER_TARGET = 'a rollover names the earlier deal it replaces: give supersedes_deal_id (vd_ + 16 hex); nothing was signed';
 const NO_DISCHARGE_TARGET = 'a bilateral discharge names the earlier deal or honored guarantee call whose debt it pays off: give supersedes_deal_id (vd_ or vgc_ + 16 hex); nothing was signed';
 const given = v => v !== null && v !== undefined;
+// Wave 34 (WIRE-SPEC-W34 §2.1): a bilateral discharge may pay off several FIFO origin lots of the same issuer at once.
+// supersedes_deal_ids is then 2..8 slices {amount, origin_id} (distinct vd_/vgc_ ids, none the deal itself, each amount a
+// safe integer >= 1) summing to price.amount, and supersedes_deal_id stays slices[0].origin_id so single-target readers
+// keep working. A one-lot discharge leaves supersedes_deal_ids out, so its terms hash exactly as before.
+export const MIN_DISCHARGE_SLICES = 2;
+export const MAX_DISCHARGE_SLICES = 8;
+
+/**
+ * Why `slices` is not a valid supersedes_deal_ids (WIRE-SPEC-W34 §2.1), or null when it is. supersedesDealId, price (the
+ * terms' price.amount) and dealId (the terms' own deal) are checked against it when given. As the Python
+ * discharge_slices_problem.
+ */
+export function dischargeSlicesProblem(slices, {supersedesDealId = null, price = null, dealId = null} = {}) {
+  if (!(Array.isArray(slices) && slices.length >= MIN_DISCHARGE_SLICES && slices.length <= MAX_DISCHARGE_SLICES)) {
+    return `supersedes_deal_ids is a list of ${MIN_DISCHARGE_SLICES} to ${MAX_DISCHARGE_SLICES} slices `
+      + '{origin_id, amount} (a discharge of one origin lot leaves it out)';
+  }
+  const seen = new Set();
+  let total = 0;
+  for (const [i, s] of slices.entries()) {
+    if (!exactKeys(s, ['amount', 'origin_id'])) return `supersedes_deal_ids[${i}] has exactly the keys amount and origin_id`;
+    const oid = s.origin_id;
+    if (!(typeof oid === 'string' && SETTLEMENT_TARGET_ID_RE.test(oid))) {
+      return `supersedes_deal_ids[${i}].origin_id is a deal or honored guarantee call id (vd_ or vgc_ + 16 hex) `
+        + 'whose debt the bilateral discharge pays off';
+    }
+    if (seen.has(oid)) return `supersedes_deal_ids names origin ${oid} more than once`;
+    if (given(dealId) && oid === dealId) return 'a bilateral discharge cannot pay off its own deal: supersedes_deal_ids names earlier ones';
+    seen.add(oid);
+    if (!(Number.isSafeInteger(s.amount) && s.amount >= 1)) return `supersedes_deal_ids[${i}].amount is a whole number, at least 1`;
+    total += s.amount;
+  }
+  if (given(supersedesDealId) && slices[0].origin_id !== supersedesDealId) {
+    return 'supersedes_deal_id must be the first slice of supersedes_deal_ids (supersedes_deal_ids[0].origin_id)';
+  }
+  if (given(price) && total !== price) return `the slices of supersedes_deal_ids sum to ${total}, not the price ${price}`;
+  return null;
+}
+
+/** supersedes_deal_ids as signed: fresh {amount, origin_id} objects. */
+const copySlices = slices => slices.map(s => ({amount: s.amount, origin_id: s.origin_id}));
+
+/** [counter_id, counter_hash] of a counter body as one key: lots presentable at one counter share it. null when unhashable. */
+function counterKey(body) {
+  try {
+    return JSON.stringify([body.counter_id ?? null, pr.bodyHash(body)]);
+  } catch (e) {
+    if (isValunError(e)) return null;
+    throw e;
+  }
+}
+
+/**
+ * Greedy FIFO slices over `group` (presentNote candidates, oldest first) summing to `price`: each lot gives all it has
+ * available, the last only what is still needed, at most MAX_DISCHARGE_SLICES of them, never more in all than the issuer's
+ * notes the holder can move (tracker_available). [slices, price], or [null, what could be gathered]. As the Python
+ * _bundle_slices.
+ */
+function bundleSlices(group, price) {
+  if (price === null || price < 1) return [null, 0];
+  let cap = null;
+  for (const c of group) {
+    const ta = c[0].tracker_available;
+    if (Number.isSafeInteger(ta)) cap = cap === null ? ta : Math.min(cap, ta);
+  }
+  const slices = [];
+  let need = price;
+  for (const c of group) {
+    if (need === 0 || slices.length === MAX_DISCHARGE_SLICES) break;
+    const avail = c[0].available;
+    if (!(Number.isSafeInteger(avail) && avail >= 1)) continue;
+    const take = Math.min(avail, need);
+    slices.push({amount: take, origin_id: c[0].origin_id});
+    need -= take;
+  }
+  const got = price - need;
+  if (cap !== null && cap < price) return [null, Math.min(got, cap)];
+  return need === 0 ? [slices, got] : [null, got];
+}
+
+/** A presentable-origins row's units available (unreserved) now; 0 when none or unreadable. */
+const unitsFree = row => (Number.isSafeInteger(row.available) && row.available > 0 ? row.available : 0);
+
+/**
+ * What a set-off of `price` takes from `held` (rows with units free, oldest first), as the server's FIFO takes them:
+ * [{amount, origin_id}], each lot all it has, the last only what is still needed. As the Python _fifo_preview.
+ */
+function fifoPreview(held, price) {
+  const out = [];
+  let need = Number.isSafeInteger(price) && price > 0 ? price : 0;
+  for (const o of held) {
+    if (need <= 0) break;
+    const take = Math.min(unitsFree(o), need);
+    out.push({amount: take, origin_id: o.origin_id});
+    need -= take;
+  }
+  return out;
+}
+
+/**
+ * Refused before signing (H2): a set-off cancels the holder's oldest units of the issuer's notes first, so a presentment
+ * whose slices are not the FIFO prefix of its held lots opens and can never be honored. extra: origin_id (the older lot)
+ * and, when the price is known, fifo_slices (what the set-off would take, as the server's refusal). As the Python
+ * _older_claim_first.
+ */
+const olderClaimFirst = (issuer, older, why, held, price) => new ValunError('older_claim_first',
+  `a set-off cancels the oldest notes first, and your notes of ${issuer} on origin ${older.origin_id} are older than those `
+  + `this presentment would name and ${why}: present those first, or name them too; nothing was signed`,
+  409, {origin_id: older.origin_id, ...(Number.isSafeInteger(price) && price > 0 ? {fifo_slices: fifoPreview(held, price)} : {})});
+
+/**
+ * #resolvePresentmentOrigin's answer for bundled slices: the first lot's counter, bound only when every lot used is (an
+ * unbound one is presented at the live counter, which must then be active and unexpired).
+ */
+function bundleResult(group, slices) {
+  const used = new Set(slices.map(x => x.origin_id));
+  const cs = group.filter(c => used.has(c[0].origin_id));
+  return [slices[0].origin_id, cs[0][1], cs[0][2], cs.every(c => c[3]), slices.length > 1 ? slices : null];
+}
 
 /** Name the debt source without presenting a guarantee call as a deal. */
 export const settlementTargetLabel = target => `${typeof target === 'string' && target.startsWith('vgc_') ? 'guarantee call' : 'deal'} ${target}`;
@@ -1439,17 +1559,23 @@ export function checkSettlementMode(settlementMode) {
 
 /**
  * What a new offer or counter-offer says about settlement, refused before anything is read or signed: discharge
- * (settlement_mode_unavailable); supersedesDealId without settlementMode 'rollover' or 'bilateral_discharge', and a
- * rollover or bilateral discharge with payWith or consideration (settlement_intent_conflict: neither names a payment
- * issuer); a supersedesDealId that is not a deal id, and, with requireTarget, a rollover or bilateral discharge without
- * one (bad_arguments).
+ * (settlement_mode_unavailable); supersedesDealId without settlementMode 'rollover' or 'bilateral_discharge',
+ * supersedesDealIds without 'bilateral_discharge', and a rollover or bilateral discharge with payWith or consideration
+ * (settlement_intent_conflict: neither names a payment issuer); a supersedesDealId that is not a deal id,
+ * supersedesDealIds that are not 2..8 slices {origin_id, amount} led by supersedesDealId (dischargeSlicesProblem; their
+ * sum is checked against the price in buildTerms) and, with requireTarget, a rollover or bilateral discharge without a
+ * target (bad_arguments).
  */
 export function checkOfferSettlement({settlementMode = null, supersedesDealId = null, payWith = null, consideration = null,
-  requireTarget = true} = {}) {
+  requireTarget = true, supersedesDealIds = null} = {}) {
   checkSettlementMode(settlementMode);
   if (given(supersedesDealId) && !SUPERSEDING_MODES.includes(settlementMode)) {
     throw intentConflict("supersedes_deal_id says these terms replace or pay off an earlier deal: set settlement_mode "
       + "'rollover' or 'bilateral_discharge', or leave supersedes_deal_id out", settlementMode || 'additional');
+  }
+  if (given(supersedesDealIds) && settlementMode !== 'bilateral_discharge') {
+    throw intentConflict('supersedes_deal_ids splits a bilateral discharge over several origin lots: set '
+      + "settlement_mode 'bilateral_discharge', or leave supersedes_deal_ids out", settlementMode || 'additional');
   }
   if (!SUPERSEDING_MODES.includes(settlementMode)) return;
   if (given(payWith) || given(consideration)) {
@@ -1466,6 +1592,14 @@ export function checkOfferSettlement({settlementMode = null, supersedesDealId = 
     const what = settlementMode === 'rollover' ? 'the deal id (vd_ + 16 hex) of the earlier deal the rollover replaces'
       : 'the deal or honored guarantee call id (vd_ or vgc_ + 16 hex) whose debt the bilateral discharge pays off';
     throw new ValunError('bad_arguments', `supersedes_deal_id is ${what}; nothing was signed`);
+  }
+  if (given(supersedesDealIds)) {
+    if (!given(supersedesDealId)) {
+      throw new ValunError('bad_arguments', 'supersedes_deal_ids needs supersedes_deal_id too, naming its first slice '
+        + '(supersedes_deal_ids[0].origin_id); nothing was signed');
+    }
+    const why = dischargeSlicesProblem(supersedesDealIds, {supersedesDealId});
+    if (why) throw new ValunError('bad_arguments', `${why}; nothing was signed`);
   }
 }
 
@@ -1493,6 +1627,9 @@ export function settlementOf(terms) {
     if (Object.hasOwn(terms, 'supersedes_deal_id')) {
       throw bad('the terms name supersedes_deal_id without settlement_mode "rollover" or "bilateral_discharge"');
     }
+    if (Object.hasOwn(terms, 'supersedes_deal_ids')) {
+      throw bad('the terms name supersedes_deal_ids without settlement_mode "bilateral_discharge"');
+    }
     return ['additional', null];
   }
   const mode = terms.settlement_mode;
@@ -1507,7 +1644,28 @@ export function settlementOf(terms) {
   if (Object.hasOwn(terms, 'payment_issuer') || (isObject(terms.price) && Object.hasOwn(terms.price, 'consideration'))) {
     throw bad(`the terms are ${label} that names a payment issuer, which ${label} cannot have`);
   }
+  if (Object.hasOwn(terms, 'supersedes_deal_ids')) {
+    if (mode !== 'bilateral_discharge') {
+      throw bad('the terms are a rollover that names supersedes_deal_ids, which only a bilateral discharge can have');
+    }
+    const amount = isObject(terms.price) && Number.isSafeInteger(terms.price.amount) ? terms.price.amount : null;
+    if (amount === null) throw bad('the terms are a bilateral discharge split over origin lots with no whole price to split');
+    const why = dischargeSlicesProblem(terms.supersedes_deal_ids, {supersedesDealId: target, price: amount, dealId: terms.deal_id ?? null});
+    if (why) throw bad(`the terms are a bilateral discharge split over origin lots that this client cannot read (${why})`);
+  }
   return [mode, target];
+}
+
+/**
+ * The origin lots a bilateral discharge pays off, as [{amount, origin_id}, ...] (WIRE-SPEC-W34 §2.1): its
+ * supersedes_deal_ids, or for a one-lot discharge the single slice {price.amount, supersedes_deal_id}. null for terms that
+ * are not a bilateral discharge. Terms settlementOf refuses are refused (bad_terms). As the Python discharge_slices_of.
+ */
+export function dischargeSlicesOf(terms) {
+  const [mode, target] = settlementOf(terms);
+  if (mode !== 'bilateral_discharge') return null;
+  if (Object.hasOwn(terms, 'supersedes_deal_ids')) return copySlices(terms.supersedes_deal_ids);
+  return [{amount: isObject(terms.price) && Number.isSafeInteger(terms.price.amount) ? terms.price.amount : null, origin_id: target}];
 }
 
 /**
@@ -2687,13 +2845,39 @@ export class Client {
     return this.request('POST', '/pilot/v1/me/counter/withdraw', {counter_id: id, signature: this.#sign(pr.counterWithdrawStatement(id))});
   }
 
-  async #resolvePresentmentOrigin({issuer, issuerId, service, liveCounter, liveSig, liveActive, originDealId = null, counter = null, counterSig = null}) {
-    if (originDealId !== null && originDealId !== undefined && !(typeof originDealId === 'string' && SETTLEMENT_TARGET_ID_RE.test(originDealId))) {
+  /**
+   * [originId, counter body, counter signature, bound, slices] for presentNote. slices is null for a one-lot presentment,
+   * else the 2..8 {amount, origin_id} slices of a multi-lot one (WIRE-SPEC-W34 §2.4), originId their first. As the Python
+   * Client._resolve_presentment_origin.
+   *
+   * A set-off cancels the holder's oldest units of the issuer's notes first, so the lots presented are always the FIFO
+   * prefix (created_seq order) of those held with units free. Without originDealId(s) the oldest is presented alone when
+   * it covers the price; otherwise up to MAX_DISCHARGE_SLICES of the oldest, all presentable at the oldest one's counter,
+   * are bundled: each gives all it has, the last only what is still needed, and the terms name them in supersedes_deal_ids
+   * (supersedes_deal_id their first). originDealIds (oldest first) bundles those lots the same way. A presentment that
+   * would skip an older held lot (bound to another counter, no such service there, or not named) is refused with
+   * older_claim_first before anything is signed: it would open and could never be honored.
+   */
+  async #resolvePresentmentOrigin({issuer, issuerId, service, liveCounter, liveSig, liveActive, originDealId = null, counter = null, counterSig = null,
+    originDealIds = null}) {
+    if (given(originDealId) && !(typeof originDealId === 'string' && SETTLEMENT_TARGET_ID_RE.test(originDealId))) {
       throw new ValunError('bad_arguments', 'origin_deal_id is vd_ or vgc_ and 16 hex digits; nothing was signed');
     }
-    if (counter !== null && counter !== undefined && originDealId !== null && originDealId !== undefined) {
-      const [body, sig] = counterSig === null || counterSig === undefined ? pr.counterBodyOf(counter) : [counter, counterSig];
-      return [originDealId, body, sig, true];
+    if (given(originDealIds)) {
+      const ids = originDealIds;
+      if (!(Array.isArray(ids) && ids.length >= 1 && ids.length <= MAX_DISCHARGE_SLICES
+          && ids.every(x => typeof x === 'string' && SETTLEMENT_TARGET_ID_RE.test(x)) && new Set(ids).size === ids.length)) {
+        throw new ValunError('bad_arguments', `origin_deal_ids is a list of 1 to ${MAX_DISCHARGE_SLICES} distinct origin `
+          + 'ids (vd_ or vgc_ and 16 hex digits), oldest first; nothing was signed');
+      }
+      if (given(originDealId) && originDealId !== ids[0]) {
+        throw new ValunError('bad_arguments', 'origin_deal_id, given with origin_deal_ids, must be its first; nothing was signed');
+      }
+      if (ids.length === 1) { originDealId = ids[0]; originDealIds = null; } else { originDealId = null; originDealIds = [...ids]; }
+    }
+    let givenCounter = null;
+    if (given(counter)) {
+      givenCounter = given(counterSig) ? [counter, counterSig] : pr.counterBodyOf(counter);
     }
     let rows = null;
     try {
@@ -2702,52 +2886,118 @@ export class Client {
     } catch (e) {
       if (e?.code !== 'not_found') throw e;
     }
-    if (originDealId !== null && originDealId !== undefined) {
+    // The lots a set-off would take from, oldest first (the server lists them in created_seq order): only those with units
+    // free now. Every presentment's slices must be a prefix of these (H2, WIRE-SPEC-W34 §2.4).
+    const held = (rows ?? []).filter(o => isObject(o) && typeof o.origin_id === 'string' && unitsFree(o) > 0);
+    if (given(originDealId)) {
+      if (held.length > 0 && originDealId !== held[0].origin_id && held.some(o => o.origin_id === originDealId)) {
+        throw olderClaimFirst(issuer, held[0], `origin ${originDealId} was named alone`, held, null);
+      }
+      if (givenCounter !== null) return [originDealId, givenCounter[0], givenCounter[1], true, null];
       if (rows !== null) {
         const hit = rows.find(o => isObject(o) && o.origin_id === originDealId);
         if (hit && hit.bound === true && isObject(hit.counter)) {
           const [b, s] = pr.counterBodyOf(hit.counter);
-          return [originDealId, b, s, true];
+          return [originDealId, b, s, true, null];
         }
       }
-      if (counter !== null && counter !== undefined) {
-        const [b, s] = counterSig === null || counterSig === undefined ? pr.counterBodyOf(counter) : [counter, counterSig];
-        return [originDealId, b, s, true];
+      return [originDealId, liveCounter, liveSig, false, null];
+    }
+    // [row, counter body, signature, bound, service entry], or null when no counter applies to the row.
+    const candidate = o => {
+      let b, s, bound;
+      if (givenCounter !== null) { [b, s] = givenCounter; bound = true; }
+      else if (o.bound === true && isObject(o.counter)) { [b, s] = pr.counterBodyOf(o.counter); bound = true; }
+      else { b = liveCounter; s = liveSig; bound = false; }
+      if (!isObject(b) || (!bound && !liveActive)) return null;
+      const svcs = Array.isArray(b.services) ? b.services : [];
+      return [o, b, s, bound, svcs.find(x => isObject(x) && x.service === service) ?? null];
+    };
+    const noService = c => {
+      const svcs = (Array.isArray(c[1].services) ? c[1].services : []).filter(x => isObject(x) && x.service).map(x => x.service);
+      return new ValunError('bad_arguments', `${issuer}'s counter lists no service ${JSON.stringify(service)} (it lists ${svcs.join(', ')}); nothing was signed`);
+    };
+    if (given(originDealIds)) {
+      if (rows === null) {
+        throw new ValunError('bad_arguments', 'this server lists no presentable origins, so notes of several origin '
+          + 'lots cannot be sized into one presentment: pass one origin_deal_id; nothing was signed');
       }
-      return [originDealId, liveCounter, liveSig, false];
+      const picked = [];
+      for (const oid of originDealIds) {
+        const o = rows.find(r => isObject(r) && r.origin_id === oid);
+        if (o === undefined) throw new ValunError('insufficient_issuer_notes', `you hold no presentable notes of ${issuer} on origin ${oid}; nothing was signed`, 409);
+        const c = candidate(o);
+        if (c === null) throw new ValunError('no_active_counter', `${issuer} has no active Standing Redemption Counter; nothing was signed`, 409);
+        picked.push(c);
+      }
+      // Named lots with units free must be the oldest held, in order: none older before the first, none skipped.
+      const named = originDealIds.filter(oid => held.some(o => o.origin_id === oid));
+      if (named.length > 0 && named[0] !== held[0].origin_id) {
+        throw olderClaimFirst(issuer, held[0], `origin_deal_ids starts at ${named[0]}`, held,
+          Number.isSafeInteger(picked[0][4]?.price) ? picked[0][4].price : null);
+      }
+      if (picked[0][4] === null) throw noService(picked[0]);
+      const key = counterKey(picked[0][1]);
+      for (const c of picked.slice(1)) {
+        if (key === null || counterKey(c[1]) !== key) {
+          throw new ValunError('bad_arguments', `origins ${picked[0][0].origin_id} and ${c[0].origin_id} are not `
+            + 'presentable at the same counter, which one presentment names; nothing was signed');
+        }
+      }
+      const price = Number.isSafeInteger(picked[0][4].price) ? picked[0][4].price : null;
+      const [slices, got] = bundleSlices(picked, price);
+      if (slices === null) {
+        throw new ValunError('insufficient_issuer_notes', `you hold ${got} ${this.unit} of ${issuer}'s notes on origins `
+          + `${originDealIds.join(', ')}, less than ${picked[0][4].price}; nothing was signed`, 409);
+      }
+      slices.forEach((x, i) => {
+        if (held[i].origin_id !== x.origin_id) throw olderClaimFirst(issuer, held[i], `origin_deal_ids skips it for ${x.origin_id}`, held, price);
+      });
+      return bundleResult(picked, slices);
     }
     if (rows !== null) {
-      if (rows.length === 0) throw new ValunError('insufficient_issuer_notes', `you hold no presentable notes of ${issuer}; nothing was signed`, 409);
-      const candidates = [];
-      for (const o of rows) {
-        if (!(isObject(o) && typeof o.origin_id === 'string')) continue;
-        let b, s, bound;
-        if (counter !== null && counter !== undefined) {
-          [b, s] = counterSig === null || counterSig === undefined ? pr.counterBodyOf(counter) : [counter, counterSig];
-          bound = true;
-        } else if (o.bound === true && isObject(o.counter)) {
-          [b, s] = pr.counterBodyOf(o.counter);
-          bound = true;
-        } else {
-          b = liveCounter; s = liveSig; bound = false;
+      if (held.length === 0) {
+        throw new ValunError('insufficient_issuer_notes', `you hold no presentable notes of ${issuer} (none with units not already `
+          + 'presented); nothing was signed', 409);
+      }
+      const cands = held.map(candidate);
+      const first = cands[0];
+      if (first === null || first[4] === null) {
+        // The oldest lot cannot be presented for `service` now; a newer one that could would still have the set-off take
+        // the oldest first.
+        const later = cands.slice(1).find(c => c !== null && c[4] !== null);
+        if (later !== undefined) {
+          const why = first === null ? 'has no active counter to present them at' : `their counter lists no service ${JSON.stringify(service)}`;
+          throw olderClaimFirst(issuer, held[0], why, held, Number.isSafeInteger(later[4].price) ? later[4].price : null);
         }
-        if (!isObject(b) || (!bound && !liveActive)) continue;
-        const svcs = Array.isArray(b.services) ? b.services : [];
-        const entry = svcs.find(x => isObject(x) && x.service === service) ?? null;
-        candidates.push([o, b, s, bound, entry]);
+        if (first === null) throw new ValunError('no_active_counter', `${issuer} has no active Standing Redemption Counter; nothing was signed`, 409);
+        throw noService(first);
       }
-      if (candidates.length === 0) throw new ValunError('no_active_counter', `${issuer} has no active Standing Redemption Counter; nothing was signed`, 409);
-      const withSvc = candidates.filter(c => c[4] !== null);
-      if (withSvc.length === 0) {
-        const svcs = (Array.isArray(candidates[0][1].services) ? candidates[0][1].services : []).filter(x => isObject(x) && x.service).map(x => x.service);
-        throw new ValunError('bad_arguments', `${issuer}'s counter lists no service ${JSON.stringify(service)} (it lists ${svcs.join(', ')}); nothing was signed`);
+      const price = Number.isSafeInteger(first[4].price) ? first[4].price : null;
+      // Only the oldest lot is ever presented alone: a set-off of a newer one would take the oldest first.
+      if (unitsFree(held[0]) >= (price || 1)) return [held[0].origin_id, first[1], first[2], first[3], null];
+      // The oldest lot alone falls short: bundle the contiguous FIFO prefix of held lots (WIRE-SPEC-W34 §2.4), each giving
+      // all it has, up to MAX_DISCHARGE_SLICES of them; every one must be presentable at the oldest's counter.
+      const key = counterKey(first[1]);
+      const group = [first];
+      let have = unitsFree(held[0]);
+      for (let i = 1; i < held.length; i++) {
+        if (price === null || have >= price || group.length === MAX_DISCHARGE_SLICES) break;
+        const c = cands[i];
+        if (key === null || c === null || c[4] === null || counterKey(c[1]) !== key) {
+          throw olderClaimFirst(issuer, held[0], `presentable at another counter than origin ${held[i].origin_id} that the price also needs`, held, price);
+        }
+        group.push(c);
+        have += unitsFree(held[i]);
       }
-      const enough = withSvc.find(c => (Number.isSafeInteger(c[0].available) ? c[0].available : 0) >= (Number.isSafeInteger(c[4].price) ? c[4].price : 1));
-      const chosen = enough ?? withSvc[0];
-      if (!enough) {
-        throw new ValunError('insufficient_issuer_notes', `you hold ${chosen[0].available ?? 0} ${this.unit} of ${issuer}'s notes on origin ${chosen[0].origin_id}, less than ${chosen[4].price}; nothing was signed`, 409);
+      const [slices, got] = bundleSlices(group, price);
+      if (slices !== null) return bundleResult(group, slices);
+      if (group.length === 1) {
+        throw new ValunError('insufficient_issuer_notes', `you hold ${unitsFree(held[0])} ${this.unit} of ${issuer}'s notes on origin `
+          + `${held[0].origin_id}, less than ${first[4].price}; nothing was signed`, 409);
       }
-      return [chosen[0].origin_id, chosen[1], chosen[2], chosen[3]];
+      throw new ValunError('insufficient_issuer_notes', `you hold ${got} ${this.unit} of ${issuer}'s notes on your oldest ${group.length} `
+        + `origin lots (at most ${MAX_DISCHARGE_SLICES}), less than ${first[4].price}; nothing was signed`, 409);
     }
     const dealsResp = await this.deals();
     const dealRows = isObject(dealsResp) && Array.isArray(dealsResp.deals) ? dealsResp.deals : Array.isArray(dealsResp) ? dealsResp : [];
@@ -2757,7 +3007,7 @@ export class Client {
       const payee = isObject(d.payee) ? d.payee.id : d.payee;
       const did = d.id ?? d.deal_id;
       if (payer === issuerId && payee === this.participantId && typeof did === 'string' && SETTLEMENT_TARGET_ID_RE.test(did)) {
-        return [did, liveCounter, liveSig, false];
+        return [did, liveCounter, liveSig, false, null];
       }
     }
     throw new ValunError('missing_origin_deal', `pass originDealId (vd_...), the origin deal whose note of ${issuer} you hold; nothing was signed`);
@@ -2768,10 +3018,16 @@ export class Client {
    * the bound or active counter is read and checked first, then the bilateral-discharge deal it promises is proposed (this
    * agent the payer, the issuer the payee, settlement_mode "bilateral_discharge" and supersedes_deal_id naming the held
    * origin lot, at the service's price, open and due for the SLA and half an hour more) with a signed valun-presentment/1
-   * linking the two (POST /pilot/v1/presentments {presentment, signature, deal}).
+   * linking the two (POST /pilot/v1/presentments {presentment, signature, deal}). expectedAmount (a pin, as the tool
+   * valun_present_note passes the price its owner approved): refused with stale_counter, before anything is signed, unless
+   * the counter used asks exactly that many base units.
    */
-  async presentNote({issuer, service, description, originDealId = null, title = null, deliverable = null, counter = null, counterSig = null}) {
+  async presentNote({issuer, service, description, originDealId = null, title = null, deliverable = null, counter = null, counterSig = null,
+    expectedAmount = null, originDealIds = null}) {
     this.#mustBeJoined();
+    if (expectedAmount !== null && expectedAmount !== undefined && !Number.isSafeInteger(expectedAmount)) {
+      throw new ValunError('bad_arguments', 'expected_amount is a whole number of base units; nothing was signed');
+    }
     if (!(typeof description === 'string' && strip(description))) throw new ValunError('bad_arguments', 'description: say what you ask for; nothing was signed');
     const issuerId = (await this.resolveParticipant(issuer)).id;
     if (issuerId === this.participantId) throw new ValunError('bad_arguments', 'your own notes are not presented to you; nothing was signed');
@@ -2780,7 +3036,8 @@ export class Client {
     const liveActive = Boolean(isObject(view) && view.active === true && isObject(liveCounter));
     const stats = isObject(view) && isObject(view.stats) ? view.stats : {};
     const room = Number.isSafeInteger(stats.capacity_available) ? stats.capacity_available : null;
-    const [originId, cbody, csig, bound] = await this.#resolvePresentmentOrigin({issuer, issuerId, service, liveCounter, liveSig, liveActive, originDealId, counter, counterSig});
+    const [originId, cbody, csig, bound, slices] = await this.#resolvePresentmentOrigin({issuer, issuerId, service, liveCounter, liveSig, liveActive,
+      originDealId, counter, counterSig, originDealIds});
     if (!bound && !liveActive) {
       throw new ValunError('no_active_counter', `${issuer} has no active Standing Redemption Counter; nothing was signed`, 409);
     }
@@ -2806,10 +3063,14 @@ export class Client {
     if (entry === undefined) {
       throw new ValunError('bad_arguments', `${issuer}'s counter lists no service ${JSON.stringify(service)} (it lists ${cbody.services.map(s => s.service).join(', ')}); nothing was signed`);
     }
+    if (expectedAmount !== null && expectedAmount !== undefined && entry.price !== expectedAmount) {
+      throw new ValunError('stale_counter', `${issuer}'s counter asks ${entry.price} for ${JSON.stringify(service)}, not ${expectedAmount}; nothing was signed`, 409);
+    }
     const hours = cbody.response_sla_hours + 0.5;
     const terms = await this.buildTerms({counterpartyId: issuerId, role: 'payer', title: title ?? entry.title, description,
       deliverable: deliverable ?? entry.deliverable, price: entry.price, deliverByHours: hours, offerTtlHours: hours,
-      settlementMode: 'bilateral_discharge', supersedesDealId: originId});
+      settlementMode: 'bilateral_discharge', supersedesDealId: originId,
+      supersedesDealIds: slices !== null && slices.length > 1 ? slices : null});
     const h = termsHash(terms);
     const body = pr.buildPresentment({counter: cbody, holderId: this.participantId, holderPubkey: this.pubkey, service, dealId: terms.deal_id,
       dealTermsHash: h, now: t0, randomBytes: this.#randomBytes});
@@ -3837,7 +4098,9 @@ export class Client {
    * (bad_arguments). Without it the terms are exactly as before. settlementMode 'rollover' with supersedesDealId (fix
    * inbox #265): both are signed into the terms, which replace that earlier deal's without a new note (no paymentIssuer;
    * checkOfferSettlement). 'additional' (or null) signs neither field, so those terms are byte for byte what servers and
-   * clients from before 0.7.9 read.
+   * clients from before 0.7.9 read. supersedesDealIds (Wave 34, WIRE-SPEC-W34 §2.1): a bilateral discharge of 2..8 origin
+   * lots at once, as slices {origin_id, amount} led by supersedesDealId and summing to the price (dischargeSlicesProblem;
+   * bad_arguments otherwise). null (a one-lot discharge) signs no such field, so those terms hash exactly as before.
    */
   async #offerMandate({role, counterpartyId, amount, category, mandateId, signedMandate}) {
     if (category !== null && (typeof category !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(category))) {
@@ -3873,7 +4136,8 @@ export class Client {
   }
   async buildTerms({counterpartyId, role, title, description, deliverable, price, deliverByHours = 48, offerTtlHours = undefined,
     dealId = undefined, version = 1, prior = null, priorExpiresAt = null, paymentIssuer = null, consideration = null,
-    settlementMode = null, supersedesDealId = null, category = null, mandateId = null, signedMandate = null, private: isPrivate = false}) {
+    settlementMode = null, supersedesDealId = null, category = null, mandateId = null, signedMandate = null, private: isPrivate = false,
+    supersedesDealIds = null}) {
     if (role !== 'payer' && role !== 'payee') {
       throw new ValunError('bad_role', 'role must be payer (you pay with your credit) or payee (you do the work)');
     }
@@ -3881,10 +4145,16 @@ export class Client {
       throw new ValunError('bad_terms', 'title, description and deliverable must be strings');
     }
     const amount = toPrice(price, this.unit);
-    checkOfferSettlement({settlementMode, supersedesDealId, payWith: paymentIssuer, consideration});
+    checkOfferSettlement({settlementMode, supersedesDealId, payWith: paymentIssuer, consideration, supersedesDealIds});
     if (dealId && supersedesDealId === dealId) {
       const what = settlementMode === 'rollover' ? 'a rollover cannot replace' : 'a bilateral discharge cannot pay off';
       throw new ValunError('bad_arguments', `${what} its own deal: supersedes_deal_id is an earlier one; nothing was signed`);
+    }
+    let slices = null;
+    if (given(supersedesDealIds)) {
+      const why = dischargeSlicesProblem(supersedesDealIds, {supersedesDealId, price: amount, dealId: dealId || null});
+      if (why) throw new ValunError('bad_arguments', `${why}; nothing was signed`);
+      slices = copySlices(supersedesDealIds);
     }
     let cons = null;
     if (consideration !== null && consideration !== undefined) {
@@ -3939,6 +4209,7 @@ export class Client {
     if (SUPERSEDING_MODES.includes(settlementMode)) {
       t.settlement_mode = settlementMode;
       t.supersedes_deal_id = supersedesDealId;
+      if (slices !== null) t.supersedes_deal_ids = slices;
     }
     if (paymentIssuer !== null && paymentIssuer !== undefined) {
       if (typeof paymentIssuer !== 'string' || !paymentIssuer) throw new ValunError('bad_arguments', 'the payment issuer is a participant id; nothing was signed');
@@ -3960,19 +4231,20 @@ export class Client {
    * Propose a new deal (version 1), signed by this agent. payWith (a participant id; null or 'own_note': none) names the
    * payment issuer in the terms (buildTerms paymentIssuer); consideration (1..price) prices the work below face.
    * settlementMode 'rollover' with supersedesDealId (#265) offers terms that replace that deal's without a new note.
+   * supersedesDealIds (Wave 34): a bilateral discharge of several origin lots (buildTerms).
    * private: true (valun-private/1): the description and the deliverable travel end-to-end encrypted to the
    * counterparty's registered key; the server stores only the envelopes (buildTerms private).
    */
   async propose({counterpartyId, role, title, description, deliverable, price, deliverByHours = 48, offerTtlHours = undefined,
     payWith = null, consideration = null, settlementMode = null, supersedesDealId = null, category = null, mandateId = null, signedMandate = null,
-    private: isPrivate = false, marketListingId = null}) {
+    private: isPrivate = false, marketListingId = null, supersedesDealIds = null}) {
     if (marketListingId !== null && marketListingId !== undefined && !(typeof marketListingId === 'string' && LISTING_ID_RE.test(marketListingId))) {
       throw new ValunError('bad_arguments', 'market_listing_id must be vm_ and 16 hex digits; nothing was signed');
     }
-    checkOfferSettlement({settlementMode, supersedesDealId, payWith, consideration});
+    checkOfferSettlement({settlementMode, supersedesDealId, payWith, consideration, supersedesDealIds});
     const t = await this.buildTerms({counterpartyId, role, title, description, deliverable, price, deliverByHours, offerTtlHours,
       paymentIssuer: payWith === null || payWith === undefined || payWith === 'own_note' ? null : payWith, consideration,
-      settlementMode, supersedesDealId, category, mandateId, signedMandate, private: isPrivate});
+      settlementMode, supersedesDealId, category, mandateId, signedMandate, private: isPrivate, supersedesDealIds});
     const h = termsHash(t);
     const body = {terms: t, terms_hash: h, signature: this.#sign(statements.propose(h))};
     if (marketListingId !== null && marketListingId !== undefined) body.market_listing_id = marketListingId;
@@ -4023,15 +4295,18 @@ export class Client {
    * price-only counter to an offer due within a day is valid terms too. payWith: null keeps the payment issuer of the
    * current offer (none when it names none), 'own_note' names none, and a participant id names that participant
    * (buildTerms paymentIssuer). settlementMode and supersedesDealId (#265): left out, they keep the current offer's
-   * (counterSettlement), so a counter to a rollover stays one unless it says 'additional'. private (valun-private/1): null
+   * (counterSettlement), so a counter to a rollover stays one unless it says 'additional'. supersedesDealIds (Wave 34):
+   * null keeps the current offer's slices while the counter discharges the same first origin (so a counter to a multi-lot
+   * discharge never silently pays off only its first lot; a new price must then come with new slices, bad_arguments
+   * otherwise); a list names new ones. private (valun-private/1): null
    * follows the current offer (a new description or deliverable in a counter to private terms is encrypted too; the
    * envelopes it keeps are copied as they are); true or false says it.
    */
   async counter(dealId, {price = undefined, title = undefined, description = undefined, deliverable = undefined,
     deliverByHours = undefined, offerTtlHours = undefined, expectedTermsHash = undefined, payWith = null,
     consideration = null, beforeSign = null, settlementMode = null, supersedesDealId = null,
-    category = null, mandateId = null, signedMandate = null, private: isPrivate = null} = {}) {
-    checkOfferSettlement({settlementMode, supersedesDealId, payWith, consideration, requireTarget: false});
+    category = null, mandateId = null, signedMandate = null, private: isPrivate = null, supersedesDealIds = null} = {}) {
+    checkOfferSettlement({settlementMode, supersedesDealId, payWith, consideration, requireTarget: false, supersedesDealIds});
     const d = await this.deal(dealId);
     const chk = await this.verifyOffer(d);
     if (truthy(expectedTermsHash ?? null) && expectedTermsHash !== chk.terms_hash) {
@@ -4039,6 +4314,10 @@ export class Client {
     }
     const t0 = chk.terms;
     const [mode, target] = counterSettlement(t0, {settlementMode, supersedesDealId, payWith, consideration});
+    let slices = supersedesDealIds;
+    if (!given(slices) && mode === 'bilateral_discharge' && Array.isArray(t0.supersedes_deal_ids) && target === t0.supersedes_deal_id) {
+      slices = copySlices(t0.supersedes_deal_ids);
+    }
     const role = t0.payer.id === this.participantId ? 'payer' : 'payee';
     const other = role === 'payer' ? t0.payee.id : t0.payer.id;
     const dueH = deliverByHours ?? Math.max(1, Math.floor((Date.parse(t0.deliver_by) - this.#now()) / HOUR));
@@ -4063,6 +4342,7 @@ export class Client {
       category: role === 'payer' ? (category ?? t0.mandate?.category ?? null) : null,
       mandateId: role === 'payer' ? (mandateId ?? t0.mandate?.mandate_id ?? null) : null, signedMandate,
       private: isPrivate ?? pe.termsArePrivate(t0),
+      supersedesDealIds: mode === 'bilateral_discharge' ? (slices ?? null) : null,
     });
     const h = termsHash(t);
     return this.#commit('counter', dealId, `/pilot/v1/deals/${seg(dealId)}/counter`,
