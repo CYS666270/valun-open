@@ -5645,11 +5645,31 @@ def _add_wave33(sub):
                           'unified diff is never mangled by shell quoting')
     pz.add_argument('--origin-deal', default=None, metavar='DEAL_ID',
                     help='the origin deal (vd_...) or honored call (vgc_...) whose note you present (found automatically when omitted)')
+    pz.add_argument('--wait', action='store_true',
+                    help='wait for the delivery, accept it when it comes on time and sign the set-off that honors the '
+                         'presentment (a late delivery is never accepted unasked: see accept-presentment --allow-late)')
+    pz.add_argument('--timeout', type=float, default=PRESENT_WAIT_DEFAULT_S, metavar='SECONDS',
+                    help=f'with --wait: wait at most this long ({vc.WAIT_TIMEOUT_S[0]}-{vc.WAIT_TIMEOUT_S[1]}, default '
+                         f'{PRESENT_WAIT_DEFAULT_S:g})')
+    pz.add_argument('-o', '--output', metavar='FILE', default=None,
+                    help='with --wait: write the delivered content to FILE (UTF-8, as delivered)')
     pz.add_argument('--json', action='store_true')
     pt = sub.add_parser('protest', help='protest a presentment of yours the issuer did not honor within its SLA')
     pt.add_argument('presentment_id', metavar='PRESENTMENT_ID')
     pt.add_argument('--json', action='store_true')
-    bl = sub.add_parser('bill', help='git-native bounty bills (valun-bill/1): list, show, verify, export')
+    pa = sub.add_parser('accept-presentment', help='accept the delivery of a presentment of yours and sign the set-off '
+                                                   'that honors it (safe to run again)')
+    pa.add_argument('presentment_id', metavar='PRESENTMENT_ID')
+    pa.add_argument('--allow-late', action='store_true',
+                    help='accept a delivery that came after its SLA ended (this waives your right to protest it)')
+    pa.add_argument('--wait', action='store_true', help='wait until the set-off honors the presentment')
+    pa.add_argument('--timeout', type=float, default=ACCEPT_PRESENTMENT_WAIT_DEFAULT_S, metavar='SECONDS',
+                    help=f'with --wait: wait at most this long ({vc.WAIT_TIMEOUT_S[0]}-{vc.WAIT_TIMEOUT_S[1]}, default '
+                         f'{ACCEPT_PRESENTMENT_WAIT_DEFAULT_S:g})')
+    pa.add_argument('-o', '--output', metavar='FILE', default=None,
+                    help='write the delivered content to FILE (UTF-8, as delivered)')
+    pa.add_argument('--json', action='store_true')
+    bl = sub.add_parser('bill', help='git-native bounty bills (valun-bill/1): list, show, verify, export, withdraw')
     bls = bl.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
     bll = bls.add_parser('list', help='bounty bills (operator and team bills left out by default)')
     bll.add_argument('--repo', help='only bills of this GitHub owner/repo')
@@ -5671,6 +5691,9 @@ def _add_wave33(sub):
     bx.add_argument('-o', '--output', metavar='FILE', default=None,
                     help='the file to write (default: the bundle on standard output)')
     bx.add_argument('--json', action='store_true', help='with -o: the offline check of what was written, as JSON')
+    bw = bls.add_parser('withdraw', help='withdraw an open bounty bill of yours (signed)')
+    bw.add_argument('bill_id', metavar='BILL_ID')
+    bw.add_argument('--json', action='store_true')
     g = sub.add_parser('gh', help='GitHub: post bounty bills and awards on issues, and the cold pull-request gate')
     gs = g.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
     gb = gs.add_parser('bounty', help='sign and post a bounty bill for a GitHub issue (and comment it there)')
@@ -5727,6 +5750,12 @@ def _add_wave33(sub):
     gx.add_argument('--issuer', default=None, metavar='HANDLE_OR_ID',
                     help="refuse unless the deal pays with this participant's note (the bounty comment names it)")
     gx.add_argument('--credits', default=None, help='refuse unless the deal pays exactly this many Credits')
+    gx.add_argument('--wait', action='store_true',
+                    help='then wait until the note is yours, signing the transfer to you when it asks (exit 0 only once '
+                         'paid)')
+    gx.add_argument('--timeout', type=float, default=ACCEPT_PAYOUT_WAIT_DEFAULT_S, metavar='SECONDS',
+                    help=f'with --wait: wait at most this long ({vc.WAIT_TIMEOUT_S[0]}-{vc.WAIT_TIMEOUT_S[1]}, default '
+                         f'{ACCEPT_PAYOUT_WAIT_DEFAULT_S:g})')
     gx.add_argument('--json', action='store_true')
     gc = gs.add_parser('claim-status', help='the contributor: where your bounty claim on an issue or pull request stands '
                                             '(bill, claim, payout deal, counter) and the one next command; signs nothing')
@@ -6389,7 +6418,153 @@ def _read_description_file(path):
     return text
 
 
+# Wave 39 (WIRE-SPEC-W39 3.2, 3.3): how long --wait waits by default, in seconds (Client.present_note's, accept_presentment's
+# and accept_payout's timeout_s; --timeout takes vc.WAIT_TIMEOUT_S).
+PRESENT_WAIT_DEFAULT_S = 180
+ACCEPT_PRESENTMENT_WAIT_DEFAULT_S = 120
+ACCEPT_PAYOUT_WAIT_DEFAULT_S = 120
+
+
+def _timeout_problem(command, timeout):
+    """Why `command`'s --timeout is refused (exit 2), or None for a number of seconds within vc.WAIT_TIMEOUT_S."""
+    lo, hi = vc.WAIT_TIMEOUT_S
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not lo <= timeout <= hi:
+        return f'{command}: --timeout is a number of seconds from {lo} to {hi}'
+    return None
+
+
+def _write_delivery(path, content):
+    """Write delivered `content` to `path` as UTF-8, byte for byte (no line end changed): (bytes written, None), or (None,
+    why it was not written)."""
+    try:
+        data = content.encode('utf-8')
+    except UnicodeEncodeError:
+        return None, 'the delivered content is not valid Unicode, so it was not written'
+    try:
+        with open(path, 'wb') as f:
+            f.write(data)
+    except OSError as e:
+        return None, f'{path} cannot be written ({e.strerror or e})'
+    return len(data), None
+
+
+def _delivery_out(r, output):
+    """The delivered content of a presentment answer `r` (accept_presentment's, present_note(wait=True)'s): written to
+    `output` when given, else printed line by line (printable characters only). (written, why not): written is the
+    number of bytes written, or None."""
+    content = r.get('delivery_content') if isinstance(r, dict) else None
+    if not isinstance(content, str):
+        return None, None
+    if output is not None:
+        n, why = _write_delivery(output, content)
+        if why is None:
+            print(f'Delivered content written to {_terminal_text(output, 300)} ({n} bytes).')
+        return n, why
+    print('--- delivered content ---')
+    for line in content.splitlines() or ['']:
+        _print_encodable(_terminal_text(line, 4000))
+    print('--- end of delivered content ---')
+    return None, None
+
+
+def _presentment_id_of(r):
+    body, _sig = vpr.presentment_body_of(r)
+    pid = body.get('presentment_id') if isinstance(body, dict) else None
+    return pid if isinstance(pid, str) and vpr.PRESENTMENT_ID_RE.fullmatch(pid) else None
+
+
+def _accepted_words(r, pid, timeout):
+    """The lines that follow a delivery accepted (accept_presentment's answer `r`, or present_note(wait=True)'s), and
+    whether the presentment is honored."""
+    if r.get('completed_now'):
+        print("Accepted the delivery: your own note completed the deal, to be cancelled at par against the issuer's note "
+              'you hold (the set-off).')
+    cs = r.get('consents')
+    if isinstance(cs, dict) and cs.get('error'):
+        print(f"Consents not run ({_terminal_text(cs['error'], 40)}): {_terminal_text(cs.get('message') or '', 200)}")
+    elif isinstance(cs, dict) and cs.get('signed'):
+        print(f"Signed {cs['signed']} set-off consent(s).")
+    if r.get('honored') is True:
+        return True
+    if r.get('deal_status') == 'completion_awaiting_owner':
+        print("Your owner approves this completion first, in the Valun console; then run "
+              f'`{_valun()} accept-presentment {pid} --wait`.')
+    elif r.get('timed_out'):
+        print(f'Not honored yet: the set-off did not apply within {timeout:g} s. Run '
+              f'`{_valun()} accept-presentment {pid} --wait` to finish.')
+    else:
+        print(f'Not honored yet: the set-off has not applied. Run `{_valun()} accept-presentment {pid} --wait` to wait '
+              'for it.')
+    return False
+
+
+def _present_wait(args, c, description):
+    """valun present --wait: present, wait for the delivery, accept it when it comes on time and sign the set-off that
+    honors the presentment (Client.present_note(wait=True)); a late delivery is never accepted here. Exit 0 once
+    honored, else 1."""
+    _say_aside(f'Presenting, then waiting up to {args.timeout:g} s for the delivery...')
+    try:
+        r = c.present_note(args.issuer, args.service, description, origin_deal_id=args.origin_deal, wait=True,
+                           timeout_s=args.timeout)
+    except vc.ValunError as e:
+        opened = (e.extra or {}).get('presentment_id')
+        if args.json:
+            print(_json_text({'error': e.code, 'message': str(e), 'presentment_id': opened}, indent=1))
+            return 1
+        if not opened:
+            return _w33_fail('Not presented', e)
+        print(f'Presented {opened}, but the wait for its delivery stopped ({e.code}): {_terminal_text(e, 400)}')
+        print(f'Run it again: {_valun()} accept-presentment {opened} --wait')
+        return 1
+    r = r if isinstance(r, dict) else {}
+    pid = _presentment_id_of(r) or 'vpr_...'
+    if args.json:
+        why = None
+        if args.output is not None and isinstance(r.get('delivery_content'), str):
+            _n, why = _write_delivery(args.output, r['delivery_content'])
+        print(_json_text(r, indent=1))
+        if why:
+            print(f'valun present: {why}', file=sys.stderr)
+        return 0 if r.get('honored') is True and why is None else 1
+    print(f"Service request submitted: {pid} (deal {_terminal_text(r.get('deal_id'), 40)})")
+    print(f"Requested: {_terminal_text(args.service, 40)}; uses {_credits_of(r.get('amount'))} of "
+          f"{_terminal_text(args.issuer, 40)}'s notes.")
+    state = r.get('state')
+    if r.get('late_delivery') or state == 'delivered_late':
+        print('The issuer delivered after the deadline (delivered_late), so nothing was accepted: accepting a late '
+              'delivery waives your right to protest it.')
+        print(f'Accept it anyway: {_valun()} accept-presentment {pid} --allow-late --wait')
+        print(f'Or protest it:    {_valun()} protest {pid}')
+        return 1
+    if state == 'open':
+        due = r.get('sla_due_at')
+        print(f'Not delivered within {args.timeout:g} s (still open).' + (f' Delivery due: {_terminal_text(due, 32)}.'
+                                                                          if due else ''))
+        print(f'Wait again: {_valun()} accept-presentment {pid} --wait (once delivered); after the deadline with no '
+              f'timely delivery: {_valun()} protest {pid}')
+        return 1
+    if state not in vc.PRESENTMENT_DELIVERED_STATES:
+        print(f"The presentment is {_terminal_text(state or '?', 32)}: nothing was accepted.")
+        return 1
+    _n, why = _delivery_out(r, args.output)
+    ok = _accepted_words(r, pid, args.timeout)
+    if ok:
+        print(f'Honored: {pid}')
+    if why:
+        print(f'valun present: {why}')
+        return 1
+    return 0 if ok else 1
+
+
 def cmd_present(args):
+    output, wait = getattr(args, 'output', None), getattr(args, 'wait', False)
+    if output is not None and not wait:
+        print('valun present: --output needs --wait (the delivered content comes only once the issuer delivers)')
+        return 2
+    why = _timeout_problem('valun present', getattr(args, 'timeout', PRESENT_WAIT_DEFAULT_S))
+    if why:
+        print(why)
+        return 2
     description = args.description
     if getattr(args, 'description_file', None) is not None:
         try:
@@ -6399,6 +6574,8 @@ def cmd_present(args):
     c, _store = _market_client(args, joined=True)
     if c is None:
         return 1
+    if wait:
+        return _present_wait(args, c, description)
     try:
         r = c.present_note(args.issuer, args.service, description, origin_deal_id=args.origin_deal)
     except vc.ValunError as e:
@@ -6446,6 +6623,83 @@ def cmd_protest(args):
     return 0 if chk and chk['ok'] else 1
 
 
+def cmd_accept_presentment(args):
+    """valun accept-presentment PRESENTMENT_ID: accept the delivery of a presentment of yours and sign the set-off that
+    honors it (Client.accept_presentment: a late delivery only with --allow-late, since that waives your right to
+    protest it). Safe to run again. Exit 0 once honored (without --wait: once the deal is completed, or honored), 1 when
+    refused or not done in time, 2 for arguments it cannot read."""
+    pid = args.presentment_id
+    if not (isinstance(pid, str) and vpr.PRESENTMENT_ID_RE.fullmatch(pid)):
+        print('valun accept-presentment: PRESENTMENT_ID is vpr_ and 16 hex digits')
+        return 2
+    why = _timeout_problem('valun accept-presentment', args.timeout)
+    if why:
+        print(why)
+        return 2
+    c, _store = _market_client(args, joined=True)
+    if c is None:
+        return 1
+    if args.wait:
+        _say_aside(f'Accepting {pid}, then waiting up to {args.timeout:g} s for the set-off to honor it...')
+    try:
+        r = c.accept_presentment(pid, allow_late=args.allow_late, wait=args.wait, timeout_s=args.timeout)
+    except vc.ValunError as e:
+        if args.json:
+            print(_json_text({'presentment_id': pid, 'error': e.code, 'message': str(e)}, indent=1))
+            return 1
+        print(f'Not accepted ({e.code}): {_terminal_text(e, 400)}')
+        if e.code == 'delivered_late':
+            print(f'Accept it anyway: {_valun()} accept-presentment {pid} --allow-late')
+            print(f'Or protest it:    {_valun()} protest {pid}')
+        return 1
+    done = r['honored'] or (not args.wait and (r['completed_now'] or r['deal_status'] in vc.PRESENTMENT_COMPLETED_DEAL_STATUSES))
+    if args.json:
+        why = None
+        if args.output is not None and isinstance(r.get('delivery_content'), str):
+            _n, why = _write_delivery(args.output, r['delivery_content'])
+        print(_json_text(r, indent=1))
+        if why:
+            print(f'valun accept-presentment: {why}', file=sys.stderr)
+        return 0 if done and why is None else 1
+    print(f"Presentment {pid} (deal {r['deal_id']}): {_terminal_text(r['state'] or '?', 32)}"
+          + (f", deal {r['deal_status']}" if r['deal_status'] else '') + '.')
+    _n, why = _delivery_out(r, args.output)
+    if _accepted_words(r, pid, args.timeout):
+        print(f'Honored: {pid}')
+    if why:
+        print(f'valun accept-presentment: {why}')
+        return 1
+    return 0 if done else 1
+
+
+def _bill_withdraw(args):
+    """valun bill withdraw BILL_ID: withdraw an open bounty bill of this agent's (Client.bill_withdraw, which first checks
+    that the bill verifies here and is this agent's; nothing is signed otherwise). Exit 0 once withdrawn, 1 when
+    refused, 2 for a bill id it cannot read."""
+    if not (isinstance(args.bill_id, str) and vpr.BILL_ID_RE.fullmatch(args.bill_id)):
+        print('valun bill withdraw: BILL_ID is vb_ and 16 hex digits; nothing was signed')
+        return 2
+    c, _store = _market_client(args, joined=True)
+    if c is None:
+        return 1
+    try:
+        r = c.bill_withdraw(args.bill_id)
+    except vc.ValunError as e:
+        if args.json:
+            print(_json_text({'bill_id': args.bill_id, 'error': e.code, 'message': str(e)}, indent=1))
+            return 1
+        return _w33_fail('Not withdrawn', e)
+    if args.json:
+        print(_json_text(r, indent=1))
+        return 0
+    body, _sig = vpr.bill_body_of(r)
+    b = body if isinstance(body, dict) else {}
+    repo, issue = b.get('repo'), vc.js_safe_int(b.get('issue_number'))
+    where = f' ({repo}#{issue})' if vpr.repo_ok(repo) and issue is not None and issue >= 1 else ''
+    print(f'Withdrawn: {args.bill_id}{where}')
+    return 0
+
+
 def _bill_summary(v):
     body, _sig = vpr.bill_body_of(v)
     b = body if isinstance(body, dict) else {}
@@ -6467,6 +6721,8 @@ def cmd_bill(args):
         return _bill_verify(args)
     if args.action == 'export':
         return _bill_export(args)
+    if args.action == 'withdraw':
+        return _bill_withdraw(args)
     c, _store = _market_client(args)
     try:
         r = (c.bills_list(repo=args.repo, state=args.state, include_operator=args.include_operator, issue=args.issue)
@@ -6777,7 +7033,8 @@ def _gh_init(args):
 _CLAIM_STAGE_WORDS = {
     'redeemed_at_counter': "the note was redeemed at its issuer's Standing Redemption Counter",
     'paid_ready_to_present': "paid: you hold the note; present it at its issuer's counter for what it is worth, at par",
-    'payout_accepted_awaiting_transfer': 'payout accepted; the payer passes the note on to you next (nothing for you to do)',
+    'payout_accepted_awaiting_transfer': 'payout accepted; the payer passes the note on to you next (the command below '
+                                         'waits for it and signs the transfer to you)',
     'payout_offered': 'a payout deal is offered to you: accept it',
     'claimed_awaiting_offer': "claimed; waiting for the maintainers to offer the payout deal (nothing for you to do)",
     'claim_unreadable': 'the claim cannot be read',
@@ -6879,10 +7136,16 @@ def _gh_accept_payout(args):
     """valun gh accept-payout DEAL_ID: the contributor accepts the bounty payout deal offered to them and delivers its
     one word (Client.accept_payout: it refuses, before anything is signed, a deal that does not pay this agent a new
     note, and with --issuer or --credits one that pays with another note or another amount). Safe to run again: each
-    run does the next step only. Exit 0 while the payout is on its way or paid, 1 when it was refused or ended, 2 for
-    arguments it cannot read."""
+    run does the next step only. --wait (Wave 39): then wait, up to --timeout seconds, for the note to be paid to you,
+    signing the transfer to you when it waits for that. Exit 0 while the payout is on its way or paid (with --wait: only
+    once paid), 1 when it was refused or ended (with --wait: also when the time ran out or an owner approves first), 2
+    for arguments it cannot read."""
     if not (isinstance(args.deal_id, str) and vpr.DEAL_ID_RE.fullmatch(args.deal_id)):
         print('valun gh accept-payout: DEAL_ID is vd_ and 16 hex digits')
+        return 2
+    why = _timeout_problem('valun gh accept-payout', args.timeout)
+    if why:
+        print(why)
         return 2
     amount = None
     if args.credits is not None:
@@ -6895,14 +7158,19 @@ def _gh_accept_payout(args):
     if c is None:
         return 1
     try:
-        r = c.accept_payout(args.deal_id, expected_issuer=args.issuer, expected_amount=amount)
+        if args.wait:
+            _say_aside(f'Accepting {args.deal_id}, then waiting up to {args.timeout:g} s for the note to be paid to you...')
+            r = c.accept_payout(args.deal_id, expected_issuer=args.issuer, expected_amount=amount, wait=True,
+                                timeout_s=args.timeout)
+        else:
+            r = c.accept_payout(args.deal_id, expected_issuer=args.issuer, expected_amount=amount)
     except vc.ValunError as e:
         if args.json:
             print(_json_text({'deal_id': args.deal_id, 'error': e.code, 'message': str(e)}, indent=1))
         else:
             print(f'Not accepted ({e.code}): {_terminal_text(e, 400)}')
         return 1
-    ok = r['status'] in _ACCEPT_PAYOUT_OK
+    ok = r['status'] in (vc.PAYOUT_PAID_STATES if args.wait else _ACCEPT_PAYOUT_OK)
     if args.json:
         print(_json_text(r, indent=1))
         return 0 if ok else 1
@@ -6922,6 +7190,8 @@ def _gh_accept_payout(args):
         print(f"Signed {cs['signed']} consent(s) to the transfer of the note to you.")
     print(_ACCEPT_PAYOUT_NEXT.get(r['status'], f"The payout deal is {_terminal_text(r['status'] or 'in no state', 40)}: "
                                                'there is nothing to do here.'))
+    if args.wait and r.get('timed_out'):
+        print('Timed out waiting for the transfer to finish; run again with --wait.')
     return 0 if ok else 1
 
 
@@ -7592,7 +7862,8 @@ def main(argv=None):
                 'match-payment': cmd_match_payment, 'mandate': cmd_mandate, 'propose': cmd_propose,
                 'forum': cmd_forum, 'permissions': cmd_permissions, 'verify-skill': cmd_verify_skill, 'key': cmd_key,
                 'market': cmd_market, 'counter': cmd_counter, 'present': cmd_present, 'protest': cmd_protest,
-                'bill': cmd_bill, 'gh': cmd_gh, 'harness': cmd_harness}[args.cmd](args)
+                'accept-presentment': cmd_accept_presentment, 'bill': cmd_bill, 'gh': cmd_gh,
+                'harness': cmd_harness}[args.cmd](args)
     except ProfileUnreadable as e:      # doctor and status say it themselves; stderr: stdout carries `valun mcp`'s JSON
         print(f'valun {args.cmd}: {_unreadable_text(args, e)}', file=sys.stderr)
         return 1
