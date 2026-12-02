@@ -165,7 +165,9 @@ def verify_card_packet(card, expected_r5_or_digest=None, expected_tracker_nft=No
     it, anchor_proof.card_state_hash must be its state_hash (the state the proofs were served with), and a
     card_state_hash without a commitment is refused too (card_state_hash_mismatch). An empty edges list establishes no
     facts about the tree; no supplied list establishes coverage. Hashes are over canonical_strict (client.py): the one
-    value domain the Python and JavaScript clients read identically from the same JSON text.
+    value domain the Python and JavaScript clients read identically from the same JSON text. card_hash covers the
+    issuer's dishonor record (dishonored_own_note) when its count is positive, as the server's does (Wave 36); a record
+    not of its form (dishonor_record_of) is invalid_card.
 
     A signed_mandate is verified against the pinned mandate_record_pubkey with its dates judged at `now`
     (records.verify_mandate_offline: None is this computer's clock). mandate_verified is its authenticity;
@@ -183,6 +185,52 @@ def verify_card_packet(card, expected_r5_or_digest=None, expected_tracker_nft=No
         return _failure('invalid_card', 'the card packet is malformed')
 
 
+_PROTEST_ID = re.compile(r'vpst_[0-9a-f]{16}')
+_PRESENTMENT_ID = re.compile(r'vpr_[0-9a-f]{16}')
+
+
+def dishonor_record_of(card):
+    """A card's dishonored_own_note ({count, protests}: the issuer's valun-protest/1 certificates, WIRE-SPEC-W33 2.3) as
+    the server's cardHashOf (public/verify.js) reads it: None when the card has none, the record when it is of its form,
+    or False when it is there and not: not an object, a count that is not a whole number of at least 0 or not the number
+    of its certificates, a certificate that is not a valun-protest/1 of this card's network and agent with a protest and
+    presentment id, or two certificates of one presentment. Ids are read as text only (the server's regex test would
+    read an array as its text). The certificates' signatures are not checked here (presentment.verify_protest is)."""
+    if not isinstance(card, dict) or 'dishonored_own_note' not in card:
+        return None
+    d = card['dishonored_own_note']
+    if type(d) is not dict:
+        return False
+    count, protests = js_safe_int(d.get('count')), d.get('protests')
+    if count is None or count < 0 or type(protests) is not list or count != len(protests):
+        return False
+    agent = card.get('agent') if type(card.get('agent')) is dict else {}
+    seen = set()
+    for p in protests:
+        if not (type(p) is dict and p.get('protocol') == 'valun-protest/1' and p.get('network') == card.get('network')
+                and type(p.get('issuer')) is dict and p['issuer'].get('id') == agent.get('id')
+                and type(p.get('protest_id')) is str and _PROTEST_ID.fullmatch(p['protest_id'])
+                and type(p.get('presentment_id')) is str and _PRESENTMENT_ID.fullmatch(p['presentment_id'])):
+            return False
+        seen.add(p['presentment_id'])
+    if len(seen) != count:
+        return False
+    return d
+
+
+def card_hash_content(card):
+    """What card_hash is the sha256 of (canonical_strict): {card, network, agent: its id, mandate}, and
+    dishonored_own_note when its count is positive (the server's cardHash: cards without dishonors keep their hash).
+    ValueError when the dishonor record is not of its form (dishonor_record_of)."""
+    d = dishonor_record_of(card)
+    if d is False:
+        raise ValueError('malformed dishonored_own_note')
+    content = {'card': card['card'], 'network': card['network'], 'agent': card['agent']['id'], 'mandate': card['mandate']}
+    if d is not None and js_safe_int(d['count']) > 0:
+        content['dishonored_own_note'] = d
+    return content
+
+
 def _verify_card_packet(card, expected, expected_tracker, mandate_record_pubkey, now, strict_identity):
     if strict_identity is None:
         strict_identity = False         # as the JavaScript client reads a null option: not given
@@ -194,9 +242,8 @@ def _verify_card_packet(card, expected, expected_tracker, mandate_record_pubkey,
             or not isinstance(card.get('network'), str) or not isinstance(card['agent'].get('id'), str)):
         return _failure('invalid_card', 'the card and its agent must be objects')
     try:
-        card_hash = sha256_hex(canonical_strict({'card': card['card'], 'network': card['network'],
-                                                'agent': card['agent']['id'], 'mandate': card['mandate']}))
-    except Exception:  # noqa: BLE001 - canonical input is untrusted
+        card_hash = sha256_hex(canonical_strict(card_hash_content(card)))
+    except Exception:  # noqa: BLE001 - canonical input is untrusted, and so is the dishonor record
         return _failure('invalid_card', 'the card hash fields are malformed')
     commitment_verified = 'card_commitment' in card
     if commitment_verified and not _verify_card_commitment(card, card_hash):
