@@ -52,7 +52,7 @@ import {payeeLoopFit, annotateTenders, TENDER_CLASSES} from './loop-fit.mjs';
 // safe).
 import {isRollover, addedDebt, validateSettlement, assertSettlementIntent, assertRolloverTarget, rolloverTakesNoNote, additiveDebtWarning, rolloverView, additionalEffect,
   isDischarge, dischargeOpen, assertDischargeTarget, dischargeTakesOwnNote, dischargeNotice, dischargePlan, dischargeFields, dischargeActions, dischargeSetoffView,
-  claimKeysOf, resolveDischargeTarget, noteDischarge, dischargedElsewhereWords} from './rollover.mjs';
+  claimKeysOf, resolveDischargeTarget, noteDischarge, dischargedElsewhereWords, dischargeTargetIds} from './rollover.mjs';
 import {
   migrateOriginLots, portableOpenCallHold, portableOpenCallHoldOnEdge,
   previewPortableTransfer, applySubmittedRedemption, syncOriginLotRedemptions, isPortableGuarantee,
@@ -79,6 +79,9 @@ const ATTEMPTS = LOCAL ? 'valun --profile local attempts' : 'valun attempts', AT
 export const OWNER_ATTEMPTS = Object.freeze({resolve: dealId => `${ATTEMPTS} resolve ${dealId} '#n' --not-applied${AT_SERVER}`,
   list: `${ATTEMPTS} list${AT_SERVER}`, hermes: `hermes -p ${LOCAL ? 'valun-local' : 'valun'} valun attempts ...`});
 export const PROTOCOL = 'valun-deal/1';
+// The terms fields a valun-deal/1 offer may leave out (validateTerms): terms without one hash as before it existed.
+// supersedes_deal_ids (Wave 34): the 2 to 8 origins of a multi-origin bilateral discharge (lib/pilot/rollover.mjs).
+export const OPTIONAL_TERMS_FIELDS = Object.freeze(['payment_issuer', 'settlement_mode', 'supersedes_deal_id', 'supersedes_deal_ids', 'mandate']);
 // The pilot unit: a synthetic token id the pilot tracker serves (it exists on no chain).
 export const PILOT_TOKEN_ID = crypto.createHash('sha256').update('valun-pilot-credit/1').digest('hex');
 export const PILOT_DENOMINATION = `token:${PILOT_TOKEN_ID}`;
@@ -2421,7 +2424,7 @@ export class Pilot {
     const bad = m => { throw new PilotError('invalid_terms', m); };
     if (!t || typeof t !== 'object') bad('terms must be an object');
     const keys = ['protocol', 'network', 'tracker_nft_id', 'denomination', 'deal_id', 'version', 'prior_terms_hash', 'nonce', 'proposer', 'payer', 'payee',
-      'service', 'price', 'consideration', 'deliver_by', 'offer_expires_at', 'payment_issuer', 'settlement_mode', 'supersedes_deal_id', 'mandate'];
+      'service', 'price', 'consideration', 'deliver_by', 'offer_expires_at', ...OPTIONAL_TERMS_FIELDS];
     for (const k of Object.keys(t)) if (!keys.includes(k)) bad(`unknown terms field ${k}`);
     if (t.protocol !== PROTOCOL) bad(`protocol must be ${PROTOCOL}`);
     if (t.network !== NETWORK) bad(`network must be ${NETWORK}`);
@@ -2791,9 +2794,10 @@ export class Pilot {
   // QUEUE 350, a bilateral discharge agreed: the deal it names lists it, and set-offs still collecting signatures on the
   // claim it is to cancel (its payer's, QUEUE 420) are superseded (the clearing engine then keeps off its price of that
   // claim: dischargeHolds).
+  // Wave 34: every origin a multi-origin discharge names lists it.
   holdForDischarge(d) {
-    const target = resolveDischargeTarget(this, d.agreement.terms.supersedes_deal_id), prior = target.deal ?? target.c;
-    prior.discharge_deals = [...new Set([...(prior.discharge_deals ?? []), d.id])];
+    const [target, ...more] = dischargeTargetIds(d.agreement.terms).map(id => resolveDischargeTarget(this, id));
+    for (const x of [target, ...more]) { const prior = x.deal ?? x.c; prior.discharge_deals = [...new Set([...(prior.discharge_deals ?? []), d.id])]; }
     const n = claimKeysOf(this, target, d.payer);
     if (this.circulating) this.supersedeSetoffsOn([edgeKey(n.issuer, n.recipient)], 'discharge');
   }
@@ -3497,7 +3501,8 @@ export class Pilot {
       if (this.mandates?.syncNoteIssued(d.id) === 'unexpected') this.log?.(`Pilot: ALARM: mandate book: deal ${d.id}'s note is recorded, but the book never saw the deal agreed; it binds no owner cover`);
       // A bilateral discharge (QUEUE 350), in the same save: the set-off that cancels this note is now owed to it.
       const t = d.agreement.terms;
-      if (isDischarge(t)) d.discharge = {original_deal_id: t.supersedes_deal_id, amount: t.price.amount, state: 'pending', setoffs: [], recorded_at: d.credit_note.recorded_at};
+      if (isDischarge(t)) d.discharge = {original_deal_id: t.supersedes_deal_id, ...(t.supersedes_deal_ids ? {slices: structuredClone(t.supersedes_deal_ids)} : {}),
+        amount: t.price.amount, state: 'pending', setoffs: [], recorded_at: d.credit_note.recorded_at};
     }
     this.save(); this.store.audit({type: `deal.${d.status}`, deal: d.id});
     // Its two-party set-off is opened first, so that no other loop takes the edges (never fails the completion: tried
@@ -6682,24 +6687,39 @@ export class Pilot {
   dischargeApplied(o) {
     const d = this.s.deals[o.discharge.deal_id];
     if (!d?.discharge || d.discharge.state === 'applied') return;
-    const target = resolveDischargeTarget(this, d.discharge.original_deal_id), prior = target.deal ?? target.c;
     const amount = o.edges[0].decrease, at = o.applied_at;
     const owed = ({issuer, recipient}) => { const k = edgeKey(issuer, recipient), st = o.tracker_after?.[k]; return st ? Math.max(0, st.total - (o.redeemed_read?.[k] ?? 0)) : 0; };
-    const total = target.discharged + amount, full = total >= target.face;
-    const mine = this.noteKeysOf(d), claim = {issuer: target.noteKeys.issuer, recipient: mine.issuer};
+    // Wave 34: a multi-origin discharge (d.discharge.slices) spreads what the set-off cancelled over its origins as the
+    // set-off took the holder's units: the oldest lot first (lots.mjs), each at most its slice.
+    const slices = d.discharge.slices ?? [{origin_id: d.discharge.original_deal_id, amount: d.discharge.amount}];
+    const parts = slices.map(x => ({x, target: resolveDischargeTarget(this, x.origin_id)}))
+      .sort((p, q) => ((p.target.lot?.created_seq ?? 0) - (q.target.lot?.created_seq ?? 0)) || (p.x.origin_id < q.x.origin_id ? -1 : p.x.origin_id > q.x.origin_id ? 1 : 0));
+    let left = amount;
+    for (const part of parts) { part.n = Math.min(left, part.x.amount); left -= part.n; }
+    const first = parts.find(part => part.x.origin_id === d.discharge.original_deal_id).target;
+    const mine = this.noteKeysOf(d), claim = {issuer: first.noteKeys.issuer, recipient: mine.issuer};
+    const applied = parts.filter(part => part.n > 0).map(({x, target, n}) => {
+      const prior = target.deal ?? target.c, total = target.discharged + n, full = total >= target.face;
+      Object.assign(prior, {settlement_state: full ? 'discharged' : 'partially_discharged', discharged_by_deal_id: d.id, discharged_setoff_id: o.id, discharged_amount: total});
+      prior.discharges = [...(prior.discharges ?? []), {deal_id: d.id, setoff_id: o.id, amount: n, at}];
+      this.event(d, 'valun', 'discharge_applied', {original_deal_id: prior.id, setoff_id: o.id, amount: n});
+      if (target.kind === 'call') {
+        this.guarantees.event(target.g, 'valun', 'honor_note_discharged', {call_id: prior.id, setoff_id: o.id, amount: n, settlement_state: prior.settlement_state});
+        this.store.audit({type: 'guarantee.honor_note_discharged', guarantee: target.g.id, call: prior.id, by_deal: d.id, setoff: o.id, amount: n, total, state: prior.settlement_state});
+      } else {
+        this.event(prior, 'valun', 'discharged', {...(d.payer === prior.payee ? {by_deal_id: d.id} : {}), setoff_id: o.id, amount: n, settlement_state: prior.settlement_state});
+        this.store.audit({type: 'deal.discharged', deal: prior.id, by_deal: d.id, setoff: o.id, amount: n, total, state: prior.settlement_state});
+      }
+      return {origin_id: x.origin_id, amount: n, total_after: total, full};
+    });
+    const one = applied.find(x => x.origin_id === d.discharge.original_deal_id) ?? {total_after: first.discharged, full: first.discharged >= first.face};
+    const multi = !!d.discharge.slices;
     const {waiting, ...rest} = d.discharge;
-    d.discharge = {...rest, state: 'applied', setoff_id: o.id, discharged_amount: amount, total_after: total, full,
+    d.discharge = {...rest, state: 'applied', setoff_id: o.id, discharged_amount: amount,
+      total_after: multi ? parts.reduce((n, part) => n + part.target.discharged + part.n, 0) : one.total_after,
+      full: multi ? parts.every(part => part.target.discharged + part.n >= part.target.face) : one.full,
+      ...(multi ? {slices_applied: applied} : {}),
       balance_after: {payee_owes_payer: owed(claim), payer_owes_payee: owed(mine)}, applied_at: at, ended_at: at};
-    Object.assign(prior, {settlement_state: full ? 'discharged' : 'partially_discharged', discharged_by_deal_id: d.id, discharged_setoff_id: o.id, discharged_amount: total});
-    prior.discharges = [...(prior.discharges ?? []), {deal_id: d.id, setoff_id: o.id, amount, at}];
-    this.event(d, 'valun', 'discharge_applied', {original_deal_id: prior.id, setoff_id: o.id, amount});
-    if (target.kind === 'call') {
-      this.guarantees.event(target.g, 'valun', 'honor_note_discharged', {call_id: prior.id, setoff_id: o.id, amount, settlement_state: prior.settlement_state});
-      this.store.audit({type: 'guarantee.honor_note_discharged', guarantee: target.g.id, call: prior.id, by_deal: d.id, setoff: o.id, amount, total, state: prior.settlement_state});
-    } else {
-      this.event(prior, 'valun', 'discharged', {...(d.payer === prior.payee ? {by_deal_id: d.id} : {}), setoff_id: o.id, amount, settlement_state: prior.settlement_state});
-      this.store.audit({type: 'deal.discharged', deal: prior.id, by_deal: d.id, setoff: o.id, amount, total, state: prior.settlement_state});
-    }
   }
   // Pending discharges with no live set-off get one again: those of p (its consent poll), or all (the engine's ticks and
   // runs). As for the engine's own proposals, one is opened only while every member the server does not run is present;

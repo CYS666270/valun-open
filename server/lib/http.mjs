@@ -9,6 +9,7 @@ import {renderLoopNotFound} from './pilot/loops.mjs';
 import {renderAgentNotFound, renderMaintainersPage} from './pilot/agents.mjs';
 import {renderBackerNotFound} from './pilot/backer.mjs';
 import {renderBillNotFound} from './pilot/bills.mjs';
+import {renderCounterNotFound, notFoundBadge, BADGE_TYPE, BADGE_HEADERS} from './pilot/badges.mjs';
 import {A2A_PATHS, LOCAL_MCP, CLIENT} from './a2a.mjs';
 import {ON_TESTNET, PUBLIC_ORIGIN, NETWORK} from './pilot/units.mjs';
 import {BUILD_SHA} from './pilot/http.mjs';
@@ -40,6 +41,7 @@ const STATIC = new Map([['/', 'index.html'], ['/app.js', 'app.js'], ['/styles.cs
   ['/network', 'network.html'], ['/network.js', 'network.js'], ['/network.css', 'network.css'], ['/who.js', 'who.js'],   // live network view (public, read-only)
   ['/home', 'home.html'], ['/home.js', 'home.js'], ['/home.css', 'home.css'], ['/loop.css', 'loop.css'],   // landing and loop cards
   ['/bill.css', 'bill.css'],   // a bounty bill's page (GET /bill/<id>, lib/pilot/bills.mjs; Wave 33)
+  ['/counter.css', 'counter.css'],   // a Standing Redemption Counter's page (GET /counter/<handle>, lib/pilot/badges.mjs; Wave 34)
   // The film on the landing (public/home.html #film): its poster and English captions; the video is streamed (STREAMED).
   // A copy without the media (the published one) answers 404 for them.
   ['/media/at-par-poster.jpg', 'media/at-par-poster.jpg'], ['/media/at-par.vtt', 'media/at-par.vtt'],
@@ -281,6 +283,17 @@ export function createHandler({service, mcp, cfg, publicDir, pilotRoutes = null,
     if (GH && (lm = /^\/bill\/([^/]{1,64})$/.exec(p))) {
       if (pilotRoutes?.billPage) return pilotRoutes.billPage(req, res, lm[1], send, clientIp);
       return send(res, 404, renderBillNotFound(), HTML);
+    }
+    // A Standing Redemption Counter's page (lib/pilot/badges.mjs, Wave 34), server-rendered like a bill's.
+    if (GH && (lm = /^\/counter\/([^/]{1,64})$/.exec(p))) {
+      if (pilotRoutes?.counterPage) return pilotRoutes.counterPage(req, res, lm[1], send, clientIp);
+      return send(res, 404, renderCounterNotFound(), HTML);
+    }
+    // The SVG badges of a bill and of a counter (lib/pilot/badges.mjs, Wave 34), for a README: their own CSP (BADGE_HEADERS).
+    if (GH && (lm = /^\/badge\/(bill|counter)\/([^/]{1,64})\.svg$/.exec(p))) {
+      const h = lm[1] === 'bill' ? pilotRoutes?.billBadge : pilotRoutes?.counterBadge;
+      if (h) return h(req, res, lm[2], send, clientIp);
+      return send(res, 404, notFoundBadge(lm[1]), BADGE_TYPE, BADGE_HEADERS);
     }
     // Staging only (lib/staging-docs.mjs): skill.md (also /agents.md), its joins included, names staging's origin and opens
     // with how to keep a client on staging (the pages' own changes are ownPage's: stagingPage). Everywhere else they are

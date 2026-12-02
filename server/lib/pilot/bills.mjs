@@ -23,6 +23,7 @@ import {PUBLIC_ORIGIN} from './units.mjs';
 import {LOCAL} from '../environment.mjs';
 import {creditsText, safeText, isoField, partyField, exactFields, CREATED_SKEW_MS, COUNTER_ID_RE, countersById, counterState, activeCounter, counterStats,
   presentmentState} from './presentment.mjs';
+import {dischargeTargetIds} from './rollover.mjs';
 
 export const BILL_PROTOCOL = 'valun-bill/1';
 export const BILL_ID_RE = /^vb_[0-9a-f]{16}$/;
@@ -123,12 +124,13 @@ export function billState(b, now) {
 // Units of the awarded deal's note passed on: the first move to a third participant kept on its origin lot, a third
 // participant holding units of it now, or one that presented them at the issuer's counter. Units of it back with the
 // issuer at par: a set-off retired them (lot.retired_by_setoff), a bilateral discharge cancelled them (the deal's
-// discharged_amount), or a presentment naming it was honored.
+// discharged_amount), or a presentment naming it was honored (Wave 34: as one of the origins of a multi-origin
+// presentment, too).
 export function lifecycleOf(pilot, b, now = nowOf(pilot)) {
   const a = b.award;
   if (!a) return {awarded: false, transferred_second_hand: false, redeemed_at_counter: false};
   const s = pilot.s, lot = s.origin_lots?.[a.deal_id] ?? null, d = s.deals?.[a.deal_id] ?? null, issuer = b.body.issuer.id;
-  const presented = Object.values(s.presentments || {}).filter(pr => s.deals?.[pr.deal_id]?.versions?.[0]?.terms?.supersedes_deal_id === a.deal_id);
+  const presented = Object.values(s.presentments || {}).filter(pr => dischargeTargetIds(s.deals?.[pr.deal_id]?.versions?.[0]?.terms).includes(a.deal_id));
   const third = id => id && id !== a.claimant_id && id !== issuer;
   const second = !!lot?.second_hand || (lot?.slices ?? []).some(x => x.units > 0 && third(x.holder_id)) || presented.some(pr => third(pr.body.holder.id));
   const redeemed = (lot?.retired_by_setoff ?? 0) > 0 || (d?.discharged_amount ?? 0) > 0 || presented.some(pr => presentmentState(pilot, pr, now).state === 'honored');
@@ -343,8 +345,9 @@ const STAGE_WORDS = Object.freeze({open: 'Open', withdrawn: 'Withdrawn', expired
 const day = t => (Number.isFinite(Date.parse(t)) ? `${new Date(Date.parse(t)).toISOString().slice(0, 16).replace('T', ' ')} UTC` : 'unknown');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const agentLinkOf = (h, shown) => (shown && HANDLE_RE.test(String(h)) ? `<a href="/agent/${esc(h)}">${esc(h)}</a>` : esc(h ?? 'unknown'));
-// The head of the page: its title, description and link-preview tags (Open Graph and Twitter), and its two stylesheets.
-function head({title, description, url}) {
+// The head of the page: its title, description and link-preview tags (Open Graph and Twitter), and its two stylesheets:
+// /site.css and `css` (/bill.css here; /counter.css on a counter's page, lib/pilot/badges.mjs).
+export function pageHead({title, description, url, css = '/bill.css'}) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -369,14 +372,14 @@ ${url ? `<link rel="canonical" href="${esc(url)}">
 <meta name="twitter:description" content="${esc(description)}">
 ` : '<meta name="robots" content="noindex">\n'}<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/site.css">
-<link rel="stylesheet" href="/bill.css">
+<link rel="stylesheet" href="${esc(css)}">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 ${top}
 `;
 }
-const tail = `${foot}
+export const pageTail = `${foot}
 </body>
 </html>
 `;
@@ -447,11 +450,11 @@ ${claim}
 </article>
 </main>
 `;
-  return head({title, description, url: v.url}) + body + tail;
+  return pageHead({title, description, url: v.url}) + body + pageTail;
 }
 
 export function renderBillNotFound() {
-  return `${head({title: 'Bill not found', description: 'No bill has this id on this server.', url: null})}<main id="main" class="bill">
+  return `${pageHead({title: 'Bill not found', description: 'No bill has this id on this server.', url: null})}<main id="main" class="bill">
 <article class="bill-card">
 <p class="eyebrow">Not found</p>
 <h1>Bill not found</h1>
@@ -459,5 +462,5 @@ export function renderBillNotFound() {
 <p class="honesty">${esc(HONESTY_NOTE)}</p>
 </article>
 </main>
-${tail}`;
+${pageTail}`;
 }

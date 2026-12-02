@@ -46,7 +46,7 @@ import {statusClass} from './status.mjs';
 import {edgeKey} from './journal.mjs';
 import {SCALE} from './units.mjs';
 import {holderLotMovable, syncOriginLotRedemptions} from './lots.mjs';
-import {resolveDischargeTarget} from './rollover.mjs';
+import {resolveDischargeTarget, checkDischargeSlices, assertDischargeTakes} from './rollover.mjs';
 
 // ---------- Credits (section 0) ----------
 export const CREDIT_SCALE = 1_000_000;
@@ -123,17 +123,42 @@ const iso = t => new Date(t).toISOString();
 const bad = m => { throw new PilotError('invalid_field', m); };
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const nowOf = pilot => (typeof pilot?.now === 'function' ? pilot.now() : Date.now());
-// A text field: 1..max characters (0..max when `empty`), one line, with no control, bidi or invisible character. Kept as
-// signed: nothing is trimmed.
+// What the published verifiers (valun-open js/src/presentment.js safeLine/unsafeChar and isoMs; the Python
+// presentment.py, verdict for verdict) refuse in a signed body, refused here first, so nothing this server signs into its
+// record is a body those verifiers reject (red-team W34 F-02/F-03). Python whitespace (str.isspace(): py.js WS).
+const PY_SPACE_RE = /^[\t\n\v\f\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$/u;
+const UNSAFE_CATEGORY_RE = /^[\p{Cc}\p{Cf}\p{Cs}\p{Co}]$/u;
+// Default_Ignorable_Code_Point characters outside the C* categories (the clients' IGNORABLE), variation selectors among them.
+const IGNORABLE = [[0x034F, 0x034F], [0x115F, 0x1160], [0x17B4, 0x17B5], [0x180B, 0x180F], [0x3164, 0x3164],
+  [0xFE00, 0xFE0F], [0xFFA0, 0xFFA0], [0xE0100, 0xE01EF]];
+// A character a signed text never holds: a control, a format character (bidi, ZWJ/ZWNJ, zero-width, tags), a lone
+// surrogate, a private-use character, a noncharacter (U+FDD0..U+FDEF, U+xFFFE, U+xFFFF), another default-ignorable one,
+// or a line or paragraph separator. Never "unassigned" (that depends on the runtime's Unicode version).
+export function unsafeChar(ch) {
+  const cp = ch.codePointAt(0);
+  return cp === 0x2028 || cp === 0x2029 || UNSAFE_CATEGORY_RE.test(ch) || (cp >= 0xFDD0 && cp <= 0xFDEF) || (cp & 0xFFFE) === 0xFFFE
+    || IGNORABLE.some(([lo, hi]) => lo <= cp && cp <= hi);
+}
+// A text field: 1..max characters (0..max when `empty`), one line, never only whitespace (an empty one may be empty, not
+// blank), with no character unsafeChar refuses. Kept as signed: nothing is trimmed.
 export function safeText(v, field, max, {empty = false} = {}) {
-  if (typeof v !== 'string' || (!empty && !v.trim())) bad(`${field}: text, ${empty ? 0 : 1} to ${max} characters`);
+  if (typeof v !== 'string' || (!empty && v === '')) bad(`${field}: text, ${empty ? 0 : 1} to ${max} characters`);
+  if (v !== '' && PY_SPACE_RE.test(v)) bad(`${field} is only whitespace: write text, or ${empty ? 'leave it empty' : 'fill it in'}`);
   if ([...v].length > max) bad(`${field} is longer than ${max} characters`);
-  if (/[\u0000-\u001f\u007f]/.test(v) || hasUnsafeText(v)) bad(`${field} contains a line break, or a control, bidi or invisible character`);
+  if (/[\u0000-\u001f\u007f]/.test(v) || hasUnsafeText(v) || [...v].some(unsafeChar))
+    bad(`${field} contains a line break, or a control, bidi, invisible, private-use or noncharacter character (emoji variation selectors and ZWJ sequences included)`);
   return v;
 }
+// An ISO 8601 time in UTC as this server writes it, a real calendar time: hours 00..23, minutes and seconds 00..59, a day
+// its month has (no 2027-02-30, no T24:00), a year from 1970 (Date.parse alone would read the first two leniently).
 export function isoField(v, field) {
-  if (typeof v !== 'string' || !ISO_UTC_RE.test(v) || !Number.isFinite(Date.parse(v))) bad(`${field}: an ISO 8601 time in UTC (2026-12-01T21:00:00.000Z)`);
-  return Date.parse(v);
+  const m = typeof v === 'string' && ISO_UTC_RE.test(v) ? /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/.exec(v) : null;
+  const [y, mo, d, hh, mm, ss] = m ? m.slice(1, 7).map(Number) : [];
+  const t = m ? Date.parse(v) : NaN, back = new Date(Number.isFinite(t) ? t : 0);
+  if (!m || !Number.isFinite(t) || y < 1970 || mo < 1 || mo > 12 || hh > 23 || mm > 59 || ss > 59
+    || back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d || back.getUTCHours() !== hh)
+    bad(`${field}: an ISO 8601 time in UTC (2026-12-01T21:00:00.000Z), a real date and time (hours 00 to 23)`);
+  return t;
 }
 // {id, pubkey} exactly, a participant id and a key.
 export function partyField(v, field) {
@@ -357,11 +382,15 @@ export function presentmentOfDeal(pilot, dealId) {
   for (const pr of Object.values(all)) if (pr.deal_id === dealId) return pr;
   return null;
 }
-// When the deal's offer was withdrawn by the holder or its owner (the time of that event), or null.
+// When the deal's offer was withdrawn by the holder or its owner (the time of that event), or null. A withdrawal by
+// 'valun' is the holder's too: the server withdraws a payer's open offers only because of the payer's own mandate
+// (mandate-pilot.mjs withdrawPayerOffer: a valun-mandate/1 recorded, superseded or revoked by the holder and its owner),
+// and the holder is the payer of its presentment's deal. Without this a holder could present, then record or revoke a
+// mandate to withdraw the offer, leave the issuer nothing to accept, and protest it (red-team W34 F-01, F-01b).
 function holderWithdrewAt(d, holderId) {
   if (d.status !== 'withdrawn') return null;
   const ev = [...(d.history || [])].reverse().find(e => e.event === 'withdrawn');
-  if (!ev || (ev.by !== holderId && ev.by !== `owner:${holderId}`)) return null;
+  if (!ev || (ev.by !== holderId && ev.by !== `owner:${holderId}` && !(ev.by === 'valun' && d.payer === holderId))) return null;
   const t = Date.parse(ev.at);
   return Number.isFinite(t) ? t : null;
 }
@@ -472,6 +501,12 @@ export function presentmentHoldsPair(pilot, a, b, excludeDealId = null, now = no
 // setting), 'transient' (the pair busy, the tracker or the records not agreeing just now: the issuer tries again) or
 // 'issuer' (its own terms, signature, mandate or key). Only a holder-side refusal shields the issuer from a protest.
 const HOLDER_REASONS = new Set(['claim_not_held', 'held_for_backers', 'claim_promised', 'older_claim_first', 'open_call', 'redemption_in_flight', 'exceeds_outstanding']);
+// Whether a live payment by transfer on the issuer -> holder note pair (the pair a discharge of the presentment cancels)
+// is one the holder pays: its payer is the presentment's holder.
+function holderTransferOnPair(pilot, pr) {
+  const hid = pr.body.holder.id, k = edgeKey(pr.body.issuer.pubkey, pr.body.holder.pubkey);
+  return pilot.transfersOnEdge(k).some(t => (t.payer?.id ?? t.payer) === hid);
+}
 function refusalSide(pilot, pr, err) {
   const code = err?.code, reason = err?.extra?.reason ?? null, A = pilot.s.participants[pr.body.issuer.id];
   if (code === 'offer_not_authorized') return 'holder';
@@ -483,6 +518,10 @@ function refusalSide(pilot, pr, err) {
       const rule = pilot.clearingParticipantCheck(A, {signing: true});
       return !rule || (rule === 'expires_at' && pilot.sandboxClockOnlyExpired(A)) ? 'holder' : 'issuer';
     }
+    // The note pair busy with a payment by transfer the holder itself started (it pays someone with the issuer's notes):
+    // the holder's side, not a transient one, or a holder could keep the pair busy with a transfer that never completes
+    // and then protest the issuer it kept from accepting (red-team W34 F-08).
+    if (reason === 'transfer_in_progress' && holderTransferOnPair(pilot, pr)) return 'holder';
     return 'transient';
   }
   return 'issuer';
@@ -496,7 +535,15 @@ export function noteAcceptRefusal(pilot, d, acceptor, err) {
   if (side === 'issuer') return;
   const list = (pr.accept_refusals ??= []);
   list.push({at: iso(pilot.now()), code: err.code, reason: err.extra?.reason ?? null, side});
-  if (list.length > ACCEPT_REFUSALS_KEPT) list.splice(0, list.length - ACCEPT_REFUSALS_KEPT);
+  // Past ACCEPT_REFUSALS_KEPT, drop the oldest transient refusals first. A holder-side refusal is what voids the
+  // presentment (presentmentState), so transient ones never evict it (red-team W34 F-07); among holder-side ones the
+  // earliest is always kept (whether one came by sla_due_at rests on it alone), so the list stays bounded.
+  const firstHolder = list.find(x => x.side === 'holder');
+  for (const pick of [x => x.side !== 'holder', x => x.side === 'holder' && x !== firstHolder]) {
+    for (let i = 0; list.length > ACCEPT_REFUSALS_KEPT && i < list.length;) {
+      if (pick(list[i])) list.splice(i, 1); else i += 1;
+    }
+  }
   pilot.save(); pilot.store.audit({type: 'presentment.accept_refused', id: pr.body.presentment_id, code: err.code, reason: err.extra?.reason ?? null, side});
 }
 
@@ -520,6 +567,26 @@ export async function holderClaim(pilot, {issuerPubkey, holder, issuerId, exclud
   const promised = pilot.committedNamedIssuerDeals(holder.id, issuerId, {excludeDealId}) + pilot.dischargingClaim(holder.id, issuerId, {excludeDealId}) + queued;
   return {held, frozen, promised, available: Math.max(0, held - frozen - promised)};
 }
+
+// What presentment pr reserves of origin `originId`: its slice of it (Wave 34, a multi-origin presentment:
+// pr.origin_slices), or its whole amount when that is the one origin it names.
+export function presentmentReservesOn(pr, originId) {
+  if (Array.isArray(pr.origin_slices)) return pr.origin_slices.filter(x => x.origin_id === originId).reduce((a, x) => a + x.amount, 0);
+  return (pr.origin_lot_id ?? pr.origin_deal_id) === originId ? pr.body.amount : 0;
+}
+// The origins a presentment's deal pays off, each with its amount: [{origin_id, amount}], one (the whole amount) for
+// terms with supersedes_deal_id alone, or (Wave 34) the 2 to 8 slices of supersedes_deal_ids, checked as Pilot.validateTerms
+// checks them (400 invalid_terms) against the presentment's amount.
+export function presentmentSlices(t, body) {
+  if (!isObj(t) || !Object.hasOwn(t, 'supersedes_deal_ids')) return [{origin_id: isObj(t) ? t.supersedes_deal_id : undefined, amount: body.amount}];
+  if (t.settlement_mode !== 'bilateral_discharge')
+    throw new PilotError('presentment_terms', 'supersedes_deal_ids is for a bilateral discharge: settlement_mode "bilateral_discharge"; nothing was proposed or presented', 400);
+  checkDischargeSlices({deal_id: t.deal_id, supersedes_deal_id: t.supersedes_deal_id, supersedes_deal_ids: t.supersedes_deal_ids, price: {amount: body.amount}});
+  return t.supersedes_deal_ids.map(x => ({origin_id: x.origin_id, amount: x.amount}));
+}
+// The origins presentment pr pays off: [{origin_id, amount}].
+export const presentmentOriginSlices = pr => (Array.isArray(pr.origin_slices) ? pr.origin_slices.map(x => ({origin_id: x.origin_id, amount: x.amount}))
+  : (pr.origin_lot_id ?? pr.origin_deal_id) ? [{origin_id: pr.origin_lot_id ?? pr.origin_deal_id, amount: pr.body.amount}] : []);
 
 // An aggregate tracker balance proves quantity but not which counter promise travels with it. Check the named
 // origin separately, on the current holder's key, after applying tracker redemptions to the FIFO lot ledger.
@@ -545,8 +612,8 @@ async function boundOriginClaim(pilot, body, holder, originId, excludeDealId = n
     throw new PilotError('counter_hash_mismatch', 'the presentment must name its bound counter and hash, or the active counter for unbound notes', 409,
       {counter_id: snapshot.counter_id, counter_hash: snapshot.counter_hash});
   const held = holderLotMovable(pilot, lot, holder.id, holder.pubkey);
-  const reserved = Object.values(pilot.s.presentments || {}).filter(pr => pr.deal_id !== excludeDealId && (pr.origin_lot_id ?? pr.origin_deal_id) === originId
-    && pr.body.holder.id === holder.id && presentmentHoldsClaim(pilot, pr, now)).reduce((sum, pr) => sum + pr.body.amount, 0);
+  const reserved = Object.values(pilot.s.presentments || {}).filter(pr => pr.deal_id !== excludeDealId && pr.body.holder.id === holder.id
+    && presentmentReservesOn(pr, originId) > 0 && presentmentHoldsClaim(pilot, pr, now)).reduce((sum, pr) => sum + presentmentReservesOn(pr, originId), 0);
   return {snapshot, bound, kind: target.kind, held, available: Math.max(0, held - reserved)};
 }
 
@@ -584,8 +651,8 @@ export async function presentableOrigins(pilot, who, params, now = nowOf(pilot))
     if (held <= 0) continue;
     let claim = claims.get(A.id);
     if (!claim) { claim = await holderClaim(pilot, {issuerPubkey: A.pubkey, holder: C, issuerId: A.id}, now); claims.set(A.id, claim); }
-    const reserved = Object.values(pilot.s.presentments || {}).filter(pr => (pr.origin_lot_id ?? pr.origin_deal_id) === lot.lot_id
-      && pr.body.holder.id === C.id && presentmentHoldsClaim(pilot, pr, now)).reduce((sum, pr) => sum + pr.body.amount, 0);
+    const reserved = Object.values(pilot.s.presentments || {}).filter(pr => pr.body.holder.id === C.id && presentmentReservesOn(pr, lot.lot_id) > 0
+      && presentmentHoldsClaim(pilot, pr, now)).reduce((sum, pr) => sum + presentmentReservesOn(pr, lot.lot_id), 0);
     const originAvailable = Math.max(0, held - reserved);
     const bound = !!lot.counter_snapshot;
     const snapshot = bound ? structuredClone(lot.counter_snapshot) : issuanceCounterSnapshot(pilot, A.id, now);
@@ -654,6 +721,7 @@ export function presentmentView(pilot, pr, now = nowOf(pilot)) {
     state: s.state, ...(s.reason ? {void_reason: s.reason} : {}), presented_at: pr.presented_at, sla_due_at: pr.sla_due_at, response_sla_hours: pr.counter_snapshot.response_sla_hours,
     overdue: s.overdue, in_queue: s.in_queue, delivered_at: s.delivered_at, deal_status: s.deal_status,
     ...(pr.origin_lot_id ? {origin_lot_id: pr.origin_lot_id, origin_counter_bound: pr.origin_counter_bound} : {}),
+    ...(pr.origin_slices ? {origin_lot_ids: [...pr.origin_lot_ids], origin_slices: structuredClone(pr.origin_slices)} : {}),
     ...(pr.origin_deal_id ? {origin_deal_id: pr.origin_deal_id} : {}), counter_snapshot: structuredClone(pr.counter_snapshot), protest: pr.protest ?? null};
 }
 export function presentmentGet(pilot, id, now = nowOf(pilot)) {
@@ -712,8 +780,12 @@ export function presentmentOpen(pilot, who, input) {
     if (A.status !== 'active' || A.pubkey !== body.issuer.pubkey) throw new PilotError('key_changed', 'the issuer\'s bound notes are not on its active key', 409);
     if (rec && (rec.counter_hash !== body.counter_hash || body.issuer.pubkey !== rec.body.issuer.pubkey))
       throw new PilotError('counter_hash_mismatch', `counter_hash and issuer must be those of the counter as published (counter_hash ${rec.counter_hash})`, 409, {counter_hash: rec.counter_hash});
-    const originId = input.deal?.terms?.supersedes_deal_id;
-    const origin = await boundOriginClaim(pilot, body, C, originId, body.deal_id, now), snapshot = origin.snapshot;
+    // Wave 34: every origin the deal names (supersedes_deal_ids), each checked for its own slice: bound to this counter
+    // (or unbound, at the active one), on the holder's current key, its unreserved units at least the slice.
+    const slices = presentmentSlices(input.deal?.terms, body), originId = slices[0].origin_id, multi = slices.length > 1;
+    const origins = [];
+    for (const x of slices) origins.push(await boundOriginClaim(pilot, body, C, x.origin_id, body.deal_id, now));
+    const origin = origins[0], snapshot = origin.snapshot;
     const service = snapshot.services.find(x => x.service === body.service);
     if (!service) bad(`service: the bound counter ${body.counter_id} lists ${snapshot.services.map(x => x.service).join(', ')}`);
     if (body.amount !== service.price) bad(`amount must be the service's price on the counter, ${service.price} ${pilot.unit}`);
@@ -724,15 +796,29 @@ export function presentmentOpen(pilot, who, input) {
         {open_presentments: queue.length, max_concurrent_presentments: snapshot.max_concurrent_presentments, retry_after_ms: 600e3});
     const deal = checkPresentmentTerms(pilot, body, input.deal, slaDue);
     const claim = await holderClaim(pilot, {issuerPubkey: A.pubkey, holder: C, issuerId: A.id, excludeDealId: body.deal_id}, now);
-    const available = Math.min(claim.available, origin.available);
+    const short = multi ? slices.findIndex((x, i) => origins[i].available < x.amount) : -1;
+    if (multi && (claim.available < body.amount || short >= 0)) {
+      const o = short >= 0 ? origins[short] : null, x = short >= 0 ? slices[short] : null;
+      throw new PilotError('insufficient_issuer_notes', o
+        ? `you can present ${o.available} ${pilot.unit} of ${A.handle}'s notes from origin ${x.origin_id} now (origin held ${o.held}), less than its slice of ${x.amount}`
+        : `you can present ${claim.available} ${pilot.unit} of ${A.handle}'s notes now (tracker available), less than ${body.amount}`,
+      409, {required: body.amount, held: claim.held, available: claim.available, ...(o ? {origin_id: x.origin_id, origin_required: x.amount, origin_held: o.held, origin_available: o.available} : {})});
+    }
+    const available = multi ? body.amount : Math.min(claim.available, origin.available);
     if (available < body.amount)
       throw new PilotError('insufficient_issuer_notes', `you can present ${available} ${pilot.unit} of ${A.handle}'s notes from this origin now (tracker available ${claim.available}, origin available ${origin.available}), less than ${body.amount}`,
         409, {required: body.amount, held: claim.held, available, origin_held: origin.held, origin_available: origin.available});
+    // The units a set-off of the amount would take (FIFO, the holder's oldest free units of the issuer's notes, under any
+    // counter) must be exactly the origins presented, slice by slice, as the acceptance will check them
+    // (assertDischargeTakes): a presentment no set-off could honor is never opened, and no issuer works for one
+    // (red-team W34 H2). 409 discharge_target_ineligible, reason older_claim_first with fifo_slices.
+    assertDischargeTakes(pilot, deal.terms);
     const view = await pilot.proposeLocked(C, {terms: deal.terms, terms_hash: deal.terms_hash ?? undefined, signature: deal.signature}, {beforeStore: ({mandateCheck}) => {
       if (mandateCheck?.needsOwner) throw new PilotError('presentment_needs_owner', 'your owner must approve an offer of this price (approve_above), and a presentment is offered to the issuer at once, its response time running from now: ask your owner to raise approve_above, or propose an ordinary deal', 409);
     }});
     const pr = {body: structuredClone(body), presentment_hash: h, signature: input.signature, state: 'open', presented_at: iso(now), sla_due_at: iso(slaDue), deal_id: body.deal_id,
       origin_lot_id: originId, ...(origin.kind === 'deal' ? {origin_deal_id: originId} : {}), origin_counter_bound: origin.bound,
+      ...(multi ? {origin_lot_ids: slices.map(x => x.origin_id), origin_slices: slices.map((x, i) => ({origin_id: x.origin_id, amount: x.amount, counter_bound: origins[i].bound}))} : {}),
       counter_snapshot: structuredClone(snapshot)};
     all[body.presentment_id] = pr;
     pilot.save(); pilot.store.audit({type: 'presentment.opened', id: body.presentment_id, issuer: A.id, holder: C.id, counter: body.counter_id, deal: body.deal_id, amount: body.amount});
@@ -745,8 +831,12 @@ export function presentmentOpen(pilot, who, input) {
 // an owner) expired; a deal that ended already stays as it is.
 function endProtestedDeal(pilot, d, pr) {
   pilot.sweep(d);
+  // A deal that already ended keeps its ending: a 'disputed' deal (the holder disputed a late delivery) stays disputed,
+  // so the dispute still counts in both parties' records and its history never says the payee did not deliver
+  // (red-team W34 F-09).
+  if (statusClass(dealStatusAt(d, pilot.now()))?.terminal) return;
   const v = pilot.current(d), detail = {reason: 'presentment_protested', presentment_id: pr.body.presentment_id};
-  if (d.agreement && !d.completion && (d.status === 'agreed' || d.status === 'delivered' || d.status === 'disputed')) {
+  if (d.agreement && !d.completion && (d.status === 'agreed' || d.status === 'delivered')) {
     d.status = 'expired_undelivered';
     pilot.event(d, 'valun', 'expired_undelivered', {version: d.agreement.version, deliver_by: d.agreement.terms.deliver_by, ...detail});
     pilot.store.audit({type: 'deal.expired_undelivered', deal: d.id, ...detail});
@@ -797,9 +887,10 @@ export function presentmentProtest(pilot, who, id, input) {
     };
     const claim = await holderClaim(pilot, {issuerPubkey: pr.body.issuer.pubkey, holder: C, issuerId: pr.body.issuer.id, excludeDealId: pr.deal_id}, now);
     if (claim.available < pr.body.amount) throw voidIt('holder_claim_gone');
-    if (pr.origin_lot_id ?? pr.origin_deal_id) {
-      const origin = await boundOriginClaim(pilot, pr.body, C, pr.origin_lot_id ?? pr.origin_deal_id, pr.deal_id, now, pr.counter_snapshot);
-      if (origin.available < pr.body.amount) throw voidIt('holder_origin_claim_gone');
+    // Every origin the presentment names, each for its own slice (Wave 34).
+    for (const x of presentmentOriginSlices(pr)) {
+      const origin = await boundOriginClaim(pilot, pr.body, C, x.origin_id, pr.deal_id, now, pr.counter_snapshot);
+      if (origin.available < x.amount) throw voidIt('holder_origin_claim_gone');
     }
     const rule = pilot.clearingParticipantCheck(C, {signing: true});
     if (rule && !(rule === 'expires_at' && pilot.sandboxClockOnlyExpired(C))) throw voidIt('holder_setoff_not_allowed');

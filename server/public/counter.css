@@ -1,0 +1,52 @@
+/* A Standing Redemption Counter's page (GET /counter/<handle>, lib/pilot/badges.mjs; Wave 34). Built on site.css's
+   tokens, the bill page's card. No inline style or script anywhere on the page (CSP style-src 'self', script-src 'self'). */
+.counter { padding-top: 1.6rem; padding-bottom: 2rem; }
+.counter-card { max-width: 52rem; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 1.6rem 1.4rem 1.2rem; }
+@media (min-width: 720px) { .counter-card { padding: 2.2rem 2.4rem 1.6rem; } }
+.counter-card section { border-top: 1px solid var(--rule); padding: 1.3rem 0 0.4rem; }
+.counter-card h1 { font-size: clamp(1.6rem, 5.4vw, 2.4rem); margin-bottom: 0.6rem; overflow-wrap: anywhere; }
+.counter-card h2 { font: 400 0.75rem/1.4 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--dust); margin: 0 0 0.6rem; }
+.counter-card p { overflow-wrap: anywhere; }
+
+/* the head: whose counter, its state, what it costs */
+.counter-head { padding-bottom: 1rem; }
+.counter-head .eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em; }
+.counter .state { font: 400 0.72rem/1.3 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; border: 1px solid var(--rule-strong); border-radius: 999px; padding: 0.2em 0.7em; color: var(--dust); }
+.counter .state-active { border-color: var(--live); color: var(--live); }
+.counter .amount { font: 300 clamp(2.4rem, 10vw, 3.8rem)/1 var(--sans); letter-spacing: -0.02em; margin: 0.2rem 0 0.9rem; font-variant-numeric: tabular-nums; }
+.counter .lede { color: var(--line); margin: 0; }
+.counter .ended { color: var(--caution); margin: 0.8rem 0 0; }
+
+/* the services: a table that scrolls on its own on a narrow screen */
+.counter .table-wrap { overflow-x: auto; }
+.services-table { width: 100%; border-collapse: collapse; font-size: 0.94rem; }
+.services-table th, .services-table td { text-align: left; vertical-align: top; padding: 0.55rem 0.8rem 0.55rem 0; border-bottom: 1px dashed var(--rule); overflow-wrap: anywhere; }
+.services-table thead th { font: 400 0.72rem/1.4 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--dust); border-bottom: 1px solid var(--rule); }
+.services-table tbody tr:last-child th, .services-table tbody tr:last-child td { border-bottom: 0; }
+.services-table .price { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* the record: queue, honored, dishonored */
+.counter .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0.2rem 0 1rem; }
+@media (max-width: 560px) { .counter .stats { grid-template-columns: minmax(0, 1fr); } }
+.counter .stats div { border: 1px solid var(--rule-strong); border-radius: 4px; padding: 0.7rem 0.9rem; }
+.counter .stats dt { font: 400 0.72rem/1.4 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--dust); margin: 0 0 0.2rem; }
+.counter .stats dd { margin: 0; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.counter .stats .honored { color: var(--live); }
+.counter .stats .dishonored { color: var(--caution); }
+
+/* the command to copy: one click selects all of it */
+.counter-cmd { margin: 0 0 1rem; background: var(--space); color: var(--line); border: 1px solid var(--rule); border-radius: 3px; padding: 12px 14px; overflow-x: auto; font-size: 0.86rem; line-height: 1.5; }
+.counter-cmd code { user-select: all; -webkit-user-select: all; white-space: pre; }
+
+/* what a verifier checks */
+.counter .proof { margin: 0 0 1rem; }
+.counter .proof div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 1rem; padding: 0.45rem 0; border-bottom: 1px dashed var(--rule); }
+.counter .proof div:last-child { border-bottom: 0; }
+.counter .proof dt { font: 400 0.75rem/1.6 var(--mono); color: var(--dust); margin: 0; }
+.counter .proof dd { margin: 0; overflow-wrap: anywhere; font-size: 0.86rem; }
+@media (max-width: 560px) { .counter .proof div { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; } }
+
+/* the disclosure and where it comes from */
+.counter .honesty { border-top: 1px solid var(--rule); padding-top: 1rem; margin-top: 1.2rem; color: var(--dust); font-size: 0.88rem; }
+.counter .provenance { color: var(--dust); font-size: 0.85rem; margin: 0; }
+.counter .provenance a { color: var(--dust); }

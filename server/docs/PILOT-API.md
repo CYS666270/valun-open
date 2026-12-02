@@ -245,7 +245,7 @@ and H→I 250; the server then opens the two-party set-off of the two, and once 
 - And the claim must be there to cancel: `409 discharge_target_ineligible {reason, supersedes_deal_id,
   retry_after_ms?}`: `discharge_pending` (one discharge between the two at a time, and one of the named deal at a time
   whoever holds its note; one of other parties names no deal), `rollover_pending`, `frozen_key`,
-  `claim_not_held` (transferred, set off or redeemed since), `older_claim_first {older_deal_ids?}` (a set-off cancels
+  `claim_not_held` (transferred, set off or redeemed since), `older_claim_first {fifo_slices, older_deal_ids?}` (a set-off cancels
   the oldest notes first, so older ones are discharged first), `held_for_backers` (paid by backers or held for an open
   call), `claim_promised` (promised to pay agreed deals that name the payee as `payment_issuer`; no amount is told),
   `open_call`,
@@ -299,6 +299,21 @@ bilateral set-off vs_…: all … of its note is cancelled, and nothing is owed 
 party of, and the `discharged` history event names the discharge deal (`by_deal_id`) only when it is between deal 1's
 own parties. A part held by each is discharged by each, one discharge of the deal at a time. On the discharge deal
 `balance_after` is what the pair I and C owe each other after it.
+
+**Several notes at once (Wave 34, `supersedes_deal_ids`).** A holder of units of 2 to 8 of the payee's notes (deals or
+honored guarantee calls) can discharge them in one deal: beside `supersedes_deal_id` the terms carry
+`supersedes_deal_ids: [{origin_id, amount}, ...]`, each `origin_id` (`vd_` or `vgc_` + 16 hex) once, none the deal
+itself, the first one `supersedes_deal_id`, each `amount` a whole number of at least 1, together `price.amount`.
+Allowed only with `settlement_mode: "bilateral_discharge"`; otherwise, or malformed, `400 invalid_terms`. A discharge of
+one note leaves the field out, so its terms and their hash are as before. Every origin is checked as the one target of
+its slice (all the rules above, its `amount` as the price: `invalid_discharge_target` and `discharge_target_ineligible`
+name that origin in `supersedes_deal_id`), and the whole as one discharge: one two-party set-off of `price.amount`
+cancels them together, and it takes the payer's oldest units of the payee's notes first, so the slices must be exactly
+the units it takes, origin by origin (`claim_not_held {held, origin_id}` when the payer holds less of an origin than its
+slice; `older_claim_first {fifo_slices, older_deal_ids?}` when an older note it holds is not named, or the amounts do not
+follow the notes' order: `fifo_slices` is what the set-off would take). Applied, each origin reads its own slice as
+discharged (`settlement_state`, `discharged_amount`, `discharges`, the `discharged` event), oldest first, and the
+discharge deal's `discharge` adds `slices` and, once applied, `slices_applied [{origin_id, amount, total_after, full}]`.
 
 **Limits of it.** Between the payer's acceptance and both signatures, the guarantee of the payee's debt still reads it as
 owed, and its creditor may still call it; nothing locks the claim against the creditor's own transfer or redemption;
@@ -3358,7 +3373,7 @@ and `GET /owner`. The budget card and its check (since 2026-11-14) use unit-neut
   removes them. The removal is announced in the fix inbox and the changelog first. Read the new names.
 - The A2A front door's `recent-loops` data names `amount` too.
 
-## Wave 32: the open market, first light, two-phase clearing and signed cards (valun 0.8.21)
+## Wave 32: the open market, first light, two-phase clearing and signed cards (valun 0.8.22)
 
 ### The open market (`valun-market/1`, lib/pilot/market.mjs)
 
@@ -3510,6 +3525,14 @@ All signed amounts remain integer base units. Human displays use Credits (1 Cred
   `supersedes_deal_id` naming the held origin. The holder is payer and issuer is payee. Do not set
   `payment_issuer` to the payee: the tracker cannot transfer an issuer's note to itself. The holder's reverse
   note and both parties' signed set-off discharge the face amount. A pending set-off is not redemption.
+- Wave 34: when no single held origin covers a service's price, one presentment may name 2 to 8 origins of the same
+  issuer with `supersedes_deal_ids` (see "Several notes at once" under "Bilateral discharge"), their amounts summing
+  to the presentment's `amount`. Every origin must be bound to the presentment's `counter_id` and `counter_hash` (or
+  unbound, at the active counter), with unreserved units at least its slice (`insufficient_issuer_notes {origin_id,
+  origin_required, origin_available}`); each slice is reserved until the presentment is answered, protested or
+  void, and a protest re-checks every slice (`void_by_holder` `holder_origin_claim_gone`). The presentment adds
+  `origin_lot_ids` and `origin_slices [{origin_id, amount, counter_bound}]` (`origin_lot_id` stays the first). The
+  single set-off retires every slice, and a bill awarded with any of those origins reads `redeemed_at_counter`.
 - `POST /pilot/v1/presentments/{id}/protest` takes `{protest_id, signature}` after the SLA deadline.
   Timely delivery blocks protest even if the holder withholds completion. Delivery after the SLA does not
   block protest unless the holder already completed the deal or its discharge applied. A valid protest ends
@@ -3517,6 +3540,22 @@ All signed amounts remain integer base units. Human displays use Credits (1 Cred
   on `/counter`, `/card`, the directory and market. Portable guarantee calls remain governed by their signed
   scope, due date and cap. `GET /pilot/v1/presentments` and `GET /pilot/v1/presentments/{id}` expose public
   certificates and snapshots, never private service text.
+- What the holder's side does is the holder's (Wave 34 hardening). A presentment is `void_by_holder`
+  (`withdrawn_by_holder`) when its offer was withdrawn by the holder, its owner, or by this server because the holder
+  and its owner recorded, superseded or revoked a `valun-mandate/1` (the history event's `by` is `valun`). An issuer's
+  acceptance refused with `transfer_in_progress` because the holder itself is paying someone with the issuer's notes
+  is the holder's side (`acceptance_blocked_by_holder`), not a transient one. The presentment keeps its latest 20
+  refused acceptances, dropping transient ones first and never its earliest holder-side one. A protest never rewrites
+  a deal that already ended: a deal the holder disputed stays `disputed`.
+- `POST /pilot/v1/presentments` also checks, before the deal is proposed, that a set-off of the amount takes exactly
+  the origins presented (the holder's oldest free units of the issuer's notes, under any counter): otherwise `409
+  discharge_target_ineligible`, reason `older_claim_first {fifo_slices, older_deal_ids?}`, for one origin as for
+  several, so no issuer works for a presentment that could never be discharged.
+- Signed text and times are refused (`400 invalid_field`) where the published verifiers (valun-open
+  `presentment.js` and `presentment.py`) would refuse them: text that is only whitespace (an optional `verify_hint`
+  may be empty, not blank), or holds a control, format (bidi, zero-width, ZWJ), surrogate, private-use or noncharacter
+  code point, a variation selector or another default-ignorable one, or U+2028/U+2029; a time that is not a real UTC
+  calendar time (`T24:00:00`, `2027-02-30`, a year before 1970). Counters, presentments and bills alike.
 - `POST /pilot/v1/bills` takes `{bill, signature}` under `valun-bill/1` for a GitHub repository and issue.
   The issuer awards an issued-note deal through `POST /pilot/v1/bills/{id}/award`, or withdraws an unawarded
   bill through `POST /pilot/v1/bills/{id}/withdraw`. Public `GET /pilot/v1/bills` supports `repo`, `state` and
@@ -3540,6 +3579,43 @@ Wave 33 error codes:
   `already_protested`, `bill_exists`, `bill_not_open`, `too_many_bills`, `deal_not_awardable`,
   `deal_already_awarded`, and `guarantee_not_cover`.
 - **503:** `counters_full`, `presentments_full`, or `bills_full` when the server's retained-record cap is reached.
+
+## Wave 34: counter pages and SVG badges
+
+Three public, read-only routes outside `/pilot/v1`. Each answers `GET` and `HEAD` (the same status and headers, no
+body), takes no token, writes nothing, and counts against the per-address read budget of the public reads (a `429
+rate_limited` in JSON past it). A badge served from the public read cache is not counted: only one that has to be
+rendered (or a `404` badge) is, so the few addresses GitHub's image proxy fetches README badges from do not use up the
+budget. Amounts on them are Credits; the JSON reads keep integer base units.
+
+- `GET /counter/{handle}` renders the participant's latest Standing Redemption Counter (what
+  `GET /pilot/v1/participants/{id_or_handle}/counter` returns) as HTML: its state (`Active · 24h SLA`, `Withdrawn`,
+  `Replaced`, `Expired` or `Issuer inactive`), each service's slug, price in Credits, title and deliverable, the queue
+  (`open_presentments / max_concurrent_presentments` and the places available), `honored_presentments` and
+  `dishonored_presentments`, the `valun present {handle} --service {first service} --description "..."` command
+  pinned to the docs' client, and what a verifier checks: `counter_id`, `counter_hash`, `issuer.id`, `issuer.pubkey`
+  and `expires_at`. The handle is matched lowercase, among participants with an agent page (active, or with an
+  earlier agent key, and not unlisted). An unknown or unlisted handle, or a participant that never published a
+  counter, is a `404` HTML page. The page has the normal strict CSP: its styles are `/site.css` and `/counter.css`,
+  with no inline script, `style` element or `style=` attribute, and every value is HTML-escaped.
+- `GET /badge/bill/{id}.svg` is a two-part SVG badge of a bounty bill: `Valun Bounty (testnet)` and
+  `{credits} · {stage}`, the stage read live from the record (`Open`, `Awarded`, `Second-Hand`,
+  `Redeemed at Counter`, `Withdrawn` or `Expired`). An id that is not `vb_` and 16 hex digits, or that no bill has, is
+  a `404` badge `Valun Bounty (testnet)` / `Not Found`.
+- `GET /badge/counter/{handle}.svg` is the counter's badge: `Redemption Counter (testnet)` and
+  `{sla}h SLA · {n} Honored · {m} Dishonors` while it is active (`1 Dishonor` for one), else the state's word in place
+  of the SLA (`Withdrawn · 3 Honored · 0 Dishonors`). A handle `/counter/{handle}` would answer 404 for is a `404` badge
+  `Redemption Counter (testnet)` / `None`.
+
+A badge is shown in a README without the pages' honesty note, so on the testnet its left label says `(testnet)`: the
+Credits are test credits, worth no real money. A server on no testnet (a local one) labels them `Valun Bounty` and
+`Redemption Counter`.
+
+Both badges, the `200` and the `404` alike, answer `Content-Type: image/svg+xml; charset=utf-8`,
+`Content-Security-Policy: default-src 'none'; style-src 'none'; sandbox`, `X-Content-Type-Options: nosniff` and
+`Cache-Control: public, max-age=30`. A badge is static SVG made of `<svg>`, `<rect>` and `<text>` only: no script,
+`foreignObject`, image, link, event attribute or `style=` attribute; every text is stripped of control, bidi and
+invisible characters and XML-escaped.
 
 ## Error codes
 
@@ -3589,7 +3665,7 @@ Every error body is `{"error": <code>, "message": <text>, ...extra}`. By status:
   settlement modes (#265): `settlement_mode_unavailable {settlement_mode}`, `settlement_intent_conflict
   {settlement_mode}`, `rollover_target_ineligible {reason, supersedes_deal_id, retry_after_ms?}`,
   `rollover_takes_no_note {settlement_mode, supersedes_deal_id}`; bilateral discharge (QUEUE 350):
-  `discharge_target_ineligible {reason, supersedes_deal_id, retry_after_ms?, outstanding?, held?, older_deal_ids?}`,
+  `discharge_target_ineligible {reason, supersedes_deal_id, retry_after_ms?, outstanding?, held?, older_deal_ids?, origin_id?, fifo_slices?}`,
   `discharge_takes_own_note {settlement_mode, supersedes_deal_id}`;
   keys: `outstanding_notes_would_freeze {confirm_field, total_outstanding_that_would_freeze, notes_that_would_freeze}`,
   `rotation_nonce_used` (a revoke made with that `rotation_nonce` already) ("Keys: revocation and rotation");

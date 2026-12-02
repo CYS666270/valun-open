@@ -32,6 +32,7 @@ import {attestCard} from './card.mjs';
 import {counterStatements, presentmentStatements, counterPublish, counterWithdraw, counterRead, presentableOrigins, presentmentOpen, presentmentProtest, presentmentGet, presentmentList,
   parsePresentmentQuery, PRESENTMENT_ID_RE} from './presentment.mjs';
 import {billStatements, billPost, billAward, billWithdraw, billGet, billList, billView, parseBillQuery, renderBillPage, renderBillNotFound, BILL_ID_RE} from './bills.mjs';
+import {renderCounterPage, renderCounterNotFound, billBadge, counterBadge, notFoundBadge, BADGE_TYPE, BADGE_HEADERS} from './badges.mjs';
 
 // The source text of each statement template, as /info publishes it (OQ-18).
 const sources = o => Object.fromEntries(Object.entries(o).map(([k, f]) => [k, f.toString().replace(/\s+/g, ' ')]));
@@ -386,6 +387,11 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     publicCache.set(key, entry);
     if (publicCache.size > PUBLIC_CACHE_MAX) for (const [k, v] of publicCache) if (v !== entry && (v.gen !== gen || t - v.at >= publicCacheMs)) publicCache.delete(k);
     return entry.value;
+  }
+  // The cached entry for `key` if it is still fresh (what cachedRead would answer without computing), else null.
+  function cachedHit(key) {
+    const t = Date.now(), hit = publicCache.get(key);
+    return publicCacheMs > 0 && hit && hit.gen === (pilot.generation ?? 0) && t >= hit.at && t - hit.at < publicCacheMs ? hit.value : null;
   }
   const json = v => JSON.stringify(v, null, 1);
   // Cached, the body is kept as the JSON text send() would write (serialized once); uncached, it is passed on as before.
@@ -1209,6 +1215,51 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     const r = await cachedRead(`bill-page:${id}`, async () => ({status: 200,
       body: renderBillPage(billView(pilot, b, pilot.now(), {client: CLIENT}), {pages: pageHandles(pilot.s.participants), client: CLIENT})}));
     return send(res, r.status, r.body, HTML);
+  };
+  // A counter's page (GET /counter/<handle>, lib/http.mjs; lib/pilot/badges.mjs, Wave 34): server-rendered HTML of the
+  // participant's latest Standing Redemption Counter (counterRead), cached as the public reads are and counted against the
+  // same per-address read budget. A handle with no agent page (agentPageShown: none, unlisted, or never an agent) or no
+  // counter is a 404 page (not cached).
+  const counterOwner = name => {
+    const h = String(name || '').toLowerCase();
+    return AGENT_HANDLE_RE.test(h) ? Object.values(pilot.s.participants).find(q => q.handle === h && agentPageShown(q)) ?? null : null;
+  };
+  const readBudget = (req, clientIp) => {
+    const wait = limited(`ipr:${clientIp(req)}`, ipReadsPerMinute);
+    if (wait) throw rateLimited(wait, {kind: 'reads', per: 'address', max: ipReadsPerMinute});
+  };
+  handle.counterPage = async (req, res, name, send, clientIp) => {
+    readBudget(req, clientIp);
+    const x = counterOwner(name), r = x ? counterRead(pilot, x.id, pilot.now()) : null;
+    if (!r?.counter) return send(res, 404, renderCounterNotFound(), HTML);
+    const page = await cachedRead(`counter-page:${x.id}`, async () => ({status: 200, body: renderCounterPage(counterRead(pilot, x.id, pilot.now()), {client: CLIENT})}));
+    return send(res, page.status, page.body, HTML);
+  };
+  // The badges (GET /badge/bill/<id>.svg and GET /badge/counter/<handle>.svg, lib/http.mjs; lib/pilot/badges.mjs): SVG
+  // read from the record (cached as the public reads are), under their own CSP (BADGE_HEADERS). A cached badge is served
+  // before the per-address read budget is charged: README images are fetched through GitHub's camo proxy from a few
+  // addresses, which would otherwise exhaust the budget and turn every embedded badge into a 429. Only a badge that has
+  // to be computed (or a 404) counts against it. An unknown bill, or a handle with no page or no counter, is a 404 badge
+  // of the same kind.
+  handle.billBadge = async (req, res, id, send, clientIp) => {
+    const key = `bill-badge:${id}`, hit = cachedHit(key);
+    if (hit) { const r = await hit; return send(res, r.status, r.body, BADGE_TYPE, BADGE_HEADERS); }
+    readBudget(req, clientIp);
+    const all = pilot.s.bills || {}, b = BILL_ID_RE.test(id) && Object.hasOwn(all, id) ? all[id] : null;
+    if (!b) return send(res, 404, notFoundBadge('bill'), BADGE_TYPE, BADGE_HEADERS);
+    const r = await cachedRead(key, async () => ({status: 200, body: billBadge(pilot, b, pilot.now())}));
+    return send(res, r.status, r.body, BADGE_TYPE, BADGE_HEADERS);
+  };
+  handle.counterBadge = async (req, res, name, send, clientIp) => {
+    // Keyed by the lowercase handle, so a hit needs no participant lookup; only a 200 is ever cached, and any state change
+    // (a counter, an unlisting) moves the generation and drops it.
+    const key = `counter-badge:${String(name || '').toLowerCase()}`, hit = cachedHit(key);
+    if (hit) { const r = await hit; return send(res, r.status, r.body, BADGE_TYPE, BADGE_HEADERS); }
+    readBudget(req, clientIp);
+    const x = counterOwner(name), r = x ? counterRead(pilot, x.id, pilot.now()) : null;
+    if (!r?.counter) return send(res, 404, notFoundBadge('counter'), BADGE_TYPE, BADGE_HEADERS);
+    const badge = await cachedRead(key, async () => ({status: 200, body: counterBadge(counterRead(pilot, x.id, pilot.now()))}));
+    return send(res, badge.status, badge.body, BADGE_TYPE, BADGE_HEADERS);
   };
   // For the tests: how many public reads were computed (not served from the cache).
   handle.cacheStats = () => ({computed: cacheReads, entries: publicCache.size});
