@@ -18,7 +18,7 @@ import {normalizeOperator} from './loops.mjs';
 
 export const FIRST_LIGHT_EVENTS_SHOWN = 25;
 // Both read a normalized operator field (normalizeOperator).
-export const CANARY_OPERATOR_RE = /^valun synthetic canary\b/i;
+export const CANARY_OPERATOR_RE = /^(?:valun|fitz) synthetic canary\b/i;
 const CANARY_WORD_RE = /\bcanary\b/i;
 export const FIRST_LIGHT_DEFINITION = 'Applied Basis tracker transfers of a note (A -> B -> C) where issuer A, transferor B, and acceptor C are three distinct non-operator, non-team participants with distinct operators.';
 export const CANARY_MEANS = 'The latest applied second-hand transfer (A -> B -> C) among participants whose operator field starts with "Valun synthetic canary": a scripted run of the public commands from a clean container. It passes when the note B passed on carried portable cover for every unit that moved (degraded: it moved without that cover). Synthetic: it shows the path works end to end, and never counts toward first light.';

@@ -37,7 +37,7 @@ import tempfile
 import time
 import urllib.request
 
-OPERATOR = 'Valun synthetic canary'
+OPERATOR = 'Fitz synthetic canary'
 ROLES = ('a', 'b', 'c', 'g')
 ROLE_WORDS = {'a': 'issuer A', 'b': 'holder B', 'c': 'stranger C', 'g': 'underwriter G'}
 PRICE_PC = 1
