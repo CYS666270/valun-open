@@ -1,6 +1,6 @@
-# The Valun TESTNET network (valun-testnet-1) on Fly.io: ONE always-on shared-cpu-1x / 512 MB machine in iad and ONE
-# 1 GB volume (about $4 a month; the owner approved it on 2026-11-12). Public HTTPS on valun-testnet.fly.dev serves ONLY
-# the Valun app (port 8080). The Basis tracker (tracker v4) and its Ergo wallet adapter listen on the container's
+# The Valun TESTNET network (valun-testnet-1) on Fly.io: ONE always-on shared-cpu-1x / 1024 MB machine in iad and ONE
+# 1 GB volume (the owner approved them on 2026-11-12, at 512 MB; the live machine, 82dd540b2d4128, runs 1024 MB). Public
+# HTTPS on valun-testnet.fly.dev serves ONLY the Valun app (port 8080). The Basis tracker (tracker v4) and its Ergo wallet adapter listen on the container's
 # loopback and are never published. Ergo TESTNET only: test coins with no monetary value; the adapter refuses any
 # other network and keeps the owner's caps (20 tERG in all, at most 50 tracker-box signatures a day).
 # The machine stays on: the tracker anchors its state on testnet on a timer.
@@ -13,8 +13,9 @@ swap_size_mb = 256
 [env]
   VALUN_DEPLOYMENT = "hosted"
   # The app's V8 old space (fix inbox #273): at 160 MB, saving a 27 MB state ran into emergency collections that stalled
-  # every request for seconds. The wallet adapter keeps a 96 MB cap of its own (scripts/docker-entrypoint.sh).
-  NODE_OPTIONS = "--max-old-space-size=256"
+  # every request for seconds, and at 256 MB a deal view's clearing snapshots over 1,000+ tracker edges still did (Wave
+  # 39). 512 MB of the 1024 MB machine; the wallet adapter keeps a 96 MB cap of its own (scripts/docker-entrypoint.sh).
+  NODE_OPTIONS = "--max-old-space-size=512"
   VALUN_TRUST_FLY_CLIENT_IP = "1"
   PILOT_NETWORK = "valun-testnet-1"
   # valun.tech serves this network since 2026-11-13 (the pilot retired; its app, valun-desk, replays every request here):
@@ -74,4 +75,4 @@ swap_size_mb = 256
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "512mb"
+  memory = "1024mb"

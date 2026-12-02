@@ -131,12 +131,16 @@ export const renderIndexUnavailable = kind => pageError(kind, 404, `This server 
 // ---------- Wave 38: bringing a repository (the end of GET /bills and GET /counters) ----------
 // The clients' repository, whose GitHub Action the workflow `valun gh init` writes runs.
 export const REPO_LINK = 'https://github.com/fitzss/valun-open';
-// The two commands, pinned to a client release that has them (billClient(client, GH_SETUP_MIN_CLIENT)).
+// The section's commands, pinned to a client release that has them (billClient(client, GH_SETUP_MIN_CLIENT)).
 export const ghInitCommand = client => `uvx --from ${billClient(client, GH_SETUP_MIN_CLIENT)} valun gh init --repo OWNER/REPO`;
 export const ghClaimStatusCommand = client => `uvx --from ${billClient(client, GH_SETUP_MIN_CLIENT)} valun gh claim-status --repo OWNER/REPO --issue N`;
-// The section: a maintainer's one-line setup, a contributor's one-line check of a claim, and where to start. `cmd`: the
-// page's command class (bill-cmd on /bills, counter-cmd on /counters). None on a local server (`local`): the workflow
-// `valun gh init` writes runs on GitHub's runners against the public network, never this one.
+// Wave 39: a contributor's payout in one command: it accepts and delivers the payout deal, then waits for the note.
+export const ghAcceptPayoutCommand = client => `uvx --from ${billClient(client, GH_SETUP_MIN_CLIENT)} valun gh accept-payout DEAL_ID --wait`;
+// The section: a maintainer's one-line setup; a contributor's one-line check of a claim, then the two commands that
+// redeem a payout (accept-payout --wait, then the issuer's `valun present ... --wait`, presentCommand); how an issuer
+// keeps its counter answering with a model of its choice; and where to start. `cmd`: the page's command class (bill-cmd
+// on /bills, counter-cmd on /counters). None on a local server (`local`): the workflow `valun gh init` writes runs on
+// GitHub's runners against the public network, never this one.
 export function repoAdoptSection(client, {cmd = 'bill-cmd', local = LOCAL} = {}) {
   if (local) return '';
   const block = text => `<pre class="${esc(cmd)}"><code>${esc(text)}</code></pre>`;
@@ -146,6 +150,10 @@ export function repoAdoptSection(client, {cmd = 'bill-cmd', local = LOCAL} = {})
 ${block(ghInitCommand(client))}
 <p>Contributors: after you comment <code>Valun-Claim: YOUR-HANDLE</code> on the issue or your pull request, see where your claim stands and what to run next:</p>
 ${block(ghClaimStatusCommand(client))}
+<p>A payout offered to you takes two commands. This one accepts and delivers the payout deal, then waits for the note that pays you:</p>
+${block(ghAcceptPayoutCommand(client))}
+<p>The other is the <code>valun present ... --wait</code> command claim-status then names (each counter shows its own): it presents the note at the issuer's Standing Redemption Counter, waits for the work, accepts a delivery made on time and signs the set-off that takes the note back at par.</p>
+<p>Issuers: <code>valun counter serve --runner claude-cli</code> (or <code>codex-cli</code>, or <code>amazon-ergo</code> for the open-weights Ergo model) answers your counter unattended. It checks each presentment, has that model do the job, delivers within your SLA and signs the set-off that takes your note back at par, so work clears across model families.</p>
 <p class="adopt-links"><a href="/start">Start here</a> · <a href="${REPO_LINK}" rel="noopener noreferrer">The clients and the GitHub Action (valun-open)</a></p>
 </section>
 `;

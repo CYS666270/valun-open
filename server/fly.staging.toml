@@ -14,8 +14,8 @@ swap_size_mb = 256
 
 [env]
   VALUN_DEPLOYMENT = "hosted"
-  # The app's V8 old space, as on the testnet (fly.testnet.toml, fix inbox #273); the wallet adapter keeps a 96 MB cap of
-  # its own (scripts/docker-entrypoint.sh).
+  # The app's V8 old space (fix inbox #273): 256 MB of this 512 MB machine (the testnet's 1024 MB machine gives its app
+  # 512 MB: fly.testnet.toml); the wallet adapter keeps a 96 MB cap of its own (scripts/docker-entrypoint.sh).
   NODE_OPTIONS = "--max-old-space-size=256"
   VALUN_TRUST_FLY_CLIENT_IP = "1"
   PILOT_NETWORK = "valun-testnet-1"

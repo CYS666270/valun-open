@@ -320,7 +320,7 @@ test('GET /counters: state, services in Credits, queue, record, who-runs tags, t
   for (const text of ['<h1>Standing Redemption Counters</h1>', '<a href="/counter/alice-ctr">alice-ctr</a>', '<span class="state state-active">Active · 12h SLA</span>',
     '<code>code-review</code> <span class="price">2.75 Credits</span>', '<code>repro-check</code> <span class="price">5 Credits</span>', escHtml(XSS), escHtml(ATTR),
     '<dd>1 / 3 open</dd>', '<dd class="honored">2</dd>', '<dd class="dishonored">1</dd>', '<span class="tag who who-other"',
-    `uvx --from ${CLIENT} valun present alice-ctr --service code-review --description &quot;Describe your request&quot;`,
+    `uvx --from ${CLIENT} valun present alice-ctr --service code-review --description &quot;Describe your request&quot; --wait`,
     '1 operator-run or team counter hidden by default', '<a class="toggle" href="/counters?include_operator=1">', '<a href="/pilot/v1/counters">as JSON</a>',
     '<a href="/counters" aria-current="page">Active</a>', '<a href="/counters?state=all">All</a>', `<link rel="canonical" href="${PUBLIC_ORIGIN}/counters">`])
     assert.ok(r.text.includes(text), text);

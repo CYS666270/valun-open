@@ -226,6 +226,14 @@ export function portableOpenCallHold(pilot, issuerId, holderId) {
   if (!issuerId || !holderId || issuerId === holderId) return 0;
   return openHolds(pilot, issuerId, holderId).total;
 }
+// Wave 39: every issuer portableOpenCallHold can be more than 0 for, whatever the holder: the issuer of a guarantee with
+// an open or failed call (openHolds counts no other). One pass, so a read over many edges (Pilot.clearingSnapshot) reads
+// the hold only for these issuers.
+export function portableOpenCallIssuers(pilot) {
+  const out = new Set();
+  for (const g of guaranteesOf(pilot)) if ((g.calls || []).some(c => OPEN_CALL.has(c.state))) out.add(g.issuer);
+  return out;
+}
 
 // Fix inbox #271 (M-122): the calls behind the two holds on what `holderId` holds of `issuerId`'s note, each counted as
 // its hold counts it: a paid call (issuing, honored) for what of it is not subrogated yet (GuaranteeBook.paidOnPair:

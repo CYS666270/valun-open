@@ -16,7 +16,7 @@
 // Nothing here moves value or writes the state. It never imports lib/a2a.mjs (whose top level reads core.mjs): the client
 // pin its command names comes from the caller (lib/pilot/http.mjs CLIENT), as bills.mjs's does.
 import {esc} from './loops.mjs';
-import {pageHead, pageTail, billClient, lifecycleStage, HONESTY_NOTE, BILL_LABEL} from './bills.mjs';
+import {pageHead, pageTail, billClient, lifecycleStage, HONESTY_NOTE, BILL_LABEL, WAIT_MIN_CLIENT} from './bills.mjs';
 import {creditsText} from './presentment.mjs';
 import {PUBLIC_ORIGIN, ON_TESTNET} from './units.mjs';
 import {LOCAL} from '../environment.mjs';
@@ -34,9 +34,10 @@ export const counterPageUrl = handle => `${PUBLIC_ORIGIN}/counter/${handle}`;
 export const COUNTER_LABEL = ON_TESTNET ? 'Redemption Counter (testnet)' : 'Redemption Counter';
 export const counterBadgePath = handle => `/badge/counter/${handle}.svg`;
 export const counterEmbedMarkdown = handle => `[![${COUNTER_LABEL}](${PUBLIC_ORIGIN}${counterBadgePath(handle)})](${counterPageUrl(handle)})`;
-// The command a holder of the issuer's notes presents them with (the released client's `valun present`).
+// The command a holder of the issuer's notes presents them with (the released client's `valun present`). With --wait
+// (Wave 39) it stays until the issuer delivers, accepts the delivery and co-signs the set-off, so one command redeems.
 export const presentCommand = (handle, service, client) =>
-  `uvx --from ${billClient(client)} valun${LOCAL ? ' --profile local' : ''} present ${handle} --service ${service} --description "Describe your request"`;
+  `uvx --from ${billClient(client, WAIT_MIN_CLIENT)} valun${LOCAL ? ' --profile local' : ''} present ${handle} --service ${service} --description "Describe your request" --wait`;
 
 // The page of `r`, counterRead's answer for a participant whose page this server shows (r.counter not null). `client`:
 // the client release the docs pin (the command names billClient of it).

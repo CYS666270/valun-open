@@ -9,8 +9,9 @@
 //   - while a payment by transfer collects signatures, GET /transfers/{vt} and the deal's payment block (deal view and
 //     inbox) name the roles it still waits for (waiting_for), the signatures still withheld; once it applied or expired
 //     the key is absent;
-//   - the Fly configs give the app a 256 MB V8 old space and the health check 10 s every 15 s; the entrypoint gives the
-//     wallet adapter a 96 MB one of its own.
+//   - the Fly configs give the app a V8 old space of half its machine (the testnet: 512 MB of 1024 MB, since Wave 39;
+//     staging: 256 MB of 512 MB) and the health check 10 s every 15 s; the entrypoint gives the wallet adapter a 96 MB
+//     one of its own.
 // Run: node --test test/m273-perf-and-m054.unit.test.mjs
 process.env.PILOT_NETWORK = 'valun-testnet-1';
 process.env.VALUN_PUBLIC_ORIGIN = 'https://valun.tech';
@@ -299,11 +300,12 @@ function needs(t, ...files) {
   return false;
 }
 
-test('#273: the testnet and staging Fly configs give the app a 256 MB V8 old space and the health check 10 s every 15 s; the entrypoint gives the wallet adapter its own 96 MB', t => {
+test('#273: the testnet and staging Fly configs give the app half its machine as V8 old space (testnet 512 of 1024 MB, staging 256 of 512 MB) and the health check 10 s every 15 s; the entrypoint gives the wallet adapter its own 96 MB', t => {
   if (!needs(t, 'fly.testnet.toml', 'fly.staging.toml', 'scripts/docker-entrypoint.sh')) return;
-  for (const f of ['fly.testnet.toml', 'fly.staging.toml']) {
+  for (const [f, oldSpace, machine] of [['fly.testnet.toml', 512, '1024mb'], ['fly.staging.toml', 256, '512mb']]) {
     const text = read(f);
-    assert.deepEqual(text.match(/^\s*NODE_OPTIONS = .*$/gm).map(l => l.trim()), ['NODE_OPTIONS = "--max-old-space-size=256"'], f);
+    assert.deepEqual(text.match(/^\s*NODE_OPTIONS = .*$/gm).map(l => l.trim()), [`NODE_OPTIONS = "--max-old-space-size=${oldSpace}"`], f);
+    assert.deepEqual(text.split('[[vm]]').slice(1).map(b => (/^\s*memory = "([^"]+)"/m.exec(b) || [])[1]), [machine], `${f}: one machine size`);
     const checks = text.split('[[http_service.checks]]').slice(1).map(b => b.split('\n[')[0]);
     assert.equal(checks.length, 1, `${f}: one check`);
     const setting = k => (new RegExp(`^\\s*${k} = "([^"]+)"`, 'm').exec(checks[0]) || [])[1];

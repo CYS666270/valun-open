@@ -704,7 +704,7 @@ test('GET /.well-known/valun-release.json: the sha256 of public/skill-testnet.md
   assert.equal(r.headers.get('access-control-allow-origin'), '*');
   const skill = fs.readFileSync(path.join(root, 'public', 'skill-testnet.md')), llms = fs.readFileSync(path.join(root, 'public', 'llms-testnet.txt'));
   assert.deepEqual(r.body, {network: NETWORK, client_pin: CLIENT, client_version: CLIENT.replace(/^valun==/, ''), skill_sha256: sha(skill), llms_sha256: sha(llms), build_sha: null});
-  assert.equal(r.body.client_version, '0.8.26');
+  assert.equal(r.body.client_version, '0.8.27');
   const h = await w.req('HEAD', RELEASE_PATH, {raw: true});
   assert.deepEqual([h.status, h.text], [200, '']);
 });

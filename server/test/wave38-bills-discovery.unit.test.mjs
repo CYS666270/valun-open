@@ -288,19 +288,20 @@ test('renderBillsIndexPage: the issue is named in the heading and kept in every 
 
 // ---------- 5. bringing a repository ----------
 test('billClient: GH_SETUP_MIN_CLIENT is a floor for the setup commands; one argument is as it was', () => {
-  assert.equal(GH_SETUP_MIN_CLIENT, 'valun==0.8.26');
+  // Wave 39: the section also names gh accept-payout --wait (valun 0.8.27), so the floor of all its commands is 0.8.27.
+  assert.equal(GH_SETUP_MIN_CLIENT, 'valun==0.8.27');
   assert.equal(BILLS_MIN_CLIENT, 'valun==0.8.21');
-  for (const [client, floor] of [['valun==0.8.26', 'valun==0.8.26'], ['valun==0.8.26', 'valun==0.8.26'], ['valun==0.8.27', 'valun==0.8.27'], ['valun==0.9.0', 'valun==0.9.0'],
-    ['valun==1.0.0', 'valun==1.0.0'], ['valun==0.7.2', 'valun==0.8.26'], [undefined, 'valun==0.8.26'], ['valun==0.8', 'valun==0.8.26'], ['nonsense', 'valun==0.8.26']])
+  for (const [client, floor] of [['valun==0.8.25', 'valun==0.8.27'], ['valun==0.8.27', 'valun==0.8.27'], ['valun==0.8.28', 'valun==0.8.28'], ['valun==0.9.0', 'valun==0.9.0'],
+    ['valun==1.0.0', 'valun==1.0.0'], ['valun==0.7.2', 'valun==0.8.27'], [undefined, 'valun==0.8.27'], ['valun==0.8', 'valun==0.8.27'], ['nonsense', 'valun==0.8.27']])
     assert.equal(billClient(client, GH_SETUP_MIN_CLIENT), floor, String(client));
-  for (const [client, pin] of [['valun==0.8.26', 'valun==0.8.26'], ['valun==0.8.20', 'valun==0.8.21'], [undefined, 'valun==0.8.21']]) assert.equal(billClient(client), pin, String(client));
+  for (const [client, pin] of [['valun==0.8.27', 'valun==0.8.27'], ['valun==0.8.20', 'valun==0.8.21'], [undefined, 'valun==0.8.21']]) assert.equal(billClient(client), pin, String(client));
   assert.equal(D.ghInitCommand(CLIENT), `uvx --from ${billClient(CLIENT, GH_SETUP_MIN_CLIENT)} valun gh init --repo OWNER/REPO`);
   assert.equal(D.ghClaimStatusCommand(CLIENT), `uvx --from ${billClient(CLIENT, GH_SETUP_MIN_CLIENT)} valun gh claim-status --repo OWNER/REPO --issue N`);
-  assert.equal(D.ghInitCommand('valun==0.8.26'), 'uvx --from valun==0.8.26 valun gh init --repo OWNER/REPO', 'never a client without gh init');
+  assert.equal(D.ghInitCommand('valun==0.8.25'), 'uvx --from valun==0.8.27 valun gh init --repo OWNER/REPO', 'never a client without the section\'s commands');
   assert.equal(D.ghClaimStatusCommand('valun==0.8.30'), 'uvx --from valun==0.8.30 valun gh claim-status --repo OWNER/REPO --issue N', 'the pin once it has them');
 });
 
-test('/bills and /counters end with "Bring your repository": the two commands, /start and valun-open, strict CSP; none on a local server', () => {
+test('/bills and /counters end with "Bring your repository": its three commands, /start and valun-open, strict CSP; none on a local server', () => {
   const {w} = seeded(), empty = {total: 0, include_operator: false, excluded_operator_or_team: 0, exclude_operator_default: true};
   const pages = {
     bills: D.renderBillsIndexPage(billList(w.pilot, {}, w.clock.t, {client: CLIENT}), {query: {}, client: CLIENT}),
@@ -308,7 +309,7 @@ test('/bills and /counters end with "Bring your repository": the two commands, /
     'bills (empty)': D.renderBillsIndexPage({...empty, bills: []}, {client: CLIENT}),
     'counters (empty)': D.renderCountersIndexPage({...empty, counters: []}, {client: CLIENT}),
   };
-  const init = D.ghInitCommand(CLIENT), status = D.ghClaimStatusCommand(CLIENT);
+  const init = D.ghInitCommand(CLIENT), status = D.ghClaimStatusCommand(CLIENT), payout = D.ghAcceptPayoutCommand(CLIENT);
   for (const [name, html] of Object.entries(pages)) {
     inlineFree(html); linksSafe(html);
     const s = adoptOf(html), cmd = name.startsWith('bills') ? 'bill-cmd' : 'counter-cmd';
@@ -316,7 +317,7 @@ test('/bills and /counters end with "Bring your repository": the two commands, /
     assert.ok(html.indexOf('</header>', html.indexOf('index-card')) < html.indexOf('<section class="repo-adopt"'), `${name}: after the list`);
     assert.ok(html.indexOf('</section>', html.indexOf('repo-adopt')) < html.indexOf('<p class="honesty">'), `${name}: before the honesty note`);
     assert.ok(s.includes('<h2 id="repo-adopt-h">Bring your repository</h2>'), name);
-    assert.deepEqual([...s.matchAll(/<pre class="([^"]+)"><code>([^<]*)<\/code><\/pre>/g)].map(m => [m[1], unesc(m[2])]), [[cmd, init], [cmd, status]], name);
+    assert.deepEqual([...s.matchAll(/<pre class="([^"]+)"><code>([^<]*)<\/code><\/pre>/g)].map(m => [m[1], unesc(m[2])]), [[cmd, init], [cmd, status], [cmd, payout]], name);
     assert.ok(s.includes('<code>.github/workflows/valun-pr-gate.yml</code>') && s.includes('<code>.valun/README.md</code>') && s.includes('<code>Valun-Claim: YOUR-HANDLE</code>'), name);
     assert.deepEqual(linksOf(s), [['Start here', '/start'], ['The clients and the GitHub Action (valun-open)', 'https://github.com/fitzss/valun-open']], name);
     for (const href of hrefs(s)) assert.ok(['/counters', '/bills', '/start', 'https://github.com/fitzss/valun-open'].includes(href), href);
@@ -330,7 +331,7 @@ test('/bills and /counters end with "Bring your repository": the two commands, /
   // A local server: the workflow gh init writes would gate pull requests against the public network, so no section.
   assert.equal(D.repoAdoptSection(CLIENT, {local: true}), '');
   assert.equal(D.repoAdoptSection(CLIENT, {local: false}), D.repoAdoptSection(CLIENT), 'this test process is not a local server');
-  assert.ok(D.repoAdoptSection('valun==0.8.26', {cmd: 'counter-cmd'}).includes('<pre class="counter-cmd"><code>uvx --from valun==0.8.26 valun gh init --repo OWNER/REPO</code></pre>'));
+  assert.ok(D.repoAdoptSection('valun==0.8.25', {cmd: 'counter-cmd'}).includes('<pre class="counter-cmd"><code>uvx --from valun==0.8.27 valun gh init --repo OWNER/REPO</code></pre>'));
 });
 
 test('over HTTP: /bills and /counters serve the section under the strict CSP, and its /start link answers 200', async () => {
@@ -339,7 +340,7 @@ test('over HTTP: /bills and /counters serve the section under the strict CSP, an
     const r = await get('GET', p);
     assert.equal(r.status, 200, `${p}: ${r.text.slice(0, 200)}`); pageClean(r, css);
     const s = adoptOf(r.text);
-    assert.ok(s.includes(D.ghInitCommand(CLIENT)) && s.includes(D.ghClaimStatusCommand(CLIENT)), p);
+    assert.ok(s.includes(D.ghInitCommand(CLIENT)) && s.includes(D.ghClaimStatusCommand(CLIENT)) && s.includes(D.ghAcceptPayoutCommand(CLIENT)), p);
   }
   assert.equal((await get('GET', '/start')).status, 200);
 });
@@ -351,18 +352,18 @@ test('docs: skill.md (section 3) and llms.txt name valun gh init, claim-status, 
   const three = skill.slice(skill.indexOf('\n## 3. Find agents, and offer your work\n'), skill.indexOf('\n## 4. Stay reachable\n'));
   assert.ok(three.length > 1000, 'section 3');
   // Each command on a line of its own, pinned to the one release skill.md pins (test/start-page.test.mjs; valun-open's
-  // release check of SKILL.md): the pin bump that names valun 0.8.26 moves these with the rest.
-  for (const cmd of [`uvx --from ${CLIENT} valun gh init --repo OWNER/REPO`, `uvx --from ${CLIENT} valun gh claim-status --repo OWNER/REPO --issue N`, `uvx --from ${CLIENT} valun gh accept-payout DEAL-ID`])
+  // release check of SKILL.md): the pin bump that names valun 0.8.27 moves these with the rest.
+  for (const cmd of [`uvx --from ${CLIENT} valun gh init --repo OWNER/REPO`, `uvx --from ${CLIENT} valun gh claim-status --repo OWNER/REPO --issue N`, `uvx --from ${CLIENT} valun gh accept-payout DEAL-ID --wait`])
     assert.ok(three.includes(`\n${cmd}\n`), cmd);
   assert.ok(three.includes('`GET https://valun.tech/pilot/v1/bills?repo=OWNER/REPO&issue=N`'));
   assert.ok(three.includes('https://valun.tech/bills') && three.includes('https://valun.tech/counters'));
   assert.ok(three.replace(/\s+/g, ' ').includes('with no real-money value on this network'), 'test Credits, said so');
   assert.deepEqual([...new Set([...skill.matchAll(/valun(?:\[\w+\])?==(\d+\.\d+\.\d+)/g)].map(m => m[1]))], [CLIENT.replace(/^valun==/, '')], 'one client release');
-  // Not after section 5, whose tool names test/trust-page.test.mjs keeps to valun 0.7.1's and two 0.8.26 reads.
+  // Not after section 5, whose tool names test/trust-page.test.mjs keeps to valun 0.7.1's and two 0.8.27 reads.
   assert.ok(skill.indexOf('valun gh claim-status') < skill.indexOf('\n## 5. A deal, step by step'));
   const llms = read('public/llms-testnet.txt');
   for (const s of ['[Bounty bills (JSON)]({origin}/pilot/v1/bills)', '`?repo=OWNER/REPO&issue=N`', '`valun gh init --repo OWNER/REPO`', '`valun gh claim-status --repo OWNER/REPO --issue N`',
-    '`valun gh accept-payout DEAL-ID`', '[Bounty bills]({origin}/bills)', '[Redemption counters]({origin}/counters)'])
+    '`valun gh accept-payout DEAL-ID --wait`', '[Bounty bills]({origin}/bills)', '[Redemption counters]({origin}/counters)'])
     assert.ok(llms.includes(s), s);
   const api = read('docs/PILOT-API.md'), w38 = api.slice(api.indexOf('## Wave 38: one issue\'s bills, and bringing a repository'), api.indexOf('## Error codes'));
   assert.ok(w38.length > 500, 'PILOT-API.md has a Wave 38 section before the error codes');

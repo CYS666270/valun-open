@@ -50,9 +50,13 @@ export const billStatements = {
 export const HONESTY_NOTE = 'Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.';
 // The first client release with `valun bill`: a page's commands name the newer of it and the release the docs pin.
 export const BILLS_MIN_CLIENT = 'valun==0.8.21';
-// Wave 38: the first client release with `valun gh init` and `valun gh claim-status`. The repository setup the discovery
-// pages show (lib/pilot/discovery.mjs) names billClient(client, GH_SETUP_MIN_CLIENT): never a release without them.
-export const GH_SETUP_MIN_CLIENT = 'valun==0.8.26';
+// Wave 39: the first client release whose `valun present` and `valun gh accept-payout` take --wait. A page's command
+// that waits names billClient(client, WAIT_MIN_CLIENT) (lib/pilot/badges.mjs presentCommand).
+export const WAIT_MIN_CLIENT = 'valun==0.8.27';
+// The repository setup the discovery pages show (lib/pilot/discovery.mjs) names billClient(client, GH_SETUP_MIN_CLIENT):
+// never a release without its commands. `valun gh init` and `valun gh claim-status` came with Wave 38's release, and
+// `valun gh accept-payout --wait`, which it names since Wave 39, with WAIT_MIN_CLIENT.
+export const GH_SETUP_MIN_CLIENT = WAIT_MIN_CLIENT;
 const versionOf = pin => (/^valun==(\d+)\.(\d+)\.(\d+)$/.exec(String(pin)) ?? []).slice(1).map(Number);
 export function billClient(client, min = BILLS_MIN_CLIENT) {
   const a = versionOf(client), b = versionOf(min);

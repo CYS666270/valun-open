@@ -118,9 +118,11 @@ const handleFor = (pilot, viewerId) => id => {
 };
 
 // The payee's loop_fit, for its own views. `pubkey`: the issuer key the terms or the transfer name; once that is no
-// longer the issuer's current key, that note cannot move, so it closes no loop.
-export async function payeeLoopFit(pilot, payeeId, issuerId, amount, {ledger, pubkey = null} = {}) {
-  const snapshot = await loopSnapshot(pilot, ledger);
+// longer the issuer's current key, that note cannot move, so it closes no loop. `snapshot` (Wave 39): loopSnapshot's
+// answer the caller has already, so the fits of one answer share one (Pilot.dealView); null: that read failed (unknown).
+// Left out, it is read here from `ledger`.
+export async function payeeLoopFit(pilot, payeeId, issuerId, amount, {ledger, pubkey = null, snapshot: given} = {}) {
+  const snapshot = given !== undefined ? given : await loopSnapshot(pilot, ledger);
   if (snapshot && pubkey !== null && pilot.s.participants[issuerId]?.pubkey !== pubkey) return loopFitView(null, amount);
   return computeLoopFit({snapshot, payee: payeeId, issuer: issuerId, amount, handleOf: handleFor(pilot, payeeId)});
 }

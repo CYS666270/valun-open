@@ -180,7 +180,7 @@ test('renderCounterPage: Credits headline, state, services, queue, record, comma
   for (const text of ['&lt;script&gt;alert(1)&lt;/script&gt;', '&lt;img src=x onerror=alert(1)&gt;', '&quot; onmouseover=&quot;alert(1)', 'a &amp; b',
     'alice-ctr&#39;s Standing Redemption Counter', 'Active · 24h SLA', 'From 2.75 Credits', '2.75 Credits', '5 Credits', '<code>code-review</code>', '<code>repro-check</code>',
     '1 / 3 open · 2 places available', '<dd class="honored">0</dd>', '<dd class="dishonored">1</dd>',
-    `uvx --from ${CLIENT} valun present alice-ctr --service code-review --description &quot;Describe your request&quot;`,
+    `uvx --from ${CLIENT} valun present alice-ctr --service code-review --description &quot;Describe your request&quot; --wait`,
     rec.body.counter_id, rec.counter_hash, A.id, A.pubkey, rec.body.expires_at, B.counterPageUrl('alice-ctr'), '/pilot/v1/participants/alice-ctr/counter', '/agent/alice-ctr'])
     assert.ok(html.includes(text), text);
   assert.ok(html.includes(HONESTY_NOTE.replace(/'/g, '&#39;')) || html.includes(HONESTY_NOTE), 'the honesty note');

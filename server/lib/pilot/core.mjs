@@ -46,7 +46,7 @@ import {RECEIPT_DISCLOSURE_LEVELS, receiptPointer, dischargedInFull} from './rec
 import {reservesShown, reserveRead, readReserveList, anyReserveOf, belowRedemptionFloor, redemptionFloor, backerReserves, backerReserveWords, reserveStatusWords, RESERVE_LEAD, RESERVE_CAVEAT} from './reserves-view.mjs';
 // Loop fit (wave 12A; lib/pilot/loop-fit.mjs, no import of this module): the loop of debts a note closes for its payee,
 // and the payer's notes ranked by it.
-import {payeeLoopFit, annotateTenders, TENDER_CLASSES} from './loop-fit.mjs';
+import {payeeLoopFit, annotateTenders, loopSnapshot, TENDER_CLASSES} from './loop-fit.mjs';
 // Settlement modes (#265: rollover of a recorded claim; QUEUE 350: bilateral discharge of one by work;
 // lib/pilot/rollover.mjs, which imports PilotError from here and uses it only inside functions, so the import cycle is
 // safe).
@@ -54,7 +54,7 @@ import {isRollover, addedDebt, validateSettlement, assertSettlementIntent, asser
   isDischarge, dischargeOpen, assertDischargeTarget, dischargeTakesOwnNote, dischargeNotice, dischargePlan, dischargeFields, dischargeActions, dischargeSetoffView,
   claimKeysOf, resolveDischargeTarget, noteDischarge, dischargedElsewhereWords, dischargeTargetIds} from './rollover.mjs';
 import {
-  migrateOriginLots, portableOpenCallHold, portableOpenCallHoldOnEdge,
+  migrateOriginLots, portableOpenCallHold, portableOpenCallHoldOnEdge, portableOpenCallIssuers,
   previewPortableTransfer, applySubmittedRedemption, syncOriginLotRedemptions, isPortableGuarantee,
   paidSliceHolds, allocateHold, activeCoveredHolders, freezingCalls,
 } from './lots.mjs';
@@ -4038,6 +4038,13 @@ export class Pilot {
     if (!issuerId || !creditorId || issuerId === creditorId) return 0;
     return (this.guarantees ? this.guarantees.paidOnPair(issuerId, creditorId) : 0) + (this.mandates ? this.mandates.paidOnPair(issuerId, creditorId) : 0);
   }
+  // Wave 39: every issuer heldForBackers can be more than 0 for, whatever the creditor (each book's paidOnPair, from one
+  // pass of it): clearingSnapshot reads the hold edge by edge only for these issuers.
+  backerHoldIssuers() {
+    const out = new Set(this.guarantees ? this.guarantees.paidIssuers() : []);
+    if (this.mandates) for (const id of this.mandates.paidAgents()) out.add(id);
+    return out;
+  }
   // Fix inbox #139: what of p's debts on the tracker is held for backers, the sum of what each creditor's
   // held_for_backers shows of them (from the tracker's rows, so never more than p owes): p still owes it, and that
   // creditor may not spend, set off or redeem it.
@@ -4141,6 +4148,8 @@ export class Pilot {
   // with portable cover (lots.mjs openHolds).
   portableCallHold(issuerId, holderId) { return portableOpenCallHold(this, issuerId, holderId); }
   portableCallHoldOnEdge(k, ledger = null, activeNote = null) { return portableOpenCallHoldOnEdge(this, k, ledger, activeNote); }
+  // Wave 39: every issuer portableCallHold can be more than 0 for, whatever the holder (lots.mjs portableOpenCallIssuers).
+  portableCallIssuers() { return portableOpenCallIssuers(this); }
   async portableCallHoldOnEdgeAsync(k) {
     const [i, r] = String(k).split('>'), A = this.byPubkey(i), C = this.byPubkey(r);
     if (!A || !C) return 0;
@@ -5941,13 +5950,21 @@ export class Pilot {
     for (const d of Object.values(this.s.deals)) {
       if (d.credit_note && (d.status === 'issuing_note' || d.status === 'completion_awaiting_owner')) { const n = this.noteKeysOf(d); held.add(edgeKey(n.issuer, n.recipient)); }
     }
+    // Wave 39 (fix inbox #273): an edge's two participants come from one key map (pubkeyMap: those byPubkey finds), and
+    // its holds are read only when its issuer can have one (backerHoldIssuers, portableCallIssuers: one pass each, after
+    // the sweeps above). Any other edge's holds are 0, as those reads would find, so `reserved` is the same on every edge,
+    // and an edge with no hold costs O(1), not O(participants + guarantees + mandates).
+    const keyMap = this.pubkeyMap(), backerHolds = this.backerHoldIssuers(), openCalls = this.portableCallIssuers();
     const edges = ledger.map(l => {
       const k = edgeKey(l.issuer_pubkey, l.recipient_pubkey), note = TRACKER_NOTE.get(l), j = this.s.edges[k], on = live.get(k) ?? [];
+      const A = keyMap.get(l.issuer_pubkey), C = keyMap.get(l.recipient_pubkey), pair = !!A && !!C && A.id !== C.id;
+      const hb = pair && backerHolds.has(A.id) ? this.heldForBackersOnEdge(k, ledger, note) : 0;
+      const pc = pair && openCalls.has(A.id) ? this.portableCallHoldOnEdge(k, ledger, note) : 0;
       return {edge: k, issuer_pubkey: l.issuer_pubkey, recipient_pubkey: l.recipient_pubkey, issuer: l.issuer, recipient: l.recipient, total: l.total, outstanding: l.outstanding,
         timestamp: l.timestamp, signature: note?.signature ?? null, reconciled: !!j && j.expected_total === l.total && this.exactEdge(k, note),
         // What live set-offs reserve, what is held for backers (#107, #216 §2), what open portable calls freeze (#195b),
         // and what bilateral discharges keep for their own set-off (QUEUE 350): none may be cleared.
-        reserved: on.reduce((a, x) => a + x.e.decrease, 0) + Math.min(l.outstanding, this.heldForBackersOnEdge(k, ledger, note) + this.portableCallHoldOnEdge(k, ledger, note) + (owedToDischarges.get(k) ?? 0)),
+        reserved: on.reduce((a, x) => a + x.e.decrease, 0) + Math.min(l.outstanding, hb + pc + (owedToDischarges.get(k) ?? 0)),
         exclusive: moving.has(k) || on.some(x => !x.e.server_only),
         busy: held.has(k) || on.some(x => x.o.state === 'applying') || attempts.has(k), kept: kept.get(k) ?? 0};
     });
@@ -6900,8 +6917,12 @@ export class Pilot {
     const gate = this.circulating && (set === 'review' || set === 'pay')
       ? await this.paymentGate(d).catch(e => { if (e instanceof BasisError) return null; throw e; }) : null;
     const v = this.view(d, p, {gate});
-    // Wave 12A: the payee is told the loop of debts the note it is to take would close for it (loop-fit.mjs).
+    // Wave 12A: the payee is told the loop of debts the note it is to take would close for it (loop-fit.mjs). Wave 39 (fix
+    // inbox #273): both of its fits (payment_issuer's, and an incoming payment's) share one engine snapshot, so
+    // clearingSnapshot runs at most once a view; null when the tracker cannot be read (the fits say unknown).
     const fits = v.your_role === 'payee' && this.circulationFor(p), readLedger = this.ledgerOnce();
+    let snapOnce;
+    const readSnapshot = () => (snapOnce ??= readLedger().then(ledger => loopSnapshot(this, ledger)));
     if (v.payment_issuer && !statusClass(d.status)?.terminal) {
       // With Ergo testnet reserves shown (QUEUE 388): one read of the tracker's notes for the movability, the loop fit
       // and the reserve summaries, and one of its reserves, shared with the payee's coverage rule (reserveScope).
@@ -6945,7 +6966,7 @@ export class Pilot {
       // valun 0.7.8's valun_deal passes every other key of payment_issuer on.
       if (reserves) v.payment_issuer = {...v.payment_issuer, ...(await shared(() => this.paymentIssuerReserves(v.payment_issuer, readLedger)))};
       if (fits) v.payment_issuer = {...v.payment_issuer, loop_fit: await payeeLoopFit(this, p.id, v.payment_issuer.id, this.current(d).terms.price.amount,
-        {ledger: await readLedger(), pubkey: v.payment_issuer.pubkey})};
+        {pubkey: v.payment_issuer.pubkey, snapshot: await readSnapshot()})};
     }
     // #231: the same while a payment by transfer of this deal collects its signatures.
     if (v.payment && ['collecting', 'applying'].includes(v.payment.state)) {
@@ -6955,7 +6976,7 @@ export class Pilot {
     // Wave 12A: the payee's incoming payment by transfer, while it is under way (released clients pass `payment` on).
     if (fits && v.payment && LIVE_TRANSFER.has(v.payment.state)) {
       const t = this.paymentTransfer(d);
-      v.payment = {...v.payment, loop_fit: await payeeLoopFit(this, p.id, t.issuer.id, t.amount, {ledger: await readLedger(), pubkey: t.issuer.pubkey})};
+      v.payment = {...v.payment, loop_fit: await payeeLoopFit(this, p.id, t.issuer.id, t.amount, {pubkey: t.issuer.pubkey, snapshot: await readSnapshot()})};
     }
     // On chain (the testnet): the note's live state (fix inbox #13). With circulating credit: how long to wait (#8).
     // A recorded note also says whether that read happened (live_read, fix inbox #239): false, and its figures stand as

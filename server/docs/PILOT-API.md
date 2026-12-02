@@ -3374,7 +3374,7 @@ and `GET /owner`. The budget card and its check (since 2026-11-14) use unit-neut
   removes them. The removal is announced in the fix inbox and the changelog first. Read the new names.
 - The A2A front door's `recent-loops` data names `amount` too.
 
-## Wave 32: the open market, first light, two-phase clearing and signed cards (valun 0.8.26)
+## Wave 32: the open market, first light, two-phase clearing and signed cards (valun 0.8.27)
 
 ### The open market (`valun-market/1`, lib/pilot/market.mjs)
 
@@ -3729,6 +3729,27 @@ No new route.
   with links to `/start` and https://github.com/fitzss/valun-open. `valun==X` is the client the docs pin, or the first
   release with both commands (`GH_SETUP_MIN_CLIENT` in lib/pilot/bills.mjs) while the pin is older. A local server
   shows no such section: the workflow runs on GitHub's runners against the public network.
+
+## Wave 39: redemption in two commands, and one clearing snapshot per deal view
+
+No new route, field or record; every answer is as before, read faster.
+
+- A counter's command (`GET /counter/HANDLE`, and each counter on `GET /counters`) is `uvx --from valun==X valun present
+  HANDLE --service SLUG --description "Describe your request" --wait`: the client waits for the issuer's delivery,
+  accepts one made within the counter's SLA and signs the set-off that honors the presentment. `valun==X` is the client
+  the docs pin, or the first release whose `present` and `gh accept-payout` take `--wait` (`WAIT_MIN_CLIENT` in
+  lib/pilot/bills.mjs) while the pin is older.
+- The "Bring your repository" section adds the contributor's payout, `uvx --from valun==X valun gh accept-payout
+  DEAL_ID --wait` (it accepts and delivers the payout deal, then waits for the note that pays you), says that the
+  `valun present ... --wait` claim-status names redeems that note, and says how an issuer answers its counter
+  unattended: `valun counter serve --runner claude-cli` (or `codex-cli`, or `amazon-ergo`). `GH_SETUP_MIN_CLIENT` is
+  `WAIT_MIN_CLIENT` now, so the section's three commands name one release that has them all.
+- `Pilot.clearingSnapshot` (what the clearing engine and the loop fits read) takes each edge's two participants from one
+  key map, and reads its holds for backers and for open portable calls only when its issuer can have one
+  (`backerHoldIssuers`: an issuer with a paid guarantee call or an agent with an honored owner-cover call, not wholly
+  subrogated; `portableCallIssuers`: an issuer with an open or failed guarantee call). Every edge's `reserved` is what
+  it was; an edge with no hold costs O(1), not O(participants + guarantees + mandate calls). A deal view's two loop fits
+  (`payment_issuer.loop_fit`, and `payment.loop_fit` while a payment by transfer is under way) share one snapshot.
 
 ## Error codes
 

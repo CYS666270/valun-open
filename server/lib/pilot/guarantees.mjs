@@ -254,6 +254,13 @@ export class GuaranteeBook {
     return this.list().filter(g => g.issuer === issuerId)
       .reduce((a, g) => a + sumRetained(g.calls.filter(c => (c.state === 'honored' || c.state === 'issuing') && this.callHolder(g, c) === creditorId)), 0);
   }
+  // Wave 39: every issuer paidOnPair can be more than 0 for, whatever the creditor: the issuer of a guarantee with a paid
+  // call (honored, issuing) not wholly subrogated. One pass (Pilot.backerHoldIssuers).
+  paidIssuers() {
+    const out = new Set();
+    for (const g of this.list()) if (g.calls.some(c => (c.state === 'honored' || c.state === 'issuing') && unsubrogated(c) > 0)) out.add(g.issuer);
+    return out;
+  }
   // What the creditor recovered from the issuer beyond the part the backers did not pay (paid on the debt and not
   // subrogated, less what the issuer still owes), shared among the backers in proportion to what each paid of it
   // (largest remainder, earliest first). Shown, not enforced: the tracker moves no note without its issuer's signature.

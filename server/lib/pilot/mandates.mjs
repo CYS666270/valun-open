@@ -920,6 +920,13 @@ export class MandateBook {
     return sum([...this.calls.values()].filter(c => c.state === 'honored' && c.creditor === creditorId && this.deals.get(c.deal_id)?.payer === agentId),
       c => Math.max(0, c.amount - (c.subrogated_amount ?? 0)));
   }
+  // Wave 39: every agent paidOnPair can be more than 0 for, whatever the creditor: the payer of a deal with an honored
+  // call not wholly subrogated (the agent whose debt it is, not the owner who paid). One pass (Pilot.backerHoldIssuers).
+  paidAgents() {
+    const out = new Set();
+    for (const c of this.calls.values()) if (c.state === 'honored' && Math.max(0, c.amount - (c.subrogated_amount ?? 0)) > 0) out.add(this.deals.get(c.deal_id)?.payer);
+    return out;
+  }
   // What calls on owner covers claim of the agent's debt to the creditor: open calls and what paidOnPair holds. A
   // guarantee of the same debt counts it (GuaranteeBook.debtClaimedBetween), as this book counts theirs (otherClaims).
   claimsOnPair(agentId, creditorId) {
