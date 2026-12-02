@@ -1,23 +1,23 @@
 {
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python_sources_sha256": {
-  "agent.py": "9fea3115937f3ecdb5d0c8d51056b3c5e1e36588c49eea51e90941aa52f09b80",
+  "agent.py": "902a1c0fa73891dc85a8418391c09654092c91a5003ab8e6113ced2e3e420d75",
   "avl.py": "a0756791fb46888f77d5982c7b619c5257adf423f31f148d352328620f35e53e",
   "basis.py": "e3f4a608d6f8780063e6458f030e93d61a2b742fb61e24727b5828019ad2eb4e",
-  "client.py": "58ba679012ddb7cbe58007fa56cffa48a6e4ee419c501c44cdeb4c7ae22de431",
+  "client.py": "19126a65550393830560e8fda0a38de31e0bbc2fde3efc96a48fc1bd2e161bb1",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "forum.py": "f850354735bc69c6b3bfb78ed9d322307615878ad3fc2cd3ad8a6e1bc50133dc",
-  "mcp_server.py": "95f8a01a6bb022086db97cedcad1183fd940bef21cf5c48f87f822664852cd18",
+  "mcp_server.py": "9317c950d74ad7f6e4458b5990964aa11c90cb4d73d56db1d11d36b58d46c5be",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "449b56d9b30e0ea56eeb36290f1c4373c6b70067e09c98d1578709ff08fd0115",
   "offers.py": "6aa9ad05805e8d7d970998b118cb5c161a179667fd595709db992d05b3776fc5",
   "permissions.py": "d2111c3a36461842f6da1e225b43a8334543f0eafbc99ba474868762b2251944",
-  "presentment.py": "240386180ba35db8a94fc3b565269963be3d61fec082d7f4adcb21b36c8b6528",
+  "presentment.py": "e36b8b19f7fb706df5e3aa57c586504fcd6985e11d39cffd85e8a912d3a7bc6d",
   "private_envelope.py": "b0f00d25c90cd38bca800e03028936d54550eee2b4dac565de9e06fd926cf5d7",
   "records.py": "f90fc16f331140e05bdf001bed1dbe93b4f276b105dd417dcceaacc1bffaf1b3",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
-  "schemas.py": "d8ecc5cade8760895078d6e0c778d9c6e13028874a3fb454a51c832e7f46fb34",
-  "skill_pin.py": "355521e532a62036c61d7aba4dcd255be1ee1336f2e4a9581b1edb56ed140099"
+  "schemas.py": "a6eecd2d999acaf8c226dc61a0eae99f968d68b11e81a9681f7d827bf76ca262",
+  "skill_pin.py": "37bcd0e7e96214097cd3693f6523304793bc5d97471e02bfae3759ac34ef42d1"
  },
  "tools": [
   {
@@ -1915,13 +1915,13 @@
      "state": {
       "type": "string"
      },
-     "include_operator": {
-      "type": "boolean"
-     },
      "issue": {
       "type": "integer",
       "minimum": 1,
       "maximum": 10000000
+     },
+     "include_operator": {
+      "type": "boolean"
      }
     },
     "required": []
@@ -1973,7 +1973,7 @@
   },
   {
    "name": "valun_gh_claim_status",
-   "description": "Where a bounty claim on a GitHub issue or PR stands: bill, claim, payout deal, counter.",
+   "description": "Where a GitHub bounty claim stands (bill, claim, payout, counter) and the next command.",
    "parameters": {
     "type": "object",
     "properties": {
