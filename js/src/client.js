@@ -1439,6 +1439,27 @@ export function dischargeSlicesProblem(slices, {supersedesDealId = null, price =
 /** supersedes_deal_ids as signed: fresh {amount, origin_id} objects. */
 const copySlices = slices => slices.map(s => ({amount: s.amount, origin_id: s.origin_id}));
 
+// GET /pilot/v1/counters (WIRE-SPEC-W35 1.1, 4.1): the states Client.listCounters asks for; active is the default.
+export const COUNTER_LIST_STATES = Object.freeze(['active', 'all', 'withdrawn', 'replaced', 'expired', 'issuer_inactive']);
+
+/**
+ * {verified_offline, verified_offline_code} of one GET /pilot/v1/counters row (the Python counter_row_check): true and
+ * null when its counter's signed body verifies here (verifyCounter, for expectedNetwork: null for any this client knows)
+ * and its issuer is the participant the row names (issuer_mismatch otherwise: a counter shown under another's name);
+ * false and missing_field when the row holds no counter body.
+ */
+export function counterRowCheck(row, expectedNetwork = null) {
+  const [body, sig] = pr.counterBodyOf(isObject(row) ? row.counter : null);
+  if (!isObject(body)) return {verified_offline: false, verified_offline_code: 'missing_field'};
+  const chk = pr.verifyCounter(body, sig, expectedNetwork);
+  if (!chk.ok) return {verified_offline: false, verified_offline_code: chk.code};
+  const pid = row.participant_id;
+  if (pid !== null && pid !== undefined && !(isObject(body.issuer) && body.issuer.id === pid)) {
+    return {verified_offline: false, verified_offline_code: 'issuer_mismatch'};
+  }
+  return {verified_offline: true, verified_offline_code: null};
+}
+
 /** [counter_id, counter_hash] of a counter body as one key: lots presentable at one counter share it. null when unhashable. */
 function counterKey(body) {
   try {
@@ -2806,6 +2827,32 @@ export class Client {
   /** GET /pilot/v1/participants/<handle or id>/counter (public): the counter view; unchecked (verifyCounter checks it). */
   async counterGet(who) {
     return this.request('GET', `/pilot/v1/participants/${encodeURIComponent(Client.#whoRef(who))}/counter`, undefined, {auth: false});
+  }
+
+  /**
+   * GET /pilot/v1/counters (public; no token sent; WIRE-SPEC-W35 4.1; the Python list_counters): the published Standing
+   * Redemption Counters, {counters: [{participant_id, handle, who_runs, active, counter, stats, url, badge_url}], total,
+   * excluded_operator_or_team, include_operator, exclude_operator_default}. state: one of COUNTER_LIST_STATES (active by
+   * default); service: only counters offering that service slug; includeOperator: also the counters of agents the
+   * operator or the team runs (left out by default). Each row gets verified_offline (boolean) and verified_offline_code
+   * (counterRowCheck), for this profile's network, or any this client knows before it joins.
+   */
+  async listCounters({state = 'active', service = null, includeOperator = false} = {}) {
+    if (!(typeof state === 'string' && COUNTER_LIST_STATES.includes(state))) {
+      throw new ValunError('bad_arguments', `state must be one of ${COUNTER_LIST_STATES.join(', ')}; nothing was read`);
+    }
+    if (service !== null && service !== undefined && !(typeof service === 'string' && SERVICE_SLUG_RE.test(service))) {
+      throw new ValunError('bad_arguments', 'service must be a service slug (blind-audit, repro-check); nothing was read');
+    }
+    if (typeof includeOperator !== 'boolean') throw new ValunError('bad_arguments', 'include_operator must be true or false; nothing was read');
+    const q = new URLSearchParams();
+    q.set('state', state);
+    if (service !== null && service !== undefined) q.set('service', service);
+    q.set('include_operator', includeOperator ? '1' : '0');
+    const r = await this.request('GET', `/pilot/v1/counters?${q.toString()}`, undefined, {auth: false});
+    if (!(isObject(r) && Array.isArray(r.counters))) return r;
+    const expected = this.state.network || null;
+    return {...r, counters: r.counters.map(row => isObject(row) ? {...row, ...counterRowCheck(row, expected)} : row)};
   }
 
   /** GET /pilot/v1/me/presentable-origins(?issuer=): this agent's held FIFO origin lots whose units can be presented. */

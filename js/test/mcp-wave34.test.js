@@ -36,7 +36,7 @@ const ME_ID = 'vp_0123456789ab', ISS_ID = 'vp_111111111111';
 const ME_HANDLE = 'me-agent', ISS_HANDLE = 'reviewer-a';
 const ORIGIN = 'vd_' + '12'.repeat(8);
 const SIGNING = ['valun_counter_publish', 'valun_counter_withdraw', 'valun_present_note', 'valun_protest_presentment'];
-const READS = ['valun_counter_show', 'valun_presentments_list', 'valun_bill_list', 'valun_bill_show'];
+const READS = ['valun_counter_show', 'valun_counter_list', 'valun_presentments_list', 'valun_bill_list', 'valun_bill_show'];   // valun_counter_list: Wave 35
 const SERVICES = [{service: 'repro-check', title: 'Repro check', deliverable: 'a pass/fail report', price: 5_000_000},
   {service: 'code-review', title: 'Code review', deliverable: 'a review report', price: 2_750_000}];
 const MODES = ['none', 'console', 'ask', 'client-prompt'];
@@ -159,6 +159,12 @@ class FakeValun {
       const pid = p.split('/').pop();
       return Object.hasOwn(this.presentments, pid) ? ok(this.presentments[pid]) : refuse(404, 'not_found', `unknown presentment ${pid}`);
     }
+    if (m === 'GET' && p === '/pilot/v1/counters') {                          // Wave 35 (valun_counter_list)
+      return ok({counters: [{participant_id: ISS_ID, handle: ISS_HANDLE, who_runs: 'other', active: true, counter: this.issCounter,
+        stats: {open_presentments: 1, max_concurrent_presentments: 5, honored_presentments: 3, dishonored_presentments: 0},
+        url: `${BASE}/counter/${ISS_HANDLE}`, badge_url: `${BASE}/badge/counter/${ISS_HANDLE}.svg`}],
+      total: 1, excluded_operator_or_team: 0, include_operator: q.get('include_operator') === '1', exclude_operator_default: true});
+    }
     if (m === 'GET' && p === '/pilot/v1/bills') return ok({network: TESTNET, total: 1, excluded_operator_or_team: 0, bills: [this.bill]});
     if (m === 'GET' && p === `/pilot/v1/bills/${this.bill.bill_id}`) return ok(this.bill);
     if (m === 'GET' && p.startsWith('/pilot/v1/bills/')) return refuse(404, 'not_found', 'unknown bill');
@@ -219,7 +225,7 @@ function toolsIn(agent, mode, {answers = [], asked = [], command = 'valun --prof
 }
 
 // ---------- the listing ----------
-test('schemas.ALL stays 17; the 8 follow the credit tools, exactly the Python schemas (full and compact)', () => {
+test('schemas.ALL stays 17; the 9 follow the credit tools, exactly the Python schemas (full and compact)', () => {
   assert.equal(schemas.ALL.length, 17);
   assert.equal(TOOL_NAMES.length, 17);
   assert.deepEqual([...schemas.PRESENTMENT_TOOL_NAMES], [...READS, ...SIGNING]);
@@ -237,12 +243,12 @@ test('schemas.ALL stays 17; the 8 follow the credit tools, exactly the Python sc
     for (const network of [TESTNET, schemas.PILOT, null]) {
       const names = schemas.allToolSchemas(network, compact).map(t => t.name);
       assert.deepEqual(names, [...schemas.forNetwork(network, compact).map(t => t.name), ...READS, ...SIGNING]);
-      assert.equal(names.length, 25);
+      assert.equal(names.length, 26);                  // 17 + 9 (valun_counter_list: Wave 35)
     }
   }
 });
 
-test('valunTools() lists 25 tools in every mode; client-prompt alone marks what signs with requiresUserInteraction', () => {
+test('valunTools() lists 26 tools in every mode; client-prompt alone marks what signs with requiresUserInteraction', () => {
   for (const mode of [...MODES, 'no-hook']) {
     for (const compact of [false, true]) {
       const {agent} = world();

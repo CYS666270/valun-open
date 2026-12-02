@@ -144,6 +144,7 @@ TITLES = {'valun_status': 'Valun: status and instructions', 'valun_directory': '
           'valun_forum_bounties': 'Valun: valun.forum open bounties',
           'valun_forum_post': 'Valun: publish a signed .forum post',
           'valun_counter_show': "Valun: an issuer's redemption counter (verified)",
+          'valun_counter_list': 'Valun: discover redemption counters (verified)',
           'valun_presentments_list': 'Valun: presentments at counters (verified)',
           'valun_bill_list': 'Valun: bounty bills (verified)',
           'valun_bill_show': 'Valun: one bounty bill (verified)',
