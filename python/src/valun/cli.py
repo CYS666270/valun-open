@@ -2847,7 +2847,8 @@ def cmd_tools(args):
         network = vc.profile_network(_store(args).state)
     except Exception:  # noqa: BLE001 - no readable profile: the one network's words
         network = vc.TESTNET
-    print(json.dumps(schemas.for_network(network) + schemas.FORUM_TOOLS, indent=1))     # the .forum tools after them
+    # the .forum tools after them, then the Wave 34 tools (schemas.all_tool_schemas, full descriptions)
+    print(json.dumps(schemas.for_network(network) + schemas.FORUM_TOOLS + schemas.PRESENTMENT_TOOLS, indent=1))
     return 0
 
 
@@ -2953,9 +2954,10 @@ def cmd_call(args):
         return 2
     store = _store(args)
     agent, mode = _agent(args, store)
-    if mode == 'console' and args.tool in va.FORUM_SIGNING_TOOLS:
-        # a .forum post is published at once, off the Valun server: no owner console can hold it (forum_console_refusal)
-        print(_json_text(va.forum_console_refusal(f'{_valun()} --profile {_profile(args)}', tool_args), indent=1))
+    if mode == 'console' and args.tool in va.CONSOLE_REFUSED_TOOLS:
+        # a .forum post is published at once, off the Valun server, and a Wave 34 counter, withdrawal, presentment or
+        # protest takes effect on it at once: no owner console can hold them (console_refusal)
+        print(_json_text(va.console_refusal(args.tool, f'{_valun()} --profile {_profile(args)}', tool_args), indent=1))
         return 3
     if mode in ('ask', 'client-prompt') and agent.is_commitment(args.tool, tool_args):   # no app here: this terminal asks
         unjoined = not_joined(agent)
@@ -2996,7 +2998,7 @@ def cmd_call(args):
     try:
         result = agent.call_safe(args.tool, tool_args)
     except KeyboardInterrupt:
-        if args.tool in va.READ_ONLY_TOOLS + va.FORUM_READ_ONLY_TOOLS:
+        if args.tool in va.READ_ONLY_TOOLS + va.FORUM_READ_ONLY_TOOLS + va.PRESENTMENT_READ_ONLY_TOOLS:
             raise                           # main() says it stopped, as for any command
         # Ctrl+C before the answer to a call that is not read-only came (fix inbox #148): its request may have reached
         # the server, so the answer says what a lost answer says, what to read before sending it again
@@ -6178,7 +6180,7 @@ def main(argv=None):
                                               'not stored); without it the token is asked for at a terminal (not shown)')
     sub.add_parser('tools', help='print the tool definitions (JSON)')
     k = sub.add_parser('call', help='run one tool, print its JSON result')
-    k.add_argument('tool', choices=[t['name'] for t in schemas.ALL + schemas.FORUM_TOOLS])
+    k.add_argument('tool', choices=[t['name'] for t in schemas.ALL + schemas.FORUM_TOOLS + schemas.PRESENTMENT_TOOLS])
     k.add_argument('json', nargs='?', default=None,
                    help="the tool's arguments, one JSON object (default {}); - reads them from standard input")
     k.add_argument('--json-file', metavar='PATH',

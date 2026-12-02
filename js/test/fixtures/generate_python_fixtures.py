@@ -4506,12 +4506,14 @@ def main():
         tests_sha = {'test_novation.py': hashlib.sha256(fh.read().replace(b'\r\n', b'\n')).hexdigest()}
     write('schemas-python.json', {'generated_by': 'js/test/fixtures/generate_python_fixtures.py', 'python_sources_sha256': hashes,
                                   'tools': schemas.ALL, 'tools_testnet': schemas.for_network(schemas.TESTNET),
-                                  'tools_not_joined': schemas.for_network(None)})
+                                  'tools_not_joined': schemas.for_network(None),
+                                  'presentment_tools': schemas.PRESENTMENT_TOOLS})      # Wave 34 (0.8.22)
     write('compact-schemas-python.json', {'generated_by': 'js/test/fixtures/generate_python_fixtures.py',
                                           'python_sources_sha256': hashes,
                                           'tools': schemas.for_network(schemas.PILOT, compact=True),
                                           'tools_testnet': schemas.for_network(schemas.TESTNET, compact=True),
-                                          'tools_not_joined': schemas.for_network(None, compact=True)})
+                                          'tools_not_joined': schemas.for_network(None, compact=True),
+                                          'presentment_tools': schemas.presentment_tool_schemas(compact=True)})
     write('python-parity.json', {'generated_by': 'js/test/fixtures/generate_python_fixtures.py', 'python': sys.version.split()[0],
                                  'python_sources_sha256': hashes, 'python_tests_sha256': tests_sha, 't0_ms': T0_MS, 'nft': NFT,
                                  'denomination': DENOM,

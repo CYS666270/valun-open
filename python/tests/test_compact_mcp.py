@@ -254,11 +254,14 @@ class McpStdio(CleanEnvironment):
                 listed = results[1]['tools']
                 self.assertEqual(listed, mcp_server.tool_list(network=schemas.TESTNET, compact=compact))
                 reduced = [{'name': t['name'], 'description': t['description'], 'parameters': t['inputSchema']} for t in listed]
-                # the credit tools, then the .forum tools of this package's server (0.8.18), compact as asked
-                self.assertEqual(reduced, schemas.for_network(schemas.TESTNET, compact=compact) + schemas.forum_tool_schemas(compact))
+                # the credit tools, the .forum tools of this package's server (0.8.18), then the Wave 34 tools
+                # (0.8.22), compact as asked
+                self.assertEqual(reduced, schemas.for_network(schemas.TESTNET, compact=compact) + schemas.forum_tool_schemas(compact)
+                                 + schemas.presentment_tool_schemas(compact))
                 if compact:
                     self.assertLessEqual(len(json.dumps(reduced[:17])), 8400)
-                    self.assertLessEqual(len(json.dumps(reduced[17:])), 2000)
+                    self.assertLessEqual(len(json.dumps(reduced[17:24])), 2000)       # the .forum tools
+                    self.assertLessEqual(len(json.dumps(reduced[24:])), 2800)         # the Wave 34 tools
 
     def test_brief_flag_and_env_default_all_three_reads_over_stdio(self):
         calls = [(name, dict(args, **override)) for name, args in READS.items()

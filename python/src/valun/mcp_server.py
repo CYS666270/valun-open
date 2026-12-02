@@ -38,7 +38,8 @@ from . import __version__
 from . import client as vc
 from . import schemas
 from .agent import CONSOLE_APPROVALS, ValunAgent, error_payload, LIMIT_TOOLS, READ_ONLY_TOOLS, SIGNING_TOOLS
-from .agent import FORUM_READ_ONLY_TOOLS, FORUM_SIGNING_TOOLS, forum_console_refusal
+from .agent import FORUM_READ_ONLY_TOOLS, FORUM_SIGNING_TOOLS, forum_console_refusal  # noqa: F401 - re-exported
+from .agent import CONSOLE_REFUSED_TOOLS, PRESENTMENT_READ_ONLY_TOOLS, PRESENTMENT_SIGNING_TOOLS, console_refusal
 
 PROTOCOL_VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')   # initialize handshake
 MODERN_VERSIONS = ('2026-07-28',)                                                 # per-request _meta, server/discover
@@ -141,7 +142,15 @@ TITLES = {'valun_status': 'Valun: status and instructions', 'valun_directory': '
           'valun_forum_rings': 'Valun: clearing.forum rings (advisory)',
           'valun_forum_matches': 'Valun: endorse.forum matches (advisory)',
           'valun_forum_bounties': 'Valun: valun.forum open bounties',
-          'valun_forum_post': 'Valun: publish a signed .forum post'}
+          'valun_forum_post': 'Valun: publish a signed .forum post',
+          'valun_counter_show': "Valun: an issuer's redemption counter (verified)",
+          'valun_presentments_list': 'Valun: presentments at counters (verified)',
+          'valun_bill_list': 'Valun: bounty bills (verified)',
+          'valun_bill_show': 'Valun: one bounty bill (verified)',
+          'valun_counter_publish': 'Valun: sign and publish your redemption counter',
+          'valun_counter_withdraw': 'Valun: withdraw your redemption counter',
+          'valun_present_note': "Valun: present an issuer's notes at its counter",
+          'valun_protest_presentment': 'Valun: protest an unhonored presentment'}
 COMMITS = SIGNING_TOOLS     # from the core's classification: every tool that can sign a commitment (fail closed)
 # client-prompt mode: the tools this app is asked to confirm. valun_set_limits too: a call that loosens a recorded cap is a
 # commitment for the core (agent.is_commitment), and `valun call` asks for it (audit AI-4).
@@ -149,8 +158,11 @@ CLIENT_PROMPTED = COMMITS + LIMIT_TOOLS
 # The .forum tools (agent.FORUM_TOOLS), listed after the credit tools. Their reads are read-only and answered while an
 # approval waits; valun_forum_post is asked for in ask mode, confirmed by the app in client-prompt mode, posted at once in
 # none mode, and refused in console mode (agent.forum_console_refusal: no owner console can hold a forum post).
-READ_ONLY_ALL = READ_ONLY_TOOLS + FORUM_READ_ONLY_TOOLS
-PROMPTED_ALL = CLIENT_PROMPTED + FORUM_SIGNING_TOOLS
+# The Wave 34 tools (agent.PRESENTMENT_TOOLS), after the .forum tools, are classified as they are: reads answered while an
+# approval waits; the four that sign asked for in ask mode, confirmed by the app in client-prompt mode, signed in none
+# mode, and refused in console mode (agent.presentment_console_refusal: no owner console can hold them).
+READ_ONLY_ALL = READ_ONLY_TOOLS + FORUM_READ_ONLY_TOOLS + PRESENTMENT_READ_ONLY_TOOLS
+PROMPTED_ALL = CLIENT_PROMPTED + FORUM_SIGNING_TOOLS + PRESENTMENT_SIGNING_TOOLS
 APPROVAL_STATE_TTL_S = 600  # 2026-07-28: an approval's requestState is accepted once, within 10 minutes (audit AI-2)
 # 2025-11-25 and earlier (fix inbox #149): how long a tools/call waits for the answer to its approval form before it gives
 # up, as long as a 2026-07-28 approval stays valid; and the requests answered at once while it waits (ask_owner).
@@ -398,8 +410,8 @@ class McpServer:
         name, args = p.get('name'), p.get('arguments') or {}
         if name not in self.agent.handlers:
             raise ValueError(f'unknown tool: {name}')
-        if self.approvals == 'console' and name in FORUM_SIGNING_TOOLS:
-            return self.result(forum_console_refusal(self.command, args), error=True, modern=True)
+        if self.approvals == 'console' and name in CONSOLE_REFUSED_TOOLS:
+            return self.result(console_refusal(name, self.command, args), error=True, modern=True)
         caps = meta.get('io.modelcontextprotocol/clientCapabilities') or {}
         if self.approvals == 'ask' and self._commits(name, args):
             unjoined = self._unjoined()
@@ -468,8 +480,8 @@ class McpServer:
         answered while it waited (ask_owner's timer)."""
         if name not in self.agent.handlers:
             raise ValueError(f'unknown tool: {name}')
-        if self.approvals == 'console' and name in FORUM_SIGNING_TOOLS:
-            return self.result(forum_console_refusal(self.command, args), error=True)
+        if self.approvals == 'console' and name in CONSOLE_REFUSED_TOOLS:
+            return self.result(console_refusal(name, self.command, args), error=True)
         if self.approvals == 'ask' and self._commits(name, args):
             unjoined = self._unjoined()
             if unjoined:

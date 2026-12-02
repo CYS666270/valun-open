@@ -2768,10 +2768,16 @@ export class Client {
    * the bound or active counter is read and checked first, then the bilateral-discharge deal it promises is proposed (this
    * agent the payer, the issuer the payee, settlement_mode "bilateral_discharge" and supersedes_deal_id naming the held
    * origin lot, at the service's price, open and due for the SLA and half an hour more) with a signed valun-presentment/1
-   * linking the two (POST /pilot/v1/presentments {presentment, signature, deal}).
+   * linking the two (POST /pilot/v1/presentments {presentment, signature, deal}). expectedAmount (a pin, as the tool
+   * valun_present_note passes the price its owner approved): refused with stale_counter, before anything is signed, unless
+   * the counter used asks exactly that many base units.
    */
-  async presentNote({issuer, service, description, originDealId = null, title = null, deliverable = null, counter = null, counterSig = null}) {
+  async presentNote({issuer, service, description, originDealId = null, title = null, deliverable = null, counter = null, counterSig = null,
+    expectedAmount = null}) {
     this.#mustBeJoined();
+    if (expectedAmount !== null && expectedAmount !== undefined && !Number.isSafeInteger(expectedAmount)) {
+      throw new ValunError('bad_arguments', 'expected_amount is a whole number of base units; nothing was signed');
+    }
     if (!(typeof description === 'string' && strip(description))) throw new ValunError('bad_arguments', 'description: say what you ask for; nothing was signed');
     const issuerId = (await this.resolveParticipant(issuer)).id;
     if (issuerId === this.participantId) throw new ValunError('bad_arguments', 'your own notes are not presented to you; nothing was signed');
@@ -2805,6 +2811,9 @@ export class Client {
     const entry = cbody.services.find(s => s.service === service);
     if (entry === undefined) {
       throw new ValunError('bad_arguments', `${issuer}'s counter lists no service ${JSON.stringify(service)} (it lists ${cbody.services.map(s => s.service).join(', ')}); nothing was signed`);
+    }
+    if (expectedAmount !== null && expectedAmount !== undefined && entry.price !== expectedAmount) {
+      throw new ValunError('stale_counter', `${issuer}'s counter asks ${entry.price} for ${JSON.stringify(service)}, not ${expectedAmount}; nothing was signed`, 409);
     }
     const hours = cbody.response_sla_hours + 0.5;
     const terms = await this.buildTerms({counterpartyId: issuerId, role: 'payer', title: title ?? entry.title, description,

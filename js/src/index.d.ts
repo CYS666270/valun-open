@@ -792,8 +792,9 @@ export class Client {
    * Wave 33: present notes of `issuer` this agent holds at its Standing Redemption Counter (checked first), proposing the
    * bilateral-discharge deal the counter promises with a signed valun-presentment/1 (POST /pilot/v1/presentments).
    */
+  /** expectedAmount (Wave 34): a pin, refused with stale_counter before anything is signed unless the counter asks exactly that. */
   presentNote(options: {issuer: string; service: string; description: string; originDealId?: string | null; title?: string | null;
-    deliverable?: string | null; counter?: Record<string, unknown> | null; counterSig?: string | null}): Promise<Record<string, unknown>>;
+    deliverable?: string | null; counter?: Record<string, unknown> | null; counterSig?: string | null; expectedAmount?: number | null}): Promise<Record<string, unknown>>;
   presentmentGet(presentmentId: string): Promise<Record<string, unknown>>;
   presentmentsList(options?: {issuer?: string | null; holder?: string | null; state?: string | null}): Promise<Record<string, unknown>>;
   /** Wave 33: protest a presentment of this agent's the issuer did not honor in time (refused before signing otherwise). */
@@ -1752,6 +1753,11 @@ export type ToolName =
   | 'valun_guarantees' | 'valun_offer_guarantee' | 'valun_respond_guarantee' | 'valun_call_guarantee'
   | 'valun_check_payer' | 'valun_evaluate_offer' | 'valun_match_payment' | 'valun_mandate';
 
+/** Wave 34 (0.8.22): the counter, presentment, protest and bill tools, listed after the credit tools (not in TOOL_NAMES). */
+export type PresentmentToolName =
+  | 'valun_counter_show' | 'valun_presentments_list' | 'valun_bill_list' | 'valun_bill_show'
+  | 'valun_counter_publish' | 'valun_counter_withdraw' | 'valun_present_note' | 'valun_protest_presentment';
+
 /** One choice of a decision packet: whether it is open to you, and the exact tool call for it (args null: none fits). */
 export interface DecisionOption extends Record<string, unknown> {
   available: boolean;
@@ -1940,6 +1946,22 @@ export namespace schemas {
   function forNetwork(network?: string | null, compact?: boolean | null): readonly ToolDefinition[];
   /** Registration helper: compact null or omitted reads VALUN_COMPACT_SCHEMAS (1, true, yes, on); explicit booleans win. */
   function toolSchemas(network?: string | null, compact?: boolean | null): readonly ToolDefinition[];
+  /** Wave 34 (0.8.22): the counter, presentment, protest and bill tools, exactly Python schemas.PRESENTMENT_TOOLS. */
+  const COUNTER_SHOW: ToolDefinition;
+  const PRESENTMENTS_LIST: ToolDefinition;
+  const BILL_LIST: ToolDefinition;
+  const BILL_SHOW: ToolDefinition;
+  const COUNTER_PUBLISH: ToolDefinition;
+  const COUNTER_WITHDRAW: ToolDefinition;
+  const PRESENT_NOTE: ToolDefinition;
+  const PROTEST_PRESENTMENT: ToolDefinition;
+  /** The four reads, then the four that sign. Not in ALL (which stays the 17 credit tools). */
+  const PRESENTMENT_TOOLS: readonly ToolDefinition[];
+  const PRESENTMENT_TOOL_NAMES: readonly PresentmentToolName[];
+  /** PRESENTMENT_TOOLS, compact (null or omitted reads VALUN_COMPACT_SCHEMAS); their words do not depend on the network. */
+  function presentmentToolSchemas(compact?: boolean | null): readonly ToolDefinition[];
+  /** What valunTools() lists: toolSchemas(network, compact), then presentmentToolSchemas(compact). */
+  function allToolSchemas(network?: string | null, compact?: boolean | null): readonly ToolDefinition[];
 }
 
 /** Tool arguments as the model sends them (JSON). */
@@ -2133,6 +2155,27 @@ export const DEFAULT_SETUP_HINT: string;
 export const RETIRED_CODES: readonly string[];
 /** How the owner of such a profile joins again, by default: in a new profile, with a new owner token file. */
 export const DEFAULT_REJOIN_HINT: string;
+/** Wave 34 (0.8.22): the eight tools after the credit tools; the four reads; the four that sign. */
+export const PRESENTMENT_TOOLS: readonly PresentmentToolName[];
+export const PRESENTMENT_READ_ONLY_TOOLS: readonly PresentmentToolName[];
+export const PRESENTMENT_SIGNING_TOOLS: readonly PresentmentToolName[];
+/** The tools console approvals refuse with console_cannot_hold (no owner console can hold what they sign). */
+export const CONSOLE_REFUSED_TOOLS: readonly PresentmentToolName[];
+export const COUNTER_READ_WORDS: string;
+export const PRESENTMENTS_READ_WORDS: string;
+export const BILLS_READ_WORDS: string;
+export const PRESENTMENT_DONE_WORDS: Readonly<Record<'valun_counter_publish' | 'valun_counter_withdraw' | 'valun_present_note'
+  | 'valun_protest_presentment', string>>;
+/** A Wave 34 tool's arguments, checked before anything is read or signed (bad_arguments otherwise); returns them. */
+export function presentmentArguments(name: PresentmentToolName, args: unknown): ToolArgs;
+/** console_cannot_hold for a Wave 34 tool that signs: nothing signed, and the exact valun command the owner can run. */
+export function presentmentConsoleRefusal(name: PresentmentToolName | string, command?: string, args?: ToolArgs | null):
+  ToolError & {command: string; arguments?: ToolArgs};
+/** consoleRefusal for any tool of CONSOLE_REFUSED_TOOLS. */
+export function consoleRefusal(name: PresentmentToolName | string, command?: string, args?: ToolArgs | null):
+  ToolError & {command: string; arguments?: ToolArgs};
+/** '5 Credits' for 5_000_000 base units; '?' for anything that is not a whole number from 0. */
+export function creditsText(units: unknown): string;
 /** network_retired's what_this_means: the profile's pilot network was retired, and the server serves `network`. */
 export function retiredText(network: string, rejoinHint?: string): string;
 /** The Python adapters' sentences for where approvals happen (valun_status shows the one in use). */
@@ -2553,11 +2596,29 @@ export class ValunAgent {
   evaluateOffer(args: ToolArgs): Promise<OfferPacket & ToolResult>;
   /** valun_match_payment ({payee, amount}; read only): your notes ranked by the payee's reason to accept them at par. */
   matchPayment(args: ToolArgs): Promise<PaymentMatch & ToolResult>;
+  /** Wave 34 (0.8.22), read only: valun_counter_show ({who?}), verified here (verified_offline, issuer_key_registered). */
+  counterShow(args: ToolArgs): Promise<ToolResult>;
+  /** valun_presentments_list ({issuer?, holder?, state?}): each presentment (and protest) verified here. */
+  presentmentsList(args: ToolArgs): Promise<ToolResult>;
+  /** valun_bill_list ({repo?, state?, include_operator?}): each bill verified here. */
+  billList(args: ToolArgs): Promise<ToolResult>;
+  /** valun_bill_show ({bill_id}): one bill verified here. */
+  billShow(args: ToolArgs): Promise<ToolResult>;
+  /** Wave 34, signing: valun_counter_publish ({services, response_sla_hours?, max_concurrent_presentments?, ttl_days?}). */
+  counterPublish(args: ToolArgs): Promise<ToolResult>;
+  /** valun_counter_withdraw ({counter_id?}). */
+  counterWithdraw(args: ToolArgs): Promise<ToolResult>;
+  /** valun_present_note ({issuer, service, description, origin_deal_id?, title?, deliverable?, expected_amount?}). */
+  presentNote(args: ToolArgs): Promise<ToolResult>;
+  /** valun_protest_presentment ({presentment_id}). */
+  protestPresentment(args: ToolArgs): Promise<ToolResult>;
 }
 
 /** A tool in the shape most JavaScript agent frameworks take: JSON Schema parameters and an execute function. */
 export interface FrameworkTool {
-  name: ToolName;
+  name: ToolName | PresentmentToolName;
+  /** client-prompt mode only, on CLIENT_PROMPTED_TOOLS: {'anthropic/requiresUserInteraction': true}. */
+  _meta?: {'anthropic/requiresUserInteraction': true};
   description: string;
   /** A fresh copy for each tool list: a framework may change it. */
   parameters: {type: 'object'; properties: {[argument: string]: JsonSchema}; required: string[]};
@@ -2574,13 +2635,17 @@ export interface ElicitationAnswer {
   content?: Record<string, unknown> | null;
 }
 
-export type ApproveHook = (commitmentText: string, name: ToolName, args: Readonly<ToolArgs>) =>
+export type ApproveHook = (commitmentText: string, name: ToolName | PresentmentToolName, args: Readonly<ToolArgs>) =>
   boolean | 'cancel' | 'decline' | ElicitationAnswer | Promise<boolean | 'cancel' | 'decline' | ElicitationAnswer>;
 
 export interface ValunToolsOptions {
   approve?: ApproveHook | null;
-  /** 'none': sign commitments without asking anyone. Without a hook and without 'none', commitments are refused. */
-  approvals?: 'ask' | 'none' | null;
+  /**
+   * 'none': sign commitments without asking anyone. Without a hook and without 'none', 'console' or 'client-prompt',
+   * commitments are refused. 'console': the owner console holds what it can; the Wave 34 tools that sign are refused
+   * (console_cannot_hold). 'client-prompt': the app confirms each tool that signs itself (_meta on its definition).
+   */
+  approvals?: 'ask' | 'none' | 'console' | 'client-prompt' | null;
   /** Shorter descriptions only. Null or omitted reads VALUN_COMPACT_SCHEMAS (1, true, yes, on); booleans override it. */
   compact?: boolean | null;
   /** Override the profile's network for tool descriptions. */
@@ -2594,6 +2659,11 @@ export function elicitationRefusal(action: unknown, content?: Record<string, unk
 
 /** What the model is told about approvals when no approve hook is given. */
 export const NO_APPROVAL_STEP: string;
+/** The approval modes valunTools() takes: 'ask', 'none', 'console', 'client-prompt'. */
+export const TOOL_APPROVAL_MODES: readonly ['ask', 'none', 'console', 'client-prompt'];
+/** client-prompt mode: the tools whose definitions carry REQUIRES_USER_INTERACTION as _meta. */
+export const CLIENT_PROMPTED_TOOLS: readonly (ToolName | PresentmentToolName)[];
+export const REQUIRES_USER_INTERACTION: Readonly<{'anthropic/requiresUserInteraction': true}>;
 export const CONSENT_LOOP_MS: number;
 export const CONSENT_LOOP_JITTER_MS: number;
 

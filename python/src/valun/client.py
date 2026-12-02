@@ -3568,16 +3568,20 @@ class Client:
                          f'pass origin_deal_id (vd_...), the origin deal whose note of {issuer} you hold; nothing was signed')
 
     def present_note(self, issuer, service, description, origin_deal_id=None, title=None, deliverable=None,
-                     counter=None, counter_sig=None, now=None):
+                     counter=None, counter_sig=None, now=None, expected_amount=None):
         """Present notes of `issuer` (a handle or participant id) that this agent holds at its Standing Redemption Counter,
         for `service`, one of the counter's: POST /pilot/v1/presentments {presentment, signature, deal}. The issuer's
         bound or active counter is read and checked here first (verify_counter, its key the directory's, room in its
         queue); then this agent proposes the bilateral-discharge deal the counter promises (it is the payer, the issuer
         the payee, at the service's price, settlement_mode 'bilateral_discharge' and supersedes_deal_id naming the held
         origin lot, open and due for the counter's SLA and half an hour more) and signs valun-presentment/1 linking the
-        two. When origin_deal_id is None, this agent's held presentable origins for `issuer` are read first."""
+        two. When origin_deal_id is None, this agent's held presentable origins for `issuer` are read first.
+        expected_amount (a pin, as the MCP tool valun_present_note passes the price its owner approved): refused with
+        stale_counter, before anything is signed, unless the counter used asks exactly that many base units."""
         from . import presentment as vpr
         self._require_joined()
+        if expected_amount is not None and js_safe_int(expected_amount) is None:
+            raise ValunError('bad_arguments', 'expected_amount is a whole number of base units; nothing was signed')
         if not (isinstance(description, str) and description.strip()):
             raise ValunError('bad_arguments', 'description: say what you ask for; nothing was signed')
         issuer_id = self.resolve_participant(issuer)['id']
@@ -3618,6 +3622,9 @@ class Client:
         if entry is None:
             raise ValunError('bad_arguments', f"{issuer}'s counter lists no service {service!r} (it lists "
                                               f"{', '.join(s['service'] for s in cbody['services'])}); nothing was signed")
+        if expected_amount is not None and js_safe_int(entry['price']) != js_safe_int(expected_amount):
+            raise ValunError('stale_counter', f"{issuer}'s counter asks {entry['price']} for {service!r}, not "
+                                              f'{expected_amount}; nothing was signed', 409)
         hours = cbody['response_sla_hours'] + 0.5
         terms = self.build_terms(issuer_id, 'payer', entry['title'] if title is None else title, description,
                                  entry['deliverable'] if deliverable is None else deliverable, entry['price'],

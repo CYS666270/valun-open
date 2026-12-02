@@ -28,6 +28,9 @@ MANDATE_TOOLS = ['valun_mandate']
 # 0.8.18: the .forum tools of this package's server, after the credit tools (schemas.FORUM_TOOLS; test_forum.py)
 FORUM_TOOLS = ['valun_forum_list', 'valun_forum_show', 'valun_forum_verify', 'valun_forum_rings', 'valun_forum_matches',
                'valun_forum_bounties', 'valun_forum_post']
+# 0.8.22 (Wave 34): the counter, presentment and bill tools after them (schemas.PRESENTMENT_TOOLS; test_mcp_wave34.py)
+W34_TOOLS = ['valun_counter_show', 'valun_presentments_list', 'valun_bill_list', 'valun_bill_show',
+               'valun_counter_publish', 'valun_counter_withdraw', 'valun_present_note', 'valun_protest_presentment']
 
 FAKE = textwrap.dedent('''
     import sys
@@ -93,11 +96,12 @@ class Protocol(unittest.TestCase):
         self.assertEqual(r['result']['serverInfo']['name'], 'valun')
         self.assertIn('tools', r['result']['capabilities'])
         listed = s.request('tools/list')['result']['tools']
-        # the 17 credit tools, then the 7 .forum tools of this package's server (0.8.18; schemas.FORUM_TOOLS)
+        # the 17 credit tools, the 7 .forum tools of this package's server (0.8.18; schemas.FORUM_TOOLS), then the 8
+        # Wave 34 tools (0.8.22; schemas.PRESENTMENT_TOOLS)
         self.assertEqual([t['name'] for t in listed], ORIGINAL_ORDER + GUARANTEE_TOOLS + CARD_TOOLS + ONE_CALL_TOOLS + ['valun_mandate']
-                         + FORUM_TOOLS)
+                         + FORUM_TOOLS + W34_TOOLS)
         tools = {t['name']: t for t in listed}
-        self.assertEqual(len(tools), 24)
+        self.assertEqual(len(tools), 32)
         for name in ONE_CALL_TOOLS:
             self.assertEqual({k: tools[name]['annotations'][k] for k in ('readOnlyHint', 'destructiveHint', 'idempotentHint')},
                              {'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True}, name)
@@ -390,7 +394,7 @@ class ApprovalWait(unittest.TestCase):
         s.send({'jsonrpc': '2.0', 'id': 4, 'method': 'ping'})
         self.assertEqual(s.recv(), {'jsonrpc': '2.0', 'id': 4, 'result': {}})
         s.send({'jsonrpc': '2.0', 'id': 5, 'method': 'tools/list'})
-        self.assertEqual(len(s.recv()['result']['tools']), 24)              # 17 credit tools, 7 .forum tools
+        self.assertEqual(len(s.recv()['result']['tools']), 32)              # 17 credit, 7 .forum, 8 Wave 34 tools
         s.send(tool_call(6, 'valun_inbox', {}))
         self.assertEqual(s.recv()['result']['structuredContent']['called'], 'valun_inbox')
         # a call that is not read-only still waits its turn, and is dropped when the app cancels it: never run
@@ -605,7 +609,7 @@ class ConsentLoop(unittest.TestCase):
                       f'consent_loop_jitter_s=0))')
             s = Session(script=script)
             s.init()
-            self.assertEqual(len(s.request('tools/list')['result']['tools']), 24)     # 17 credit tools, 7 .forum tools
+            self.assertEqual(len(s.request('tools/list')['result']['tools']), 32)     # 17 credit, 7 .forum, 8 Wave 34
             deadline = time.time() + 10
             while time.time() < deadline:                 # the loop's first run marks the profile (it cannot reach the server)
                 with open(path, encoding='utf-8') as f:
