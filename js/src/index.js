@@ -126,6 +126,8 @@ export {permissionsMatrix, diffPermissions, permissionsSummary} from './permissi
 export * as skillPin from './skill_pin.js';
 export {PINNED_SKILL_SHA256, PINNED_CLIENT_VERSION, verifySkillBytes, judgeSkill, skillSha256} from './skill_pin.js';
 export {cardAttestStatement, trackerCommitmentOf, CARD_ATTEST_PREFIX, CARD_ATTEST_PATH} from './card.js';
+// Wave 36: the issuer's dishonor record on its card, as card_hash covers it
+export {dishonorRecordOf, cardHashContent} from './card.js';
 export {
   MARKET_PROTOCOL, MARKET_KINDS, MARKET_ACCEPT_NOTES, MARKET_PAYMENT_MODES, MARKET_FIELDS, MARKET_MAX_CLAIMS, MARKET_MAX_TTL_HOURS,
   MARKET_TEXT_MAX, LISTING_ID_RE, SERVICE_SLUG_RE, marketPostStatement, marketWithdrawStatement, listingHash, listingBodyOf, verifyListing,
@@ -142,7 +144,7 @@ export {COUNTER_STATUS_URGENT_SECONDS, PRESENTMENT_COMPLETED_DEAL_STATUSES} from
 export * as presentment from './presentment.js';
 export {
   CREDIT_SCALE, HONESTY_FOOTNOTE, CreditsError, formatCredits, parseCredits, verifyCounter, verifyPresentment, verifyProtest, verifyBill,
-  BILL_BUNDLE_PROTOCOL, buildBillBundle, verifyBillBundle,
+  BILL_BUNDLE_PROTOCOL, buildBillBundle, verifyBillBundle, COUNTER_BUNDLE_PROTOCOL, buildCounterBundle, verifyCounterBundle,
 } from './presentment.js';
 export * as gh from './gh.js';
 export {parseClaimMarker, parseBondMarker, evaluatePrGate, GitHubClient, GitHubError, findVerifiedAuthorClaim, renderClaimPayoutMarkdown} from './gh.js';

@@ -12,6 +12,7 @@
 // separator, or another Default_Ignorable_Code_Point (single line). Identifiers are ASCII patterns.
 
 import {verifyHex} from './basis.js';
+import {dishonorRecordOf, verifyCardPacket} from './card.js';
 import {bytesToHex, utf8} from './bytes.js';
 import {ValunError} from './errors.js';
 import {NETWORKS, TESTNET, canonicalStrict, networkOf, sha256Hex, statement} from './protocol.js';
@@ -613,7 +614,9 @@ function awardVerdict(award, bill) {
   return out(null);
 }
 
-function counterEntryVerdict(entry, bill) {
+// A bundle's counter entry ({counter, signature}): its form, then verifyCounter's verdict on `network` (null: any this
+// client knows); and its counter_id when it is of its form (the Python _counter_entry_check).
+function counterEntryCheck(entry, network) {
   const ok = isObject(entry);
   const body = ok ? field(entry, 'counter') : undefined;
   const cid = matches(COUNTER_ID_RE, field(body, 'counter_id')) ? body.counter_id : null;
@@ -624,13 +627,18 @@ function counterEntryVerdict(entry, bill) {
   } else if (Object.keys(entry).some(k => !BUNDLE_COUNTER_FIELDS.includes(k))) {
     v = verdict('unknown_field', utf16First(Object.keys(entry).filter(k => !BUNDLE_COUNTER_FIELDS.includes(k))), 'counter_hash', null, null);
   } else {
-    v = verifyCounter(body, entry.signature, bill.network);
-    if (v.ok) {
-      if (body.issuer.id !== bill.issuer.id || body.issuer.pubkey !== bill.issuer.pubkey) {
-        v = verdict('counter_mismatch', 'issuer', 'counter_hash', v.counter_hash, body);
-      } else if (bill.counter_id !== null && body.counter_id !== bill.counter_id) {
-        v = verdict('counter_mismatch', 'counter_id', 'counter_hash', v.counter_hash, body);
-      }
+    v = verifyCounter(body, entry.signature, network);
+  }
+  return [v, body, cid];
+}
+
+function counterEntryVerdict(entry, bill) {
+  let [v, body, cid] = counterEntryCheck(entry, bill.network);
+  if (v.ok) {
+    if (body.issuer.id !== bill.issuer.id || body.issuer.pubkey !== bill.issuer.pubkey) {
+      v = verdict('counter_mismatch', 'issuer', 'counter_hash', v.counter_hash, body);
+    } else if (bill.counter_id !== null && body.counter_id !== bill.counter_id) {
+      v = verdict('counter_mismatch', 'counter_id', 'counter_hash', v.counter_hash, body);
     }
   }
   return {...v, counter_id: cid};
@@ -716,6 +724,207 @@ export function verifyBillBundle(bundle, expectedNetwork = null, nowMs = null) {
       const f = v.field;
       return done(code, f && (f === part || f.startsWith(`${part}.`)) ? f : f ? `${part}.${f}` : part);
     }
+  }
+  return done(null);
+}
+
+// ---------- portable offline counter bundles (Wave 36, WIRE-SPEC-W36 4: valun-counter-bundle/1) ----------
+// One JSON file that carries a Standing Redemption Counter and its issuer's public record, checked with no network: the
+// issuer's signed valun-counter/1 ({counter, signature}); its public budget card with its proof (GET
+// /participants/{id}/card?proof=1), or null; the valun-protest/1 certificates of dishonor against the issuer, or null;
+// and the server's unsigned words about the counter (server_statement). The Python verify_counter_bundle gives the same
+// verdict.
+export const COUNTER_BUNDLE_PROTOCOL = 'valun-counter-bundle/1';
+export const COUNTER_BUNDLE_FIELDS = Object.freeze(['protocol', 'counter', 'card', 'protests', 'server_statement']);
+export const COUNTER_BUNDLE_SERVER_FIELDS = Object.freeze(['handle', 'state', 'open_presentments', 'honored_presentments', 'dishonored_presentments']);
+export const COUNTER_BUNDLE_PROTESTS_MAX = 1000;
+const COUNTS = ['open_presentments', 'honored_presentments', 'dishonored_presentments'];
+
+/** The counter bundle verdict's codes, each with its problem (the Python presentment.COUNTER_BUNDLE_PROBLEMS, word for word). */
+export const COUNTER_BUNDLE_PROBLEMS = Object.freeze({
+  not_a_bundle: 'it is not a JSON object',
+  wrong_protocol: 'it is not a valun-counter-bundle/1',
+  missing_field: 'a field of the bundle is missing',
+  unknown_field: 'it has a field the bundle does not define',
+  bad_field: 'a field of the bundle is not of its form',
+  bad_counter: 'its counter does not verify',
+  bad_card: 'its card packet does not verify',
+  card_mismatch: "its card is not the counter issuer's (participant, network or key)",
+  bad_protest: 'a certificate of dishonor does not verify',
+  protest_mismatch: "a certificate of dishonor is not against the counter's issuer, or of another network",
+  dishonor_mismatch: "its certificates of dishonor are not those its card's dishonor record counts",
+});
+/** What no counter bundle proves, whatever it holds (the Python COUNTER_BUNDLE_LIMITS). */
+export const COUNTER_BUNDLE_LIMITS = Object.freeze([
+  'Checked offline: nothing was read from a server. A signature shows which key signed what, not that the key is the '
+    + "issuer's now (Directory key match: not checked offline; compare the issuer's key with one you trust).",
+  "That the counter is still active, its queue and its honored and dishonored counts, are the server's word "
+    + '(server_statement is unsigned).',
+  "A protest's holder signature shows the holder protested, not that the issuer failed to deliver: that is the "
+    + "server's word.",
+  "The card's dishonor record is the server's statement, bound to the card's hash: an offline bundle cannot show that "
+    + "no certificate was left out of it unless the issuer signed that card (the card's agent_signed).",
+]);
+
+const countWord = v => {
+  const n = safeInt(v);
+  return n !== null && n >= 0 ? n : null;
+};
+
+/**
+ * A valun-counter-bundle/1 of a counter as the server shows it (GET /participants/{id}/counter, a {counter, signature}
+ * entry, or a bundle): the issuer's signed counter and its signature; `card`, the issuer's public budget card with its
+ * proof, or null; `protests`, the certificates of dishonor against the issuer (valun-protest/1 certificates, or
+ * presentment views that carry one), or null; and the server's unsigned words. Nothing is checked or read from a network
+ * (verifyCounterBundle checks it). ValunError bad_arguments when counterRead holds no counter, card is not an object, or
+ * protests is not a list of certificates. The Python build_counter_bundle builds the same object.
+ */
+export function buildCounterBundle(counterRead, {card = null, protests = null} = {}) {
+  // a bundle: its {counter, signature} entry
+  const entry = bundleCounterOf(field(counterRead, 'protocol') === COUNTER_BUNDLE_PROTOCOL ? counterRead.counter : counterRead);
+  if (entry === null) throw new ValunError('bad_arguments', 'the participant shows no counter: a counter bundle needs one; nothing was built');
+  if (card !== null && card !== undefined && !isObject(card)) {
+    throw new ValunError('bad_arguments', 'card is the budget card packet as the server shows it; nothing was built');
+  }
+  let certs = null;
+  if (protests !== null && protests !== undefined) {
+    if (!Array.isArray(protests)) throw new ValunError('bad_arguments', 'protests is a list of valun-protest/1 certificates; nothing was built');
+    certs = Array.from(protests, p => {
+      const cert = protestOf(p);
+      if (cert === null) {
+        throw new ValunError('bad_arguments', 'each protest is a valun-protest/1 certificate, or a presentment view that carries one; nothing was built');
+      }
+      return clone(cert);
+    });
+  }
+  let said = field(counterRead, 'server_statement');
+  if (!isObject(said)) {
+    const nested = isObject(field(counterRead, 'counter')) ? counterRead.counter : {};
+    const stats = isObject(field(counterRead, 'stats')) ? counterRead.stats : {};
+    let state = own(nested, 'state') ? nested.state : field(counterRead, 'state');
+    if ((state === null || state === undefined) && typeof field(counterRead, 'active') === 'boolean') state = counterRead.active ? 'active' : null;
+    said = {handle: own(counterRead, 'handle') ? counterRead.handle : field(nested, 'issuer_handle'), state,
+      ...Object.fromEntries(COUNTS.map(k => [k, field(stats, k)]))};
+  }
+  const words = {handle: word(field(said, 'handle'), HANDLE_RE), state: word(field(said, 'state'), STAGE_RE),
+    ...Object.fromEntries(COUNTS.map(k => [k, countWord(field(said, k))]))};
+  return {protocol: COUNTER_BUNDLE_PROTOCOL, counter: entry, card: card !== null && card !== undefined ? clone(card) : null,
+    protests: certs, server_statement: words};
+}
+
+// One certificate of dishonor checked against a (verified) counter: verifyProtest on the counter's network (its
+// wrong_network is a protest_mismatch), then protest_mismatch when it is against another issuer (id only).
+function protestEntryVerdict(protest, counter) {
+  let v = verifyProtest(protest, counter.network);
+  if (v.ok && protest.issuer.id !== counter.issuer.id) {
+    v = verdict('protest_mismatch', 'issuer', null, null, protest, {protest_id: v.protest_id, presentment_id: v.presentment_id});
+    v.problem = COUNTER_BUNDLE_PROBLEMS.protest_mismatch;
+  }
+  return v;
+}
+
+const protestCode = v => (v.code === 'protest_mismatch' || v.code === 'wrong_network' ? 'protest_mismatch' : 'bad_protest');
+
+// The card of a bundle checked against its (verified) counter (the Python _card_verdict).
+function cardVerdict(card, counter, mandateRecordPubkey, nowMs) {
+  const issuer = counter.issuer;
+  const out = {ok: false, code: null, field: null, card_hash: null, agent_id: null, issuer_key_listed: null, mandate_verified: null,
+    mandate_agent_pubkey: null, issuer_key_bound: null, agent_signed: null, dishonored_count: null, dishonor_verified: null, problem: null};
+  const agent = isObject(field(card, 'agent')) ? card.agent : {};
+  out.agent_id = matches(PARTICIPANT_ID_RE, field(agent, 'id')) ? agent.id : null;
+  const done = (code, f = null) => {
+    Object.assign(out, {ok: code === null, code, field: f,
+      problem: code === null ? null : own(COUNTER_BUNDLE_PROBLEMS, code) ? COUNTER_BUNDLE_PROBLEMS[code] : 'its card packet does not verify'});
+    return out;
+  };
+  if (!isObject(card)) return done('invalid_card', 'card');
+  const r = verifyCardPacket(card, {mandate_record_pubkey: mandateRecordPubkey ?? null, now: nowMs ?? null});
+  if (!r.valid) return done(r.code, 'card');
+  const anchor = card.anchor_proof;
+  Object.assign(out, {card_hash: r.card_hash, mandate_verified: r.mandate_verified, mandate_agent_pubkey: r.mandate_agent_pubkey,
+    agent_signed: r.agent_signed, issuer_key_listed: anchor.agent_pubkeys.includes(issuer.pubkey),
+    issuer_key_bound: r.mandate_agent_pubkey === issuer.pubkey});
+  const record = dishonorRecordOf(card);
+  const certs = record ? record.protests : [];
+  out.dishonored_count = certs.length;
+  if (agent.id !== issuer.id) return done('card_mismatch', 'agent.id');
+  if (card.network !== counter.network) return done('card_mismatch', 'network');
+  if (own(agent, 'pubkey') && agent.pubkey !== issuer.pubkey) return done('card_mismatch', 'agent.pubkey');
+  if (!out.issuer_key_listed) return done('card_mismatch', 'anchor_proof.agent_pubkeys');
+  if (certs.length > COUNTER_BUNDLE_PROTESTS_MAX) return done('bad_protest', 'dishonored_own_note.protests');
+  for (let i = 0; i < certs.length; i++) {
+    const v = protestEntryVerdict(certs[i], counter);
+    if (!v.ok) return done(protestCode(v), `dishonored_own_note.protests[${i}]` + (v.field ? `.${v.field}` : ''));
+  }
+  out.dishonor_verified = certs.length;
+  return done(null);
+}
+
+/**
+ * Check a valun-counter-bundle/1 offline, reading no network: {ok, code, field, protocol, counter_id, counter_hash, issuer_id,
+ * network, counter, card, protests, dishonored_count, protests_verified, offline, problem, limitations} (the Python
+ * verify_counter_bundle, field for field): its form; the counter and its issuer's signature (verifyCounter; expectedNetwork);
+ * the card (verifyCardPacket with mandateRecordPubkey and nowMs, then the issuer's: agent id, network, key among its
+ * agent_pubkeys, and each certificate of its dishonor record); each certificate of dishonor (verifyProtest on the counter's
+ * network, against its issuer); and with both, that the certificates are those the card's dishonor record counts. TypeError
+ * for an expectedNetwork that is not text; it does not throw for a malformed bundle.
+ */
+export function verifyCounterBundle(bundle, expectedNetwork = null, nowMs = null, {mandateRecordPubkey = null, mandate_record_pubkey = null} = {}) {
+  const exp = expected(expectedNetwork);
+  const out = {ok: false, code: null, field: null, protocol: typeof field(bundle, 'protocol') === 'string' ? bundle.protocol : null,
+    counter_id: null, counter_hash: null, issuer_id: null, network: null, counter: null, card: null, protests: null, dishonored_count: null,
+    protests_verified: null, offline: true, problem: null, limitations: [...COUNTER_BUNDLE_LIMITS]};
+  const done = (code, f = null) => {
+    Object.assign(out, {ok: code === null, code, field: f, problem: code === null ? null : COUNTER_BUNDLE_PROBLEMS[code]});
+    return out;
+  };
+  if (!isObject(bundle)) return done('not_a_bundle');
+  if (own(bundle, 'protocol') && bundle.protocol !== COUNTER_BUNDLE_PROTOCOL) return done('wrong_protocol', 'protocol');
+  for (const k of COUNTER_BUNDLE_FIELDS) if (!own(bundle, k)) return done('missing_field', k);
+  const extra = Object.keys(bundle).filter(k => !COUNTER_BUNDLE_FIELDS.includes(k));
+  if (extra.length) return done('unknown_field', utf16First(extra));
+  if (bundle.server_statement !== null && !isObject(bundle.server_statement)) return done('bad_field', 'server_statement');
+  const protests = bundle.protests;
+  if (protests !== null) {
+    if (!Array.isArray(protests) || protests.length > COUNTER_BUNDLE_PROTESTS_MAX) return done('bad_field', 'protests');
+    const seen = {protest_id: new Set(), presentment_id: new Set()};
+    for (let i = 0; i < protests.length; i++) {
+      for (const [k, ids] of Object.entries(seen)) {
+        const id = typeof field(protests[i], k) === 'string' ? protests[i][k] : null;
+        if (id !== null && ids.has(id)) return done('bad_field', `protests[${i}].${k}`);
+        ids.add(id);
+      }
+    }
+  }
+  const [v0, body, cid] = counterEntryCheck(bundle.counter, exp);
+  const v = out.counter = {...v0, counter_id: cid};
+  Object.assign(out, {counter_id: cid, counter_hash: v.counter_hash, network: v.network, issuer_id: v.ok ? body.issuer.id : null});
+  if (!v.ok) {
+    const f = v.field;
+    return done('bad_counter', f && (f === 'counter' || f.startsWith('counter.')) ? f : f ? `counter.${f}` : 'counter');
+  }
+  if (bundle.card !== null) out.card = cardVerdict(bundle.card, body, mandateRecordPubkey ?? mandate_record_pubkey, nowMs);
+  if (protests !== null) {
+    out.protests = Array.from(protests, p => protestEntryVerdict(p, body));
+    out.protests_verified = out.protests.filter(p => p.ok).length;
+  }
+  const card = out.card;
+  out.dishonored_count = card !== null && card.ok ? card.dishonored_count : protests !== null ? protests.length : null;
+  if (card !== null && !card.ok) {
+    const code = own(COUNTER_BUNDLE_PROBLEMS, card.code) ? card.code : 'bad_card';
+    return done(code, card.field === 'card' ? 'card' : `card.${card.field}`);
+  }
+  for (let i = 0; i < (out.protests || []).length; i++) {
+    const p = out.protests[i];
+    if (!p.ok) return done(protestCode(p), `protests[${i}]` + (p.field ? `.${p.field}` : ''));
+  }
+  if (card !== null && protests !== null) {
+    const pair = p => `${p.protest_id} ${p.presentment_id}`;
+    const mine = protests.map(pair).sort();
+    const record = field(bundle.card, 'dishonored_own_note');
+    const theirs = isObject(record) ? record.protests.map(pair).sort() : [];
+    if (mine.length !== theirs.length) return done('dishonor_mismatch', 'card.dishonored_own_note.count');
+    if (mine.some((x, i) => x !== theirs[i])) return done('dishonor_mismatch', 'protests');
   }
   return done(null);
 }
@@ -815,3 +1024,6 @@ export const verify_protest = verifyProtest;
 export const verify_bill = verifyBill;
 export const build_bill_bundle = (billView, {counter_view = null, receipt = null} = {}) => buildBillBundle(billView, {counterView: counter_view, receipt});
 export const verify_bill_bundle = verifyBillBundle;
+export const build_counter_bundle = buildCounterBundle;
+export const verify_counter_bundle = (bundle, expectedNetwork = null, nowMs = null, options = {}) =>
+  verifyCounterBundle(bundle, expectedNetwork, nowMs, options);

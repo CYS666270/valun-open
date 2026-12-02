@@ -76,6 +76,41 @@ const plain = value => value !== null && typeof value === 'object'
 const text = (value, re) => typeof value === 'string' && re.test(value);
 const hasFields = (value, fields) => plain(value) && fields.every(field => Object.hasOwn(value, field));
 
+const PROTEST_ID = /^vpst_[0-9a-f]{16}(?![\s\S])/, PRESENTMENT_ID = /^vpr_[0-9a-f]{16}(?![\s\S])/;
+
+/**
+ * A card's dishonored_own_note ({count, protests}: the issuer's valun-protest/1 certificates) as the server's cardHashOf
+ * reads it: null when the card has none, the record when it is of its form, or false when it is there and not (the
+ * Python card_verify.dishonor_record_of). Ids are read as text only. The certificates' signatures are not checked here
+ * (presentment.verifyProtest is).
+ */
+export function dishonorRecordOf(card) {
+  if (!plain(card) || !Object.hasOwn(card, 'dishonored_own_note')) return null;
+  const d = card.dishonored_own_note;
+  if (!plain(d)) return false;
+  const count = Object.hasOwn(d, 'count') ? d.count : undefined, protests = Object.hasOwn(d, 'protests') ? d.protests : undefined;
+  if (!Number.isSafeInteger(count) || count < 0 || !Array.isArray(protests) || count !== protests.length) return false;
+  const agentId = plain(card.agent) ? card.agent.id : undefined;
+  const seen = new Set();
+  for (const p of Array.from(protests)) {
+    if (!(plain(p) && p.protocol === 'valun-protest/1' && p.network === card.network && plain(p.issuer) && p.issuer.id === agentId
+        && text(p.protest_id, PROTEST_ID) && text(p.presentment_id, PRESENTMENT_ID))) return false;
+    seen.add(p.presentment_id);
+  }
+  return seen.size === count ? d : false;
+}
+
+/**
+ * What card_hash is the sha256 of (canonicalStrict): {card, network, agent: its id, mandate}, and dishonored_own_note when
+ * its count is positive (the server's cardHash). Throws when the dishonor record is not of its form.
+ */
+export function cardHashContent(card) {
+  const d = dishonorRecordOf(card);
+  if (d === false) throw new TypeError('malformed dishonored_own_note');
+  return {card: card.card, network: card.network, agent: card.agent.id, mandate: card.mandate,
+    ...(d !== null && d.count > 0 ? {dishonored_own_note: d} : {})};
+}
+
 function asDigest(value) {
   if (text(value, DIGEST)) return value;
   if (typeof value === 'string' && value.length === 74 && value.startsWith(R5_PREFIX) && value.endsWith(R5_SUFFIX)
@@ -146,8 +181,9 @@ export function verifyCardPacket(card, options = {}) {
         || typeof card.network !== 'string' || typeof card.agent.id !== 'string') {
       return fail('invalid_card', 'card must include its version, network, agent, mandate and lowercase card_hash');
     }
-    // canonicalStrict throws for a value outside the shared domain: the catch below makes that invalid_card.
-    const cardHash = sha256Hex(canonicalStrict({card: card.card, network: card.network, agent: card.agent.id, mandate: card.mandate}));
+    // canonicalStrict throws for a value outside the shared domain, and cardHashContent for a dishonor record not of its
+    // form: the catch below makes either invalid_card.
+    const cardHash = sha256Hex(canonicalStrict(cardHashContent(card)));
     const commitmentVerified = Object.hasOwn(card, 'card_commitment');
     if (commitmentVerified && !verifyCommitment(card, cardHash)) return fail('card_commitment_mismatch', 'card_commitment_mismatch');
     if (cardHash !== card.card_hash) return fail('card_hash_mismatch', 'card_hash does not match the card mandate');

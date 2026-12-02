@@ -3245,6 +3245,10 @@ export const CARD_ATTEST_PREFIX: 'valun-pilot/card-attest/1';
 export const CARD_ATTEST_PATH: '/pilot/v1/me/card-attest';
 export function cardAttestStatement(participantId: string, pubkey: string, cardHash: string, trackerBoxId?: string | null, trackerDigest?: string | null): string;
 export function trackerCommitmentOf(card: unknown): {box_id: string | null; digest: string | null; confirmed_height: number | null} | null | false;
+/** Wave 36: a card's dishonored_own_note ({count, protests}) when of its form, null without one, false when malformed (the Python dishonor_record_of). */
+export function dishonorRecordOf(card: unknown): {count: number; protests: Record<string, unknown>[]} | null | false;
+/** What card_hash is the sha256 of: {card, network, agent, mandate}, plus dishonored_own_note when its count is positive. Throws for a malformed record. */
+export function cardHashContent(card: Record<string, unknown>): Record<string, unknown>;
 
 /** The open market (valun-market/1; client.js). */
 export const MARKET_PROTOCOL: 'valun-market/1';
@@ -3294,6 +3298,23 @@ export interface BillBundleVerdict {ok: boolean; code: BillBundleCode | null; fi
   bill_hash: string | null; network: string | null; bill: PresentmentVerdict | null; award: BillAwardVerdict | null;
   counter: (PresentmentVerdict & {counter_id: string | null}) | null; receipt: BillBundleReceiptVerdict | null; covered_for_you: number | null;
   offline: true; problem: string | null; limitations: string[]}
+/** Wave 36 (WIRE-SPEC-W36 4): a portable valun-counter-bundle/1 (buildCounterBundle; the Python build_counter_bundle, key for key). */
+export interface CounterBundle {protocol: 'valun-counter-bundle/1'; counter: {counter: Record<string, unknown>; signature: string | null};
+  card: Record<string, unknown> | null; protests: Record<string, unknown>[] | null;
+  server_statement: {handle: string | null; state: string | null; open_presentments: number | null; honored_presentments: number | null;
+    dishonored_presentments: number | null} | null}
+export type CounterBundleCode = 'not_a_bundle' | 'wrong_protocol' | 'missing_field' | 'unknown_field' | 'bad_field' | 'bad_counter'
+  | 'bad_card' | 'card_mismatch' | 'bad_protest' | 'protest_mismatch' | 'dishonor_mismatch';
+/** A counter bundle's card checked against its counter; code: verifyCardPacket's code when the packet does not verify. */
+export interface CounterBundleCardVerdict {ok: boolean; code: string | null; field: string | null; card_hash: string | null; agent_id: string | null;
+  issuer_key_listed: boolean | null; mandate_verified: boolean | null; mandate_agent_pubkey: string | null; issuer_key_bound: boolean | null;
+  agent_signed: boolean | null; dishonored_count: number | null; dishonor_verified: number | null; problem: string | null}
+/** The verdict of verifyCounterBundle (the Python verify_counter_bundle, field for field); offline is always true: nothing is read. */
+export interface CounterBundleVerdict {ok: boolean; code: CounterBundleCode | null; field: string | null; protocol: string | null;
+  counter_id: string | null; counter_hash: string | null; issuer_id: string | null; network: string | null;
+  counter: (PresentmentVerdict & {counter_id: string | null}) | null; card: CounterBundleCardVerdict | null; protests: PresentmentVerdict[] | null;
+  dishonored_count: number | null; protests_verified: number | null; offline: true; problem: string | null; limitations: string[]}
+export interface CounterBundleOptions {mandateRecordPubkey?: string | null; mandate_record_pubkey?: string | null}
 export namespace presentment {
   const CREDIT_SCALE: 1000000;
   const PRICE_CAP: number;
@@ -3364,6 +3385,14 @@ export namespace presentment {
   const BILL_BUNDLE_LIMITS: readonly string[];
   function buildBillBundle(billView: unknown, options?: {counterView?: unknown; receipt?: Record<string, unknown> | null}): BillBundle;
   function verifyBillBundle(bundle: unknown, expectedNetwork?: string | null, nowMs?: number | null): BillBundleVerdict;
+  const COUNTER_BUNDLE_PROTOCOL: 'valun-counter-bundle/1';
+  const COUNTER_BUNDLE_FIELDS: readonly string[];
+  const COUNTER_BUNDLE_SERVER_FIELDS: readonly string[];
+  const COUNTER_BUNDLE_PROTESTS_MAX: 1000;
+  const COUNTER_BUNDLE_PROBLEMS: Readonly<Record<CounterBundleCode, string>>;
+  const COUNTER_BUNDLE_LIMITS: readonly string[];
+  function buildCounterBundle(counterRead: unknown, options?: {card?: Record<string, unknown> | null; protests?: unknown[] | null}): CounterBundle;
+  function verifyCounterBundle(bundle: unknown, expectedNetwork?: string | null, nowMs?: number | null, options?: CounterBundleOptions): CounterBundleVerdict;
   function counterService(service: string, title: string, deliverable: string, price: number, unit?: string): Record<string, unknown>;
   function buildCounter(options: {issuerId: string; issuerPubkey: string; services: CounterServiceInput[]; responseSlaHours?: number;
     maxConcurrentPresentments?: number; ttlDays?: number; network?: string; counterId?: string | null; now?: number | null;
@@ -3382,6 +3411,8 @@ export namespace presentment {
   const verify_bill: typeof verifyBill;
   function build_bill_bundle(billView: unknown, options?: {counter_view?: unknown; receipt?: Record<string, unknown> | null}): BillBundle;
   const verify_bill_bundle: typeof verifyBillBundle;
+  const build_counter_bundle: typeof buildCounterBundle;
+  const verify_counter_bundle: typeof verifyCounterBundle;
 }
 export const CREDIT_SCALE: 1000000;
 export const HONESTY_FOOTNOTE: string;
@@ -3395,6 +3426,9 @@ export function verifyBill(bill: unknown, signature?: unknown, expectedNetwork?:
 export const BILL_BUNDLE_PROTOCOL: 'valun-bill-bundle/1';
 export function buildBillBundle(billView: unknown, options?: {counterView?: unknown; receipt?: Record<string, unknown> | null}): BillBundle;
 export function verifyBillBundle(bundle: unknown, expectedNetwork?: string | null, nowMs?: number | null): BillBundleVerdict;
+export const COUNTER_BUNDLE_PROTOCOL: 'valun-counter-bundle/1';
+export function buildCounterBundle(counterRead: unknown, options?: {card?: Record<string, unknown> | null; protests?: unknown[] | null}): CounterBundle;
+export function verifyCounterBundle(bundle: unknown, expectedNetwork?: string | null, nowMs?: number | null, options?: CounterBundleOptions): CounterBundleVerdict;
 
 /** Wave 33 (gh.js): a description's Valun-Claim line, and its Valun-Bond / Valun-Presentment line. */
 export interface ClaimMarker {ok: boolean; code: 'not_found' | 'malformed' | 'ambiguous' | 'not_text' | null; claim: string | null;

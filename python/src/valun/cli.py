@@ -5592,6 +5592,19 @@ def _add_wave33(sub):
     cst.add_argument('--json', action='store_true')
     cw = cos.add_parser('withdraw', help='withdraw your active counter')
     cw.add_argument('--json', action='store_true')
+    cx = cos.add_parser('export', help="write a portable valun-counter-bundle/1 of a participant's counter (its public card "
+                                       'and certificates of dishonor when this client can read them) to verify offline')
+    cx.add_argument('who', metavar='HANDLE_OR_ID')
+    cx.add_argument('-o', '--output', metavar='FILE', default=None,
+                    help='the file to write (default: the bundle on standard output)')
+    cx.add_argument('--json', action='store_true', help='with -o: the offline check of what was written, as JSON')
+    cvf = cos.add_parser('verify', help='check a valun-counter-bundle/1 file offline (- for standard input), or a '
+                                        "participant's counter, card and certificates of dishonor read from the server")
+    cvf.add_argument('source', metavar='HANDLE_OR_FILE')
+    cvf.add_argument('--mandate-record-pubkey', default=None, metavar='HEX',
+                     help="the server's mandate record key, to check a card's signed mandate (default: the one this "
+                          'profile pinned)')
+    cvf.add_argument('--json', action='store_true')
     csv = cos.add_parser('serve', help='keep your counter unattended: verify each open presentment offline, do the job, '
                                        'accept and deliver it within the SLA, and sign the set-offs that honor it')
     csv.add_argument('--runner', choices=vcd.RUNNERS, default=vcd.DEFAULT_RUNNER,
@@ -5796,6 +5809,10 @@ def cmd_counter(args):
         return _counter_list(args)
     if args.action == 'status':
         return _counter_status(args)
+    if args.action == 'export':
+        return _counter_export(args)
+    if args.action == 'verify':
+        return _counter_verify(args)
     c, store = _market_client(args, joined=args.action != 'show' or not args.who)
     if c is None:
         return 1
@@ -6074,6 +6091,198 @@ def _print_published(c, store, args, r):
     print(f'Holders of your notes present them with: {_valun()} present {_terminal_text(me, 40)} --service SLUG '
           '--description TEXT')
     _testnet_note(c)
+
+
+def _counter_record_key(c, override=None):
+    """The mandate record key a counter bundle's card is checked with: `override` (--mandate-record-pubkey), else the one
+    this profile pinned, else None (a card with a signed mandate then does not verify: mandate_key_not_pinned)."""
+    if override is not None:
+        return override
+    try:
+        return c._mandate_record_key() if c is not None else None
+    except vc.ValunError:
+        return None
+
+
+def _counter_bundle_collect(c, who):
+    """(bundle, verdict, notes) of `who`'s counter read from the server: the counter (refused, (None, why, None), when
+    there is none or it does not verify here), its issuer's public card with its proof and the certificates of dishonor
+    against it, each left out with a note when it cannot be read or does not verify, and the whole checked offline
+    (verify_counter_bundle) before it is returned."""
+    network = _bill_network(c)
+    try:
+        view = c.counter_get(who)
+    except vc.ValunError as e:
+        return None, f"the counter could not be read ({_terminal_text(getattr(e, 'code', e), 40)}: {_terminal_text(e, 200)})", None
+    body, sig = vpr.counter_body_of(view.get('counter') if isinstance(view, dict) else None)
+    if not (isinstance(body, dict) and body):
+        return None, f'{_terminal_text(who, 40)} has no Standing Redemption Counter', None
+    chk = vpr.verify_counter(body, sig, network)
+    if not chk['ok']:
+        return None, f"its counter does NOT verify here ({chk['problem']}" + (f": {chk['field']}" if chk['field'] else '') + ')', None
+    issuer_id = body['issuer']['id']
+    notes, card, protests, key = [], None, None, _counter_record_key(c)
+    try:
+        got = c.card(issuer_id, proof=True)
+    except vc.ValunError as e:
+        notes.append(f"card not included: it could not be read ({_terminal_text(getattr(e, 'code', e), 40)})")
+    else:
+        if isinstance(got, dict) and got.get('signed_mandate') is not None and key is None:
+            try:
+                c.info()                                    # pins the server's mandate record key (GET /info)
+            except vc.ValunError:
+                pass
+            key = _counter_record_key(c)
+        part = vpr.verify_counter_bundle(vpr.build_counter_bundle(view, card=got), network,
+                                         mandate_record_pubkey=key)['card'] if isinstance(got, dict) else None
+        if part is not None and part['ok']:
+            card = got
+        else:
+            notes.append('card not included: ' + (f"{part['problem']} ({part['code']}: {part['field']})" if part
+                                                   else 'the server sent no card'))
+    try:
+        listed = c.presentments_list(issuer=issuer_id, state='protested')
+    except vc.ValunError as e:
+        notes.append(f"certificates of dishonor not included: they could not be read ({_terminal_text(getattr(e, 'code', e), 40)})")
+    else:
+        rows = listed.get('presentments') if isinstance(listed, dict) and isinstance(listed.get('presentments'), list) else []
+        protests = [vpr.protest_of(r) for r in rows if vpr.protest_of(r) is not None]
+        if vc.js_safe_int(listed.get('total') if isinstance(listed, dict) else None) not in (None, len(rows)):
+            notes.append(f'the server lists {len(rows)} of its protested presentments only')
+    bundle = vpr.build_counter_bundle(view, card=card, protests=protests)
+    v = vpr.verify_counter_bundle(bundle, network, mandate_record_pubkey=key)
+    if (v['code'] == 'dishonor_mismatch'
+            or (not v['ok'] and protests is not None and (v['field'] or '').startswith('protests'))):
+        record = card.get('dishonored_own_note') if isinstance(card, dict) else None
+        protests = list(record['protests']) if isinstance(record, dict) and isinstance(record.get('protests'), list) else None
+        notes.append(f"the protested presentments the server lists did not verify against the card ({v['problem']}): "
+                     + ("the card's own dishonor record included instead" if protests is not None
+                        else 'certificates of dishonor not included'))
+        bundle = vpr.build_counter_bundle(view, card=card, protests=protests)
+        v = vpr.verify_counter_bundle(bundle, network, mandate_record_pubkey=key)
+    return bundle, v, notes
+
+
+def _counter_bundle_lines(v):
+    """What each part of a valun-counter-bundle/1 verdict says, one line each (every value printed is of its form)."""
+    counter, card, protests = v['counter'] or {}, v['card'], v['protests']
+    lines = [f"  Counter: {'signed by its issuer' if counter.get('ok') else 'NOT verified'}"
+             + (f" ({counter['counter_id']}, counter_hash {counter['counter_hash'][:16]}...)"
+                if counter.get('counter_id') and counter.get('counter_hash') else '')
+             + ('' if counter.get('ok') or not counter.get('problem') else f": {counter['problem']} ({counter.get('field')})")]
+    if not counter.get('ok'):
+        return lines
+    if card is None:
+        lines.append('  Card: none in this bundle')
+    elif card['ok']:
+        lines.append(f"  Card: the issuer's ({card['agent_id']}), its proof checked; dishonor record: "
+                     f"{card['dishonored_count']} certificate(s), each signed by its holder"
+                     + ('; signed by the issuer (agent_attestation)' if card['agent_signed'] else ''))
+    else:
+        lines.append(f"  Card: NOT verified ({card['problem']}: {card['code']}" + (f", {card['field']}" if card['field'] else '') + ')')
+    if protests is None:
+        lines.append('  Certificates of dishonor: none in this bundle')
+    else:
+        bad = [i for i, p in enumerate(protests) if not p['ok']]
+        lines.append(f"  Certificates of dishonor: {len(protests)}, {v['protests_verified']} signed by their holder"
+                     + (f' (NOT verified: protests[{bad[0]}])' if bad else ''))
+    return lines
+
+
+def _print_counter_bundle(v, where):
+    what = f"bundle of counter {v['counter_id']}" if v['counter_id'] else 'counter bundle'
+    if v['ok']:
+        print(f"The {what} verifies offline: {vpr.COUNTER_BUNDLE_PROTOCOL} on {v['network']}, {where}.")
+    else:
+        print(f"The {what} does NOT verify offline: {v['problem']}" + (f" ({v['field']})" if v['field'] else ''))
+    for line in _counter_bundle_lines(v):
+        print(line)
+
+
+def _counter_verify(args):
+    """`valun counter verify` (WIRE-SPEC-W36 4): a valun-counter-bundle/1 file (or - for standard input) checked offline,
+    or a participant's counter, card and certificates read from the server and checked here (with its directory key)."""
+    path = args.source
+    is_file = path == '-' or (isinstance(path, str) and os.path.isfile(path))
+    if not is_file and not (isinstance(path, str) and vc._HANDLE_OR_ID_RE.fullmatch(path.strip().lower())):
+        print(f'valun counter verify: {_terminal_text(path, 80)} is neither a file nor a handle or participant id')
+        return 1
+    c, _store = _market_client(args)
+    key = _counter_record_key(c, args.mandate_record_pubkey)
+    if is_file:
+        bundle, why = _w33_json(path)
+        if why:
+            print(f'valun counter verify: {why}')
+            return 1
+        v = vpr.verify_counter_bundle(bundle, mandate_record_pubkey=key)
+        if args.json:
+            print(_json_text(dict(v, source='bundle_file'), indent=1))
+            return 0 if v['ok'] else 1
+        _print_counter_bundle(v, 'read from a file (no server was asked)')
+        print("  Directory key match: not checked offline (compare the issuer's key with one you trust).")
+        print("A signature shows who signed the counter and who protested, not that the counter is still active: that is "
+              "the server's word.")
+        return 0 if v['ok'] else 1
+    bundle, v, notes = _counter_bundle_collect(c, path)
+    if bundle is None:
+        print(f'Could not verify the counter of {_terminal_text(path, 40)}: {v}')
+        return 1
+    key_ok = None
+    if v['counter'] and v['counter']['ok']:
+        try:
+            key_ok = c._registered_key(v['issuer_id']) == bundle['counter']['counter']['issuer']['pubkey']
+        except vc.ValunError:
+            key_ok = None
+    if args.json:
+        print(_json_text(dict(v, source='server', issuer_key_registered=key_ok, notes=notes), indent=1))
+        return 0 if v['ok'] and key_ok is not False else 1
+    _print_counter_bundle(v, 'fetched from the server and checked here')
+    print('  Directory key match: ' + {True: "the issuer's registered key signed the counter.",
+                                       False: "NOT the issuer's registered key now.",
+                                       None: 'not checked (the directory could not be read).'}[key_ok])
+    for n in notes:
+        print(f'  ({n})')
+    return 0 if v['ok'] and key_ok is not False else 1
+
+
+def _counter_export(args):
+    """valun counter export: a participant's counter read from the server, with its issuer's public card and the
+    certificates of dishonor against it when this client can read them and they verify, written as one
+    valun-counter-bundle/1 that verifies offline (checked before anything is written)."""
+    who = args.who.strip().lower() if isinstance(args.who, str) else ''
+    if not vc._HANDLE_OR_ID_RE.fullmatch(who):
+        print('valun counter export: name the issuer by its handle or participant id; nothing was written')
+        return 1
+    c, _store = _market_client(args)
+    bundle, v, notes = _counter_bundle_collect(c, who)
+    if bundle is None:
+        print(f'Counter of {_terminal_text(who, 40)} not exported: {v}; nothing was written')
+        return 1
+    if not v['ok']:
+        print(f"The bundle of counter {v['counter_id']} does NOT verify ({v['problem']}"
+              + (f": {v['field']}" if v['field'] else '') + '); nothing was written')
+        return 1
+    if args.output is None:
+        print(_json_text(bundle, indent=1))
+        for n in notes:
+            print(n, file=sys.stderr)
+        return 0
+    try:
+        with open(args.output, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(json.dumps(bundle, indent=1, ensure_ascii=False) + '\n')
+    except OSError as e:
+        print(f'valun counter export: {args.output} cannot be written ({e.strerror or e}); nothing was written')
+        return 1
+    if args.json:
+        print(_json_text({'file': args.output, 'check': v, 'notes': notes}, indent=1))
+        return 0
+    print(f"Wrote {args.output}: {vpr.COUNTER_BUNDLE_PROTOCOL} of counter {v['counter_id']}, verified here before writing.")
+    for line in _counter_bundle_lines(v):
+        print(line)
+    for n in notes:
+        print(f'  ({n})')
+    print(f'Anyone can check it offline: valun counter verify {args.output}')
+    return 0
 
 
 def _counter_state(view, body):
