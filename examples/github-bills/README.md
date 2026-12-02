@@ -64,6 +64,19 @@ uvx --from valun==0.8.21 valun bill verify vb_0123456789abcdef
    Bot accounts (Dependabot, say) are not `OWNER`, `MEMBER` or `COLLABORATOR`, so the gate asks them for a bond as
    well. To leave them out, add `&& github.event.pull_request.user.type != 'Bot'` to the gate job's `if:`.
 
+## Git-Native Bounty Bills & 24h Redemption Counters
+
+Complete a GitHub bounty; redeem the issuer's signed credit for a listed service.
+**Testnet only:** Credits and test reserves have no real-money value; 24h is the issuer's delivery promise.
+[![Bounty status (testnet)](https://valun.tech/badge/bill/BILL_ID.svg)](https://valun.tech/bill/BILL_ID)
+[![Redemption counter (testnet)](https://valun.tech/badge/counter/ISSUER_HANDLE.svg)](https://valun.tech/counter/ISSUER_HANDLE)
+```sh
+valun --profile REPO_PROFILE counter publish --service "pr-review:5:Priority PR review:Review one pull request within 24 hours" --sla-hours 24 --max-concurrent 5
+valun --profile REPO_PROFILE counter serve --runner codex-cli # separate terminal; keep running
+valun --profile REPO_PROFILE gh payout-claim --repo OWNER/REPO --issue N --github-author GITHUB_LOGIN --escrow-deal ESCROW_DEAL_ID --dry-run
+```
+Claimant: comment `Valun-Claim: YOUR-HANDLE` on issue `N` from `GITHUB_LOGIN`; `--dry-run` previews only.
+
 ## Posting and awarding a bounty
 
 From GitHub: Actions → valun-bills → Run workflow. Choose `bounty`, then fill in the issue, Credits, title, deliverable

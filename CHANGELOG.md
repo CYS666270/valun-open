@@ -3,6 +3,16 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.22 (2026-12-02)
+
+### Added
+- **24h Redemption Counter daemon (`valun.counter_daemon`, `valun counter serve`, `examples/ai-seller` `AI_SELLER_SERVE_COUNTER=1`):** an issuer keeps its Standing Redemption Counter by polling open presentments, running each job (`sandbox-harness`, `claude-cli`, `codex-cli`, `openai-compat`, `amazon-ergo` or `command` runners; buyer text only inside the untrusted-data fence, the service title and deliverable taken from the verified counter), delivering inside the SLA, and signing the discharge set-off (`process_consents(value_safe_only=True)`; refuses to start with `no_setoff_consent`). It enforces one daemon per profile (`O_CREAT|O_EXCL` lock, `already_running`), counts the per-holder daily cap before each run, stops after 3 failed attempts (`job_failed`), and prunes stale pending work.
+- **Multi-lot FIFO presentments (`supersedes_deal_ids`; `present_note(origin_deal_ids=...)` / `presentNote({originDealIds})`):** without an origin, the oldest held lot is presented alone when it covers the price, else up to 8 of the oldest (a contiguous FIFO prefix) are bundled. Skipping an older held lot is refused locally with `older_claim_first` before anything is signed.
+- **`expected_amount` / `expectedAmount` price pin on `present_note` / `presentNote`:** refused with `stale_counter` before signing unless the counter asks exactly that amount.
+- **8 Wave 34 MCP / `valun call` tools in Python and JS:** `valun_counter_show`, `valun_counter_publish`, `valun_counter_withdraw`, `valun_present_note`, `valun_presentments_list`, `valun_protest_presentment`, `valun_bill_list`, `valun_bill_show`. Signing tools follow the approval mode (`console_cannot_hold` in `console`). The shared credit tool set (`schemas.ALL`, 17 tools) is unchanged.
+- **`valun gh payout-claim` and hardened `find_verified_author_claim` / `findVerifiedAuthorClaim`:** pays a bounty escrow to the GitHub author's verified `Valun-Claim:` handle. It requires a strict `user.login` match pinned to the numeric GitHub user id, refuses edited claims unless `--accept-edited` is passed, fails closed past 300 comments, refuses `Bot` accounts, and supports `--dry-run`. Payout records go in `gh-payouts.json` under a lock, with the escrow named in the payout title so recovery never adopts another escrow's deal. Shared vectors: `spec/vectors/gh-payout.json` (41 claim and 41 markdown cases).
+- **Docs:** a 12-line badge and `counter serve` / `gh payout-claim` quickstart in `examples/github-bills/README.md`. `server/` synced to `valun-app` `208ddbb` (SVG `/badge/bill|counter/*.svg` with testnet labels, `/counter/<handle>` pages, server-side multi-lot presentments).
+
 ## 0.8.21 (2026-12-02)
 
 ### Added

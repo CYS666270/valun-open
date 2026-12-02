@@ -4,7 +4,7 @@
 // agent-parity.test.js; prepare() and the records in records.test.js. Offline.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {Client, MemoryStore, TOOL_NAMES, ValunAgent, ValunError, measure, sandbox, termsText} from '../src/index.js';
+import {Client, MemoryStore, PRESENTMENT_TOOLS, TOOL_NAMES, ValunAgent, ValunError, measure, sandbox, termsText} from '../src/index.js';
 import {FIX, ID, T0, posts, scenario, world} from './agent-world.js';
 
 const routesOf = name => scenario(name).routes;
@@ -19,7 +19,7 @@ test('every tool runs through call() and callSafe(); call() rejects with ValunEr
   // fix inbox #58: a missing argument is bad_arguments with a plain message (it was a KeyError: internal_error)
   await assert.rejects(agent.call('valun_deal', {}), e => e instanceof ValunError && e.code === 'bad_arguments' && e.message === 'missing argument: deal_id (the deal id, vd_ + 16 hex, as valun_inbox lists it)');
   assert.deepEqual(await agent.callSafe('valun_deal', {}), {error: 'bad_arguments', message: 'missing argument: deal_id (the deal id, vd_ + 16 hex, as valun_inbox lists it)'});
-  assert.deepEqual(Object.keys(agent.handlers), [...TOOL_NAMES]);
+  assert.deepEqual(Object.keys(agent.handlers), [...TOOL_NAMES, ...PRESENTMENT_TOOLS]);
 });
 
 test('callSafe() never rejects: a fetch that throws, a server that answers garbage, a store that fails', async () => {

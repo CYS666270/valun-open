@@ -62,7 +62,7 @@ test('the README example (a plain tool-call loop) runs as written, offline', asy
   const printed = [];
   await run(api.valunTools, w.agent, fetchModel, async () => true, {log: s => printed.push(s)});
   assert.deepEqual(printed, ['You are connected as alice.']);
-  assert.deepEqual(seen[0].tools.map(t => t.function.name), [...api.TOOL_NAMES]);
+  assert.deepEqual(seen[0].tools.map(t => t.function.name), [...api.TOOL_NAMES, ...api.PRESENTMENT_TOOLS]);
   assert.equal(seen[0].tools[0].function.name, 'valun_status');
   const toolMsg = seen[1].messages.find(m => m.role === 'tool');
   assert.equal(JSON.parse(toolMsg.content).you.handle, 'alice');

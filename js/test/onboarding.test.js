@@ -95,14 +95,14 @@ test('the refusal stands for any other profile, and where the server runs the pi
 test('before a join: valunTools in the testnet\'s words, and argument refusals in nanoERG', async () => {
   const {agent: a, fetch} = agent({});
   const tools = valunTools(a, {approvals: 'none'});
-  assert.deepEqual(tools.map(t => t.description), schemas.forNetwork(schemas.TESTNET).map(t => t.description));
+  assert.deepEqual(tools.map(t => t.description), schemas.allToolSchemas(schemas.TESTNET).map(t => t.description));
   assert.doesNotMatch(JSON.stringify(tools.map(t => [t.description, t.parameters])), /\bPC\b|pilot/);
   const r = await a.callSafe('valun_propose', {...OFFER, price: '3'});
   assert.equal(r.message, 'price must be a whole number of nanoERG, at least 1 (a JSON integer), not "3"; nothing '
     + 'was signed');
   assert.equal(fetch.calls.length, 0, 'nothing was read');
   const {agent: pilot} = agent({participant_id: PILOT_ID});
-  assert.deepEqual(valunTools(pilot, {approvals: 'none'}).map(t => t.description), schemas.ALL.map(t => t.description),
+  assert.deepEqual(valunTools(pilot, {approvals: 'none'}).map(t => t.description), [...schemas.ALL, ...schemas.PRESENTMENT_TOOLS].map(t => t.description),
     'a profile of the pilot: its own words, as before');
 });
 

@@ -23,12 +23,13 @@ function hook(answer) {
 
 test('the tools in the common framework shape; parameters are mutable copies of the Python-equal schemas', async () => {
   const tools = valunTools(world().agent, {approvals: 'none'});
-  assert.deepEqual(tools.map(t => t.name), schemas.ALL.map(t => t.name));
+  const listed = [...schemas.ALL, ...schemas.PRESENTMENT_TOOLS];   // the 17 credit tools, then the 8 of Wave 34
+  assert.deepEqual(tools.map(t => t.name), listed.map(t => t.name));
   for (const [i, t] of tools.entries()) {
     assert.deepEqual(Object.keys(t), ['name', 'description', 'parameters', 'execute']);
-    assert.equal(t.description, schemas.ALL[i].description);
-    assert.deepEqual(t.parameters, schemas.ALL[i].parameters);
-    assert.notEqual(t.parameters, schemas.ALL[i].parameters);
+    assert.equal(t.description, listed[i].description);
+    assert.deepEqual(t.parameters, listed[i].parameters);
+    assert.notEqual(t.parameters, listed[i].parameters);
     assert.equal(typeof t.execute, 'function');
   }
   tools[4].parameters.additionalProperties = false;   // a framework may change its copy
@@ -42,8 +43,8 @@ test('compact registration changes descriptions only, honors explicit overrides,
   const definitions = tools => tools.map(({name, description, parameters}) => ({name, description, parameters}));
   try {
     delete process.env.VALUN_COMPACT_SCHEMAS;
-    const full = schemas.forNetwork(schemas.PILOT);
-    const compact = schemas.forNetwork(schemas.PILOT, true);
+    const full = schemas.allToolSchemas(schemas.PILOT, false);
+    const compact = schemas.allToolSchemas(schemas.PILOT, true);
     assert.deepEqual(definitions(valunTools(world().agent)), full);
     const tools = valunTools(world().agent, {compact: true});
     assert.deepEqual(definitions(tools), compact);
@@ -53,7 +54,7 @@ test('compact registration changes descriptions only, honors explicit overrides,
     assert.deepEqual(definitions(valunTools(world().agent)), compact);
     assert.deepEqual(definitions(valunTools(world().agent, {compact: null})), compact);
     assert.deepEqual(definitions(valunTools(world().agent, {compact: false})), full);
-    assert.deepEqual(definitions(valunTools(world().agent, {network: schemas.TESTNET})), schemas.forNetwork(schemas.TESTNET, true));
+    assert.deepEqual(definitions(valunTools(world().agent, {network: schemas.TESTNET})), schemas.allToolSchemas(schemas.TESTNET, true));
   } finally {
     if (before === undefined) delete process.env.VALUN_COMPACT_SCHEMAS;
     else process.env.VALUN_COMPACT_SCHEMAS = before;
