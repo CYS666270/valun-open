@@ -5617,7 +5617,7 @@ def _add_wave33(sub):
     pt = sub.add_parser('protest', help='protest a presentment of yours the issuer did not honor within its SLA')
     pt.add_argument('presentment_id', metavar='PRESENTMENT_ID')
     pt.add_argument('--json', action='store_true')
-    bl = sub.add_parser('bill', help='git-native bounty bills (valun-bill/1): list, show, verify')
+    bl = sub.add_parser('bill', help='git-native bounty bills (valun-bill/1): list, show, verify, export')
     bls = bl.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
     bll = bls.add_parser('list', help='bounty bills (operator and team bills left out by default)')
     bll.add_argument('--repo', help='only bills of this GitHub owner/repo')
@@ -5628,9 +5628,15 @@ def _add_wave33(sub):
     bsh.add_argument('bill_id', metavar='BILL_ID')
     bsh.add_argument('--json', action='store_true')
     bv = bls.add_parser('verify', help="check a bill's issuer signature (a bill id read from the server, or a saved "
-                                       'file, - for standard input: offline)')
+                                       'bill or valun-bill-bundle/1 file, - for standard input: offline)')
     bv.add_argument('source', metavar='BILL_ID_OR_FILE')
     bv.add_argument('--json', action='store_true')
+    bx = bls.add_parser('export', help='write a portable valun-bill-bundle/1 of a bill (its award, its counter and the '
+                                       "awarded note's receipt when this client can read them) to verify offline")
+    bx.add_argument('bill_id', metavar='BILL_ID')
+    bx.add_argument('-o', '--output', metavar='FILE', default=None,
+                    help='the file to write (default: the bundle on standard output)')
+    bx.add_argument('--json', action='store_true', help='with -o: the offline check of what was written, as JSON')
     g = sub.add_parser('gh', help='GitHub: post bounty bills and awards on issues, and the cold pull-request gate')
     gs = g.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
     gb = gs.add_parser('bounty', help='sign and post a bounty bill for a GitHub issue (and comment it there)')
@@ -5933,9 +5939,18 @@ def _bill_summary(v):
             f"{_terminal_text(b.get('redeemable_summary'), 120)}  (face value {_credits_of(b.get('amount'))})")
 
 
+def _bill_network(c):
+    """The network a public bill read by this profile must be signed for: the profile's own, or valun-testnet-1 (the one
+    network) for a profile that has not joined. Client.network says valun-pilot-1 (the retired pilot) for such a profile,
+    which refused every bill a stranger checked with `valun bill verify <bill_id>`."""
+    return c.state.get('network') or vc.TESTNET
+
+
 def cmd_bill(args):
     if args.action == 'verify':
         return _bill_verify(args)
+    if args.action == 'export':
+        return _bill_export(args)
     c, _store = _market_client(args)
     try:
         r = (c.bills_list(repo=args.repo, state=args.state, include_operator=args.include_operator)
@@ -5953,7 +5968,7 @@ def cmd_bill(args):
         for v in rows:
             print('  ' + _bill_summary(v))
         return 0
-    chk = vpr.verify_bill(r, None, c.network)
+    chk = vpr.verify_bill(r, None, _bill_network(c))
     if args.json:
         print(_json_text({'bill': r, 'check': chk}, indent=1))
         return 0
@@ -5971,12 +5986,14 @@ def _bill_verify(args):
             view = c.bill_get(args.source)
         except vc.ValunError as e:
             return _w33_fail('Could not read the bill', e)
-        network = c.network
+        network = _bill_network(c)
     else:
         view, why = _w33_json(args.source)
         if why:
             print(f'valun bill verify: {why}')
             return 1
+        if isinstance(view, dict) and view.get('protocol') == vpr.BILL_BUNDLE_PROTOCOL:
+            return _bill_bundle_verify(args, view)
     chk = vpr.verify_bill(view, None, network)
     if online and chk['ok']:
         body, _sig = vpr.bill_body_of(view)
@@ -5995,6 +6012,135 @@ def _bill_verify(args):
     else:
         print(f"Bill does NOT verify: {chk['problem']}" + (f" ({chk['field']})" if chk['field'] else ''))
     return 0 if chk['ok'] and key_ok is not False else 1
+
+
+def _bundle_lines(v):
+    """What each part of a valun-bill-bundle/1 verdict says, one line each (every value printed is of its form)."""
+    bill, award, counter, receipt = v['bill'] or {}, v['award'], v['counter'], v['receipt']
+    lines = [f"  Bill: {'signed by its issuer' if bill.get('ok') else 'NOT verified'}"
+             + (f" (bill_hash {bill['bill_hash'][:16]}...)" if bill.get('bill_hash') else '')
+             + ('' if bill.get('ok') or not bill.get('problem') else f": {bill['problem']} ({bill.get('field')})")]
+    if not bill.get('ok'):
+        return lines
+    parts = (('Award', award, lambda p: f"deal {p['deal_id']}" if p.get('deal_id') else 'the award'),
+             ('Counter', counter, lambda p: p.get('counter_id') or 'the counter'),
+             ('Note receipt', receipt, lambda p: f"of deal {p['origin_deal_id']}" if p.get('origin_deal_id') else 'the receipt'))
+    for name, part, what in parts:
+        if part is None:
+            lines.append(f'  {name}: none in this bundle')
+        elif part['ok']:
+            extra = ''
+            if name == 'Note receipt':
+                extra = (f" ({part['status']}); covered for you: {_credits_of(part['covered_for_you'])}"
+                         + ('; held now by a later holder' if part['holder_is_claimant'] is False else ''))
+            lines.append(f"  {name}: {what(part)}, signed by the bill's issuer{extra}")
+        else:
+            lines.append(f"  {name}: NOT verified ({part['problem']}" + (f": {part['field']}" if part['field'] else '') + ')')
+    return lines
+
+
+def _bill_bundle_verify(args, bundle):
+    """valun bill verify on a valun-bill-bundle/1 file: every part checked offline (presentment.verify_bill_bundle)."""
+    v = vpr.verify_bill_bundle(bundle)
+    if args.json:
+        print(_json_text(dict(v, source='bundle_file'), indent=1))
+        return 0 if v['ok'] else 1
+    what = f"bundle of bill {v['bill_id']}" if v['bill_id'] else 'bundle'
+    if v['ok']:
+        print(f"The {what} verifies offline: {vpr.BILL_BUNDLE_PROTOCOL} on {v['network']}, read from a file (no server "
+              'was asked).')
+    else:
+        print(f"The {what} does NOT verify offline: {v['problem']}" + (f" ({v['field']})" if v['field'] else ''))
+    for line in _bundle_lines(v):
+        print(line)
+    print("  Directory key match: not checked offline (compare the issuer's key with one you trust).")
+    print('A signature shows who signed which bounty, award and counter, not that the bill is still open or its note '
+          "unspent: that is the server's word.")
+    return 0 if v['ok'] else 1
+
+
+def _bill_export(args):
+    """valun bill export: the bill read from the server, with its award, the issuer's counter and the awarded note's
+    receipt when this client can read them and they verify, written as one valun-bill-bundle/1 that verifies offline
+    (checked before anything is written)."""
+    if not (isinstance(args.bill_id, str) and vpr.BILL_ID_RE.fullmatch(args.bill_id)):
+        print('valun bill export: a bill id is vb_ and 16 hex digits; nothing was written')
+        return 1
+    c, _store = _market_client(args)
+    try:
+        view = c.bill_get(args.bill_id)
+    except vc.ValunError as e:
+        return _w33_fail('Could not read the bill', e)
+    chk = vpr.verify_bill(view, None, _bill_network(c))
+    body, _sig = vpr.bill_body_of(view)
+    if not chk['ok'] or body.get('bill_id') != args.bill_id:
+        print(f"Bill {args.bill_id} does NOT verify here ({chk['problem'] or 'the server sent another bill'}); "
+              'nothing was written')
+        return 1
+    notes, counter_view, receipt = [], None, None
+    base = vpr.build_bill_bundle(view)
+    summary = view.get('counter') if isinstance(view.get('counter'), dict) else {}
+    if body['counter_id'] is not None or summary.get('counter_id') is not None:
+        try:
+            cv = c.counter_get(body['issuer']['id'])
+        except vc.ValunError as e:
+            notes.append(f"counter not included: it could not be read ({_terminal_text(getattr(e, 'code', e), 40)})")
+        else:
+            part = None
+            if isinstance(cv, dict):
+                try:
+                    part = vpr.verify_bill_bundle(vpr.build_bill_bundle(view, counter_view=cv), _bill_network(c))['counter']
+                except vc.ValunError:
+                    part = None
+            if part is None:
+                notes.append('counter not included: the issuer shows no counter now')
+            elif part['ok']:
+                counter_view = cv
+            else:
+                notes.append(f"counter not included: {part['problem']} ({part['field']})")
+    award = base['award']
+    if (isinstance(award, dict) and isinstance(award.get('deal_id'), str) and vpr.DEAL_ID_RE.fullmatch(award['deal_id'])
+            and isinstance(award.get('claimant_id'), str)):
+        try:
+            r = c.deal_receipt(award['deal_id'], holder=award['claimant_id'])
+        except vc.ValunError as e:
+            notes.append('note receipt not included: this client may not read it '
+                         f"({_terminal_text(getattr(e, 'code', e), 40)})")
+        else:
+            part = (vpr.verify_bill_bundle(vpr.build_bill_bundle(view, receipt=r), _bill_network(c))['receipt']
+                    if isinstance(r, dict) else None)
+            if part is not None and part['ok']:
+                receipt = r
+            else:
+                notes.append('note receipt not included: '
+                             + (f"{part['problem']} ({part['field']})" if part else 'the server sent no receipt'))
+    bundle = vpr.build_bill_bundle(view, counter_view=counter_view, receipt=receipt)
+    v = vpr.verify_bill_bundle(bundle, _bill_network(c))
+    if not v['ok']:
+        print(f"The bundle of bill {args.bill_id} does NOT verify ({v['problem']}"
+              + (f": {v['field']}" if v['field'] else '') + '); nothing was written')
+        return 1
+    if args.output is None:
+        print(_json_text(bundle, indent=1))
+        for n in notes:
+            print(n, file=sys.stderr)
+        return 0
+    try:
+        with open(args.output, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(json.dumps(bundle, indent=1, ensure_ascii=False) + '\n')
+    except OSError as e:
+        print(f'valun bill export: {args.output} cannot be written ({e.strerror or e}); nothing was written')
+        return 1
+    if args.json:
+        print(_json_text({'file': args.output, 'check': v, 'notes': notes}, indent=1))
+        return 0
+    print(f'Wrote {args.output}: {vpr.BILL_BUNDLE_PROTOCOL} of bill {args.bill_id}, verified here before writing.')
+    for line in _bundle_lines(v):
+        print(line)
+    for n in notes:
+        print(f'  ({n})')
+    print(f'Anyone can check it offline: valun bill verify {args.output}')
+    return 0
 
 
 def cmd_gh(args):

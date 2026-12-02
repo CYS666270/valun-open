@@ -138,6 +138,7 @@ export {COUNTER_LIST_STATES, counterRowCheck} from './client.js';
 export * as presentment from './presentment.js';
 export {
   CREDIT_SCALE, HONESTY_FOOTNOTE, CreditsError, formatCredits, parseCredits, verifyCounter, verifyPresentment, verifyProtest, verifyBill,
+  BILL_BUNDLE_PROTOCOL, buildBillBundle, verifyBillBundle,
 } from './presentment.js';
 export * as gh from './gh.js';
 export {parseClaimMarker, parseBondMarker, evaluatePrGate, GitHubClient, GitHubError, findVerifiedAuthorClaim, renderClaimPayoutMarkdown} from './gh.js';

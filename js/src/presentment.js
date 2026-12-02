@@ -17,6 +17,7 @@ import {ValunError} from './errors.js';
 import {NETWORKS, TESTNET, canonicalStrict, networkOf, sha256Hex, statement} from './protocol.js';
 import {cpLength, strip} from './py.js';
 import {randomBytes as defaultRandomBytes} from './random.js';
+import {verifyNoteReceipt} from './records.js';
 
 export const CREDIT_SCALE = 1_000_000;
 /** The server's per-deal cap (core.mjs PRICE_CAP, pc(1000)) in base units on valun-testnet-1: 1000 Credits. */
@@ -511,6 +512,214 @@ export function protestOf(view) {
   return isObject(view) && view.protocol === PROTEST_PROTOCOL ? view : null;
 }
 
+// ---------- portable offline bill bundles (Wave 35, WIRE-SPEC 4.2: valun-bill-bundle/1) ----------
+// One JSON file that carries a bill and what shows it was honored, checked with no network: the signed bill and its
+// issuer's signature; the award (the issuer's signature over valun-pilot/bill-award/1\n<bill_id>\n<deal_id>\n<merge_sha or
+// none>, beside the server's unsigned claimant, pull request, guarantee and time), or null; the issuer's signed
+// valun-counter/1 ({counter, signature}), or null; a valun-note-receipt/1 of the awarded deal's note, or null; and the
+// server's unsigned words about it (server_statement). The Python verify_bill_bundle gives the same verdict.
+export const BILL_BUNDLE_PROTOCOL = 'valun-bill-bundle/1';
+export const BILL_BUNDLE_FIELDS = Object.freeze(['protocol', 'bill', 'signature', 'award', 'counter', 'receipt', 'server_statement']);
+export const BILL_AWARD_FIELDS = Object.freeze(['deal_id', 'merge_sha', 'signature', 'claimant_id', 'pr_url', 'guarantee_id', 'awarded_at']);
+export const BUNDLE_COUNTER_FIELDS = Object.freeze(['counter', 'signature']);
+export const BUNDLE_SERVER_FIELDS = Object.freeze(['state', 'lifecycle_stage', 'issuer_handle', 'claimant_handle']);
+const PORTABLE_BACKING = ['portable_guarantee_v2', 'portable_guarantee_v3'];
+const STAGE_RE = /^[a-z_]{1,32}$/;
+
+/** The bundle verdict's codes, each with its problem (the Python presentment.BUNDLE_PROBLEMS, word for word). */
+export const BUNDLE_PROBLEMS = Object.freeze({
+  not_a_bundle: 'it is not a JSON object',
+  wrong_protocol: 'it is not a valun-bill-bundle/1',
+  missing_field: 'a field of the bundle is missing',
+  unknown_field: 'it has a field the bundle does not define',
+  bad_field: 'a field of the bundle is not of its form',
+  bad_bill: 'its bill does not verify',
+  bad_award: "its award is not of its form or not signed by the bill's issuer",
+  bad_counter: 'its counter does not verify',
+  counter_mismatch: "its counter is not the bill issuer's, or not the one the bill names",
+  bad_receipt: 'its note receipt does not verify',
+  receipt_mismatch: "its note receipt is not of the awarded deal's note from the bill's issuer",
+});
+/** What no bundle proves, whatever it holds (the Python BILL_BUNDLE_LIMITS). */
+export const BILL_BUNDLE_LIMITS = Object.freeze([
+  'Checked offline: nothing was read from a server. A signature shows which key signed what, not that the key is the '
+    + "issuer's now (Directory key match: not checked offline; compare the issuer's key with one you trust).",
+  "That the bill is still open, awarded or paid, and that the counter is still active, is the server's word "
+    + '(server_statement is unsigned).',
+  "The award's signature covers the bill id, the deal id and the merge commit only: its claimant, pull request, "
+    + "guarantee and time are the server's unsigned word.",
+  "A note receipt's slice and cover are the server's unsigned statement at its as_of: an offline bundle cannot show "
+    + 'that the units were not spent or the cover not released since.',
+]);
+
+const word = (v, re) => (typeof v === 'string' && re.test(v) ? v : null);
+const clone = v => (v === undefined ? null : structuredClone(v));
+const field = (o, k) => (isObject(o) && own(o, k) ? o[k] : undefined);
+
+function bundleCounterOf(counterView) {
+  let v = counterView;
+  if (!isObject(v)) throw new ValunError('bad_arguments', 'counter_view is the counter as the server shows it; nothing was built');
+  if (!own(v, 'protocol') && own(v, 'counter') && typeof field(v, 'signature') !== 'string') {
+    v = v.counter; // GET /participants/{id}/counter: {..., active, counter: {fields, signature}}
+    if (v === null) return null;
+  }
+  const [body, sig] = counterBodyOf(v);
+  if (!body || Object.keys(body).length === 0) throw new ValunError('bad_arguments', 'counter_view holds no valun-counter/1 body; nothing was built');
+  return {counter: clone(body), signature: sig};
+}
+
+/**
+ * A valun-bill-bundle/1 of a bill as the server shows it (GET /bills/{id}, or a bundle): the signed bill and its signature,
+ * its award or null, the issuer's signed counter from counterView (GET /participants/{id}/counter, or {counter, signature})
+ * or null, the note receipt of the awarded deal's note or null, and the server's unsigned state words. Nothing is checked
+ * or read from a network (verifyBillBundle checks it). ValunError bad_arguments when billView holds no bill. The Python
+ * build_bill_bundle builds the same object.
+ */
+export function buildBillBundle(billView, {counterView = null, receipt = null} = {}) {
+  const [body, sig] = billBodyOf(billView);
+  if (!body || Object.keys(body).length === 0) throw new ValunError('bad_arguments', 'bill_view holds no valun-bill/1 body; nothing was built');
+  const a = field(billView, 'award');
+  const award = isObject(a) ? Object.fromEntries(BILL_AWARD_FIELDS.map(k => [k, clone(field(a, k))])) : null;
+  let said = field(billView, 'server_statement');
+  if (!isObject(said)) {
+    said = {state: field(billView, 'state'), lifecycle_stage: field(billView, 'lifecycle_stage'),
+      issuer_handle: field(billView, 'issuer_handle'), claimant_handle: field(a, 'claimant_handle')};
+  }
+  const statementWords = Object.fromEntries(BUNDLE_SERVER_FIELDS.map(k => [k, word(field(said, k), k.endsWith('_handle') ? HANDLE_RE : STAGE_RE)]));
+  if (receipt !== null && receipt !== undefined && !isObject(receipt)) {
+    throw new ValunError('bad_arguments', 'receipt is a valun-note-receipt/1 object; nothing was built');
+  }
+  return {protocol: BILL_BUNDLE_PROTOCOL, bill: clone(body), signature: sig, award,
+    counter: counterView !== null && counterView !== undefined ? bundleCounterOf(counterView) : null,
+    receipt: receipt !== null && receipt !== undefined ? clone(receipt) : null, server_statement: statementWords};
+}
+
+function awardVerdict(award, bill) {
+  const ok = isObject(award);
+  const deal = ok && matches(DEAL_ID_RE, field(award, 'deal_id')) ? award.deal_id : null;
+  const sha = ok && matches(MERGE_SHA_RE, field(award, 'merge_sha')) ? award.merge_sha : null;
+  const out = (code, f = null) => ({ok: code === null, code, field: f, deal_id: deal, merge_sha: sha, problem: code === null ? null : PROBLEMS[code]});
+  if (!ok) return out('bad_field', 'award');
+  for (const k of BILL_AWARD_FIELDS) if (!own(award, k)) return out('missing_field', k);
+  const extra = Object.keys(award).filter(k => !BILL_AWARD_FIELDS.includes(k));
+  if (extra.length) return out('unknown_field', utf16First(extra));
+  if (deal === null) return out('bad_field', 'deal_id');
+  if (award.merge_sha !== null && sha === null) return out('bad_field', 'merge_sha');
+  if (award.claimant_id !== null && !matches(PARTICIPANT_ID_RE, award.claimant_id)) return out('bad_field', 'claimant_id');
+  if (award.pr_url !== null && !prUrlOk(award.pr_url)) return out('bad_field', 'pr_url');
+  if (award.guarantee_id !== null && !matches(GUARANTEE_ID_RE, award.guarantee_id)) return out('bad_field', 'guarantee_id');
+  if (award.awarded_at !== null && isoMs(award.awarded_at) === null) return out('bad_time', 'awarded_at');
+  if (!textSigned(bill.issuer.pubkey, billAwardStatement(bill.bill_id, deal, sha), award.signature)) return out('bad_signature', 'signature');
+  return out(null);
+}
+
+function counterEntryVerdict(entry, bill) {
+  const ok = isObject(entry);
+  const body = ok ? field(entry, 'counter') : undefined;
+  const cid = matches(COUNTER_ID_RE, field(body, 'counter_id')) ? body.counter_id : null;
+  let v;
+  if (!ok) v = verdict('bad_field', 'counter', 'counter_hash', null, null);
+  else if (BUNDLE_COUNTER_FIELDS.some(k => !own(entry, k))) {
+    v = verdict('missing_field', BUNDLE_COUNTER_FIELDS.find(k => !own(entry, k)), 'counter_hash', null, null);
+  } else if (Object.keys(entry).some(k => !BUNDLE_COUNTER_FIELDS.includes(k))) {
+    v = verdict('unknown_field', utf16First(Object.keys(entry).filter(k => !BUNDLE_COUNTER_FIELDS.includes(k))), 'counter_hash', null, null);
+  } else {
+    v = verifyCounter(body, entry.signature, bill.network);
+    if (v.ok) {
+      if (body.issuer.id !== bill.issuer.id || body.issuer.pubkey !== bill.issuer.pubkey) {
+        v = verdict('counter_mismatch', 'issuer', 'counter_hash', v.counter_hash, body);
+      } else if (bill.counter_id !== null && body.counter_id !== bill.counter_id) {
+        v = verdict('counter_mismatch', 'counter_id', 'counter_hash', v.counter_hash, body);
+      }
+    }
+  }
+  return {...v, counter_id: cid};
+}
+
+function receiptVerdict(receipt, bill, award, nowMs) {
+  const r = verifyNoteReceipt(receipt, {nowMs});
+  const rec = isObject(receipt) ? receipt : {};
+  const sl = isObject(field(rec, 'slice')) ? rec.slice : {};
+  const origin = matches(DEAL_ID_RE, field(sl, 'origin_deal_id')) ? sl.origin_deal_id : null;
+  const issuer = isObject(field(rec, 'issuer')) ? rec.issuer : {};
+  const holder = isObject(field(rec, 'holder')) ? rec.holder : {};
+  const holderId = matches(PARTICIPANT_ID_RE, field(holder, 'id')) ? holder.id : null;
+  const claims = isObject(r.server_claims) ? r.server_claims : {};
+  const backing = typeof field(claims, 'backing_type') === 'string' ? claims.backing_type : null;
+  const covered = safeInt(field(claims, 'covered_units'));
+  const cover = typeof field(claims, 'cover_by_signed_dates') === 'string' ? claims.cover_by_signed_dates : null;
+  const claimant = isObject(award) && typeof field(award, 'claimant_id') === 'string' ? award.claimant_id : null;
+  const failed = r.signature_checks.filter(c => c.ok === false).map(c => c.check);
+  let code = null, f = null;
+  if (!r.instrument_verified) {
+    const missing = r.signature_checks.filter(c => c.ok === null).map(c => c.check);
+    [code, f] = ['bad_receipt', [...failed, ...missing, 'receipt'][0]];
+  } else if (award === null) [code, f] = ['receipt_mismatch', 'award'];
+  else if (field(rec, 'network') !== bill.network) [code, f] = ['receipt_mismatch', 'network'];
+  else if (field(issuer, 'id') !== bill.issuer.id || field(issuer, 'pubkey') !== bill.issuer.pubkey) [code, f] = ['receipt_mismatch', 'issuer'];
+  else if (origin === null || origin !== award.deal_id) [code, f] = ['receipt_mismatch', 'slice.origin_deal_id'];
+  const counted = code === null && PORTABLE_BACKING.includes(backing) && cover !== 'expired' && covered !== null;
+  const out = {ok: code === null, code, field: f, status: r.status, instrument_verified: r.instrument_verified, failed_checks: failed,
+    origin_deal_id: origin, holder_id: holderId, holder_is_claimant: claimant === null || holderId === null ? null : holderId === claimant,
+    backing_type: backing, covered_units: covered, cover_by_signed_dates: cover, covered_for_you: counted ? covered : 0,
+    problem: code === null ? null : BUNDLE_PROBLEMS[code]};
+  if (own(r, 'reason')) out.reason = r.reason;
+  return out;
+}
+
+/**
+ * Check a valun-bill-bundle/1 offline, reading no network: {ok, code, field, protocol, bill_id, bill_hash, network, bill,
+ * award, counter, receipt, covered_for_you, offline, problem, limitations} (the Python verify_bill_bundle, field for
+ * field): its form; the bill and its issuer's signature (verifyBill; expectedNetwork); the award's form and the bill
+ * issuer's signature over valun-pilot/bill-award/1; the counter (verifyCounter on the bill's network, the bill issuer's
+ * id and key, the counter the bill names); the note receipt (verifyNoteReceipt at nowMs: of the awarded deal's note,
+ * from the bill's issuer). TypeError for an expectedNetwork that is not text; it does not throw for a malformed bundle.
+ */
+export function verifyBillBundle(bundle, expectedNetwork = null, nowMs = null) {
+  const exp = expected(expectedNetwork);
+  const out = {ok: false, code: null, field: null, protocol: typeof field(bundle, 'protocol') === 'string' ? bundle.protocol : null,
+    bill_id: null, bill_hash: null, network: null, bill: null, award: null, counter: null, receipt: null, covered_for_you: null,
+    offline: true, problem: null, limitations: [...BILL_BUNDLE_LIMITS]};
+  const done = (code, f = null) => {
+    Object.assign(out, {ok: code === null, code, field: f, problem: code === null ? null : BUNDLE_PROBLEMS[code]});
+    if (code !== null && out.receipt !== null) out.covered_for_you = 0; // no cover counts in a bundle that does not verify
+    return out;
+  };
+  if (!isObject(bundle)) return done('not_a_bundle');
+  if (own(bundle, 'protocol') && bundle.protocol !== BILL_BUNDLE_PROTOCOL) return done('wrong_protocol', 'protocol');
+  for (const k of BILL_BUNDLE_FIELDS) if (!own(bundle, k)) return done('missing_field', k);
+  const extra = Object.keys(bundle).filter(k => !BILL_BUNDLE_FIELDS.includes(k));
+  if (extra.length) return done('unknown_field', utf16First(extra));
+  if (bundle.server_statement !== null && !isObject(bundle.server_statement)) return done('bad_field', 'server_statement');
+  const body = bundle.bill;
+  const bill = verifyBill(body, typeof bundle.signature === 'string' ? bundle.signature : '', exp);
+  Object.assign(out, {bill, bill_hash: bill.bill_hash, network: bill.network,
+    bill_id: matches(BILL_ID_RE, field(body, 'bill_id')) ? body.bill_id : null});
+  if (!bill.ok) {
+    const f = bill.field;
+    return done('bad_bill', bill.code === 'bad_signature' ? 'signature' : f ? `bill.${f}` : 'bill');
+  }
+  let award = null;
+  if (bundle.award !== null) {
+    out.award = awardVerdict(bundle.award, body);
+    award = out.award.ok ? bundle.award : null;
+  }
+  if (bundle.counter !== null) out.counter = counterEntryVerdict(bundle.counter, body);
+  if (bundle.receipt !== null) {
+    out.receipt = receiptVerdict(bundle.receipt, body, award, nowMs);
+    out.covered_for_you = out.receipt.covered_for_you;
+  }
+  for (const part of ['award', 'counter', 'receipt']) {
+    const v = out[part];
+    if (v !== null && !v.ok) {
+      const code = part === 'award' ? 'bad_award' : part === 'counter' ? (v.code === 'counter_mismatch' ? v.code : 'bad_counter') : v.code;
+      const f = v.field;
+      return done(code, f && (f === part || f.startsWith(`${part}.`)) ? f : f ? `${part}.${f}` : part);
+    }
+  }
+  return done(null);
+}
+
 // ---------- building bodies (nothing is signed here) ----------
 const isoSeconds = ms => new Date(Math.floor(ms / 1000) * 1000).toISOString();
 
@@ -604,3 +813,5 @@ export const verify_counter = verifyCounter;
 export const verify_presentment = verifyPresentment;
 export const verify_protest = verifyProtest;
 export const verify_bill = verifyBill;
+export const build_bill_bundle = (billView, {counter_view = null, receipt = null} = {}) => buildBillBundle(billView, {counterView: counter_view, receipt});
+export const verify_bill_bundle = verifyBillBundle;
