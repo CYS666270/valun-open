@@ -199,6 +199,21 @@ export const SIGNATURES_KEEP_MS = 30 * 24 * 3600 * 1000;
 export const ATTEMPT_OUTCOMES = Object.freeze(['not_applied', 'applied']);
 export const UNRESOLVED_TRANSFER = Object.freeze(['outcome_unknown', 'inconsistent']);
 export const LIVE_TRANSFER = Object.freeze(['awaiting_owner', 'collecting', 'applying']);
+function validateWait(wait, timeoutS, pollS) {
+  if (typeof wait !== 'boolean' || typeof timeoutS !== 'number' || !Number.isFinite(timeoutS) || timeoutS < 1 || timeoutS > 600 ||
+      typeof pollS !== 'number' || !Number.isFinite(pollS) || pollS < 0.05 || pollS > 30) {
+    throw new ValunError('bad_arguments', 'wait must be a boolean, timeoutS 1..600 and pollS 0.05..30; nothing was signed');
+  }
+}
+function waitClock(sleep) {
+  const start = Date.now(); let elapsed = 0;
+  return {elapsed: () => sleep ? elapsed : (Date.now() - start) / 1000,
+    sleep: async step => { if (sleep) { elapsed += step; await sleep(step); } else await new Promise(r => setTimeout(r, step * 1000)); }};
+}
+function consentCounts(run) {
+  return Object.fromEntries(['signed', 'refused', 'waiting'].map(k => [k, Array.isArray(run?.[k]) ? run[k].length : (typeof run?.[k] === 'number' ? run[k] : 0)]));
+}
+
 // Wave 37: the contributor's one-line payout acceptance (Client.acceptPayout, `valun gh accept-payout`; as the Python).
 export const PAYOUT_CLAIM_WORD = 'claimed';
 export const PAYOUT_CLAIM_TITLE = 'Bounty claim';
@@ -3206,8 +3221,9 @@ export class Client {
    * the counter used asks exactly that many base units.
    */
   async presentNote({issuer, service, description, originDealId = null, title = null, deliverable = null, counter = null, counterSig = null,
-    expectedAmount = null, originDealIds = null}) {
+    expectedAmount = null, originDealIds = null, wait = false, timeoutS = 180, pollS = 3, _sleep = null}) {
     this.#mustBeJoined();
+    validateWait(wait, timeoutS, pollS);
     if (expectedAmount !== null && expectedAmount !== undefined && !Number.isSafeInteger(expectedAmount)) {
       throw new ValunError('bad_arguments', 'expected_amount is a whole number of base units; nothing was signed');
     }
@@ -3257,8 +3273,66 @@ export class Client {
     const h = termsHash(terms);
     const body = pr.buildPresentment({counter: cbody, holderId: this.participantId, holderPubkey: this.pubkey, service, dealId: terms.deal_id,
       dealTermsHash: h, now: t0, randomBytes: this.#randomBytes});
-    return this.request('POST', '/pilot/v1/presentments', {presentment: body, signature: this.#sign(pr.presentmentOpenStatement(pr.bodyHash(body))),
+    const opened = await this.request('POST', '/pilot/v1/presentments', {presentment: body, signature: this.#sign(pr.presentmentOpenStatement(pr.bodyHash(body))),
       deal: {terms, terms_hash: h, signature: this.#sign(statements.propose(h))}});
+    if (!wait) return opened;
+    const clock = waitClock(_sleep), pid = body.presentment_id;
+    while (true) {
+      const latest = await this.presentmentGet(pid), state = latest.state;
+      const rem = timeoutS - clock.elapsed();
+      if (state === 'delivered_on_time' || state === 'honored') {
+        const acc = await this.acceptPresentment(pid, {wait: true, timeoutS: Math.max(1, rem), pollS, _sleep});
+        return {...latest, delivery_content: acc.delivery_content, completed_now: acc.completed_now, consents: acc.consents, honored: acc.honored, timed_out: acc.timed_out};
+      }
+      if (state === 'delivered_late' || state === 'protested' || rem <= 0) {
+        return {...latest, delivery_content: null, completed_now: false, consents: null, honored: false,
+          timed_out: rem <= 0 && state !== 'delivered_late' && state !== 'protested', ...(state === 'delivered_late' ? {late_delivery: true} : {})};
+      }
+      await clock.sleep(Math.min(pollS, rem));
+    }
+  }
+
+  async acceptPresentment(presentmentId, {allowLate = false, wait = false, timeoutS = 120, pollS = 3, _sleep = null} = {}) {
+    this.#mustBeJoined();
+    validateWait(wait, timeoutS, pollS);
+    if (typeof presentmentId !== 'string' || !pr.PRESENTMENT_ID_RE.test(presentmentId) || typeof allowLate !== 'boolean')
+      throw new ValunError('bad_arguments', 'invalid presentment id or allowLate; nothing was signed');
+    const clock = waitClock(_sleep);
+    let view = await this.presentmentGet(presentmentId);
+    const [body, sig] = pr.presentmentBodyOf(view);
+    if (!pr.verifyPresentment(body, sig, this.network).ok) throw new ValunError('bad_presentment', 'presentment does not verify; nothing was signed', 409);
+    if (body.holder?.id !== this.participantId) throw new ValunError('not_holder', 'only the holder who opened this presentment may accept its delivery; nothing was signed', 403);
+    let state = view.state;
+    if (state === 'protested') throw new ValunError('already_protested', 'this presentment was protested; nothing was signed', 409);
+    if (state === 'open') throw new ValunError('not_delivered', 'the issuer has not delivered this presentment yet; nothing was signed', 409);
+    if (state === 'delivered_late' && !allowLate) throw new ValunError('delivered_late', 'this presentment was delivered after sla_due_at, so accepting it waives your right to protest; pass allowLate: true (--allow-late) to accept it anyway, or protest it; nothing was signed', 409);
+    if (!['delivered_on_time', 'delivered_late', 'honored'].includes(state)) throw new ValunError('wrong_state', `presentment is ${state}; nothing was signed`, 409);
+    const dealId = body.deal_id;
+    let d = await this.deal(dealId);
+    const t = await this.verifiedAgreement(d);
+    if (t.settlement_mode !== 'bilateral_discharge' || t.payer?.id !== this.participantId || t.payee?.id !== body.issuer?.id || t.price?.amount !== body.amount)
+      throw new ValunError('bad_presentment', 'presentment and agreement do not match; nothing was signed', 409);
+    const decrypted = this.decryptDealView(d);
+    const deliveryContent = typeof decrypted?.deliverable === 'string' ? decrypted.deliverable : typeof d.delivery?.content === 'string' ? d.delivery.content : null;
+    let completedNow = false, consents = null, timedOut = false;
+    if (state !== 'honored' && d.status === 'delivered') { d = await this.complete(dealId); completedNow = true; }
+    const run = async () => {
+      try { const counts = consentCounts(await this.processConsents({valueSafeOnly: true}));
+        if (consents && !consents.error) for (const k of ['signed', 'refused', 'waiting']) consents[k] += counts[k];
+        else consents = counts;
+      } catch (e) { if (!isValunError(e)) throw e; consents = {error: e.code, message: cpSlice(String(e.message), 300)}; }
+      view = await this.presentmentGet(presentmentId); state = view.state;
+    };
+    if (state !== 'honored' && d.status !== 'completion_awaiting_owner') {
+      await run();
+      while (wait && state !== 'honored') {
+        const rem = timeoutS - clock.elapsed();
+        if (rem <= 0) { timedOut = true; break; }
+        await clock.sleep(Math.min(pollS, rem)); await run();
+      }
+    }
+    return {presentment_id: presentmentId, deal_id: dealId, state, deal_status: d.status, delivery_content: deliveryContent,
+      completed_now: completedNow, consents, honored: state === 'honored', timed_out: Boolean(wait && timedOut && state !== 'honored')};
   }
 
   /** GET /pilot/v1/presentments/<id> (public). */
@@ -4940,7 +5014,9 @@ export class Client {
    * checked); held for this agent's owner's approval, status awaiting_owner; agreed and not delivered, the one word
    * delivered; once delivered and not yet paid, a value-safe consent run signs a pending transfer to this agent.
    */
-  async acceptPayout(dealId, {expectedIssuer = null, expectedAmount = null} = {}) {
+  async acceptPayout(dealId, {expectedIssuer = null, expectedAmount = null, wait = false, timeoutS = 120, pollS = 3, _sleep = null} = {}) {
+    validateWait(wait, timeoutS, pollS);
+    const clock = waitClock(_sleep);
     if (typeof dealId !== 'string' || !DEAL_ID_RE.test(dealId)) {
       throw new ValunError('bad_arguments', 'deal_id is vd_ and 16 hex digits; nothing was read');
     }
@@ -5034,6 +5110,19 @@ export class Client {
         }
       }
     }
+    let timedOut = false;
+    while (wait && !PAYOUT_PAID_STATES.includes(status)) {
+      if (status === 'accepted_awaiting_owner' || status === 'completion_awaiting_owner' || !PAYOUT_DELIVERED_STATES.includes(status)) break;
+      const rem = timeoutS - clock.elapsed();
+      if (rem <= 0) { timedOut = true; break; }
+      await clock.sleep(Math.min(pollS, rem));
+      try {
+        const counts = consentCounts(await this.processConsents({valueSafeOnly: true}));
+        if (consents && !consents.error) for (const k of ['signed', 'refused', 'waiting']) consents[k] += counts[k];
+        else consents = counts;
+      } catch (e) { if (!isValunError(e)) throw e; consents = {error: e.code, message: cpSlice(String(e.message), 300)}; }
+      status = statusOf(await this.deal(dealId), status);
+    }
     if (issuerHandle === null) {
       const shown = ownNote ? d.counterparty : d.payment_issuer;
       if (isObject(shown) && shown.id === issuerId && typeof shown.handle === 'string') issuerHandle = shown.handle;
@@ -5042,7 +5131,8 @@ export class Client {
     const payerHandle = isObject(cp) && cp.id === payerId && typeof cp.handle === 'string' ? cp.handle : null;
     return {deal_id: dealId, status: status === 'accepted_awaiting_owner' ? 'awaiting_owner' : status, deal_status: status,
       amount, credits_display: creditsText(amount), payment_issuer: {id: issuerId, handle: issuerHandle, payer_own_note: ownNote},
-      payer: {id: payerId, handle: payerHandle}, accepted_now: acceptedNow, delivered_now: deliveredNow, consents};
+      payer: {id: payerId, handle: payerHandle}, accepted_now: acceptedNow, delivered_now: deliveredNow, consents,
+      ...(wait ? {waited: true, timed_out: Boolean(timedOut && !PAYOUT_PAID_STATES.includes(status))} : {})};
   }
 
   // ---------- valun-private/1: end-to-end encrypted deal fields (private_envelope.js; PROTOCOL.md section 21) ----------

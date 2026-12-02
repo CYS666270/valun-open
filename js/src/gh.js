@@ -785,7 +785,7 @@ export function renderClaimPayoutMarkdown(report, clientPin = CLIENT_PIN) {
     lines.push(`Next, ${claimant} accepts the payout deal and delivers the one word ${word}; the note then passes to them.`);
     if (deal) {
       lines.push('', 'Accept and deliver in one command (it signs nothing unless the deal pays you a new note):', '',
-        '```', `uvx --from ${p} valun gh accept-payout ${deal}`, '```');
+        '```', `uvx --from ${p} valun gh accept-payout ${deal} --wait`, '```');
     }
   } else if (status === 'waiting_for_delivery') {
     lines.push(`${claimant} accepted the payout deal; the note passes to them once they deliver the one word ${word}.`);
@@ -896,7 +896,7 @@ export function buildRepoInitFiles(repo, payee, {minBondCredits = null, counterH
     '',
     `${fence}sh`,
     `uvx --from ${clientPin} valun gh claim-status --repo ${repo} --issue ISSUE_NUMBER`,
-    `uvx --from ${clientPin} valun gh accept-payout DEAL_ID`,
+    `uvx --from ${clientPin} valun gh accept-payout DEAL_ID --wait`,
     fence,
     '',
     '## Optional Pull-Request Bond',
@@ -1026,14 +1026,14 @@ export function claimStatusStage({repo, issue, bill = null, award = null, claim 
     const ref = (c !== null ? c.issuer_handle : null) ?? (isObject(bill) ? bill.issuer_handle : null) ?? issuerId ?? null;
     let next = null;
     if (ref !== null && c !== null && c.verified_offline === true && c.active === true && typeof c.covering_service === 'string') {
-      next = `uvx --from ${p} valun present ${ref} --service ${c.covering_service} --description "Redeem bounty ${repo}#${issue}"`;
+      next = `uvx --from ${p} valun present ${ref} --service ${c.covering_service} --description "Redeem the bounty note for ${repo}#${issue}" --wait`;
     } else if (ref !== null) {
       next = `uvx --from ${p} valun counter show ${ref}`;
     }
     return {stage: 'paid_ready_to_present', next_command: next};
   }
-  if (PAYOUT_ACCEPTED_STATUSES.includes(status)) return {stage: 'payout_accepted_awaiting_transfer', next_command: null};
-  if (status === 'open') return {stage: 'payout_offered', next_command: `uvx --from ${p} valun gh accept-payout ${deal.deal_id}`};
+  if (PAYOUT_ACCEPTED_STATUSES.includes(status)) return {stage: 'payout_accepted_awaiting_transfer', next_command: `uvx --from ${p} valun gh accept-payout ${deal.deal_id} --wait`};
+  if (status === 'open') return {stage: 'payout_offered', next_command: `uvx --from ${p} valun gh accept-payout ${deal.deal_id} --wait`};
   if (isObject(claim) && claim.ok === true) return {stage: 'claimed_awaiting_offer', next_command: null};
   const who = sh ?? sid ?? null;
   if (isObject(claim) && CLAIM_UNREADABLE_CODES.includes(claim.code)) {

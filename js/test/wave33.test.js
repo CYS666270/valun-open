@@ -79,6 +79,7 @@ test('Client.presentNote proposes bilateral_discharge, survives withdrawn bound 
   const originId = 'vd_' + '12'.repeat(8);
   const posted = [];
   const prId = 'vpr_' + '44'.repeat(8);
+  let waitState = null;
 
   const fetch = async (url, init = {}) => {
     const u = new URL(url);
@@ -107,6 +108,9 @@ test('Client.presentNote proposes bilateral_discharge, survives withdrawn bound 
       posted.push(body);
       return jsonResponse(201, {...body.presentment, signature: body.signature, state: 'open', sla_due_at: '2026-12-02T21:00:00.000Z'});
     }
+    if (m === 'GET' && waitState && u.pathname === `/pilot/v1/presentments/${posted.at(-1).presentment.presentment_id}`) {
+      return jsonResponse(200, {...posted.at(-1).presentment, signature: posted.at(-1).signature, state: waitState});
+    }
     if (m === 'GET' && u.pathname === `/pilot/v1/presentments/${prId}`) {
       return jsonResponse(200, {protocol: 'valun-presentment/1', presentment_id: prId,
         holder: {id: C.id, pubkey: C.pk}, state: 'delivered_late', sla_due_at: '2026-12-01T20:00:00.000Z'});
@@ -130,6 +134,21 @@ test('Client.presentNote proposes bilateral_discharge, survives withdrawn bound 
   assert.equal(posted[0].deal.terms.settlement_mode, 'bilateral_discharge');
   assert.equal(posted[0].deal.terms.supersedes_deal_id, originId);
 
+  waitState = 'delivered_late';
+  client.acceptPresentment = async () => { throw Error('late delivery must not be accepted'); };
+  const late = await client.presentNote({issuer: A.id, service: 'code-review', description: 'Review patch #42', wait: true, _sleep: async () => {}});
+  assert.equal(late.late_delivery, true); assert.equal(late.honored, false);
+  waitState = 'delivered_on_time';
+  client.acceptPresentment = async (id, options) => { assert.equal(options.wait, true); return {delivery_content: 'report', completed_now: true, consents: {}, honored: true, timed_out: false}; };
+  const honored = await client.presentNote({issuer: A.id, service: 'code-review', description: 'Review patch #42', wait: true, _sleep: async () => {}});
+  assert.equal(honored.honored, true); assert.equal(honored.delivery_content, 'report');
+  waitState = 'open';
+  const timed = await client.presentNote({issuer: A.id, service: 'code-review', description: 'Review patch #42', wait: true, timeoutS: 1, pollS: 0.5, _sleep: async () => {}});
+  assert.equal(timed.timed_out, true);
+  const before = posted.length;
+  await assert.rejects(client.presentNote({issuer: A.id, service: 'code-review', description: 'x', wait: true, timeoutS: 0}), {code: 'bad_arguments'});
+  assert.equal(posted.length, before);
+  waitState = null;
   const pst = await client.protestPresentment(prId, 'vpst_' + '55'.repeat(8));
   assert.equal(pst.state, 'protested');
 });
