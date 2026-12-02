@@ -211,6 +211,33 @@ export const LOCAL_CHOICES = Object.freeze(['no_server_id', 'server_unknown', 's
 export const NEVER_APPLIED_TRANSFER = Object.freeze(['void_rejected', 'void_stale', 'void_expired', 'expired', 'cancelled', 'refused',
   'void_key_revoked']);
 /**
+ * Wave 32 red team, RT32-13: the server checks at most 128 slot signatures in one set-off consent, while a valid hub of 14
+ * edges with 15 later slots signs 210; later slots go in whole-slot batches of at most this many signatures, one request
+ * each (the Python SLOT_SIGNATURES_PER_POST).
+ */
+export const SLOT_SIGNATURES_PER_POST = 120;
+
+/**
+ * [{slot_timestamp, signatures}] in order, cut into batches of whole slots holding at most `limit` signatures each (a slot
+ * is never split; one alone above `limit` goes in a batch of its own): the Python slot_signature_batches. [] for none.
+ */
+export function slotSignatureBatches(slotSignatures, limit = SLOT_SIGNATURES_PER_POST) {
+  const batches = [];
+  let cur = [], n = 0;
+  for (const g of Array.isArray(slotSignatures) ? slotSignatures : []) {
+    const k = g.signatures.length;
+    if (cur.length && n + k > limit) {
+      batches.push(cur);
+      cur = [];
+      n = 0;
+    }
+    cur.push(g);
+    n += k;
+  }
+  if (cur.length) batches.push(cur);
+  return batches;
+}
+/**
  * A payment this client signed that the server held for the payer's owner (console approvals: review_deliveries holds
  * the IOU, or the payment by transfer, signed when the agent accepts a delivery) and that ended without being released:
  * its owner rejected it in the owner console, or the server voided it (as the Python client's OWNER_HELD_KINDS; the
@@ -1252,18 +1279,42 @@ export function listingBodyOf(view) {
   return body;
 }
 
-/** Check a listing offline: {ok, listing_hash, problem} (the Python client's verify_listing). */
+/** verifyListing's codes, each with its problem (the Python client's LISTING_PROBLEMS). */
+export const LISTING_PROBLEMS = Object.freeze({missing_field: 'the listing lacks a signed field',
+  wrong_network: 'the listing is signed for another network than the one expected',
+  bad_price: 'its price is not a whole number',
+  unhashable: 'the listing cannot be hashed',
+  hash_mismatch: 'its listing_hash is not the hash of its signed fields',
+  bad_signature: "its signature is not its author's key over its hash"});
+
+function listingVerdict(code, h = null, body = null) {
+  const text = v => (typeof v === 'string' ? v : null);   // the signed domain, when it is text
+  return {ok: code === null, code, listing_hash: h, network: body ? text(body.network) : null, protocol: body ? text(body.protocol) : null,
+    problem: code === null ? null : LISTING_PROBLEMS[code]};
+}
+
+/**
+ * Check a listing offline: {ok, code, listing_hash, network, protocol, problem} (the Python client's verify_listing, field
+ * for field). `network`: the network the listing must be signed for (null or '': none expected); a view naming another is
+ * refused at once, wrong_network (Wave 32 red team, RT32-08: a valid signature over another network's listing is a replay,
+ * never a pass). Then bad_price (a price that is no whole number), unhashable (a body canonicalStrict refuses, the one
+ * domain both clients hash alike), hash_mismatch, bad_signature. TypeError for a `network` that is not text.
+ */
 export function verifyListing(view, network = null) {
-  const body = listingBodyOf(view);
-  if (body === null) return {ok: false, listing_hash: null, problem: 'the listing lacks a signed field'};
-  if (body.network === null) body.network = network ?? TESTNET;
-  let h;
-  try { h = listingHash(body); } catch { return {ok: false, listing_hash: null, problem: 'the listing cannot be hashed'}; }
-  if (view.listing_hash !== h) return {ok: false, listing_hash: h, problem: 'its listing_hash is not the hash of its signed fields'};
-  if (!textSigned(body.author.pubkey, marketPostStatement(h), view.signature)) {
-    return {ok: false, listing_hash: h, problem: "its signature is not its author's key over its hash"};
+  if (network !== null && network !== undefined && typeof network !== 'string') {
+    throw new TypeError('network is the name of the network the listing must be signed for');
   }
-  return {ok: true, listing_hash: h, problem: null};
+  const expected = network || null;
+  const body = listingBodyOf(view);
+  if (body === null) return listingVerdict('missing_field');
+  if (expected !== null && body.network !== null && body.network !== expected) return listingVerdict('wrong_network', null, body);
+  if (body.network === null) body.network = expected ?? TESTNET;
+  if (!Number.isSafeInteger(body.price)) return listingVerdict('bad_price', null, body);
+  let h;
+  try { h = sha256Hex(canonicalStrict(body)); } catch { return listingVerdict('unhashable', null, body); }
+  if (view.listing_hash !== h) return listingVerdict('hash_mismatch', h, body);
+  if (!textSigned(body.author.pubkey, marketPostStatement(h), view.signature)) return listingVerdict('bad_signature', h, body);
+  return listingVerdict(null, h, body);
 }
 
 function isObject(v) {
@@ -4969,6 +5020,38 @@ export class Client {
     return this.request('POST', `/pilot/v1/consents/${seg(consentId)}`, body);
   }
 
+  /**
+   * POST /consents/{id} {slot_signatures, revisions}, with no signatures at the active slot: more of a two-phase set-off's
+   * later slots, deposited alone (RT32-13: the server checks at most 128 in one consent; the Python submit_slot_signatures).
+   */
+  submitSlotSignatures(consentId, slotSignatures, revisions = null) {
+    const body = {slot_signatures: slotSignatures};
+    if (isDict(revisions) && Object.keys(revisions).length) body.revisions = revisions;
+    return this.request('POST', `/pilot/v1/consents/${seg(consentId)}`, body);
+  }
+
+  /**
+   * RT32-13 (the Python _more_slot_signatures): each further batch of later slots in a request of its own, in order, while
+   * the item is still collecting; already_signed is passed over, any other error stops the batches (the primary signatures
+   * stand). Resolves to [the last answer, {slot_batches: [sent, total], slot_batches_error}].
+   */
+  async #moreSlotSignatures(consentId, revisions, batches, ans) {
+    let sent = 1, error = null;
+    for (const batch of batches.slice(1)) {
+      if (!(isDict(ans) && serverWord(pyGet(ans, 'state')) === 'collecting')) break;
+      try {
+        ans = await this.submitSlotSignatures(consentId, batch, revisions);
+      } catch (e) {
+        if (!isValunError(e)) throw e;
+        if (e.code === 'already_signed') continue;
+        error = serverWord(e.code);
+        break;
+      }
+      sent += 1;
+    }
+    return [ans, {slot_batches: [sent, batches.length], slot_batches_error: error}];
+  }
+
   /** A two-phase set-off's later slots, signed (Wave 32; the Python client's _slot_signatures), or null for none. */
   #slotSignatures(slotToSign, trackerNftId, denomination) {
     if (!Array.isArray(slotToSign) || !slotToSign.length) return null;
@@ -5143,6 +5226,7 @@ export class Client {
     const sigs = {};
     for (const [slot, m] of Object.entries(msgs)) sigs[slot] = this.#signBytes(m);
     const slotSigs = this.#slotSignatures(r.slot_to_sign, it.tracker_nft_id, it.denomination);
+    const batches = slotSignatureBatches(slotSigs);      // RT32-13: the first goes with the primary signatures
     const mine = new Set(Object.keys(sigs).map(s => s.slice(0, s.lastIndexOf(':'))));
     const revisions = {};
     for (const e of it.edges) if (mine.has(e.edge)) revisions[e.edge] = e.revision;
@@ -5154,7 +5238,7 @@ export class Client {
     });
     let ans;
     try {
-      ans = await this.submitConsent(it.id, sigs, revisions, slotSigs);
+      ans = await this.submitConsent(it.id, sigs, revisions, batches.length ? batches[0] : null);
     } catch (e) {
       if (!isValunError(e)) throw e;
       // refused: the server recorded none of these, unless it holds every one of this client's slots already
@@ -5170,12 +5254,14 @@ export class Client {
       return ['waiting', Client.#consentEntry(it, r, {error: code,
         reason: `the server did not take the signatures${said(code)}; tried again on a later run`})];
     }
-    const answer = isDict(ans) ? serverWord(pyGet(ans, 'state')) : null;
-    if (NEVER_APPLIED_TRANSFER.includes(answer)) await this.#settle(state => { if (isDict(state.anchor_consents)) delete state.anchor_consents[it.id]; });
     const rejectedRaw = isDict(ans) && Array.isArray(pyGet(ans, 'rejected')) ? ans.rejected : [];
     const rejected = rejectedRaw.filter(isDict).map(x => ({
       slot: typeof pyGet(x, 'slot') === 'string' && Object.hasOwn(sigs, x.slot) ? x.slot : null, code: serverWord(pyGet(x, 'code')),
       revision: natural(pyGet(x, 'revision')) ? x.revision : null}));
+    let batched = {};
+    if (batches.length > 1 && !rejected.length) [ans, batched] = await this.#moreSlotSignatures(it.id, revisions, batches, ans);   // RT32-13
+    const answer = isDict(ans) ? serverWord(pyGet(ans, 'state')) : null;
+    if (NEVER_APPLIED_TRANSFER.includes(answer)) await this.#settle(state => { if (isDict(state.anchor_consents)) delete state.anchor_consents[it.id]; });
     const a = r.write_ahead.attempt ?? null;
     const tid = nv.shownId(it.id);
     if (a !== null && tid) await this.#settle(st => Client.#noteAttemptId(st, a, tid));   // a regenerated transfer of my payment
@@ -5194,7 +5280,7 @@ export class Client {
       return ['waiting', Client.#consentEntry(it, r, {code: 'stale_revision', state: answer, rejected,
         reason: 'an edge was regenerated while you signed; it is signed again on a later run'})];
     }
-    return ['signed', Client.#consentEntry(it, r, {state: answer, rejected: []})];
+    return ['signed', Client.#consentEntry(it, r, {state: answer, rejected: [], ...batched})];
   }
 
   /**

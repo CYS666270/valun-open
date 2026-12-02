@@ -1,11 +1,24 @@
 """The operating system's keychain for a profile's secrets (Wave 32, Boardy #5; WIRE-SPEC section 5). Standard library only.
 
 A profile marked "secret_storage": "os_keychain" keeps no plaintext secret in its JSON file: the agent's signing key
-and agent token (and the key of an enrollment or join whose answer is awaited) are in the keychain, under the names its
-*_ref fields give (profile:<profile>:signing_key, profile:<profile>:agent_token, ...); client.FileStore reads them back
-into memory when it loads the profile (hydrate) and puts them there when it saves it (seal), and never writes them to
-the file. A profile without the mark keeps them in the file, private as before (0600, or an owner-only DACL): that is
-"file_0600", which doctor reports as such.
+and agent token, the key and the one-time code of an enrollment whose answer is awaited (pending_enrollment), the key
+of a join whose answer is awaited (join_key), and the new key and nonce of a key rotation under way (rotation_intent)
+are in the keychain, under the names its *_ref fields give (SLOTS); client.FileStore reads them back into memory when
+it loads the profile (hydrate) and puts them there when it saves it (stage, then commit or abandon), and never writes
+them to the file. A profile without the mark keeps them in the file, private as before (0600, or an owner-only DACL):
+that is "file_0600", which doctor reports as such.
+
+Generations (Wave 32 red team, RT32-05): a keychain entry that a profile file names is never written again. A save
+whose secrets differ from the ones the file names writes every secret to new names of one generation,
+profile:<profile>:<slot>@r<rev> (rev: 16 random hex), reads each one back, and only then is the profile file replaced
+(atomically, os.replace) by one that names them, with "keychain_rev": rev; this process's cache learns the generation
+only then (commit), and a write that fails before deletes what it staged (abandon). So the file always names one
+complete generation, and a failure at any step leaves the profile with the secrets it had. A save that changes no
+secret keeps the names the file has. The generation a new file replaced is listed in its "keychain_retired"; a save
+that holds the profile lock (FileStore.update) deletes it once the file is replaced, and deletes first what the file
+it replaces listed there; a save without the lock (FileStore.save) only lists them, for a later locked save to delete,
+since a process that has not reread the file may still name them. A secret this process could not read back keeps its
+name in the file, untouched. Names without @r, from before generations, are read like any other.
 
 VALUN_KEYCHAIN chooses (default auto):
   off   never: secrets stay in the private profile file.
@@ -21,7 +34,8 @@ VALUN_KEYCHAIN chooses (default auto):
         and the private profile file otherwise (file_0600).
 With VALUN_KEYCHAIN=on, macOS and Linux use their keychain for any VALUN_HOME, each name followed by @<16 hex of the
 home's path>. No secret is ever passed on a command line: `security -i` and `secret-tool store` read it from standard
-input.
+input. Whatever fails in a keychain program (an error, a timeout, output that is not text) is a KeychainError that holds
+neither what it was given nor what it printed of a secret (RT32-06).
 """
 import base64
 import contextlib
@@ -38,23 +52,52 @@ SERVICE = 'io.valun.cli'
 OS_KEYCHAIN = 'os_keychain'
 FILE_0600 = 'file_0600'
 STORAGE_KEY = 'secret_storage'
-REV_KEY = 'keychain_rev'
+REV_KEY = 'keychain_rev'               # the generation the file names (16 hex)
+RETIRED_KEY = 'keychain_retired'       # names no file needs any longer, for a locked save to delete
 # Where each secret is in a profile's state, the name it has in the keychain, and the field that names it on disk: the
-# two top-level secrets keep their *_ref beside them; a nested one keeps secret_ref in its own record.
+# two top-level secrets keep their *_ref beside them; a nested one keeps its *_ref in its own record. RT32-17: an
+# enrollment's one-time code and a rotation's key and nonce are secrets too (a copied profile must not enroll a key).
 SLOTS = ((('secret',), 'signing_key', 'signing_key_ref'),
          (('agent_token',), 'agent_token', 'agent_token_ref'),
          (('pending_enrollment', 'secret'), 'pending_signing_key', 'secret_ref'),
-         (('join_key', 'secret'), 'join_signing_key', 'secret_ref'))
+         (('pending_enrollment', 'code'), 'pending_enrollment_code', 'code_ref'),
+         (('join_key', 'secret'), 'join_signing_key', 'secret_ref'),
+         (('rotation_intent', 'secret'), 'rotation_signing_key', 'secret_ref'),
+         (('rotation_intent', 'rotation_nonce'), 'rotation_nonce', 'nonce_ref'))
+TOP_REF_FIELDS = tuple(field for spath, _slot, field in SLOTS if len(spath) == 1)
 OWNER_TOKEN_SLOT = 'owner_token'
 OWNER_TOKEN_REF = 'owner_token_ref'
 TIMEOUT_S = 15
-_REF_RE = re.compile(r'profile:[a-z0-9][a-z0-9_-]{0,31}:[a-z_]{1,40}')
+_REF_RE = re.compile(r'profile:[a-z0-9][a-z0-9_-]{0,31}:[a-z_]{1,40}(?:@r[0-9a-f]{16})?')
+_REV_RE = re.compile(r'[0-9a-f]{16}')
 _SECRET_RE = re.compile(r'[A-Za-z0-9_.+/=-]{1,512}')        # hex keys and the server's tokens; nothing that needs quoting
 _CACHE = {}                                                 # (backend id, account) -> (rev, value), this process's reads
 
 
 class KeychainError(OSError):
     """The keychain could not keep or give back a secret (an OSError, so every write that fails says so the same way)."""
+
+
+def _said(text, secrets=()):
+    """What a keychain program printed on stderr, fit to show: on one line, every secret it was given cut out, at most
+    200 characters. Never its standard output (a secret it gives back is there)."""
+    out = ' '.join(str(text or '').split())
+    for v in secrets:
+        if v:
+            out = out.replace(v, '[secret]')
+    return out[:200]
+
+
+def _run(argv, what, stdin=None, secrets=()):
+    """subprocess.run(argv) for a keychain program, with TIMEOUT_S; whatever stops it (a timeout, a program that cannot
+    start, output that is not text) is a KeychainError `what`, which holds none of its input or output (RT32-06: the
+    exception it replaces, which does, is not chained)."""
+    try:
+        return subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        raise KeychainError(f'{what}: no answer within {TIMEOUT_S} s') from None
+    except (subprocess.SubprocessError, UnicodeError, OSError) as e:
+        raise KeychainError(f'{what} ({type(e).__name__})') from None
 
 
 def mode():
@@ -65,9 +108,10 @@ def mode():
     return v
 
 
-def ref_of(profile, slot):
-    """The name a profile's secret has in the keychain: profile:<profile>:<slot>."""
-    return f'profile:{profile}:{slot}'
+def ref_of(profile, slot, rev=None):
+    """The name a profile's secret has in the keychain: profile:<profile>:<slot>, and in generation `rev`
+    profile:<profile>:<slot>@r<rev> (RT32-05)."""
+    return f'profile:{profile}:{slot}' + (f'@r{rev}' if rev else '')
 
 
 def profile_name(path):
@@ -208,7 +252,10 @@ class DpapiBackend:
                 blob = f.read()
         except FileNotFoundError:
             return None
-        return dpapi_unprotect(blob, self._entropy(ref)).decode('utf-8')
+        try:
+            return dpapi_unprotect(blob, self._entropy(ref)).decode('utf-8')
+        except UnicodeDecodeError:
+            raise KeychainError(f'the secret {ref} that Windows DPAPI gave back is not text') from None
 
     def delete(self, ref):
         with contextlib.suppress(FileNotFoundError):
@@ -240,22 +287,22 @@ class MacBackend:
         _check_secret(value)
         # -i: the command is read from standard input, so the secret is never on a command line (ps shows those)
         line = f'add-generic-password -U -s {SERVICE} -a {self.account(ref)} -w {value}\n'
-        r = subprocess.run([SECURITY, '-i'], input=line, capture_output=True, text=True, timeout=TIMEOUT_S)
+        r = _run([SECURITY, '-i'], 'the macOS keychain did not keep the secret', line, (value,))
         if r.returncode != 0 or 'error' in (r.stderr or '').lower():
-            raise KeychainError(f'the macOS keychain did not keep the secret ({(r.stderr or "").strip()[:200] or r.returncode})')
+            raise KeychainError(f'the macOS keychain did not keep the secret ({_said(r.stderr, (value,)) or r.returncode})')
 
     def get(self, ref):
-        r = subprocess.run([SECURITY, 'find-generic-password', '-s', SERVICE, '-a', self.account(ref), '-w'],
-                           capture_output=True, text=True, timeout=TIMEOUT_S)
+        r = _run([SECURITY, 'find-generic-password', '-s', SERVICE, '-a', self.account(ref), '-w'],
+                 'the macOS keychain did not give the secret back')
         if r.returncode == 44:              # errSecItemNotFound
             return None
         if r.returncode != 0:
-            raise KeychainError(f'the macOS keychain did not give the secret back ({(r.stderr or "").strip()[:200]})')
+            raise KeychainError(f'the macOS keychain did not give the secret back ({_said(r.stderr) or r.returncode})')
         return r.stdout.rstrip('\n')
 
     def delete(self, ref):
-        subprocess.run([SECURITY, 'delete-generic-password', '-s', SERVICE, '-a', self.account(ref)],
-                       capture_output=True, text=True, timeout=TIMEOUT_S)
+        _run([SECURITY, 'delete-generic-password', '-s', SERVICE, '-a', self.account(ref)],
+             'the macOS keychain did not delete the secret')
 
     def probe(self):
         return os.path.exists(SECURITY)
@@ -279,22 +326,21 @@ class SecretToolBackend:
 
     def set(self, ref, value):
         _check_secret(value)
-        r = subprocess.run([self.binary, 'store', '--label', f'Valun {self.account(ref)}', 'service', SERVICE,
-                            'account', self.account(ref)], input=value, capture_output=True, text=True,
-                           timeout=TIMEOUT_S)
+        r = _run([self.binary, 'store', '--label', f'Valun {self.account(ref)}', 'service', SERVICE,
+                  'account', self.account(ref)], 'secret-tool did not keep the secret', value, (value,))
         if r.returncode != 0:
-            raise KeychainError(f'secret-tool did not keep the secret ({(r.stderr or "").strip()[:200] or r.returncode})')
+            raise KeychainError(f'secret-tool did not keep the secret ({_said(r.stderr, (value,)) or r.returncode})')
 
     def get(self, ref):
-        r = subprocess.run([self.binary, 'lookup', 'service', SERVICE, 'account', self.account(ref)],
-                           capture_output=True, text=True, timeout=TIMEOUT_S)
+        r = _run([self.binary, 'lookup', 'service', SERVICE, 'account', self.account(ref)],
+                 'secret-tool did not give the secret back')
         if r.returncode != 0 or not r.stdout:
             return None
         return r.stdout.rstrip('\n')
 
     def delete(self, ref):
-        subprocess.run([self.binary, 'clear', 'service', SERVICE, 'account', self.account(ref)],
-                       capture_output=True, text=True, timeout=TIMEOUT_S)
+        _run([self.binary, 'clear', 'service', SERVICE, 'account', self.account(ref)],
+             'secret-tool did not delete the secret')
 
     def probe(self):
         return True
@@ -344,10 +390,25 @@ def _get_path(state, path):
     return v
 
 
-def _ref_for(state, path, slot, field, profile):
-    parent = state if len(path) == 1 else _get_path(state, path[:-1])
-    have = parent.get(field) if isinstance(parent, dict) else None
-    return have if isinstance(have, str) and _REF_RE.fullmatch(have) else ref_of(profile, slot)
+def _is_ref(v):
+    return isinstance(v, str) and _REF_RE.fullmatch(v) is not None
+
+
+def disk_view(data):
+    """What a profile file's JSON (as read, before hydrate) names in the keychain: {rev, refs {slot: ref}, retired
+    [ref]}; None for a file that is not a keychain profile's (or not a JSON object)."""
+    if not isinstance(data, dict) or storage_of(data) != OS_KEYCHAIN:
+        return None
+    refs = {}
+    for spath, slot, field in SLOTS:
+        parent = data if len(spath) == 1 else _get_path(data, spath[:-1])
+        ref = parent.get(field) if isinstance(parent, dict) else None
+        if _is_ref(ref):
+            refs[slot] = ref
+    retired = data.get(RETIRED_KEY)
+    rev = data.get(REV_KEY)
+    return {'rev': rev if isinstance(rev, str) else None, 'refs': refs,
+            'retired': sorted({r for r in retired if _is_ref(r)}) if isinstance(retired, list) else []}
 
 
 def hydrate(state, path):
@@ -387,46 +448,138 @@ def hydrate(state, path):
     return '; '.join(problems) or None
 
 
-def seal(state, path):
-    """What a profile's file holds of `state` (a new dict; `state` is left as it is): for a keychain profile every
-    secret is put in the keychain first (KeychainError when that fails: nothing is written then) and left out, its name
-    in its *_ref field; any other profile as it is."""
+def _delete_all(backend, refs):
+    """Delete these names from the keychain, best effort: the ones that could not be deleted."""
+    failed = []
+    for ref in refs:
+        try:
+            backend.delete(ref)
+        except Exception:  # noqa: BLE001 - best effort: a name left behind is deleted by a later locked save
+            failed.append(ref)
+            continue
+        _CACHE.pop((backend.id, backend.account(ref)), None)
+    return failed
+
+
+def stage(state, path, prev=None, locked=False):
+    """(disk, generation) for a save of the profile at `path` (RT32-05): `disk`, what its file is to hold of `state` (a
+    new dict; `state` is left as it is), and what was staged for it, for commit() once the file is replaced, or
+    abandon() when it could not be. `prev`: disk_view() of the file this save replaces (None: there is none, or it is no
+    keychain profile's); `locked`: the save holds the profile lock (FileStore.update).
+    The secrets `state` holds go to the keychain: under the names `prev` gives them, when this process knows they hold
+    exactly these values in prev's generation (read back or written by it); else all of them under new names of a new
+    generation, each written and read back before anything else happens (KeychainError, the staged names deleted again,
+    when the keychain refuses one or gives back another value: nothing is written then). A secret `state` does not hold
+    whose name it still has, and `prev` too (this process could not read it back), keeps that name, untouched; a name
+    `state` holds no longer, or a name adopt() gave before anything was saved under it, goes. The names `prev` gave that
+    the new file does not are listed in its keychain_retired, with those prev listed there; `locked`, the latter are
+    deleted now (the ones that cannot be stay listed) and the former once the file is replaced (commit).
+    Any other profile: (state, None), as it is."""
     if storage_of(state) != OS_KEYCHAIN:
-        return state
-    disk = dict(state)
+        return state, None
+    prev = prev or {'rev': None, 'refs': {}, 'retired': []}
     profile = profile_name(path)
-    backend = None
-    wrote = False
+    disk = dict(state)
+    copied, want, carried, where = {}, {}, {}, {}
     for spath, slot, field in SLOTS:
         if len(spath) == 1:
-            parent_disk, parent_mem = disk, state
+            parent_mem, parent_disk = state, disk
         else:
-            parent_mem = _get_path(state, spath[:-1])
+            parent_mem = state.get(spath[0])
             if not isinstance(parent_mem, dict):
                 continue
-            parent_disk = disk[spath[0]] = dict(parent_mem)
-        value = parent_mem.get(spath[-1])
-        if value is None:
-            continue
-        ref = _ref_for(state, spath, slot, field, profile)
-        backend = backend or backend_for(home_of(path), required=True)
-        key = (backend.id, backend.account(ref))
-        hit = _CACHE.get(key)
-        if hit is None or hit[1] != value:
-            backend.set(ref, value)
-            wrote = True
-        parent_disk.pop(spath[-1], None)
-        parent_disk[field] = ref
-    if wrote:
-        disk[REV_KEY] = os.urandom(8).hex()
-        state[REV_KEY] = disk[REV_KEY]
-    for spath, slot, field in SLOTS:             # this process now knows what the keychain holds at this revision
-        parent = _get_path(disk, spath[:-1]) if len(spath) > 1 else disk
-        ref = parent.get(field) if isinstance(parent, dict) else None
-        value = _get_path(state, spath)
-        if backend is not None and isinstance(ref, str) and isinstance(value, str):
-            _CACHE[(backend.id, backend.account(ref))] = (disk.get(REV_KEY), value)
-    return disk
+            parent_disk = copied.get(spath[0])
+            if parent_disk is None:     # once per record: a record with two secrets is copied once
+                parent_disk = copied[spath[0]] = disk[spath[0]] = dict(parent_mem)
+        value, have = parent_mem.get(spath[-1]), parent_mem.get(field)
+        parent_disk.pop(spath[-1], None)          # never a secret in the file
+        parent_disk.pop(field, None)
+        if value is not None:
+            _check_secret(value)
+            want[slot], where[slot] = value, (parent_disk, field)
+        elif _is_ref(have) and prev['refs'].get(slot) == have:
+            carried[slot] = parent_disk[field] = have      # unreadable here: its name stays, untouched
+    gen = {'home': home_of(path), 'backend': None, 'rev': prev['rev'], 'values': {}, 'staged': [], 'garbage': [],
+           'locked': locked}
+    if want:
+        backend = gen['backend'] = backend_for(gen['home'], required=True)
+        reuse = prev['rev'] is not None and all(
+            s in prev['refs'] and _CACHE.get((backend.id, backend.account(prev['refs'][s]))) == (prev['rev'], v)
+            for s, v in want.items())
+        if reuse:
+            refs = {s: prev['refs'][s] for s in want}
+        else:
+            gen['rev'] = os.urandom(8).hex()
+            refs = {s: ref_of(profile, s, gen['rev']) for s in want}
+            gen['staged'] = list(refs.values())
+            try:
+                for s, v in want.items():
+                    backend.set(refs[s], v)
+                for s, v in want.items():
+                    if backend.get(refs[s]) != v:
+                        raise KeychainError(f'the keychain gave back another value than it was given for {refs[s]}; '
+                                            'nothing was written')
+            except BaseException:
+                abandon(gen)
+                raise
+        gen['values'] = {refs[s]: v for s, v in want.items()}
+        for s, (parent_disk, field) in where.items():
+            parent_disk[field] = refs[s]
+    named = set(gen['values']) | set(carried.values())
+    gone = set(prev['refs'].values()) - named           # the generation this file replaces, but what it still names
+    retired = set(prev['retired']) - named
+    if locked and retired and _quiet_backend(gen) is not None:     # named by no file: deleted before this one is written
+        retired = set(_delete_all(gen['backend'], sorted(retired)))
+    if gen['rev'] is not None and (gen['values'] or carried):
+        disk[REV_KEY] = gen['rev']
+    else:
+        disk.pop(REV_KEY, None)
+    disk[RETIRED_KEY] = sorted(gone | retired)
+    if not disk[RETIRED_KEY]:
+        del disk[RETIRED_KEY]
+    gen['garbage'] = sorted(gone) if locked else []
+    gen['top'] = {k: disk.get(k) for k in TOP_REF_FIELDS + (REV_KEY, RETIRED_KEY)}
+    return disk, gen
+
+
+def _quiet_backend(gen):
+    """The keychain of a generation, for its garbage: the one it was staged in, else the profile's (None when there is
+    none now: the names stay listed)."""
+    if gen.get('backend') is None:
+        try:
+            gen['backend'] = backend_for(gen['home'], required=True)
+        except KeychainError:
+            return None
+    return gen['backend']
+
+
+def commit(state, gen):
+    """After the profile's file was replaced by the `disk` stage() gave (RT32-05): this process's cache learns the new
+    generation, `state` (in memory) names what the file names (its keychain_rev, keychain_retired and top-level *_ref
+    fields), and, for a locked save, the generation the file replaced is deleted (best effort: what cannot be stays
+    listed in keychain_retired). Never raises."""
+    if gen is None:
+        return
+    backend = gen['backend']
+    if backend is not None:
+        for ref, value in gen['values'].items():
+            _CACHE[(backend.id, backend.account(ref))] = (gen['rev'], value)
+    for k, v in gen['top'].items():
+        if v is None:
+            state.pop(k, None)
+        else:
+            state[k] = list(v) if isinstance(v, list) else v
+    if gen['garbage'] and _quiet_backend(gen) is not None:
+        _delete_all(gen['backend'], gen['garbage'])
+
+
+def abandon(gen):
+    """After a save whose file was not replaced: the names stage() wrote for it go again (best effort; no file names
+    them). Never raises."""
+    if gen is None or not gen.get('staged') or gen.get('backend') is None:
+        return
+    _delete_all(gen['backend'], gen['staged'])
+    gen['staged'] = []
 
 
 def adopt(state, path, required=False):
@@ -450,7 +603,9 @@ def adopt(state, path, required=False):
 
 def release(state):
     """Turn a keychain profile back into one whose file holds its secrets (in place; the secrets must be in memory):
-    the next save writes them to the private file. Returns the refs the keychain held, for forget()."""
+    the next save writes them to the private file. Returns the refs the keychain held as `state` names them (with
+    those it lists as retired), for forget(); the caller adds those of disk_view() of the file, which names the nested
+    ones hydrate took out of memory."""
     refs = []
     for spath, slot, field in SLOTS:
         parent = state if len(spath) == 1 else _get_path(state, spath[:-1])
@@ -458,9 +613,16 @@ def release(state):
             refs.append(parent[field])
             if len(spath) > 1:
                 parent.pop(field, None)
-    for k in (STORAGE_KEY, 'signing_key_ref', 'agent_token_ref', REV_KEY):
+    retired = state.get(RETIRED_KEY)
+    refs.extend(r for r in (retired if isinstance(retired, list) else []) if _is_ref(r))
+    for k in (STORAGE_KEY, REV_KEY, RETIRED_KEY) + TOP_REF_FIELDS:
         state.pop(k, None)
     return refs
+
+
+def view_refs(view):
+    """Every name a disk_view() gives (its refs and its retired list), for forget()."""
+    return [] if not view else list(view['refs'].values()) + list(view['retired'])
 
 
 def forget(path, refs):

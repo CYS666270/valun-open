@@ -38,7 +38,7 @@
 
 import * as basis from './basis.js';
 import {hexToBytes, utf8} from './bytes.js';
-import {canonical, sha256Hex, statement} from './protocol.js';
+import {canonical, canonicalStrict, sha256Hex, statement} from './protocol.js';
 import {PyError, digitsInt, get, isDict, item, iterate, or, pyEq, repr, truthy} from './py.js';
 import * as records from './records.js';
 
@@ -102,12 +102,18 @@ export const REFUSAL_CODES = Object.freeze([
  * Two-phase set-off clearing (Wave 32, Boardy #3; the Python module's docstring says the rules): a set-off's
  * slot_schedule holds at most SLOT_SCHEDULE_MAX timestamps ending in 998 ms, the server spaces them SLOT_SPACING_MS apart,
  * and none is signed more than SLOT_HORIZON_MS ahead; state[SETOFF_RESERVATIONS_KEY][edge] is what my pre-signed slots
- * hold, until max_slot + MAX_AGE_MS + FALLBACK_MARGIN_MS (setoff_reserved for any other operation on that edge).
+ * hold, until max_slot + MAX_AGE_MS + FALLBACK_MARGIN_MS (setoff_reserved for any other operation on that edge). A
+ * reservation is bound to the exact proposal it holds (Wave 32 red team, RT32-01): its fingerprint (reservationFingerprint)
+ * covers the set-off id, every edge's prior total, prior timestamp and new total, and the complete schedule; the same id
+ * is signed again on a held edge only as an exact retry (the same fingerprint and absolute new total), and a held
+ * reservation's new_total and fingerprint are never overwritten. The Python module's docstring has the rules.
  */
 export const SLOT_SCHEDULE_MAX = 16;
 export const SLOT_SPACING_MS = 2_400_000;
 export const SLOT_HORIZON_MS = 16 * 3_600_000;
 export const SETOFF_RESERVATIONS_KEY = 'setoff_reservations';
+/** The domain of a reservation's fingerprint (RT32-01). */
+export const RESERVATION_FINGERPRINT = 'valun-setoff-reservation/1';
 /** A deal, transfer or set-off id, the only ids a summary carries. */
 export const ID_RE = /^v[dts]_[0-9a-f]{16}$/;
 /** = Client RECORDS_KEEP_MS: R4 records are kept this long (provenDead). */
@@ -983,11 +989,18 @@ class Run {
    * the edge shows. An edge at or below the set-off's new total ends nothing: it is there right after the set-off
    * applies at one of its slots, while each later slot can still apply over what is signed after it.
    */
-  notReserved(edges, op = null) {
+  notReserved(edges, op = null, fingerprint = null, totals = null) {
+    // RT32-01: only an exact retry of the set-off a live reservation holds (op, fingerprint and that edge's new total all
+    // its own) passes; the same set-off id with other totals, priors, edges or slots is another proposal
     for (const edge of new Set(edges)) {
       const held = get(this.reservations, edge);
-      if (held !== null && held.op !== op && held.until >= this.now) {
+      if (held === null || held.until < this.now) continue;
+      if (held.op !== op) {
         this.refuse('setoff_reserved', `set-off slots you pre-signed hold this edge until ${held.until} (ms since the epoch): nothing else is signed on it before`);
+      }
+      if (!exactRetry(held, fingerprint, totals !== null && Object.hasOwn(totals, edge) ? totals[edge] : null)) {
+        this.refuse('setoff_reserved', `set-off slots you pre-signed hold this edge until ${held.until} (ms since the epoch) for this set-off as it was `
+          + 'proposed then: the same set-off with other totals, prior states, edges or slots is never signed on it');
       }
     }
   }
@@ -997,11 +1010,12 @@ class Run {
    * (tracker v3.2) a prior acknowledgment of another prior state: a group with a prior slot records the state its PA
    * acknowledges (prior_state {total, timestamp}), and a second PA at the same (edge, timestamp, op) over another state
    * is refused, as the server's sandbox signer refuses it. A record without prior_state (written before it was
-   * recorded) is compared on op and totals only. First, an edge my pre-signed set-off slots hold for another operation
-   * is refused (notReserved). Returns write_ahead.signed.
+   * recorded) is compared on op and totals only. First, an edge my pre-signed set-off slots hold is refused unless this
+   * is an exact retry of their set-off (notReserved: its fingerprint and totals {edge: new total}). Returns
+   * write_ahead.signed.
    */
-  noReuse(op, slots) {
-    this.notReserved(slots.map(x => edgeKey(x[1], x[2])), op);
+  noReuse(op, slots, fingerprint = null, totals = null) {
+    this.notReserved(slots.map(x => edgeKey(x[1], x[2])), op, fingerprint, totals);
     const groups = new Map(), order = [], priors = new Map();
     for (const x of slots) {
       const [s, i, r, total, ts] = x;
@@ -1464,8 +1478,33 @@ function consentEdges(run, it) {
 const beforeTotal = e => (e.before !== null ? e.before.total : 0);
 const doneSlots = es => new Set(es.flatMap(e => [...e.done].map(x => slotKey(e.edge, x))));
 
-const reservationOk = v => isDict(v) && typeof get(v, 'op') === 'string' && u64(get(v, 'new_total')) && nat(get(v, 'max_slot'))
+const isFingerprint = v => typeof v === 'string' && HEX64_RE.test(v);
+/** A reservation of the shape applyWriteAhead writes; one made before fingerprints were recorded has none. */
+const reservationOk = v => isDict(v) && typeof get(v, 'op') === 'string' && u64(get(v, 'new_total'))
+  && (get(v, 'fingerprint') === null || isFingerprint(v.fingerprint)) && nat(get(v, 'max_slot'))
   && nat(get(v, 'until')) && nat(get(v, 'at'));
+/** RT32-01: is the set-off with this fingerprint and absolute new total the very proposal `held` was made for? */
+const exactRetry = (held, fingerprint, newTotal) => isFingerprint(get(held, 'fingerprint')) && held.fingerprint === fingerprint
+  && u64(newTotal) && newTotal === held.new_total;
+
+/**
+ * The fingerprint a set-off's reservations are bound to (RT32-01; the Python reservation_fingerprint): the SHA-256 (64
+ * lowercase hex) of canonicalStrict({protocol: RESERVATION_FINGERPRINT, setoff_id, edges: [[edge, prior total, prior
+ * timestamp, new total], ...] sorted by edge, slot_schedule: the complete schedule, or null}). `edges`: [[edge,
+ * beforeTotal, beforeTimestamp, newTotal]]. ValueError for a value canonicalStrict refuses (an id with a lone surrogate).
+ */
+export function reservationFingerprint(setoffId, edges, slotSchedule) {
+  const rows = edges.map(([e, bt, bts, nt]) => [e, bt, bts, nt]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const body = {protocol: RESERVATION_FINGERPRINT, setoff_id: setoffId, edges: rows,
+    slot_schedule: slotSchedule === null || slotSchedule === undefined ? null : [...slotSchedule]};
+  let text;
+  try {
+    text = canonicalStrict(body);
+  } catch (e) {
+    throw valueError(`the set-off cannot be fingerprinted (${e?.code ?? 'bad_terms'})`);
+  }
+  return sha256Hex(text);
+}
 
 /** A two-phase set-off's slot_schedule, checked (bad_slot_schedule), or null when it is signed as before. */
 function slotSchedule(run, it, edges) {
@@ -1534,15 +1573,22 @@ function member(run, it, edges, context) {
   run.noPendingUnbound(edges.filter(e => e.I === me).map(e => e.edge));
   run.noBoundNoteRestored(edges.filter(e => e.I === me).map(e => [e.edge, e.new, e.ts]));
   const op = 'setoff:' + it.id;
+  let fingerprint;        // RT32-01: what this proposal is, exactly; a held edge is signed again only for this very one
+  try {
+    fingerprint = reservationFingerprint(it.id, edges.map(e => [e.edge, e.before.total, e.before.timestamp, e.new]), schedule);
+  } catch (e) {
+    if (!(e instanceof PyError)) throw e;
+    run.bad('the set-off cannot be written in the one form both clients read alike (its id holds a lone surrogate)');
+  }
   const slots = edges.map(e => [slotKey(e.edge, 'new'), e.I, e.R, e.new, e.ts]);
   const extra = later.flatMap(t => edges.map(e => [slotKey(e.edge, 'new'), e.I, e.R, e.new, t]));
-  const signed = run.noReuse(op, [...slots, ...extra]);
+  const signed = run.noReuse(op, [...slots, ...extra], fingerprint, Object.fromEntries(edges.map(e => [e.edge, e.new])));
   const done = doneSlots(edges);
   const pending = edges.map(e => pendingEntry(e.edge, e.new, e.ts, 'setoff', it.id, e.I === me ? 'out' : 'in'));
-  const writeAhead = {op, signed, pending, attempt: null, attempts_seen: []};
+  const writeAhead = {op, signed, pending, attempt: null, attempts_seen: [], fingerprint};
   if (later.length) {
     const maxSlot = Math.max(...later), until = maxSlot + MAX_AGE_MS + FALLBACK_MARGIN_MS;
-    writeAhead.reservations = edges.map(e => ({edge: e.edge, op, new_total: e.new, max_slot: maxSlot, until, at: run.now}));
+    writeAhead.reservations = edges.map(e => ({edge: e.edge, op, new_total: e.new, fingerprint, max_slot: maxSlot, until, at: run.now}));
     run.slotToSign = later.map(t => ({slot_timestamp: t, to_sign: extra.filter(x => x[4] === t && !done.has(x[0]))}));
     s.slot_schedule = [...later];
     s.reserved_until = until;
@@ -1781,22 +1827,27 @@ function sub(state, k) {
  * (D-1). Run it inside the store's update(), on the state the evaluation read. Idempotent. It writes nothing when the
  * state changed since the evaluation (WriteAheadConflict timestamp_reused: another operation, or a prior acknowledgment
  * of another prior state, at one of its (edge, timestamp); already_paid or transfer_window_open), nor when an edge of its
- * signed groups is held by set-off slots I pre-signed for another operation at nowMs (ms since the epoch), until the
- * reservation's end (setoff_reserved, Wave 32: ADR-024 2, for every signing path; nowMs null: every reservation on
- * record holds, fail closed, as this module reads no clock).
+ * signed groups is held by set-off slots I pre-signed at nowMs (ms since the epoch), until the reservation's end, for
+ * anything but an exact retry of their set-off (the same op, writeAhead.fingerprint the reservation's and each slot's
+ * total its new_total: RT32-01) (setoff_reserved, Wave 32: ADR-024 2, for every signing path; nowMs null: every
+ * reservation on record holds, fail closed, as this module reads no clock), nor when a reservation it would make is on
+ * an edge one holds and is no exact retry (setoff_reserved: a held reservation's new_total and fingerprint are never
+ * overwritten; an exact retry only extends its max_slot and until).
  * ValueError (records_unreadable) for a record that is not of its shape.
  */
 export function applyWriteAhead(state, writeAhead, signedAt = null, nowMs = null) {
   const heldNow = get(state, SETOFF_RESERVATIONS_KEY);
   if (heldNow !== null && item(writeAhead, 'signed').length) {
     if (!isDict(heldNow)) throw valueError(`records_unreadable: state['${SETOFF_RESERVATIONS_KEY}'] is not a JSON object`);
+    const fingerprint = get(writeAhead, 'fingerprint');
     for (const g of item(writeAhead, 'signed')) {
       const have = get(heldNow, g.edge);
       if (have === null) continue;
       if (!reservationOk(have)) throw valueError("records_unreadable: state['setoff_reservations'] holds an edge that is not of its shape");
-      if (have.op !== g.op && (nowMs === null || have.until >= nowMs)) {
-        throw new WriteAheadConflict('setoff_reserved', `set-off slots you pre-signed hold this edge until ${have.until} (ms since the epoch); nothing was signed`);
-      }
+      if (nowMs !== null && have.until < nowMs) continue;          // ended: it holds nothing
+      const totals = isDict(get(g, 'slots')) ? Object.values(g.slots) : [];
+      if (have.op === g.op && totals.length && totals.every(t => exactRetry(have, fingerprint, t))) continue;   // RT32-01
+      throw new WriteAheadConflict('setoff_reserved', `set-off slots you pre-signed hold this edge until ${have.until} (ms since the epoch); nothing was signed`);
     }
   }
   const signed = sub(state, 'signed'), recs = sub(state, 'records'), attempts = sub(state, 'transfer_attempts');
@@ -1833,8 +1884,9 @@ export function applyWriteAhead(state, writeAhead, signedAt = null, nowMs = null
     book = sub(state, SETOFF_RESERVATIONS_KEY);
     for (const r of held) {
       const have = get(book, r.edge);
-      if (have !== null && !reservationOk(have)) throw valueError("records_unreadable: state['setoff_reservations'] holds an edge that is not of its shape");
-      if (have !== null && have.op !== r.op && have.until >= r.at) {
+      if (have === null) continue;
+      if (!reservationOk(have)) throw valueError("records_unreadable: state['setoff_reservations'] holds an edge that is not of its shape");
+      if (have.until >= r.at && !(have.op === r.op && exactRetry(have, get(r, 'fingerprint'), r.new_total))) {
         throw new WriteAheadConflict('setoff_reserved', 'set-off slots you pre-signed hold this edge; nothing was signed');
       }
     }
@@ -1864,11 +1916,11 @@ export function applyWriteAhead(state, writeAhead, signedAt = null, nowMs = null
   }
   for (const r of truthy(held) ? held : []) {
     const have = get(book, r.edge);
-    const {edge, ...keep} = r;
-    if (have !== null && have.op === r.op) {
-      keep.until = Math.max(keep.until, have.until);
-      keep.max_slot = Math.max(keep.max_slot, have.max_slot);
-    }
+    const {edge, ...fresh} = r;
+    // a live reservation, of this very set-off (checked above): kept as it is, its new_total and fingerprint never
+    // overwritten; only its end is extended (RT32-01)
+    const keep = have !== null && have.until >= r.at
+      ? {...have, until: Math.max(have.until, r.until), max_slot: Math.max(have.max_slot, r.max_slot)} : fresh;
     put(book, edge, keep);
   }
   if (truthy(a)) {

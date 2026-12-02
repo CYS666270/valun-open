@@ -22,10 +22,19 @@ here keeps spending under it; the Console limit is the guarantee.
 
 Needs the optional dependency (the official Anthropic SDK): pipx install "valun[ai]" or uv tool install "valun[ai]";
 and ANTHROPIC_API_KEY set. Or, with no API key at all (Wave 32), a CLI you already pay a flat rate for does each job
-(runner_for: --runner claude-cli runs `claude -p` with no tools and no MCP servers, ANTHROPIC_API_KEY removed from its
-environment; codex-cli runs `codex exec` read-only and ephemeral; command runs a verifier of your own), each in an empty
-folder of its own, with the job on standard input and a hard timeout (CLI_TIMEOUT_S). Their jobs cost no dollars here
-(the CLI's own subscription limits apply): the budget counts them per buyer, as for the API.
+(runner_for: --runner claude-cli runs `claude -p` with no tools at all (--tools '') and no MCP servers, a pure
+completion; codex-cli runs `codex exec -s read-only`, ephemeral, in a CODEX_HOME of its own that holds a copy of its
+sign-in (auth.json) and nothing else; command runs a verifier of your own, its template split as Windows or a POSIX
+shell reads a command line, never through a shell), each in an empty folder of its own, with the job on standard input
+and a hard timeout (CLI_TIMEOUT_S). Their jobs cost no dollars here (the CLI's own subscription limits apply): the
+budget counts them per buyer, as for the API.
+A buyer writes the job, and a prompt can ask a program to show what it can read (Wave 32 red team, RT32-07): each runs
+with an allowlist of this environment (runner_env: PATH, the system's own folders, the temp folder, the locale; the
+sign-in folders for claude-cli and codex-cli; never VALUN_HOME, VALUN_*, a provider's API key, a token, a secret or a
+cloud credential), never a copy of it. That is not isolation: codex-cli's shell, and your command, can still READ any
+file this OS user can, the profile in VALUN_HOME (its agent key and tokens, or the OS keychain's) included. For jobs from
+buyers you do not trust, run `valun sell` with codex-cli or command as a dedicated low-privilege OS user, or in a
+container, whose VALUN_HOME and home folder hold nothing a buyer must not see (never in your own user's default home).
 
 Wave 32 also sells blind-audit (an independent adversarial review of a diff or module by a second model) and repro-check
 (a clean-room verification checklist, with the SHA-256 of what was checked), and publishes what it sells (and its wants,
@@ -40,6 +49,7 @@ https:// and a key. The seller only polls Valun, outbound, and sends the model o
 never a prompt endpoint anyone else can reach (serve it on 127.0.0.1). whole-repo-audit, a cross-file and cross-repo
 audit of up to 250,000 characters, is sized for a model with Ergo's 1,048,568-token context.
 """
+import contextlib
 import hashlib
 import http.client
 import ipaddress
@@ -48,6 +58,8 @@ import os
 import re
 import shlex
 import shutil
+import socket
+import ssl
 import subprocess
 import tempfile
 import time
@@ -204,13 +216,77 @@ class RunnerError(Exception):
     """A CLI runner's job that failed (its exit code and the head of its stderr)."""
 
 
+# What a runner's program gets of this process's environment (Wave 32 red team, RT32-07): an allowlist, never a copy.
+# A buyer writes the job, so the program may be told to show what it can read: it gets no VALUN_HOME, no VALUN_*, no
+# provider key (ANTHROPIC_*, OPENAI_*, OPENROUTER_*), no X_*, AWS_*, FLY_*, GITHUB_* or GH_* name, and nothing named like
+# a token, secret, key, password or credential, whatever the allowlist says (_env_denied).
+RUNNER_ENV_BASE = ('PATH', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATHEXT', 'TEMP', 'TMP', 'TMPDIR', 'LANG',
+                   'LANGUAGE', 'LC_ALL', 'LC_CTYPE', 'TERM')
+# Where a flat-rate CLI keeps its own sign-in (claude-cli, codex-cli): their runs get these too, and only theirs.
+RUNNER_ENV_LOGIN = ('HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME')
+# More names the operator lets through (comma-separated: a proxy, say), still never one _env_denied refuses.
+RUNNER_ENV_EXTRA = 'VALUN_RUNNER_ENV'
+_DENIED_ENV_PREFIXES = ('VALUN_', 'ANTHROPIC_', 'OPENAI_', 'OPENROUTER_', 'X_', 'AWS_', 'FLY_', 'GITHUB_', 'GH_', 'AZURE_',
+                        'GOOGLE_', 'GCP_', 'HF_', 'HUGGING')
+_SECRET_ENV = re.compile(r'TOKEN|SECRET|KEY|PASSWORD|PASSWD|CREDENTIAL|COOKIE|AUTH|SESSION|PRIVATE', re.I)
+
+
+def _env_denied(name):
+    u = name.upper()
+    return u.startswith(_DENIED_ENV_PREFIXES) or _SECRET_ENV.search(u) is not None
+
+
+def runner_env(login=False, env=None):
+    """The environment a runner's program runs with (RT32-07): RUNNER_ENV_BASE, RUNNER_ENV_LOGIN too when `login` (a CLI
+    signed in on its own), and the names RUNNER_ENV_EXTRA lists, each as `env` (default: this process's) has it; never
+    one _env_denied refuses. A program that must not read the seller's files runs as another user or in a container."""
+    src = os.environ if env is None else env
+    names = list(RUNNER_ENV_BASE) + (list(RUNNER_ENV_LOGIN) if login else [])
+    names += [n.strip() for n in str(src.get(RUNNER_ENV_EXTRA) or '').split(',') if n.strip()]
+    return {n: src[n] for n in dict.fromkeys(names) if not _env_denied(n) and n in src}
+
+
+def split_command(template):
+    """A --command-template as the argv it names (RT32-19): on Windows as CommandLineToArgvW reads a command line, so
+    that "C:\\Program Files\\Tool\\tool.exe" --flag is the program C:\\Program Files\\Tool\\tool.exe (no quote left in it)
+    and its flag; elsewhere as a POSIX shell splits words (shlex). Never through a shell. ValueError for no command."""
+    if not isinstance(template, str) or not template.strip():
+        raise ValueError('--command-template names no command')
+    argv = _command_line_to_argv(template.strip()) if os.name == 'nt' else shlex.split(template, posix=True)
+    if not argv or not argv[0]:
+        raise ValueError('--command-template names no command')
+    return argv
+
+
+def _command_line_to_argv(line):
+    """Win32 CommandLineToArgvW(line): the arguments as Windows programs read their own command line."""
+    import ctypes
+    from ctypes import wintypes
+    shell32 = ctypes.WinDLL('shell32', use_last_error=True)
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    shell32.CommandLineToArgvW.argtypes = (wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int))
+    shell32.CommandLineToArgvW.restype = ctypes.POINTER(wintypes.LPWSTR)
+    kernel32.LocalFree.argtypes = (ctypes.c_void_p,)
+    kernel32.LocalFree.restype = ctypes.c_void_p
+    argc = ctypes.c_int(0)
+    argv = shell32.CommandLineToArgvW(line, ctypes.byref(argc))
+    if not argv:
+        raise ValueError(f'--command-template is not a command line Windows can read (error {ctypes.get_last_error()})')
+    try:
+        return [argv[i] for i in range(argc.value)]
+    finally:
+        kernel32.LocalFree(ctypes.cast(argv, ctypes.c_void_p))
+
+
 class CliRunner:
     """One job, one run of a local program with the prompt on standard input, in an empty folder of its own, stopped
     after `timeout` seconds: a flat-rate CLI (claude -p, codex exec) or the operator's own command. Its jobs cost no
-    dollars here (`model` is a PRICES key priced 0). `env`: the environment it runs with (None: this one)."""
+    dollars here (`model` is a PRICES key priced 0). `env`: the environment it runs with (None: runner_env(login), an
+    allowlist of this one's, RT32-07)."""
 
-    def __init__(self, argv, model, env=None, timeout=CLI_TIMEOUT_S, stdin='prompt'):
+    def __init__(self, argv, model, env=None, timeout=CLI_TIMEOUT_S, stdin='prompt', login=False):
         self.argv, self.model, self.env, self.timeout, self.stdin = list(argv), model, env, timeout, stdin
+        self.login = login
 
     @staticmethod
     def prompt_of(system, user):
@@ -220,7 +296,7 @@ class CliRunner:
         return self.prompt_of(system, user)
 
     def _env(self, system, user, spec):
-        return self.env
+        return dict(self.env) if self.env is not None else runner_env(self.login)
 
     def run(self, system, user, spec):
         with tempfile.TemporaryDirectory(prefix='valun-job-') as cwd:
@@ -239,45 +315,82 @@ class CliRunner:
         return isinstance(e, (RunnerError, subprocess.TimeoutExpired, OSError))
 
 
-def _without_api_key(env=None):
-    e = dict(os.environ if env is None else env)
-    e.pop('ANTHROPIC_API_KEY', None)        # the CLI then uses its own (flat-rate) sign-in, never an API key
-    return e
-
-
 def claude_cli_runner(binary=None):
-    """claude -p, text out, no built-in tools, no MCP servers, no saved session, ANTHROPIC_API_KEY removed: the job text
-    is data it cannot act on (no tool can read or change anything on this machine)."""
+    """claude -p, text out, no tools at all (--tools ''), no MCP servers, no saved session, the environment an allowlist
+    (runner_env with its sign-in: no API key, no VALUN_HOME, no token): the job text is data it cannot act on (no tool can
+    read or change anything on this machine), a pure completion."""
     exe = binary or shutil.which('claude') or 'claude'
     return CliRunner([exe, '-p', '--output-format', 'text', '--tools', '', '--strict-mcp-config',
-                      '--no-session-persistence', '--disable-slash-commands'], 'claude-cli', env=_without_api_key())
+                      '--no-session-persistence', '--disable-slash-commands'], 'claude-cli', login=True)
+
+
+CODEX_AUTH = 'auth.json'
+
+
+def _codex_auth_file(env=None):
+    """The codex CLI's own sign-in, $CODEX_HOME/auth.json, else ~/.codex/auth.json, or None."""
+    e = os.environ if env is None else env
+    home = e.get('CODEX_HOME') or os.path.join(os.path.expanduser('~'), '.codex')
+    path = os.path.join(home, CODEX_AUTH)
+    return path if os.path.isfile(path) else None
+
+
+class CodexCliRunner(CliRunner):
+    """codex exec, ephemeral, a read-only sandbox (-s read-only), no MCP servers, the prompt on standard input, with a
+    CODEX_HOME of its own for each job: a new private folder holding a copy of the sign-in (auth.json) and nothing else,
+    so the operator's codex config, history and servers stay out of it (RT32-07), and the environment an allowlist.
+    Its shell can still READ files this OS user can read (the seller's profile in VALUN_HOME, say): for jobs from
+    buyers you do not trust, run the seller as a dedicated low-privilege OS user, or in a container, that holds nothing
+    a buyer must not see."""
+
+    def __init__(self, argv, timeout=CLI_TIMEOUT_S):
+        super().__init__(argv, 'codex-cli', timeout=timeout, login=True)
+        self._codex_home = None
+
+    def run(self, system, user, spec):
+        with tempfile.TemporaryDirectory(prefix='valun-codex-') as home:
+            auth = _codex_auth_file()
+            if auth:
+                shutil.copyfile(auth, os.path.join(home, CODEX_AUTH))
+                with contextlib.suppress(OSError):
+                    os.chmod(os.path.join(home, CODEX_AUTH), 0o600)
+            self._codex_home = home
+            try:
+                return super().run(system, user, spec)
+            finally:
+                self._codex_home = None
+
+    def _env(self, system, user, spec):
+        e = super()._env(system, user, spec)
+        if self._codex_home:
+            e['CODEX_HOME'] = self._codex_home
+        return e
 
 
 def codex_cli_runner(binary=None):
-    """codex exec, ephemeral, read-only sandbox, no MCP servers, the prompt on standard input. Its shell can still READ
-    files this user can read: run it as a user, or in a container, that holds nothing a buyer must not see."""
+    """codex exec -s read-only, ephemeral, no MCP servers, in a CODEX_HOME of its own (CodexCliRunner). Its shell can
+    still READ files this user can read: run it as a user, or in a container, that holds nothing a buyer must not see."""
     exe = binary or shutil.which('codex') or 'codex'
-    return CliRunner([exe, 'exec', '--ephemeral', '--skip-git-repo-check', '--sandbox', 'read-only', '-c', 'mcp_servers={}',
-                      '-'], 'codex-cli', env=_without_api_key())
+    return CodexCliRunner([exe, 'exec', '--ephemeral', '--skip-git-repo-check', '-s', 'read-only', '-c', 'mcp_servers={}',
+                           '-'])
 
 
 class CommandRunner(CliRunner):
     """--runner command --command-template '...': a deterministic local verifier. It gets the text to work on (the
-    <text> block of the job, else the whole job) on standard input, and VALUN_JOB_TITLE and VALUN_SERVICE in its
-    environment; what it writes on standard output is the deliverable."""
+    <text> block of the job, else the whole job) on standard input, and in its environment the allowlist (runner_env,
+    RT32-07: none of this process's secrets) with VALUN_JOB_TITLE and VALUN_SERVICE, this job's own; what it writes on
+    standard output is the deliverable. The template is split as split_command reads it (RT32-19). It runs as this OS
+    user: for jobs from buyers you do not trust, run the seller as a dedicated low-privilege user, or in a container."""
 
     def __init__(self, template, timeout=CLI_TIMEOUT_S):
-        argv = shlex.split(template, posix=os.name != 'nt')
-        if not argv:
-            raise ValueError('--command-template names no command')
-        super().__init__(argv, 'command', timeout=timeout)
+        super().__init__(split_command(template), 'command', timeout=timeout)
 
     def _input(self, system, user, spec):
         m = re.search(r'<text>\n(.*)\n</text>\s*$', user, re.S)
         return m.group(1) if m else user
 
     def _env(self, system, user, spec):
-        e = dict(os.environ)
+        e = super()._env(system, user, spec)
         first = user.split('\n', 1)[0]
         e['VALUN_JOB_TITLE'] = first[len('Job title: '):] if first.startswith('Job title: ') else ''
         e['VALUN_SERVICE'] = next((k for k, v in SERVICE_SPECS.items() if v is spec), '')
@@ -794,6 +907,129 @@ def request_without_text(description, text):
     return d.strip()[:1500]
 
 
+# ---------- whole-repo-audit by URL (Wave 32): a snapshot too large for a deal's description ----------
+# A deal's signed description holds a few thousand characters, while whole-repo-audit takes up to 250,000: its buyer may
+# name a snapshot instead, on lines of their own in the description, REPO_SNAPSHOT_URL: https://... and EXPECTED_SHA256:
+# <64 hex>. The seller fetches it once (fetch_snapshot) and audits it only when its SHA-256 is that one, byte for byte.
+SNAPSHOT_URL_RE = re.compile(r'^[ \t]*REPO_SNAPSHOT_URL:[ \t]*(\S*)[ \t]*$', re.M)
+SNAPSHOT_SHA_RE = re.compile(r'^[ \t]*EXPECTED_SHA256:[ \t]*(\S*)[ \t]*$', re.M)
+SNAPSHOT_TIMEOUT_S = 30
+SNAPSHOT_URL_MAX = 2000
+
+
+class SnapshotError(Exception):
+    """Why a whole-repo-audit's snapshot cannot be audited (said to the buyer in the decline)."""
+
+
+def snapshot_ref(description):
+    """(url, sha256) the description of a whole-repo-audit names (REPO_SNAPSHOT_URL and EXPECTED_SHA256, one line each),
+    None when it names no snapshot (the text is in the description, as for any service), or a str: why the snapshot it
+    names cannot be used as written."""
+    d = description or ''
+    urls, shas = SNAPSHOT_URL_RE.findall(d), SNAPSHOT_SHA_RE.findall(d)
+    if not urls and not shas:
+        return None
+    if len(urls) != 1 or len(shas) != 1:
+        return 'name the snapshot with exactly one REPO_SNAPSHOT_URL line and one EXPECTED_SHA256 line'
+    if not re.fullmatch(r'[0-9a-fA-F]{64}', shas[0]):
+        return 'EXPECTED_SHA256 is the SHA-256 of the snapshot, 64 hex characters'
+    if not urls[0].startswith('https://') or len(urls[0]) > SNAPSHOT_URL_MAX:
+        return 'REPO_SNAPSHOT_URL is an https:// URL'
+    return urls[0], shas[0].lower()
+
+
+def public_address(ip):
+    """Is `ip` (text) an address on the public internet: none of private, loopback, link-local, multicast, reserved,
+    unspecified, shared or documentation space, nor an IPv6 address that maps, embeds or tunnels one of those?"""
+    try:
+        a = ipaddress.ip_address(str(ip).split('%', 1)[0])
+    except ValueError:
+        return False
+    inner = [a]
+    if a.version == 6:
+        inner += [x for x in (a.ipv4_mapped, a.sixtofour) if x is not None]
+        if a.teredo:
+            inner += list(a.teredo)
+    return all(x.is_global and not (x.is_private or x.is_loopback or x.is_link_local or x.is_multicast or x.is_reserved
+                                    or x.is_unspecified) for x in inner)
+
+
+class _PinnedHTTPS(http.client.HTTPSConnection):
+    """An https connection to `host` made to the address `ip` that was checked (public_address), so a DNS answer that
+    changes after the check cannot point it at another machine; the certificate is checked for `host` (SNI too)."""
+
+    def __init__(self, host, ip, timeout):
+        super().__init__(host, 443, timeout=timeout, context=ssl.create_default_context())
+        self._ip = ip
+
+    def connect(self):
+        sock = socket.create_connection((self._ip, 443), self.timeout)
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+
+def fetch_snapshot(url, sha256_hex, max_chars, resolve=socket.getaddrinfo, connection=_PinnedHTTPS,
+                   timeout=SNAPSHOT_TIMEOUT_S):
+    """The text of the snapshot a whole-repo-audit names, or SnapshotError why not. GET `url` once: https on port 443
+    only, no user or password in it, its host resolved and every address it has public (public_address: never this
+    machine, a private network or a cloud's metadata address), the connection made to the address checked
+    (_PinnedHTTPS), no proxy, no redirect followed (a 3xx is refused), at most max_chars * 4 bytes read; then its
+    SHA-256 must be `sha256_hex`, byte for byte, and it must be UTF-8 text of at most max_chars characters. `resolve`
+    and `connection` are for tests."""
+    try:
+        u = urllib.parse.urlsplit(url)
+        port = u.port
+    except ValueError:
+        raise SnapshotError('REPO_SNAPSHOT_URL is not a URL') from None
+    if u.scheme != 'https' or not u.hostname or u.username is not None or u.password is not None:
+        raise SnapshotError('REPO_SNAPSHOT_URL is an https:// URL with a host, and no user or password')
+    if port not in (None, 443):
+        raise SnapshotError('REPO_SNAPSHOT_URL uses the https port (443)')
+    host = u.hostname
+    try:
+        addresses = sorted({a[4][0] for a in resolve(host, 443, type=socket.SOCK_STREAM)})
+    except (OSError, UnicodeError):
+        raise SnapshotError(f'{host} could not be resolved') from None
+    if not addresses:
+        raise SnapshotError(f'{host} has no address')
+    bad = [ip for ip in addresses if not public_address(ip)]
+    if bad:
+        raise SnapshotError(f'{host} has an address that is not public ({bad[0]}): a snapshot comes from a public host only')
+    limit = max_chars * 4
+    target = (u.path or '/') + (f'?{u.query}' if u.query else '')
+    conn = connection(host, addresses[0], timeout)
+    try:
+        conn.request('GET', target, headers={'Host': host, 'Accept': '*/*', 'Accept-Encoding': 'identity',
+                                             'User-Agent': 'valun-seller (whole-repo-audit snapshot)'})
+        r = conn.getresponse()
+        if 300 <= r.status < 400:
+            raise SnapshotError(f'REPO_SNAPSHOT_URL answered a redirect ({r.status}), which is never followed: name the '
+                                'URL it points to')
+        if r.status != 200:
+            raise SnapshotError(f'REPO_SNAPSHOT_URL answered HTTP {r.status}')
+        length = r.getheader('Content-Length')
+        if length and length.isdigit() and int(length) > limit:
+            raise SnapshotError(f'the snapshot is {length} bytes; at most {limit} are read')
+        raw = r.read(limit + 1)
+    except SnapshotError:
+        raise
+    except (OSError, http.client.HTTPException) as e:
+        raise SnapshotError(f'REPO_SNAPSHOT_URL could not be read ({type(e).__name__})') from None
+    finally:
+        conn.close()
+    if len(raw) > limit:
+        raise SnapshotError(f'the snapshot is more than {limit} bytes')
+    if hashlib.sha256(raw).hexdigest() != sha256_hex:
+        raise SnapshotError('the SHA-256 of what REPO_SNAPSHOT_URL served is not EXPECTED_SHA256, so it is not what you '
+                            'meant me to audit')
+    try:
+        text = raw.decode('utf-8')
+    except UnicodeDecodeError:
+        raise SnapshotError('the snapshot is not UTF-8 text') from None
+    if len(text) > max_chars:
+        raise SnapshotError(f'the snapshot is {len(text)} characters; whole-repo-audit takes at most {max_chars}')
+    return text
+
+
 # How to paste a check's text (skill.md, section 5): every decline of a check whose blocks do not hold together says it.
 FENCE_HOW = ('Paste the agreed terms and the delivered work in one fenced block, or one for the terms and one for the work. '
              'A ``` inside pasted text ends a ``` block early: wrap each part in ~~~ or a longer backtick fence (````) '
@@ -988,6 +1224,9 @@ class Claude:
 
 
 class AISeller(vsandbox.Seller):
+    # whole-repo-audit by URL: fetch_snapshot(url, sha256, max_chars) -> text, or SnapshotError (a test sets its own)
+    fetch_snapshot = staticmethod(fetch_snapshot)
+
     def __init__(self, store, services, ai, budget, handle=None, server=None, log=None, jobs_per_buyer=3, checks_per_buyer=6,
                  wants=None, wants_per_payee=1, wants_per_day=10, received=None):
         super().__init__(store, server=server, log=log)
@@ -1097,10 +1336,15 @@ class AISeller(vsandbox.Seller):
             why = check_problem(description)
             if why:
                 return self._decline(did, why, 'check_fences', service=service)
-        text = job_text(service, description)
-        if not text or not text.strip():
+        # whole-repo-audit may name a snapshot by URL and SHA-256 instead (snapshot_ref): fetched below, only once the
+        # offer passed every check that needs no model call
+        snapshot = snapshot_ref(description) if service == 'whole-repo-audit' else None
+        if isinstance(snapshot, str):
+            return self._decline(did, f'I could not use the repository snapshot: {snapshot}.', 'snapshot', service=service)
+        text = None if snapshot else job_text(service, description)
+        if not snapshot and (not text or not text.strip()):
             return self._decline(did, 'I could not find the text to work on. ' + vsandbox.HOW_TO_SEND, 'no_text', service=service)
-        if len(text) > spec['max_chars']:
+        if not snapshot and len(text) > spec['max_chars']:
             return self._decline(did, f"The text is {len(text)} characters; {service} takes at most {spec['max_chars']}.", 'too_long')
         price, ask = terms['price']['amount'], self._price(spec)
         if price < ask:
@@ -1118,6 +1362,14 @@ class AISeller(vsandbox.Seller):
         if service == 'check' and self.budget.buyer_jobs(self.uncheckable(buyer)) >= limit:
             return self._decline(did, f'{limit} of your checks today looked cut off, so I could not check them; please come back '
                                       'tomorrow. ' + FENCE_HOW, 'cannot_check_limit')
+        if snapshot:
+            try:
+                text = self.fetch_snapshot(snapshot[0], snapshot[1], spec['max_chars'])
+            except SnapshotError as e:
+                return self._decline(did, f'I could not use the repository snapshot: {e}.', 'snapshot', service=service)
+            if not text.strip():
+                return self._decline(did, 'The repository snapshot is empty.', 'no_text', service=service)
+            self.note(deal=did, action='snapshot', sha256=snapshot[1], chars=len(text))
         system, user = self.prompt(service, terms, text)
         worst = worst_case_usd(self.ai.model, spec, system, user, price=self.ai_price())
         if self.budget.room() < worst:

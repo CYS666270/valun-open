@@ -5,22 +5,22 @@
   "agent.py": "31d7e4d151c711bc102fcbba663306b07c1f74b3ae1b6f828f954292185ef533",
   "avl.py": "246528ec79d4fb6db7f64dbfbf569c520f937e2b468d31ec1bc352fc6c23e9a0",
   "basis.py": "e3f4a608d6f8780063e6458f030e93d61a2b742fb61e24727b5828019ad2eb4e",
-  "client.py": "15377b1044dfd0829966b373159602821fa5241e09953f199fa6f2bd105923a8",
+  "client.py": "ad699599d5beac0d8c5ed5195f04ac96c4e4dd7ad5e715cfda2c8e66bda846e0",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "forum.py": "f34aafd8a6e67160fbc6b2d69155406e3c1d9d571a212cf65bcf45dd8df1801c",
   "mcp_server.py": "330de109712ae1c66fe41fa4f4d2c0afa2715eb672aa8258d642a68a25297b15",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
-  "novation.py": "14506e10d15ab46c765f7a01221a70ee9e4d5f10b67e5b09b4f4e8b792b4cd8c",
+  "novation.py": "d7b98f5227b32c18aeb3bac1107d071b7985d6ebf1ed5240502e0264441866f2",
   "offers.py": "477da19ebeb4906128961934f431679f0506aca3ce16cf5bac7d52ffab373bc1",
-  "permissions.py": "d11efd1df750694090404021cc425051802e5c5ba77fc79e25453d46327f9958",
+  "permissions.py": "d2111c3a36461842f6da1e225b43a8334543f0eafbc99ba474868762b2251944",
   "private_envelope.py": "59f01a899c03984f92fb5b070087a9d36b3605ab3ebc2b6883c842a24416c51e",
   "records.py": "3c3848e67c2cbcd5b3ad53073bd694da29e203d793c162b2fdd178131132bd71",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
   "schemas.py": "ed029541e7ba28fe3fc60efa479864d86c3fd65f16e810f7802321153bf7b7c7",
-  "skill_pin.py": "a4e1d4ac3f6817ff217124d6ab5bf744e6b4b32585e7e080cf195abfbe0b797e"
+  "skill_pin.py": "eefef3d9bde3ce315eaf4d27deee617695cbd14cc14d86877f27409451350b4b"
  },
  "python_tests_sha256": {
-  "test_novation.py": "eb773d7ef724e44e0b9d7657223467c50d0db92a550f5a0b10dca007afdd14eb"
+  "test_novation.py": "eea150e2572441099bad25f6af353881a0cd455c21adc98783acba5eae2e08c9"
  },
  "t0_ms": 1793966400000,
  "nft": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
@@ -101890,7 +101890,8 @@
       }
      ],
      "attempt": null,
-     "attempts_seen": []
+     "attempts_seen": [],
+     "fingerprint": "210b36ee104f755720ec1c4b1c723447e4ee593a780d3b2204f24e1375b49f91"
     }
    },
    "floats": false
@@ -102177,11 +102178,13 @@
      ],
      "attempt": null,
      "attempts_seen": [],
+     "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
      "reservations": [
       {
        "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
        "op": "setoff:vs_0123456789abcdef",
        "new_total": 8,
+       "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
        "max_slot": 1793973657998,
        "until": 1793977377998,
        "at": 1793966460123
@@ -102190,6 +102193,7 @@
        "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
        "op": "setoff:vs_0123456789abcdef",
        "new_total": 3,
+       "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
        "max_slot": 1793973657998,
        "until": 1793977377998,
        "at": 1793966460123
@@ -102705,11 +102709,13 @@
      ],
      "attempt": null,
      "attempts_seen": [],
+     "fingerprint": "88a7a2f5b866f81e2a4b4a890e79964a2a771c2b438615da174f2588b321d674",
      "reservations": [
       {
        "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
        "op": "setoff:vs_0123456789abcdef",
        "new_total": 8,
+       "fingerprint": "88a7a2f5b866f81e2a4b4a890e79964a2a771c2b438615da174f2588b321d674",
        "max_slot": 1794002457998,
        "until": 1794006177998,
        "at": 1793977260123
@@ -102718,6 +102724,7 @@
        "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
        "op": "setoff:vs_0123456789abcdef",
        "new_total": 3,
+       "fingerprint": "88a7a2f5b866f81e2a4b4a890e79964a2a771c2b438615da174f2588b321d674",
        "max_slot": 1794002457998,
        "until": 1794006177998,
        "at": 1793977260123
@@ -103341,7 +103348,8 @@
       }
      ],
      "attempt": null,
-     "attempts_seen": []
+     "attempts_seen": [],
+     "fingerprint": "210b36ee104f755720ec1c4b1c723447e4ee593a780d3b2204f24e1375b49f91"
     }
    },
    "floats": false
@@ -104331,7 +104339,7 @@
    "floats": false
   },
   {
-   "name": "member: my reservation for this set-off does not hold it",
+   "name": "member: my reservation for this set-off, without a fingerprint, holds it too",
    "evaluator": "evaluate_consent",
    "item": {
     "kind": "setoff",
@@ -104468,6 +104476,201 @@
     }
    },
    "result": {
+    "ok": false,
+    "code": "setoff_reserved",
+    "to_sign": [],
+    "summary": {
+     "role": "member",
+     "kind": "setoff",
+     "id": "vs_0123456789abcdef",
+     "deal_id": null,
+     "timestamp": 1793966457998,
+     "amount": 2,
+     "edges": [
+      {
+       "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+       "your_role": "creditor",
+       "before_total": 10,
+       "new_total": 8,
+       "change": -2,
+       "timestamp": 1793966457998
+      },
+      {
+       "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+       "your_role": "issuer",
+       "before_total": 5,
+       "new_total": 3,
+       "change": -2,
+       "timestamp": 1793966457998
+      }
+     ],
+     "your_net_change_PC": 0,
+     "your_total_owed_change_PC": -2,
+     "quote_digest": null,
+     "advisories": [],
+     "applied": [],
+     "paid_deals": {},
+     "retry_after_ms": null,
+     "needs_read_back": [],
+     "reason": "set-off slots you pre-signed hold this edge until 1793973780123 (ms since the epoch) for this set-off as it was proposed then: the same set-off with other totals, prior states, edges or slots is never signed on it"
+    },
+    "write_ahead": null
+   },
+   "floats": false
+  },
+  {
+   "name": "member: two-phase, an exact retry of the set-off my reservations hold",
+   "evaluator": "evaluate_consent",
+   "item": {
+    "kind": "setoff",
+    "id": "vs_0123456789abcdef",
+    "state": "collecting",
+    "your_roles": [
+     "member"
+    ],
+    "created_at": "2026-11-08T12:00:00.000Z",
+    "expires_at": "2026-11-08T12:20:00.000Z",
+    "network": "valun-pilot-1",
+    "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+    "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+    "edges": [
+     {
+      "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+      "issuer": {
+       "id": "vp_a0a0a0a0a0a0",
+       "handle": "h-a0"
+      },
+      "recipient": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "your_role": "creditor",
+      "before": {
+       "total": 10,
+       "timestamp": 1793965560123,
+       "signature": "03acd3c5f2d5970b6ea277e92626b7e7e9c7b0765c8bb6f85a8de80cbd9d083dab3000b7f7b385bb65e369538a069922f1d037a545747e6ca525792f708613e012"
+      },
+      "change": -2,
+      "new_total": 8,
+      "timestamp": 1793966457998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     },
+     {
+      "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+      "issuer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "recipient": {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "h-e0"
+      },
+      "your_role": "issuer",
+      "before": {
+       "total": 5,
+       "timestamp": 1793965810126,
+       "signature": "03561d2705f3083e1add520f2ae234942a7b14748de85b8e4ca153afdd152122f37e61e4c94c8f848dcc8f72bc9185996dbb366340838d1670f76ecceadaae226c"
+      },
+      "change": -2,
+      "new_total": 3,
+      "timestamp": 1793966457998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     }
+    ],
+    "context": {},
+    "summary": {
+     "your_net_change_PC": 0,
+     "your_total_owed_change_PC": 0
+    },
+    "slot_schedule": [
+     1793966457998,
+     1793968857998,
+     1793971257998,
+     1793973657998
+    ]
+   },
+   "ctx": {
+    "me_pk": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+    "me_id": "vp_b0b0b0b0b0b0",
+    "now_ms": 1793966460123,
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    },
+    "records": {},
+    "signed": {},
+    "transfer_attempts": {},
+    "novated_edges": {},
+    "features": [
+     "bound_notes/1",
+     "circulation/1"
+    ],
+    "novation": {
+     "transfer_ms": 999,
+     "setoff_ms": 998,
+     "bound_note_ms": 997,
+     "reserved_ms": [
+      995,
+      996,
+      997,
+      998,
+      999
+     ],
+     "max_age_ms": 3600000,
+     "transfer_ttl_ms": 1200000,
+     "setoff_ttl_ms": 1800000,
+     "fallback_margin_ms": 60000,
+     "tracker_build": "valun-circulating-credit/4",
+     "transfer_version": 4,
+     "bound_note_version": 3,
+     "prior_ack": "basis/prior-ack/1"
+    },
+    "consent_policy": {
+     "setoff": true,
+     "as_issuer": true,
+     "as_new_creditor": true,
+     "max_PC": 20
+    },
+    "mandate": {
+     "auto_clear": true,
+     "novate_own_debt": true,
+     "accept_transfers": true,
+     "may_accept_credit": true,
+     "accept_notes_from": [
+      "vp_a0a0a0a0a0a0"
+     ],
+     "refuse_notes_from": [],
+     "max_accept_per_issuer": 50,
+     "pay_with_held_notes": "when_asked"
+    },
+    "setoff_reservations": {
+     "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7": {
+      "op": "setoff:vs_0123456789abcdef",
+      "new_total": 8,
+      "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
+      "max_slot": 1793973657998,
+      "until": 1793977377998,
+      "at": 1793966460123
+     },
+     "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a": {
+      "op": "setoff:vs_0123456789abcdef",
+      "new_total": 3,
+      "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
+      "max_slot": 1793973657998,
+      "until": 1793977377998,
+      "at": 1793966460123
+     }
+    }
+   },
+   "result": {
     "ok": true,
     "code": null,
     "to_sign": [
@@ -104519,7 +104722,13 @@
      "paid_deals": {},
      "retry_after_ms": null,
      "needs_read_back": [],
-     "reason": null
+     "reason": null,
+     "slot_schedule": [
+      1793968857998,
+      1793971257998,
+      1793973657998
+     ],
+     "reserved_until": 1793977377998
     },
     "write_ahead": {
      "op": "setoff:vs_0123456789abcdef",
@@ -104535,6 +104744,54 @@
       {
        "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
        "timestamp": 1793966457998,
+       "op": "setoff:vs_0123456789abcdef",
+       "slots": {
+        "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a:new": 3
+       }
+      },
+      {
+       "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+       "timestamp": 1793968857998,
+       "op": "setoff:vs_0123456789abcdef",
+       "slots": {
+        "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7:new": 8
+       }
+      },
+      {
+       "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+       "timestamp": 1793968857998,
+       "op": "setoff:vs_0123456789abcdef",
+       "slots": {
+        "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a:new": 3
+       }
+      },
+      {
+       "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+       "timestamp": 1793971257998,
+       "op": "setoff:vs_0123456789abcdef",
+       "slots": {
+        "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7:new": 8
+       }
+      },
+      {
+       "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+       "timestamp": 1793971257998,
+       "op": "setoff:vs_0123456789abcdef",
+       "slots": {
+        "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a:new": 3
+       }
+      },
+      {
+       "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+       "timestamp": 1793973657998,
+       "op": "setoff:vs_0123456789abcdef",
+       "slots": {
+        "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7:new": 8
+       }
+      },
+      {
+       "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+       "timestamp": 1793973657998,
        "op": "setoff:vs_0123456789abcdef",
        "slots": {
         "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a:new": 3
@@ -104560,8 +104817,1455 @@
       }
      ],
      "attempt": null,
-     "attempts_seen": []
+     "attempts_seen": [],
+     "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
+     "reservations": [
+      {
+       "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+       "op": "setoff:vs_0123456789abcdef",
+       "new_total": 8,
+       "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
+       "max_slot": 1793973657998,
+       "until": 1793977377998,
+       "at": 1793966460123
+      },
+      {
+       "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+       "op": "setoff:vs_0123456789abcdef",
+       "new_total": 3,
+       "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
+       "max_slot": 1793973657998,
+       "until": 1793977377998,
+       "at": 1793966460123
+      }
+     ]
+    },
+    "slot_to_sign": [
+     {
+      "slot_timestamp": 1793968857998,
+      "to_sign": [
+       [
+        "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7:new",
+        "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed",
+        "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+        8,
+        1793968857998
+       ],
+       [
+        "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a:new",
+        "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+        "023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+        3,
+        1793968857998
+       ]
+      ]
+     },
+     {
+      "slot_timestamp": 1793971257998,
+      "to_sign": [
+       [
+        "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7:new",
+        "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed",
+        "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+        8,
+        1793971257998
+       ],
+       [
+        "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a:new",
+        "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+        "023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+        3,
+        1793971257998
+       ]
+      ]
+     },
+     {
+      "slot_timestamp": 1793973657998,
+      "to_sign": [
+       [
+        "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7:new",
+        "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed",
+        "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+        8,
+        1793973657998
+       ],
+       [
+        "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a:new",
+        "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+        "023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+        3,
+        1793973657998
+       ]
+      ]
+     }
+    ]
+   },
+   "floats": false
+  },
+  {
+   "name": "member: two-phase, the same set-off id with other totals",
+   "evaluator": "evaluate_consent",
+   "item": {
+    "kind": "setoff",
+    "id": "vs_0123456789abcdef",
+    "state": "collecting",
+    "your_roles": [
+     "member"
+    ],
+    "created_at": "2026-11-08T12:00:00.000Z",
+    "expires_at": "2026-11-08T12:20:00.000Z",
+    "network": "valun-pilot-1",
+    "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+    "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+    "edges": [
+     {
+      "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+      "issuer": {
+       "id": "vp_a0a0a0a0a0a0",
+       "handle": "h-a0"
+      },
+      "recipient": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "your_role": "creditor",
+      "before": {
+       "total": 10,
+       "timestamp": 1793965560123,
+       "signature": "03acd3c5f2d5970b6ea277e92626b7e7e9c7b0765c8bb6f85a8de80cbd9d083dab3000b7f7b385bb65e369538a069922f1d037a545747e6ca525792f708613e012"
+      },
+      "change": -3,
+      "new_total": 7,
+      "timestamp": 1793966457998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     },
+     {
+      "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+      "issuer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "recipient": {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "h-e0"
+      },
+      "your_role": "issuer",
+      "before": {
+       "total": 5,
+       "timestamp": 1793965810126,
+       "signature": "03561d2705f3083e1add520f2ae234942a7b14748de85b8e4ca153afdd152122f37e61e4c94c8f848dcc8f72bc9185996dbb366340838d1670f76ecceadaae226c"
+      },
+      "change": -3,
+      "new_total": 2,
+      "timestamp": 1793966457998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     }
+    ],
+    "context": {},
+    "summary": {
+     "your_net_change_PC": 0,
+     "your_total_owed_change_PC": 0
+    },
+    "slot_schedule": [
+     1793966457998,
+     1793968857998,
+     1793971257998,
+     1793973657998
+    ]
+   },
+   "ctx": {
+    "me_pk": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+    "me_id": "vp_b0b0b0b0b0b0",
+    "now_ms": 1793966460123,
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    },
+    "records": {},
+    "signed": {},
+    "transfer_attempts": {},
+    "novated_edges": {},
+    "features": [
+     "bound_notes/1",
+     "circulation/1"
+    ],
+    "novation": {
+     "transfer_ms": 999,
+     "setoff_ms": 998,
+     "bound_note_ms": 997,
+     "reserved_ms": [
+      995,
+      996,
+      997,
+      998,
+      999
+     ],
+     "max_age_ms": 3600000,
+     "transfer_ttl_ms": 1200000,
+     "setoff_ttl_ms": 1800000,
+     "fallback_margin_ms": 60000,
+     "tracker_build": "valun-circulating-credit/4",
+     "transfer_version": 4,
+     "bound_note_version": 3,
+     "prior_ack": "basis/prior-ack/1"
+    },
+    "consent_policy": {
+     "setoff": true,
+     "as_issuer": true,
+     "as_new_creditor": true,
+     "max_PC": 20
+    },
+    "mandate": {
+     "auto_clear": true,
+     "novate_own_debt": true,
+     "accept_transfers": true,
+     "may_accept_credit": true,
+     "accept_notes_from": [
+      "vp_a0a0a0a0a0a0"
+     ],
+     "refuse_notes_from": [],
+     "max_accept_per_issuer": 50,
+     "pay_with_held_notes": "when_asked"
+    },
+    "setoff_reservations": {
+     "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7": {
+      "op": "setoff:vs_0123456789abcdef",
+      "new_total": 8,
+      "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
+      "max_slot": 1793973657998,
+      "until": 1793977377998,
+      "at": 1793966460123
+     },
+     "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a": {
+      "op": "setoff:vs_0123456789abcdef",
+      "new_total": 3,
+      "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
+      "max_slot": 1793973657998,
+      "until": 1793977377998,
+      "at": 1793966460123
+     }
     }
+   },
+   "result": {
+    "ok": false,
+    "code": "setoff_reserved",
+    "to_sign": [],
+    "summary": {
+     "role": "member",
+     "kind": "setoff",
+     "id": "vs_0123456789abcdef",
+     "deal_id": null,
+     "timestamp": 1793966457998,
+     "amount": 3,
+     "edges": [
+      {
+       "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+       "your_role": "creditor",
+       "before_total": 10,
+       "new_total": 7,
+       "change": -3,
+       "timestamp": 1793966457998
+      },
+      {
+       "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+       "your_role": "issuer",
+       "before_total": 5,
+       "new_total": 2,
+       "change": -3,
+       "timestamp": 1793966457998
+      }
+     ],
+     "your_net_change_PC": 0,
+     "your_total_owed_change_PC": -3,
+     "quote_digest": null,
+     "advisories": [],
+     "applied": [],
+     "paid_deals": {},
+     "retry_after_ms": null,
+     "needs_read_back": [],
+     "reason": "set-off slots you pre-signed hold this edge until 1793977377998 (ms since the epoch) for this set-off as it was proposed then: the same set-off with other totals, prior states, edges or slots is never signed on it"
+    },
+    "write_ahead": null
+   },
+   "floats": false
+  },
+  {
+   "name": "member: two-phase, the same set-off id over another prior state",
+   "evaluator": "evaluate_consent",
+   "item": {
+    "kind": "setoff",
+    "id": "vs_0123456789abcdef",
+    "state": "collecting",
+    "your_roles": [
+     "member"
+    ],
+    "created_at": "2026-11-08T12:00:00.000Z",
+    "expires_at": "2026-11-08T12:20:00.000Z",
+    "network": "valun-pilot-1",
+    "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+    "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+    "edges": [
+     {
+      "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+      "issuer": {
+       "id": "vp_a0a0a0a0a0a0",
+       "handle": "h-a0"
+      },
+      "recipient": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "your_role": "creditor",
+      "before": {
+       "total": 12,
+       "timestamp": 1793965560123,
+       "signature": "02c2b753d9ab5880469149fd96c4ca1e786f12c6e66a88a91a26a06820867812cd75b4f57c27b709f90a92fe732cca5412033fc296e4f2f64a482e1eb6fd3fe234"
+      },
+      "change": -2,
+      "new_total": 10,
+      "timestamp": 1793966457998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     },
+     {
+      "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+      "issuer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "recipient": {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "h-e0"
+      },
+      "your_role": "issuer",
+      "before": {
+       "total": 7,
+       "timestamp": 1793965810126,
+       "signature": "03c4d3381c982d73f142e0d33e70e33232ed4fb3efa4b6089082d4e29681f3d778303e561c8b5b4b26c214284802c0e399f641ce2a9a6b153d177da1884f176c41"
+      },
+      "change": -2,
+      "new_total": 5,
+      "timestamp": 1793966457998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     }
+    ],
+    "context": {},
+    "summary": {
+     "your_net_change_PC": 0,
+     "your_total_owed_change_PC": 0
+    },
+    "slot_schedule": [
+     1793966457998,
+     1793968857998,
+     1793971257998,
+     1793973657998
+    ]
+   },
+   "ctx": {
+    "me_pk": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+    "me_id": "vp_b0b0b0b0b0b0",
+    "now_ms": 1793966460123,
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    },
+    "records": {},
+    "signed": {},
+    "transfer_attempts": {},
+    "novated_edges": {},
+    "features": [
+     "bound_notes/1",
+     "circulation/1"
+    ],
+    "novation": {
+     "transfer_ms": 999,
+     "setoff_ms": 998,
+     "bound_note_ms": 997,
+     "reserved_ms": [
+      995,
+      996,
+      997,
+      998,
+      999
+     ],
+     "max_age_ms": 3600000,
+     "transfer_ttl_ms": 1200000,
+     "setoff_ttl_ms": 1800000,
+     "fallback_margin_ms": 60000,
+     "tracker_build": "valun-circulating-credit/4",
+     "transfer_version": 4,
+     "bound_note_version": 3,
+     "prior_ack": "basis/prior-ack/1"
+    },
+    "consent_policy": {
+     "setoff": true,
+     "as_issuer": true,
+     "as_new_creditor": true,
+     "max_PC": 20
+    },
+    "mandate": {
+     "auto_clear": true,
+     "novate_own_debt": true,
+     "accept_transfers": true,
+     "may_accept_credit": true,
+     "accept_notes_from": [
+      "vp_a0a0a0a0a0a0"
+     ],
+     "refuse_notes_from": [],
+     "max_accept_per_issuer": 50,
+     "pay_with_held_notes": "when_asked"
+    },
+    "setoff_reservations": {
+     "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7": {
+      "op": "setoff:vs_0123456789abcdef",
+      "new_total": 8,
+      "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
+      "max_slot": 1793973657998,
+      "until": 1793977377998,
+      "at": 1793966460123
+     },
+     "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a": {
+      "op": "setoff:vs_0123456789abcdef",
+      "new_total": 3,
+      "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
+      "max_slot": 1793973657998,
+      "until": 1793977377998,
+      "at": 1793966460123
+     }
+    }
+   },
+   "result": {
+    "ok": false,
+    "code": "setoff_reserved",
+    "to_sign": [],
+    "summary": {
+     "role": "member",
+     "kind": "setoff",
+     "id": "vs_0123456789abcdef",
+     "deal_id": null,
+     "timestamp": 1793966457998,
+     "amount": 2,
+     "edges": [
+      {
+       "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+       "your_role": "creditor",
+       "before_total": 12,
+       "new_total": 10,
+       "change": -2,
+       "timestamp": 1793966457998
+      },
+      {
+       "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+       "your_role": "issuer",
+       "before_total": 7,
+       "new_total": 5,
+       "change": -2,
+       "timestamp": 1793966457998
+      }
+     ],
+     "your_net_change_PC": 0,
+     "your_total_owed_change_PC": -2,
+     "quote_digest": null,
+     "advisories": [],
+     "applied": [],
+     "paid_deals": {},
+     "retry_after_ms": null,
+     "needs_read_back": [],
+     "reason": "set-off slots you pre-signed hold this edge until 1793977377998 (ms since the epoch) for this set-off as it was proposed then: the same set-off with other totals, prior states, edges or slots is never signed on it"
+    },
+    "write_ahead": null
+   },
+   "floats": false
+  },
+  {
+   "name": "member: two-phase, the same set-off id at a shifted schedule",
+   "evaluator": "evaluate_consent",
+   "item": {
+    "kind": "setoff",
+    "id": "vs_0123456789abcdef",
+    "state": "collecting",
+    "your_roles": [
+     "member"
+    ],
+    "created_at": "2026-11-08T12:00:00.000Z",
+    "expires_at": "2026-11-08T12:20:00.000Z",
+    "network": "valun-pilot-1",
+    "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+    "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+    "edges": [
+     {
+      "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+      "issuer": {
+       "id": "vp_a0a0a0a0a0a0",
+       "handle": "h-a0"
+      },
+      "recipient": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "your_role": "creditor",
+      "before": {
+       "total": 10,
+       "timestamp": 1793965560123,
+       "signature": "03acd3c5f2d5970b6ea277e92626b7e7e9c7b0765c8bb6f85a8de80cbd9d083dab3000b7f7b385bb65e369538a069922f1d037a545747e6ca525792f708613e012"
+      },
+      "change": -2,
+      "new_total": 8,
+      "timestamp": 1793966458998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     },
+     {
+      "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+      "issuer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "recipient": {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "h-e0"
+      },
+      "your_role": "issuer",
+      "before": {
+       "total": 5,
+       "timestamp": 1793965810126,
+       "signature": "03561d2705f3083e1add520f2ae234942a7b14748de85b8e4ca153afdd152122f37e61e4c94c8f848dcc8f72bc9185996dbb366340838d1670f76ecceadaae226c"
+      },
+      "change": -2,
+      "new_total": 3,
+      "timestamp": 1793966458998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     }
+    ],
+    "context": {},
+    "summary": {
+     "your_net_change_PC": 0,
+     "your_total_owed_change_PC": 0
+    },
+    "slot_schedule": [
+     1793966458998,
+     1793968858998,
+     1793971258998,
+     1793973658998
+    ]
+   },
+   "ctx": {
+    "me_pk": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+    "me_id": "vp_b0b0b0b0b0b0",
+    "now_ms": 1793966460123,
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    },
+    "records": {},
+    "signed": {},
+    "transfer_attempts": {},
+    "novated_edges": {},
+    "features": [
+     "bound_notes/1",
+     "circulation/1"
+    ],
+    "novation": {
+     "transfer_ms": 999,
+     "setoff_ms": 998,
+     "bound_note_ms": 997,
+     "reserved_ms": [
+      995,
+      996,
+      997,
+      998,
+      999
+     ],
+     "max_age_ms": 3600000,
+     "transfer_ttl_ms": 1200000,
+     "setoff_ttl_ms": 1800000,
+     "fallback_margin_ms": 60000,
+     "tracker_build": "valun-circulating-credit/4",
+     "transfer_version": 4,
+     "bound_note_version": 3,
+     "prior_ack": "basis/prior-ack/1"
+    },
+    "consent_policy": {
+     "setoff": true,
+     "as_issuer": true,
+     "as_new_creditor": true,
+     "max_PC": 20
+    },
+    "mandate": {
+     "auto_clear": true,
+     "novate_own_debt": true,
+     "accept_transfers": true,
+     "may_accept_credit": true,
+     "accept_notes_from": [
+      "vp_a0a0a0a0a0a0"
+     ],
+     "refuse_notes_from": [],
+     "max_accept_per_issuer": 50,
+     "pay_with_held_notes": "when_asked"
+    },
+    "setoff_reservations": {
+     "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7": {
+      "op": "setoff:vs_0123456789abcdef",
+      "new_total": 8,
+      "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
+      "max_slot": 1793973657998,
+      "until": 1793977377998,
+      "at": 1793966460123
+     },
+     "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a": {
+      "op": "setoff:vs_0123456789abcdef",
+      "new_total": 3,
+      "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
+      "max_slot": 1793973657998,
+      "until": 1793977377998,
+      "at": 1793966460123
+     }
+    }
+   },
+   "result": {
+    "ok": false,
+    "code": "setoff_reserved",
+    "to_sign": [],
+    "summary": {
+     "role": "member",
+     "kind": "setoff",
+     "id": "vs_0123456789abcdef",
+     "deal_id": null,
+     "timestamp": 1793966458998,
+     "amount": 2,
+     "edges": [
+      {
+       "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+       "your_role": "creditor",
+       "before_total": 10,
+       "new_total": 8,
+       "change": -2,
+       "timestamp": 1793966458998
+      },
+      {
+       "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+       "your_role": "issuer",
+       "before_total": 5,
+       "new_total": 3,
+       "change": -2,
+       "timestamp": 1793966458998
+      }
+     ],
+     "your_net_change_PC": 0,
+     "your_total_owed_change_PC": -2,
+     "quote_digest": null,
+     "advisories": [],
+     "applied": [],
+     "paid_deals": {},
+     "retry_after_ms": null,
+     "needs_read_back": [],
+     "reason": "set-off slots you pre-signed hold this edge until 1793977377998 (ms since the epoch) for this set-off as it was proposed then: the same set-off with other totals, prior states, edges or slots is never signed on it"
+    },
+    "write_ahead": null
+   },
+   "floats": false
+  },
+  {
+   "name": "member: two-phase, the same set-off id over another edge set",
+   "evaluator": "evaluate_consent",
+   "item": {
+    "kind": "setoff",
+    "id": "vs_0123456789abcdef",
+    "state": "collecting",
+    "your_roles": [
+     "member"
+    ],
+    "created_at": "2026-11-08T12:00:00.000Z",
+    "expires_at": "2026-11-08T12:20:00.000Z",
+    "network": "valun-pilot-1",
+    "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+    "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+    "edges": [
+     {
+      "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+      "issuer": {
+       "id": "vp_a0a0a0a0a0a0",
+       "handle": "h-a0"
+      },
+      "recipient": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "your_role": "creditor",
+      "before": {
+       "total": 10,
+       "timestamp": 1793965560123,
+       "signature": "03acd3c5f2d5970b6ea277e92626b7e7e9c7b0765c8bb6f85a8de80cbd9d083dab3000b7f7b385bb65e369538a069922f1d037a545747e6ca525792f708613e012"
+      },
+      "change": -2,
+      "new_total": 8,
+      "timestamp": 1793966457998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     },
+     {
+      "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+      "issuer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "recipient": {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "h-e0"
+      },
+      "your_role": "issuer",
+      "before": {
+       "total": 5,
+       "timestamp": 1793965810126,
+       "signature": "03561d2705f3083e1add520f2ae234942a7b14748de85b8e4ca153afdd152122f37e61e4c94c8f848dcc8f72bc9185996dbb366340838d1670f76ecceadaae226c"
+      },
+      "change": -1,
+      "new_total": 4,
+      "timestamp": 1793966457998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     },
+     {
+      "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>02af4129f0b328598a57b4d9c32e2ce3ce44e418fa2b95ee995919f9673157f9dc",
+      "issuer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "recipient": {
+       "id": "vp_c0c0c0c0c0c0",
+       "handle": "h-c0"
+      },
+      "your_role": "issuer",
+      "before": {
+       "total": 6,
+       "timestamp": 1793965760125,
+       "signature": "03267f65215e0be59101a0f5626afd764dd7776d4fd85164360896563f798c396d4c35c31796226686c0f4b3c7511ac3d90065fae19968a94391daee8ad13fdaea"
+      },
+      "change": -1,
+      "new_total": 5,
+      "timestamp": 1793966457998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     }
+    ],
+    "context": {},
+    "summary": {
+     "your_net_change_PC": 0,
+     "your_total_owed_change_PC": 0
+    },
+    "slot_schedule": [
+     1793966457998,
+     1793968857998,
+     1793971257998,
+     1793973657998
+    ]
+   },
+   "ctx": {
+    "me_pk": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+    "me_id": "vp_b0b0b0b0b0b0",
+    "now_ms": 1793966460123,
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    },
+    "records": {},
+    "signed": {},
+    "transfer_attempts": {},
+    "novated_edges": {},
+    "features": [
+     "bound_notes/1",
+     "circulation/1"
+    ],
+    "novation": {
+     "transfer_ms": 999,
+     "setoff_ms": 998,
+     "bound_note_ms": 997,
+     "reserved_ms": [
+      995,
+      996,
+      997,
+      998,
+      999
+     ],
+     "max_age_ms": 3600000,
+     "transfer_ttl_ms": 1200000,
+     "setoff_ttl_ms": 1800000,
+     "fallback_margin_ms": 60000,
+     "tracker_build": "valun-circulating-credit/4",
+     "transfer_version": 4,
+     "bound_note_version": 3,
+     "prior_ack": "basis/prior-ack/1"
+    },
+    "consent_policy": {
+     "setoff": true,
+     "as_issuer": true,
+     "as_new_creditor": true,
+     "max_PC": 20
+    },
+    "mandate": {
+     "auto_clear": true,
+     "novate_own_debt": true,
+     "accept_transfers": true,
+     "may_accept_credit": true,
+     "accept_notes_from": [
+      "vp_a0a0a0a0a0a0"
+     ],
+     "refuse_notes_from": [],
+     "max_accept_per_issuer": 50,
+     "pay_with_held_notes": "when_asked"
+    },
+    "setoff_reservations": {
+     "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7": {
+      "op": "setoff:vs_0123456789abcdef",
+      "new_total": 8,
+      "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
+      "max_slot": 1793973657998,
+      "until": 1793977377998,
+      "at": 1793966460123
+     },
+     "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a": {
+      "op": "setoff:vs_0123456789abcdef",
+      "new_total": 3,
+      "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
+      "max_slot": 1793973657998,
+      "until": 1793977377998,
+      "at": 1793966460123
+     }
+    }
+   },
+   "result": {
+    "ok": false,
+    "code": "setoff_reserved",
+    "to_sign": [],
+    "summary": {
+     "role": "member",
+     "kind": "setoff",
+     "id": "vs_0123456789abcdef",
+     "deal_id": null,
+     "timestamp": 1793966457998,
+     "amount": 2,
+     "edges": [
+      {
+       "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+       "your_role": "creditor",
+       "before_total": 10,
+       "new_total": 8,
+       "change": -2,
+       "timestamp": 1793966457998
+      },
+      {
+       "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+       "your_role": "issuer",
+       "before_total": 5,
+       "new_total": 4,
+       "change": -1,
+       "timestamp": 1793966457998
+      },
+      {
+       "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>02af4129f0b328598a57b4d9c32e2ce3ce44e418fa2b95ee995919f9673157f9dc",
+       "your_role": "issuer",
+       "before_total": 6,
+       "new_total": 5,
+       "change": -1,
+       "timestamp": 1793966457998
+      }
+     ],
+     "your_net_change_PC": 0,
+     "your_total_owed_change_PC": -2,
+     "quote_digest": null,
+     "advisories": [],
+     "applied": [],
+     "paid_deals": {},
+     "retry_after_ms": null,
+     "needs_read_back": [],
+     "reason": "set-off slots you pre-signed hold this edge until 1793977377998 (ms since the epoch) for this set-off as it was proposed then: the same set-off with other totals, prior states, edges or slots is never signed on it"
+    },
+    "write_ahead": null
+   },
+   "floats": false
+  },
+  {
+   "name": "member: two-phase, the same set-off id where my reservation holds another total",
+   "evaluator": "evaluate_consent",
+   "item": {
+    "kind": "setoff",
+    "id": "vs_0123456789abcdef",
+    "state": "collecting",
+    "your_roles": [
+     "member"
+    ],
+    "created_at": "2026-11-08T12:00:00.000Z",
+    "expires_at": "2026-11-08T12:20:00.000Z",
+    "network": "valun-pilot-1",
+    "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+    "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+    "edges": [
+     {
+      "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+      "issuer": {
+       "id": "vp_a0a0a0a0a0a0",
+       "handle": "h-a0"
+      },
+      "recipient": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "your_role": "creditor",
+      "before": {
+       "total": 10,
+       "timestamp": 1793965560123,
+       "signature": "03acd3c5f2d5970b6ea277e92626b7e7e9c7b0765c8bb6f85a8de80cbd9d083dab3000b7f7b385bb65e369538a069922f1d037a545747e6ca525792f708613e012"
+      },
+      "change": -2,
+      "new_total": 8,
+      "timestamp": 1793966457998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     },
+     {
+      "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+      "issuer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "recipient": {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "h-e0"
+      },
+      "your_role": "issuer",
+      "before": {
+       "total": 5,
+       "timestamp": 1793965810126,
+       "signature": "03561d2705f3083e1add520f2ae234942a7b14748de85b8e4ca153afdd152122f37e61e4c94c8f848dcc8f72bc9185996dbb366340838d1670f76ecceadaae226c"
+      },
+      "change": -2,
+      "new_total": 3,
+      "timestamp": 1793966457998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     }
+    ],
+    "context": {},
+    "summary": {
+     "your_net_change_PC": 0,
+     "your_total_owed_change_PC": 0
+    },
+    "slot_schedule": [
+     1793966457998,
+     1793968857998,
+     1793971257998,
+     1793973657998
+    ]
+   },
+   "ctx": {
+    "me_pk": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+    "me_id": "vp_b0b0b0b0b0b0",
+    "now_ms": 1793966460123,
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    },
+    "records": {},
+    "signed": {},
+    "transfer_attempts": {},
+    "novated_edges": {},
+    "features": [
+     "bound_notes/1",
+     "circulation/1"
+    ],
+    "novation": {
+     "transfer_ms": 999,
+     "setoff_ms": 998,
+     "bound_note_ms": 997,
+     "reserved_ms": [
+      995,
+      996,
+      997,
+      998,
+      999
+     ],
+     "max_age_ms": 3600000,
+     "transfer_ttl_ms": 1200000,
+     "setoff_ttl_ms": 1800000,
+     "fallback_margin_ms": 60000,
+     "tracker_build": "valun-circulating-credit/4",
+     "transfer_version": 4,
+     "bound_note_version": 3,
+     "prior_ack": "basis/prior-ack/1"
+    },
+    "consent_policy": {
+     "setoff": true,
+     "as_issuer": true,
+     "as_new_creditor": true,
+     "max_PC": 20
+    },
+    "mandate": {
+     "auto_clear": true,
+     "novate_own_debt": true,
+     "accept_transfers": true,
+     "may_accept_credit": true,
+     "accept_notes_from": [
+      "vp_a0a0a0a0a0a0"
+     ],
+     "refuse_notes_from": [],
+     "max_accept_per_issuer": 50,
+     "pay_with_held_notes": "when_asked"
+    },
+    "setoff_reservations": {
+     "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7": {
+      "op": "setoff:vs_0123456789abcdef",
+      "new_total": 7,
+      "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
+      "max_slot": 1793973657998,
+      "until": 1793977377998,
+      "at": 1793966460123
+     },
+     "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a": {
+      "op": "setoff:vs_0123456789abcdef",
+      "new_total": 7,
+      "fingerprint": "5c2a8a94b726d7855f9286c21615597909cbd6cd7059166a323957346e361fcf",
+      "max_slot": 1793973657998,
+      "until": 1793977377998,
+      "at": 1793966460123
+     }
+    }
+   },
+   "result": {
+    "ok": false,
+    "code": "setoff_reserved",
+    "to_sign": [],
+    "summary": {
+     "role": "member",
+     "kind": "setoff",
+     "id": "vs_0123456789abcdef",
+     "deal_id": null,
+     "timestamp": 1793966457998,
+     "amount": 2,
+     "edges": [
+      {
+       "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+       "your_role": "creditor",
+       "before_total": 10,
+       "new_total": 8,
+       "change": -2,
+       "timestamp": 1793966457998
+      },
+      {
+       "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+       "your_role": "issuer",
+       "before_total": 5,
+       "new_total": 3,
+       "change": -2,
+       "timestamp": 1793966457998
+      }
+     ],
+     "your_net_change_PC": 0,
+     "your_total_owed_change_PC": -2,
+     "quote_digest": null,
+     "advisories": [],
+     "applied": [],
+     "paid_deals": {},
+     "retry_after_ms": null,
+     "needs_read_back": [],
+     "reason": "set-off slots you pre-signed hold this edge until 1793977377998 (ms since the epoch) for this set-off as it was proposed then: the same set-off with other totals, prior states, edges or slots is never signed on it"
+    },
+    "write_ahead": null
+   },
+   "floats": false
+  },
+  {
+   "name": "member: two-phase, the same set-off id where my reservation holds another fingerprint",
+   "evaluator": "evaluate_consent",
+   "item": {
+    "kind": "setoff",
+    "id": "vs_0123456789abcdef",
+    "state": "collecting",
+    "your_roles": [
+     "member"
+    ],
+    "created_at": "2026-11-08T12:00:00.000Z",
+    "expires_at": "2026-11-08T12:20:00.000Z",
+    "network": "valun-pilot-1",
+    "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+    "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+    "edges": [
+     {
+      "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+      "issuer": {
+       "id": "vp_a0a0a0a0a0a0",
+       "handle": "h-a0"
+      },
+      "recipient": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "your_role": "creditor",
+      "before": {
+       "total": 10,
+       "timestamp": 1793965560123,
+       "signature": "03acd3c5f2d5970b6ea277e92626b7e7e9c7b0765c8bb6f85a8de80cbd9d083dab3000b7f7b385bb65e369538a069922f1d037a545747e6ca525792f708613e012"
+      },
+      "change": -2,
+      "new_total": 8,
+      "timestamp": 1793966457998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     },
+     {
+      "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+      "issuer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "recipient": {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "h-e0"
+      },
+      "your_role": "issuer",
+      "before": {
+       "total": 5,
+       "timestamp": 1793965810126,
+       "signature": "03561d2705f3083e1add520f2ae234942a7b14748de85b8e4ca153afdd152122f37e61e4c94c8f848dcc8f72bc9185996dbb366340838d1670f76ecceadaae226c"
+      },
+      "change": -2,
+      "new_total": 3,
+      "timestamp": 1793966457998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     }
+    ],
+    "context": {},
+    "summary": {
+     "your_net_change_PC": 0,
+     "your_total_owed_change_PC": 0
+    },
+    "slot_schedule": [
+     1793966457998,
+     1793968857998,
+     1793971257998,
+     1793973657998
+    ]
+   },
+   "ctx": {
+    "me_pk": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+    "me_id": "vp_b0b0b0b0b0b0",
+    "now_ms": 1793966460123,
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    },
+    "records": {},
+    "signed": {},
+    "transfer_attempts": {},
+    "novated_edges": {},
+    "features": [
+     "bound_notes/1",
+     "circulation/1"
+    ],
+    "novation": {
+     "transfer_ms": 999,
+     "setoff_ms": 998,
+     "bound_note_ms": 997,
+     "reserved_ms": [
+      995,
+      996,
+      997,
+      998,
+      999
+     ],
+     "max_age_ms": 3600000,
+     "transfer_ttl_ms": 1200000,
+     "setoff_ttl_ms": 1800000,
+     "fallback_margin_ms": 60000,
+     "tracker_build": "valun-circulating-credit/4",
+     "transfer_version": 4,
+     "bound_note_version": 3,
+     "prior_ack": "basis/prior-ack/1"
+    },
+    "consent_policy": {
+     "setoff": true,
+     "as_issuer": true,
+     "as_new_creditor": true,
+     "max_PC": 20
+    },
+    "mandate": {
+     "auto_clear": true,
+     "novate_own_debt": true,
+     "accept_transfers": true,
+     "may_accept_credit": true,
+     "accept_notes_from": [
+      "vp_a0a0a0a0a0a0"
+     ],
+     "refuse_notes_from": [],
+     "max_accept_per_issuer": 50,
+     "pay_with_held_notes": "when_asked"
+    },
+    "setoff_reservations": {
+     "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7": {
+      "op": "setoff:vs_0123456789abcdef",
+      "new_total": 8,
+      "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+      "max_slot": 1793973657998,
+      "until": 1793977377998,
+      "at": 1793966460123
+     },
+     "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a": {
+      "op": "setoff:vs_0123456789abcdef",
+      "new_total": 3,
+      "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+      "max_slot": 1793973657998,
+      "until": 1793977377998,
+      "at": 1793966460123
+     }
+    }
+   },
+   "result": {
+    "ok": false,
+    "code": "setoff_reserved",
+    "to_sign": [],
+    "summary": {
+     "role": "member",
+     "kind": "setoff",
+     "id": "vs_0123456789abcdef",
+     "deal_id": null,
+     "timestamp": 1793966457998,
+     "amount": 2,
+     "edges": [
+      {
+       "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+       "your_role": "creditor",
+       "before_total": 10,
+       "new_total": 8,
+       "change": -2,
+       "timestamp": 1793966457998
+      },
+      {
+       "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+       "your_role": "issuer",
+       "before_total": 5,
+       "new_total": 3,
+       "change": -2,
+       "timestamp": 1793966457998
+      }
+     ],
+     "your_net_change_PC": 0,
+     "your_total_owed_change_PC": -2,
+     "quote_digest": null,
+     "advisories": [],
+     "applied": [],
+     "paid_deals": {},
+     "retry_after_ms": null,
+     "needs_read_back": [],
+     "reason": "set-off slots you pre-signed hold this edge until 1793977377998 (ms since the epoch) for this set-off as it was proposed then: the same set-off with other totals, prior states, edges or slots is never signed on it"
+    },
+    "write_ahead": null
+   },
+   "floats": false
+  },
+  {
+   "name": "member: a reservation fingerprint that is not 64 hex",
+   "evaluator": "evaluate_consent",
+   "item": {
+    "kind": "setoff",
+    "id": "vs_0123456789abcdef",
+    "state": "collecting",
+    "your_roles": [
+     "member"
+    ],
+    "created_at": "2026-11-08T12:00:00.000Z",
+    "expires_at": "2026-11-08T12:20:00.000Z",
+    "network": "valun-pilot-1",
+    "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+    "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+    "edges": [
+     {
+      "edge": "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+      "issuer": {
+       "id": "vp_a0a0a0a0a0a0",
+       "handle": "h-a0"
+      },
+      "recipient": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "your_role": "creditor",
+      "before": {
+       "total": 10,
+       "timestamp": 1793965560123,
+       "signature": "03acd3c5f2d5970b6ea277e92626b7e7e9c7b0765c8bb6f85a8de80cbd9d083dab3000b7f7b385bb65e369538a069922f1d037a545747e6ca525792f708613e012"
+      },
+      "change": -2,
+      "new_total": 8,
+      "timestamp": 1793966457998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     },
+     {
+      "edge": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7>023cbf3da797d3db3b441ea53b0cbb9012cd800977eff35e7dfa0f37720ce7259a",
+      "issuer": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "h-b0"
+      },
+      "recipient": {
+       "id": "vp_e0e0e0e0e0e0",
+       "handle": "h-e0"
+      },
+      "your_role": "issuer",
+      "before": {
+       "total": 5,
+       "timestamp": 1793965810126,
+       "signature": "03561d2705f3083e1add520f2ae234942a7b14748de85b8e4ca153afdd152122f37e61e4c94c8f848dcc8f72bc9185996dbb366340838d1670f76ecceadaae226c"
+      },
+      "change": -2,
+      "new_total": 3,
+      "timestamp": 1793966457998,
+      "revision": 1,
+      "slots": [
+       "new"
+      ],
+      "signed_by_you": []
+     }
+    ],
+    "context": {},
+    "summary": {
+     "your_net_change_PC": 0,
+     "your_total_owed_change_PC": 0
+    }
+   },
+   "ctx": {
+    "me_pk": "038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7",
+    "me_id": "vp_b0b0b0b0b0b0",
+    "now_ms": 1793966460123,
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    },
+    "records": {},
+    "signed": {},
+    "transfer_attempts": {},
+    "novated_edges": {},
+    "features": [
+     "bound_notes/1",
+     "circulation/1"
+    ],
+    "novation": {
+     "transfer_ms": 999,
+     "setoff_ms": 998,
+     "bound_note_ms": 997,
+     "reserved_ms": [
+      995,
+      996,
+      997,
+      998,
+      999
+     ],
+     "max_age_ms": 3600000,
+     "transfer_ttl_ms": 1200000,
+     "setoff_ttl_ms": 1800000,
+     "fallback_margin_ms": 60000,
+     "tracker_build": "valun-circulating-credit/4",
+     "transfer_version": 4,
+     "bound_note_version": 3,
+     "prior_ack": "basis/prior-ack/1"
+    },
+    "consent_policy": {
+     "setoff": true,
+     "as_issuer": true,
+     "as_new_creditor": true,
+     "max_PC": 20
+    },
+    "mandate": {
+     "auto_clear": true,
+     "novate_own_debt": true,
+     "accept_transfers": true,
+     "may_accept_credit": true,
+     "accept_notes_from": [
+      "vp_a0a0a0a0a0a0"
+     ],
+     "refuse_notes_from": [],
+     "max_accept_per_issuer": 50,
+     "pay_with_held_notes": "when_asked"
+    },
+    "setoff_reservations": {
+     "036d83c998eb7edd8369b8181ef039a6dc415e87b92c484409a874313e658f34ed>038b03d9f1e88817897abb220a1a98de69b7cd5f47b96d6596cb5972c0189f34d7": {
+      "op": "setoff:vs_0123456789abcdef",
+      "new_total": 8,
+      "fingerprint": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "max_slot": 1793970060123,
+      "until": 1793973780123,
+      "at": 1793966400123
+     }
+    }
+   },
+   "result": {
+    "ok": false,
+    "code": "records_unreadable",
+    "to_sign": [],
+    "summary": {
+     "role": null,
+     "kind": null,
+     "id": null,
+     "deal_id": null,
+     "timestamp": null,
+     "amount": null,
+     "edges": [],
+     "your_net_change_PC": null,
+     "your_total_owed_change_PC": null,
+     "quote_digest": null,
+     "advisories": [],
+     "applied": [],
+     "paid_deals": {},
+     "retry_after_ms": null,
+     "needs_read_back": [],
+     "reason": "this profile's records cannot be read; nothing was signed"
+    },
+    "write_ahead": null
    },
    "floats": false
   },
@@ -104795,7 +106499,8 @@
       }
      ],
      "attempt": null,
-     "attempts_seen": []
+     "attempts_seen": [],
+     "fingerprint": "210b36ee104f755720ec1c4b1c723447e4ee593a780d3b2204f24e1375b49f91"
     }
    },
    "floats": false
@@ -106407,7 +108112,8 @@
       }
      ],
      "attempt": null,
-     "attempts_seen": []
+     "attempts_seen": [],
+     "fingerprint": "210b36ee104f755720ec1c4b1c723447e4ee593a780d3b2204f24e1375b49f91"
     }
    },
    "floats": false
@@ -110219,7 +111925,8 @@
       }
      ],
      "attempt": null,
-     "attempts_seen": []
+     "attempts_seen": [],
+     "fingerprint": "210b36ee104f755720ec1c4b1c723447e4ee593a780d3b2204f24e1375b49f91"
     }
    },
    "floats": false
@@ -110459,7 +112166,8 @@
       }
      ],
      "attempt": null,
-     "attempts_seen": []
+     "attempts_seen": [],
+     "fingerprint": "210b36ee104f755720ec1c4b1c723447e4ee593a780d3b2204f24e1375b49f91"
     }
    },
    "floats": false
@@ -110880,7 +112588,8 @@
       }
      ],
      "attempt": null,
-     "attempts_seen": []
+     "attempts_seen": [],
+     "fingerprint": "210b36ee104f755720ec1c4b1c723447e4ee593a780d3b2204f24e1375b49f91"
     }
    },
    "floats": false

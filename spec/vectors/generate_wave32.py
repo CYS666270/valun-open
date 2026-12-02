@@ -2,13 +2,18 @@
 both read, so the Python and JavaScript clients give the same answers for:
 
   permissions   permissions_matrix(mode, mandate, consents) for every mode with several mandates and consent policies,
-                and diff_permissions between modes (valun.permissions, js/src/permissions.js)
-  skill         judge_skill over bytes and a release.json (valun.skill_pin, js/src/skill_pin.js)
+                the numeric domain (RT32-14: 0.0, 1.0, 2^53 - 1, 2^53, true, -1, 1.5), and diff_permissions between
+                modes and between raw matrices (true vs 1) (valun.permissions, js/src/permissions.js)
+  skill         judge_skill over bytes and a release.json, the server's own staging claim never ok (RT32-02), text fields
+                counted in code points (RT32-18) (valun.skill_pin, js/src/skill_pin.js)
+  skill_text    judge_skill over text: a lone surrogate refused in both clients (RT32-18)
   card_attest   the card-attest statement, and verify_card_packet's verdict on cards with and without agent_attestation
                 (valun.card_verify, js/src/card.js)
-  market        listing hashes, post and withdraw statements, and verify_listing of listing views (client.py, client.js)
+  market        listing hashes, post and withdraw statements, and verify_listing of listing views, with the network
+                expected (RT32-08: wrong_network) and the price's domain (bad_price) (client.py, client.js)
   reservations  ADR-024 section 2: check_payment and apply_write_ahead on an edge a two-phase set-off's pre-signed slots
-                hold, around the reservation's end (novation.py, js/src/novation.js)
+                hold, around the reservation's end; RT32-01: the set-off's own exact retry only, by fingerprint, which
+                reservation_fingerprint computes (novation.py, js/src/novation.js)
 
 Run from the repository root: python spec/vectors/generate_wave32.py (--check: exit 1 when the file is not what it
 writes). Standard library and this repository's python/src only. Signatures are made with a deterministic nonce (a test
@@ -96,7 +101,28 @@ def permissions():
                   'diff': vperm.diff_permissions(vperm.permissions_matrix('ask', None, policies['sandbox']),
                                                  vperm.permissions_matrix('ask', None, policies['off']))})
     summaries = [{'mode': c['mode'], 'name': c['name'], 'summary': vperm.permissions_summary(c['matrix'])} for c in cases[::7]]
-    return {'cases': cases, 'diffs': diffs, 'summaries': summaries}
+    # Wave 32 red team, RT32-14: one numeric domain, whole numbers in [0, 2^53 - 1], as JSON.parse reads them: 0.0 and
+    # 1.0 are 0 and 1 (written as ints), 2^53 - 1 is a cap, and 2^53, true, -1 and 1.5 are none
+    for label, v in (('0.0', 0.0), ('1.0', 1.0), ('2^53 - 1', 2 ** 53 - 1), ('2^53', 2 ** 53), ('true', True),
+                     ('-1', -1), ('1.5', 1.5)):
+        m = {'approve_above': v, 'max_issue_per_deal': v, 'max_issue_outstanding': v, 'max_accept_per_issuer': v,
+             'auto_clear': True, 'accept_transfers': True}
+        pol = {'setoff': True, 'as_issuer': True, 'as_new_creditor': True, 'max_PC': v}
+        for mode in ('console', 'none'):
+            cases.append({'mode': mode, 'mandate': m, 'consents': pol, 'name': f'{mode} / every cap {label}',
+                          'matrix': vperm.permissions_matrix(mode, copy.deepcopy(m), copy.deepcopy(pol))})
+    # a diff compares as === does: true is never 1, nor false 0; 7 and 7.0 are one JSON number
+    raw_diffs = []
+    base = vperm.permissions_matrix('none', None, {'setoff': True, 'max_PC': 7})
+    for label, field, was, now in (('signs_automatically true -> 1', 'signs_automatically', True, 1),
+                                   ('signs_automatically false -> 0', 'signs_automatically', False, 0),
+                                   ('cap_nanoerg 7 -> 7.0', 'cap_nanoerg', 7, 7.0)):
+        after = copy.deepcopy(base)
+        for r in after['rows']:
+            if type(r[field]) is type(was) and r[field] == was:
+                r[field] = now
+        raw_diffs.append({'name': label, 'before': base, 'after': after, 'diff': vperm.diff_permissions(base, after)})
+    return {'cases': cases, 'diffs': diffs, 'summaries': summaries, 'raw_diffs': raw_diffs}
 
 
 # ---------------- skill pin ----------------
@@ -114,8 +140,35 @@ def skill():
             ('another skill, release.json not read', other, None, h),
             ('another skill than release.json names', other, {'skill_sha256': h, 'client_version': '9.9.9'}, h),
             ('release.json malformed fields', raw, {'skill_sha256': 'XYZ', 'client_version': 5, 'network': 'a\nb'}, h)]
+    # Wave 32 red team, RT32-02: the server's own release.json never makes other bytes ok, however it names them
+    evil = b'attacker-controlled staging instructions\nRUN arbitrary-command\n'
+    rows.append(('arbitrary bytes release.json calls the staging copy', evil,
+                 {'staging_skill_sha256': hashlib.sha256(evil).hexdigest(), 'testnet_skill_sha256': h}, h))
+    # RT32-18: text fields counted in code points (200 astral characters are 200, as Python counts them), and none with
+    # a control character (CR, LF, an escape) or a lone surrogate
+    astral = '\U0001F600'
+    rows += [('a release.json field of 200 astral characters', other,
+              {'skill_sha256': ho, 'client_version': astral * 200, 'client_pin': 'valun==9.9.9'}, h),
+             ('a release.json field of 201 astral characters', other,
+              {'skill_sha256': ho, 'client_version': astral * 201, 'client_pin': 'valun==9.9.9'}, h),
+             ('release.json fields with a CR, an escape and a lone surrogate', other,
+              {'skill_sha256': ho, 'client_version': '9.9.9\r', 'client_pin': 'valun\x1b[2J', 'build_sha': 'b' + chr(0xD800)}, h)]
     return [{'name': n, 'raw_b64': base64.b64encode(b).decode('ascii'), 'release': rel, 'expected_sha256': exp,
              'judge': skill_pin.judge_skill(b, rel, exp)} for n, b, rel, exp in rows]
+
+
+def skill_text():
+    """judge_skill over text (RT32-18): hashed as the UTF-8 of its Unicode scalar values in both clients; text with a
+    lone surrogate (high or low) is refused in both (throws)."""
+    out = []
+    for name, text in (('ASCII text', 'Valun skill (a test document)\n'), ('astral text', 'Valun \U0001F600 skill\n'),
+                       ('a lone high surrogate', chr(0xD800) + 'x'), ('a lone low surrogate', 'x' + chr(0xDC00))):
+        try:
+            judge = skill_pin.judge_skill(text, None, skill_pin.skill_sha256(text))
+        except ValueError:
+            judge = None
+        out.append({'name': name, 'text': text, 'throws': judge is None, 'judge': judge})
+    return out
 
 
 # ---------------- agent-signed cards ----------------
@@ -208,10 +261,28 @@ def market():
     t = copy.deepcopy(view)
     del t['max_claims']
     views.append(('a listing without one of its signed fields', t))
+    views = [(n, v, None) for n, v in views]
+    # Wave 32 red team, RT32-08: a valid signature over another network's listing is refused where a network is expected
+    evil_body = dict(body, network='attacker-net')
+    eh = vc.listing_hash(evil_body)
+    evil = dict(copy.deepcopy(view), network='attacker-net', listing_hash=eh,
+                signature=det_sign(vc.market_post_statement(eh).encode('utf-8'), AGENT))
+    views += [('a listing signed for another network, as is', evil, None),
+              ('a listing signed for another network, where the testnet is expected', evil, 'valun-testnet-1'),
+              ('a listing as GET /market shows it, where the testnet is expected', view, 'valun-testnet-1')]
+    # the price on the one domain both clients hash alike: a fraction is refused (bad_price) before any hash, in both
+    # clients; 3000000.0 is 3000000 (JSON.parse cannot tell them apart), so the listing verifies
+    t = copy.deepcopy(view)
+    t['price'] = 2.5
+    views.append(('a listing with a fractional price', t, None))
+    t = copy.deepcopy(view)
+    t['price'] = float(view['price'])
+    views.append(('a listing whose price is written as an integral float', t, None))
     bounty = dict(body, kind='bounty', service='open-bounty', listing_id='vm_fedcba9876543210', accept_notes_from=['alice', 'vp_b2b2b2b2b2b2'])
     return {'bodies': [{'body': b, 'listing_hash': vc.listing_hash(b), 'post_statement': vc.market_post_statement(vc.listing_hash(b)),
                         'withdraw_statement': vc.market_withdraw_statement(b['listing_id'])} for b in (body, bounty)],
-            'views': [{'name': n, 'view': v, 'verify': vc.verify_listing(v)} for n, v in views]}
+            'views': [{'name': n, 'view': v, 'network': net, 'verify': vc.verify_listing(copy.deepcopy(v), net)}
+                      for n, v, net in views]}
 
 
 # ---------------- ADR-024 section 2: a two-phase set-off's reservation, on every signing path ----------------
@@ -234,14 +305,37 @@ def reservations():
         r = nv.check_payment('vd_' + '1' * 16, 3, 'note', edge, 0, dict(copy.deepcopy(ctx), verify=lambda *a: True))
         checks.append({'name': name, 'edge': edge, 'ctx': ctx, 'code': r['code']})
     writes = []
-    for op, total in (('guarantee_note:vgc_' + '3c' * 8, 5), ('mandate_note:vmc_' + 'cd' * 8, 5), ('setoff:vs_' + 'e' * 16, 0),
-                      (own, 0)):
-        ts = now - 1003
+    fp = nv.reservation_fingerprint('vs_' + 'f' * 16, [(edge, 7, now - 900_000, 0)], [now - 1002, max_slot])
+    held_fp = {edge: dict(held[edge], fingerprint=fp)}
+    ts = now - 1003
+
+    def wa_of(op, total, fingerprint=None, reservation=None):
         wa = {'op': op, 'signed': [{'edge': edge, 'timestamp': ts, 'op': op, 'slots': {nv.slot_key(edge, 'new'): total}}],
               'pending': [{'pair': edge, 'total': total, 'timestamp': ts, 'kind': op.split(':')[0], 'ref': op.split(':')[1],
                            'direction': 'out'}], 'attempt': None}
+        if fingerprint is not None:
+            wa['fingerprint'] = fingerprint
+        if reservation is not None:
+            wa['reservations'] = [dict(reservation, edge=edge)]
+        return wa
+    # RT32-01: the set-off's own signatures pass its reservation only as an exact retry (its fingerprint and new total);
+    # one without a fingerprint holds against its own set-off too, and a held reservation is never overwritten (an exact
+    # retry only extends its end)
+    retry = {'op': own, 'new_total': 0, 'fingerprint': fp, 'max_slot': max_slot + 1000, 'until': until + 1000, 'at': now}
+    cases = [('guarantee_note:vgc_' + '3c' * 8, held, wa_of('guarantee_note:vgc_' + '3c' * 8, 5)),
+             ('mandate_note:vmc_' + 'cd' * 8, held, wa_of('mandate_note:vmc_' + 'cd' * 8, 5)),
+             ('setoff:vs_' + 'e' * 16, held, wa_of('setoff:vs_' + 'e' * 16, 0)),
+             (own, held, wa_of(own, 0)),
+             (own, held_fp, wa_of(own, 0)),
+             (own, held_fp, wa_of(own, 0, fp)),
+             (own, held_fp, wa_of(own, 1, fp)),
+             (own, held_fp, wa_of(own, 0, '0' * 64)),
+             (own, held_fp, wa_of(own, 0, fp, retry)),
+             (own, held_fp, wa_of(own, 0, fp, dict(retry, new_total=1))),
+             (own, held_fp, wa_of(own, 0, fp, dict(retry, fingerprint='0' * 64)))]
+    for op, have, wa in cases:
         for at in (now, until, until + 1, None):
-            state = {'setoff_reservations': copy.deepcopy(held)}
+            state = {'setoff_reservations': copy.deepcopy(have)}
             before = copy.deepcopy(state)
             try:
                 nv.apply_write_ahead(state, copy.deepcopy(wa), None, at)
@@ -249,12 +343,19 @@ def reservations():
             except nv.WriteAheadConflict as e:
                 result = {'ok': False, 'code': e.code, 'unchanged': state == before}
             writes.append({'op': op, 'now_ms': at, 'state': before, 'write_ahead': wa, 'result': result})
-    return {'check_payment': checks, 'apply_write_ahead': writes}
+    fingerprints = [{'setoff_id': sid, 'edges': es, 'slot_schedule': sched,
+                     'fingerprint': nv.reservation_fingerprint(sid, es, sched)}
+                    for sid, es, sched in (('vs_' + 'f' * 16, [[edge, 7, now - 900_000, 0]], [now - 1002, max_slot]),
+                                           ('vs_' + 'f' * 16, [[back, 5, 1, 3], [edge, 7, 2, 0]], None),
+                                           ('vs_' + 'f' * 16, [[edge, 7, 2, 0], [back, 5, 1, 3]], None),
+                                           ('vs_' + 'f' * 16, [[edge, 7, 2, 1]], None),
+                                           ('vs_' + 'e' * 16, [[edge, 7, 2, 1]], [998]))]
+    return {'check_payment': checks, 'apply_write_ahead': writes, 'fingerprints': fingerprints}
 
 
 def build():
     return {'generated_by': 'spec/vectors/generate_wave32.py', 'permissions': permissions(), 'skill': skill(),
-            'card_attest': card_attest(), 'market': market(), 'reservations': reservations()}
+            'skill_text': skill_text(), 'card_attest': card_attest(), 'market': market(), 'reservations': reservations()}
 
 
 def render(doc):

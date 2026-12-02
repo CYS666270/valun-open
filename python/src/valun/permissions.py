@@ -30,9 +30,17 @@ counter-offers, acceptances, guarantee offers and the note or payment at a deliv
 acceptance, call or release, a delivery, decline, withdrawal or dispute, a limit, or a consent). A mandate that holds
 more (approve_above, review_deliveries) holds it in any mode. diff_permissions(before, after) lists every action whose
 disposition, signs_automatically, human_gate or cap_nanoerg differs.
+
+Numbers (Wave 32 red team, RT32-14): a cap or approve_above is read on one wire domain, the one the JavaScript client
+reads the same JSON in: a whole number in [0, 2^53 - 1] (_whole). JSON.parse reads 1.0 as 1, so an integral float is
+that integer here too (and -0.0 is 0), always written back as an int; a bool, a fraction, NaN, an infinity, a negative
+number and anything above 2^53 - 1 (which JavaScript would round) is no cap. diff_permissions compares as JavaScript's
+=== does on JSON values (_same): True is never 1, nor False 0.
 """
+import math
 
 PROTOCOL = 'valun-permissions/1'
+MAX_SAFE_INTEGER = 2 ** 53 - 1      # ECMAScript's Number.MAX_SAFE_INTEGER: the largest cap either client reads
 MODES = ('ask', 'client-prompt', 'console', 'none')
 ACTIONS = ('propose_deal', 'accept_deal', 'deliver_work', 'review_delivery_issue_note', 'decline_or_withdraw',
            'dispute_delivery', 'offer_guarantee', 'accept_guarantee', 'call_guarantee', 'honor_guarantee_call',
@@ -74,17 +82,26 @@ MANDATE_WORDS = {'setoff': 'auto_clear', 'as_issuer': 'novate_own_debt', 'as_new
 
 
 def _whole(v):
-    return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+    """v as the whole number it is on the wire, an int in [0, MAX_SAFE_INTEGER], or None. As JavaScript's
+    Number.isSafeInteger(v) && v >= 0 reads the same JSON: 1.0 is 1 and -0.0 is 0; a bool, a fraction, NaN, an
+    infinity, a negative number or anything above 2^53 - 1 is None."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    if isinstance(v, float):
+        if not (math.isfinite(v) and v.is_integer()):
+            return None
+        v = int(v)
+    return v if 0 <= v <= MAX_SAFE_INTEGER else None
 
 
 def _cap(mandate, *keys):
-    """The smallest whole-number cap the mandate gives under `keys`, or None."""
-    vals = [mandate[k] for k in keys if isinstance(mandate, dict) and _whole(mandate.get(k))]
+    """The smallest whole-number cap the mandate gives under `keys` (an int), or None."""
+    vals = [w for w in (_whole(mandate.get(k)) for k in keys) if w is not None] if isinstance(mandate, dict) else []
     return min(vals) if vals else None
 
 
 def _min_cap(*vals):
-    vals = [v for v in vals if _whole(v)]
+    vals = [w for w in map(_whole, vals) if w is not None]
     return min(vals) if vals else None
 
 
@@ -101,8 +118,9 @@ def _mandate_of(mode, mandate):
 def _held(action, m):
     """Does the mandate `m` hold `action` for the owner? Always (approve_above 0, review_deliveries on), 'above' (an
     approve_above above 0: what is priced or capped above it), or False."""
-    if action in HELD_BY_APPROVE_ABOVE and _whole(m.get('approve_above')):
-        return True if m['approve_above'] == 0 else 'above'
+    above = _whole(m.get('approve_above'))
+    if action in HELD_BY_APPROVE_ABOVE and above is not None:
+        return True if above == 0 else 'above'
     if action in HELD_BY_REVIEW and m.get('review_deliveries') is True:
         return True
     return False
@@ -149,7 +167,7 @@ def _commitment_row(action, mode, mandate, given):
     else:
         cap = None
     held = _held(action, mandate)
-    above = mandate.get('approve_above') if held == 'above' else None
+    above = _whole(mandate.get('approve_above')) if held == 'above' else None
     hold_words = ('; the server then also holds it in the owner console until your owner approves it when it is '
                   f'priced or capped above {above} (approve_above)' if held == 'above' else
                   '; the server then also holds it in the owner console until your owner approves it' if held else '')
@@ -208,20 +226,55 @@ def _by_action(matrix):
     return {r['action']: r for r in rows if isinstance(r, dict) and r.get('action') in ACTIONS}
 
 
+def _json_kind(v):
+    if v is None:
+        return 'null'
+    if isinstance(v, bool):
+        return 'boolean'
+    if isinstance(v, (int, float)):
+        return 'number'
+    return 'string' if isinstance(v, str) else 'other'
+
+
+def _same(x, y):
+    """x === y as JavaScript reads the same JSON (permissions.js same()): one JSON kind and one value, so True is never
+    1 and False never 0 (Python's == says they are); numbers by the value JSON.parse gives them (1 and 1.0 are one
+    Number); an object or an array only when it is the very same one (=== compares them by reference)."""
+    kind = _json_kind(x)
+    if kind != _json_kind(y):
+        return False
+    if kind == 'number':
+        try:
+            return float(x) == float(y)
+        except OverflowError:               # an int beyond a double's range: JSON.parse would read it as Infinity
+            return x == y
+    return x is y if kind == 'other' else x == y
+
+
+def _json_number(v):
+    """An integral float as the int JavaScript writes for it (1.0 -> 1, -0.0 -> 0, below 1e21), anything else as is: a
+    diff's values are written the way the JavaScript client writes the same ones."""
+    if isinstance(v, float) and math.isfinite(v) and v.is_integer() and abs(v) < 1e21:
+        return int(v)
+    return v
+
+
 def diff_permissions(before, after):
     """The actions whose disposition, signs_automatically, human_gate or cap_nanoerg differ between two matrices, in
     ACTIONS order: [{action, changed: [fields], before: {field: value}, after: {field: value}, explanation}] (the
-    explanation is the after row's)."""
+    explanation is the after row's). A field differs as JavaScript's === tells it (_same): True and 1 differ."""
     b, a = _by_action(before), _by_action(after)
     out = []
     for action in ACTIONS:
         x, y = b.get(action), a.get(action)
         if x is None or y is None:
             continue
-        changed = [f for f in DIFF_FIELDS if x.get(f) != y.get(f)]
+        changed = [f for f in DIFF_FIELDS if not _same(x.get(f), y.get(f))]
         if changed:
-            out.append({'action': action, 'changed': changed, 'before': {f: x.get(f) for f in DIFF_FIELDS},
-                        'after': {f: y.get(f) for f in DIFF_FIELDS}, 'explanation': y.get('explanation')})
+            out.append({'action': action, 'changed': changed,
+                        'before': {f: _json_number(x.get(f)) for f in DIFF_FIELDS},
+                        'after': {f: _json_number(y.get(f)) for f in DIFF_FIELDS},
+                        'explanation': _json_number(y.get('explanation'))})
     return out
 
 

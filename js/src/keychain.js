@@ -2,12 +2,20 @@
 // file-store.js alone, never by the browser entry (src/index.js).
 //
 // A profile marked "secret_storage": "os_keychain" keeps no plaintext secret in its JSON file: the agent's signing key and
-// agent token (and the key of an enrollment or join whose answer is awaited) are in the keychain, under the names its
-// *_ref fields give. The file layout and the keychain entries are the Python client's, so either client reads what the
-// other wrote: Windows DPAPI blobs in <home>/keychain/<name>.dpapi (the user's own key, the entropy
-// 'valun-keychain/1\n<name>'; Windows PowerShell's ProtectedData does the DPAPI calls), macOS /usr/bin/security (service
-// io.valun.cli), Linux secret-tool. A secret is never passed on a command line. VALUN_KEYCHAIN (auto, on, off) is read as
-// the Python client reads it; a profile already marked os_keychain is read from the keychain whatever it says.
+// agent token, the key and one-time code of an enrollment whose answer is awaited, the key of a join whose answer is
+// awaited, and the new key and nonce of a key rotation under way are in the keychain, under the names its *_ref fields
+// give (SLOTS). The file layout and the keychain entries are the Python client's, so either client reads what the other
+// wrote: Windows DPAPI blobs in <home>/keychain/<name>.dpapi (the user's own key, the entropy 'valun-keychain/1\n<name>';
+// Windows PowerShell's ProtectedData does the DPAPI calls), macOS /usr/bin/security (service io.valun.cli), Linux
+// secret-tool. A secret is never passed on a command line. VALUN_KEYCHAIN (auto, on, off) is read as the Python client
+// reads it; a profile already marked os_keychain is read from the keychain whatever it says.
+//
+// Generations (Wave 32 red team, RT32-05; the Python module's docstring has the rules): a keychain entry a profile file
+// names is never written again. A save whose secrets differ writes all of them to new names of one generation,
+// profile:<profile>:<slot>@r<rev>, reads them back, and only then is the file replaced by one naming them (stage, then
+// commit, or abandon when the file was not written); the generation it replaced is listed in keychain_retired and deleted
+// by a save that holds the profile lock (FileStore.update). Whatever fails in a keychain program is a KeychainError that
+// holds neither what it was given nor what it printed of a secret (RT32-06).
 
 import {execFileSync} from 'node:child_process';
 import crypto from 'node:crypto';
@@ -21,14 +29,19 @@ export const OS_KEYCHAIN = 'os_keychain';
 export const FILE_0600 = 'file_0600';
 export const STORAGE_KEY = 'secret_storage';
 export const REV_KEY = 'keychain_rev';
-/** [path in the state, slot, the field that names it on disk] (keychain.SLOTS). */
+export const RETIRED_KEY = 'keychain_retired';
+/** [path in the state, slot, the field that names it on disk] (keychain.SLOTS; RT32-17: the enrollment code and a rotation's secrets too). */
 export const SLOTS = Object.freeze([
   [['secret'], 'signing_key', 'signing_key_ref'],
   [['agent_token'], 'agent_token', 'agent_token_ref'],
   [['pending_enrollment', 'secret'], 'pending_signing_key', 'secret_ref'],
+  [['pending_enrollment', 'code'], 'pending_enrollment_code', 'code_ref'],
   [['join_key', 'secret'], 'join_signing_key', 'secret_ref'],
+  [['rotation_intent', 'secret'], 'rotation_signing_key', 'secret_ref'],
+  [['rotation_intent', 'rotation_nonce'], 'rotation_nonce', 'nonce_ref'],
 ]);
-const REF_RE = /^profile:[a-z0-9][a-z0-9_-]{0,31}:[a-z_]{1,40}$/;
+export const TOP_REF_FIELDS = Object.freeze(SLOTS.filter(([p]) => p.length === 1).map(([, , field]) => field));
+const REF_RE = /^profile:[a-z0-9][a-z0-9_-]{0,31}:[a-z_]{1,40}(?:@r[0-9a-f]{16})?$/;
 const SECRET_RE = /^[A-Za-z0-9_.+/=-]{1,512}$/;
 const TIMEOUT_MS = 30_000;
 const cache = new Map();                       // `${backend id}|${account}` -> [rev, value]
@@ -42,6 +55,7 @@ export class KeychainError extends Error {
 }
 
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isRef = v => typeof v === 'string' && REF_RE.test(v);
 
 export function mode() {
   const v = String(process.env[ENV] || 'auto').trim().toLowerCase();
@@ -49,7 +63,8 @@ export function mode() {
   return v;
 }
 
-export const refOf = (profile, slot) => `profile:${profile}:${slot}`;
+/** profile:<profile>:<slot>, and in generation `rev` profile:<profile>:<slot>@r<rev> (RT32-05). */
+export const refOf = (profile, slot, rev = null) => `profile:${profile}:${slot}${rev ? `@r${rev}` : ''}`;
 export const profileName = p => { const b = path.basename(String(p)); return b.endsWith('.json') ? b.slice(0, -5) : b; };
 /** The valun home a profile file belongs to: the folder above its profiles folder, else the folder it is in. */
 export function homeOf(p) {
@@ -72,6 +87,23 @@ function checkSecret(v) {
   if (!(typeof v === 'string' && SECRET_RE.test(v))) throw new KeychainError('a secret kept in the keychain is 1 to 512 characters of A-Z, a-z, 0-9 and _ . + / = -');
 }
 
+/**
+ * What a keychain program printed on stderr, fit to show (the Python _said): on one line, every secret it was given cut
+ * out, at most 200 characters. Never its standard output, nor Node's error message (which repeats what it printed).
+ */
+function said(e, secrets = []) {
+  let out = String(e?.stderr ?? '').split(/\s+/).filter(Boolean).join(' ');
+  for (const v of secrets) if (v) out = out.split(v).join('[secret]');
+  return out.slice(0, 200);
+}
+
+/** The KeychainError of a keychain program that failed (RT32-06): a timeout, or what it said, never what it was given. */
+function failed(what, e, secrets = []) {
+  if (e?.code === 'ETIMEDOUT' || e?.signal) return new KeychainError(`${what}: no answer within ${TIMEOUT_MS / 1000} s`);
+  const words = said(e, secrets);
+  return new KeychainError(`${what} (${words || (typeof e?.status === 'number' ? `exit ${e.status}` : e?.code ?? 'error')})`);
+}
+
 // ---------------- Windows: DPAPI through Windows PowerShell's ProtectedData ----------------
 const DPAPI_PS = [
   "$ErrorActionPreference='Stop'",
@@ -90,16 +122,22 @@ const DPAPI_PS = [
 /** DPAPI over a batch: [{op: 'protect' | 'unprotect', data: Buffer, entropy: Buffer}] -> [Buffer]. */
 export function dpapi(ops) {
   if (!ops.length) return [];
-  const input = JSON.stringify(ops.map(o => ({op: o.op, d: o.data.toString('base64'), e: o.entropy.toString('base64')})));
+  const data = ops.map(o => o.data.toString('base64'));
+  const input = JSON.stringify(ops.map((o, i) => ({op: o.op, d: data[i], e: o.entropy.toString('base64')})));
   let out;
   try {
     out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', DPAPI_PS],
       {input, encoding: 'utf8', timeout: TIMEOUT_MS, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe']});
   } catch (e) {
-    throw new KeychainError(`Windows DPAPI (PowerShell ProtectedData) failed: ${String(e.stderr || e.message).trim().slice(0, 200)}`);
+    throw failed('Windows DPAPI (PowerShell ProtectedData) failed', e, data);
   }
-  const list = JSON.parse(out);
-  return (Array.isArray(list) ? list : [list]).map(b => Buffer.from(b, 'base64'));
+  let list;
+  try {
+    list = JSON.parse(out);
+  } catch {
+    throw new KeychainError('Windows DPAPI (PowerShell ProtectedData) answered something that is not its list of blobs');
+  }
+  return (Array.isArray(list) ? list : [list]).map(b => Buffer.from(String(b), 'base64'));
 }
 
 const entropyOf = ref => Buffer.from(`valun-keychain/1\n${ref}`, 'utf8');
@@ -121,9 +159,19 @@ class DpapiBackend {
     fs.mkdirSync(this.folder, {recursive: true, mode: 0o700});
     entries.forEach(([ref], i) => {
       const file = this.where(ref), tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-      fs.writeFileSync(tmp, blobs[i], {mode: 0o600, flag: 'wx'});
-      fs.renameSync(tmp, file);
+      try {
+        fs.writeFileSync(tmp, blobs[i], {mode: 0o600, flag: 'wx'});
+        fs.renameSync(tmp, file);
+      } catch (e) {
+        try { fs.unlinkSync(tmp); } catch { /* not made */ }
+        throw e;
+      }
     });
+  }
+  deleteMany(refs) {
+    for (const ref of refs) {
+      try { fs.unlinkSync(this.where(ref)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    }
   }
 }
 
@@ -139,7 +187,7 @@ class MacBackend {
           {encoding: 'utf8', timeout: TIMEOUT_MS, stdio: ['ignore', 'pipe', 'pipe']}).replace(/\n$/, '');
       } catch (e) {
         if (e.status === 44) return null;
-        throw new KeychainError(`the macOS keychain did not give the secret back: ${String(e.stderr || e.message).trim().slice(0, 200)}`);
+        throw failed('the macOS keychain did not give the secret back', e);
       }
     });
   }
@@ -150,7 +198,18 @@ class MacBackend {
         execFileSync(SECURITY, ['-i'], {input: `add-generic-password -U -s ${SERVICE} -a ${this.account(ref)} -w ${v}\n`,
           encoding: 'utf8', timeout: TIMEOUT_MS, stdio: ['pipe', 'pipe', 'pipe']});
       } catch (e) {
-        throw new KeychainError(`the macOS keychain did not keep the secret: ${String(e.stderr || e.message).trim().slice(0, 200)}`);
+        throw failed('the macOS keychain did not keep the secret', e, [v]);
+      }
+    }
+  }
+  deleteMany(refs) {
+    for (const ref of refs) {
+      try {
+        execFileSync(SECURITY, ['delete-generic-password', '-s', SERVICE, '-a', this.account(ref)],
+          {encoding: 'utf8', timeout: TIMEOUT_MS, stdio: ['ignore', 'pipe', 'pipe']});
+      } catch (e) {
+        if (e.status === 44) continue;              // not there: nothing to delete
+        throw failed('the macOS keychain did not delete the secret', e);
       }
     }
   }
@@ -174,7 +233,8 @@ class SecretToolBackend {
         const v = execFileSync(this.binary, ['lookup', 'service', SERVICE, 'account', this.account(ref)],
           {encoding: 'utf8', timeout: TIMEOUT_MS, stdio: ['ignore', 'pipe', 'pipe']}).replace(/\n$/, '');
         return v || null;
-      } catch {
+      } catch (e) {
+        if (e?.code === 'ETIMEDOUT' || e?.signal) throw failed('secret-tool did not give the secret back', e);
         return null;
       }
     });
@@ -186,7 +246,17 @@ class SecretToolBackend {
         execFileSync(this.binary, ['store', '--label', `Valun ${this.account(ref)}`, 'service', SERVICE, 'account', this.account(ref)],
           {input: v, encoding: 'utf8', timeout: TIMEOUT_MS, stdio: ['pipe', 'pipe', 'pipe']});
       } catch (e) {
-        throw new KeychainError(`secret-tool did not keep the secret: ${String(e.stderr || e.message).trim().slice(0, 200)}`);
+        throw failed('secret-tool did not keep the secret', e, [v]);
+      }
+    }
+  }
+  deleteMany(refs) {
+    for (const ref of refs) {
+      try {
+        execFileSync(this.binary, ['clear', 'service', SERVICE, 'account', this.account(ref)],
+          {encoding: 'utf8', timeout: TIMEOUT_MS, stdio: ['ignore', 'pipe', 'pipe']});
+      } catch (e) {
+        throw failed('secret-tool did not delete the secret', e);
       }
     }
   }
@@ -218,8 +288,28 @@ export function backendFor(home, required = false) {
 export const storageOf = state => (isObject(state) && state[STORAGE_KEY] === OS_KEYCHAIN ? OS_KEYCHAIN : FILE_0600);
 
 /**
+ * What a profile file's JSON (as read, before hydrate) names in the keychain: {rev, refs {slot: ref}, retired [ref]}; null
+ * for a file that is not a keychain profile's (the Python disk_view).
+ */
+export function diskView(data) {
+  if (!isObject(data) || storageOf(data) !== OS_KEYCHAIN) return null;
+  const refs = {};
+  for (const [p, slot, field] of SLOTS) {
+    const parent = p.length === 1 ? data : data[p[0]];
+    const ref = isObject(parent) ? parent[field] : undefined;
+    if (isRef(ref)) refs[slot] = ref;
+  }
+  const retired = data[RETIRED_KEY], rev = data[REV_KEY];
+  return {rev: typeof rev === 'string' ? rev : null, refs,
+    retired: Array.isArray(retired) ? [...new Set(retired.filter(isRef))].sort() : []};
+}
+
+/** Every name a diskView() gives (its refs and its retired list), for a caller that forgets them. */
+export const viewRefs = view => (view ? [...Object.values(view.refs), ...view.retired] : []);
+
+/**
  * Read a keychain profile's secrets back (in place: `parsed` is the file's JSON; the nested ones go into their records,
- * whose secret_ref goes). Returns null, or why a secret could not be read (it is then left out).
+ * whose *_ref goes). Returns null, or why a secret could not be read (it is then left out).
  */
 export function hydrate(parsed, filePath) {
   if (storageOf(parsed) !== OS_KEYCHAIN) return null;
@@ -228,7 +318,7 @@ export function hydrate(parsed, filePath) {
     const parent = p.length === 1 ? parsed : parsed[p[0]];
     if (!isObject(parent)) continue;
     const ref = parent[field];
-    if (parent[p.at(-1)] != null || !(typeof ref === 'string' && REF_RE.test(ref))) continue;
+    if (parent[p.at(-1)] != null || !isRef(ref)) continue;
     wanted.push({p, field, parent, ref});
   }
   if (!wanted.length) return null;
@@ -263,45 +353,126 @@ export function hydrate(parsed, filePath) {
   return problems.length ? problems.join('; ') : null;
 }
 
+/** Delete these names from the keychain, best effort: the ones that could not be deleted. */
+function deleteAll(backend, refs) {
+  const left = [];
+  for (const ref of refs) {
+    try {
+      backend.deleteMany([ref]);
+      cache.delete(`${backend.id}|${backend.account(ref)}`);
+    } catch {
+      left.push(ref);
+    }
+  }
+  return left;
+}
+
+/** The keychain of a generation, for its garbage (null when there is none now: the names stay listed). */
+function quietBackend(gen) {
+  if (!gen.backend) {
+    try { gen.backend = backendFor(gen.home, true); } catch { return null; }
+  }
+  return gen.backend;
+}
+
 /**
- * What a profile's file holds of `data` (the full JSON, secrets included): for a keychain profile every secret goes to the
- * keychain first (KeychainError when it does not take one: nothing is written then) and is left out, its name in its
- * *_ref field; any other profile as it is. `data` itself is left as it is, but for its keychain_rev.
+ * {disk, gen} for a save of the profile at `filePath` (the Python stage; RT32-05): `disk`, what its file is to hold of
+ * `data` (the full JSON, secrets included; `data` is left as it is), and what was staged for it, for commit() once the
+ * file is replaced or abandon() when it could not be. `prev`: diskView() of the file this save replaces (null: none);
+ * `locked`: the save holds the profile lock. Secrets go under prev's names when this process knows they hold exactly
+ * these values in prev's generation, else all of them under new names of a new generation, written and read back first
+ * (KeychainError, the staged names deleted again, when that fails: nothing is written then). Any other profile: {disk:
+ * data, gen: null}. `backend`: the keychain to use (tests; default: backendFor the profile's home).
  */
-export function seal(data, filePath) {
-  if (storageOf(data) !== OS_KEYCHAIN) return data;
-  const disk = {...data}, profile = profileName(filePath), toSet = [];
-  let backend = null;
+export function stage(data, filePath, prev = null, locked = false, backend = null) {
+  if (storageOf(data) !== OS_KEYCHAIN) return {disk: data, gen: null};
+  const pv = prev ?? {rev: null, refs: {}, retired: []};
+  const profile = profileName(filePath);
+  const disk = {...data}, copied = new Map(), want = new Map(), carried = new Map(), where = new Map();
   for (const [p, slot, field] of SLOTS) {
     let parentMem, parentDisk;
     if (p.length === 1) { parentMem = data; parentDisk = disk; } else {
       parentMem = data[p[0]];
       if (!isObject(parentMem)) continue;
-      parentDisk = disk[p[0]] = {...parentMem};
-    }
-    const value = parentMem[p.at(-1)];
-    if (value === null || value === undefined) continue;
-    const have = parentMem[field];
-    const ref = typeof have === 'string' && REF_RE.test(have) ? have : refOf(profile, slot);
-    backend ??= backendFor(homeOf(filePath), true);
-    const hit = cache.get(`${backend.id}|${backend.account(ref)}`);
-    if (!hit || hit[1] !== value) toSet.push([ref, value]);
-    delete parentDisk[p.at(-1)];
-    parentDisk[field] = ref;
-  }
-  if (toSet.length) {
-    backend.setMany(toSet);
-    disk[REV_KEY] = crypto.randomBytes(8).toString('hex');
-    data[REV_KEY] = disk[REV_KEY];
-  }
-  if (backend) {
-    for (const [p, , field] of SLOTS) {
-      const parent = p.length === 1 ? disk : disk[p[0]];
-      const value = p.length === 1 ? data[p[0]] : (isObject(data[p[0]]) ? data[p[0]][p[1]] : undefined);
-      if (isObject(parent) && typeof parent[field] === 'string' && typeof value === 'string') {
-        cache.set(`${backend.id}|${backend.account(parent[field])}`, [disk[REV_KEY] ?? null, value]);
+      parentDisk = copied.get(p[0]);
+      if (!parentDisk) {                              // once per record: a record with two secrets is copied once
+        parentDisk = {...parentMem};
+        copied.set(p[0], parentDisk);
+        disk[p[0]] = parentDisk;
       }
     }
+    const value = parentMem[p.at(-1)], have = parentMem[field];
+    delete parentDisk[p.at(-1)];                      // never a secret in the file
+    delete parentDisk[field];
+    if (value !== null && value !== undefined) {
+      checkSecret(value);
+      want.set(slot, value);
+      where.set(slot, [parentDisk, field]);
+    } else if (isRef(have) && pv.refs[slot] === have) {
+      carried.set(slot, have);                        // unreadable here: its name stays, untouched
+      parentDisk[field] = have;
+    }
   }
-  return disk;
+  const gen = {home: homeOf(filePath), backend, rev: pv.rev, values: new Map(), staged: [], garbage: [], locked, top: {}};
+  if (want.size) {
+    backend = gen.backend = backend ?? backendFor(gen.home, true);
+    const reuse = pv.rev !== null && [...want].every(([s, v]) => {
+      const hit = Object.hasOwn(pv.refs, s) ? cache.get(`${backend.id}|${backend.account(pv.refs[s])}`) : undefined;
+      return hit !== undefined && hit[0] === pv.rev && hit[1] === v;
+    });
+    let refs;
+    if (reuse) {
+      refs = new Map([...want.keys()].map(s => [s, pv.refs[s]]));
+    } else {
+      gen.rev = crypto.randomBytes(8).toString('hex');
+      refs = new Map([...want.keys()].map(s => [s, refOf(profile, s, gen.rev)]));
+      gen.staged = [...refs.values()];
+      try {
+        backend.setMany([...want].map(([s, v]) => [refs.get(s), v]));
+        const back = backend.getMany(gen.staged);
+        [...want.values()].forEach((v, i) => {
+          if (back[i] !== v) throw new KeychainError(`the keychain gave back another value than it was given for ${gen.staged[i]}; nothing was written`);
+        });
+      } catch (e) {
+        abandon(gen);
+        throw e;
+      }
+    }
+    for (const [s, v] of want) gen.values.set(refs.get(s), v);
+    for (const [s, [parentDisk, field]] of where) parentDisk[field] = refs.get(s);
+  }
+  const named = new Set([...gen.values.keys(), ...carried.values()]);
+  const gone = Object.values(pv.refs).filter(r => !named.has(r));        // the generation this file replaces
+  let retired = pv.retired.filter(r => !named.has(r));
+  if (locked && retired.length && quietBackend(gen) !== null) retired = deleteAll(gen.backend, retired);   // named by no file
+  if (gen.rev !== null && (gen.values.size || carried.size)) disk[REV_KEY] = gen.rev;
+  else delete disk[REV_KEY];
+  const list = [...new Set([...gone, ...retired])].sort();
+  if (list.length) disk[RETIRED_KEY] = list;
+  else delete disk[RETIRED_KEY];
+  gen.garbage = locked ? [...new Set(gone)].sort() : [];
+  for (const k of [...TOP_REF_FIELDS, REV_KEY, RETIRED_KEY]) gen.top[k] = Object.hasOwn(disk, k) ? disk[k] : null;
+  return {disk, gen};
+}
+
+/**
+ * After the profile's file was replaced by the `disk` stage() gave: the cache learns the new generation, `state` (in
+ * memory) names what the file names (keychain_rev, keychain_retired, the top-level *_ref fields), and a locked save's
+ * replaced generation is deleted (best effort). Never throws.
+ */
+export function commit(state, gen) {
+  if (!gen) return;
+  if (gen.backend) for (const [ref, value] of gen.values) cache.set(`${gen.backend.id}|${gen.backend.account(ref)}`, [gen.rev, value]);
+  for (const [k, v] of Object.entries(gen.top)) {
+    if (v === null || v === undefined) delete state[k];
+    else state[k] = Array.isArray(v) ? [...v] : v;
+  }
+  if (gen.garbage.length && quietBackend(gen) !== null) deleteAll(gen.backend, gen.garbage);
+}
+
+/** After a save whose file was not replaced: the names stage() wrote for it go again (best effort). Never throws. */
+export function abandon(gen) {
+  if (!gen || !gen.staged.length || !gen.backend) return;
+  deleteAll(gen.backend, gen.staged);
+  gen.staged = [];
 }

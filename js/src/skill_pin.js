@@ -2,6 +2,10 @@
 // words). valun-app's scripts/ops/sync-open.py rewrites the two constants below (here and in the Python module) whenever
 // it syncs public/skill-testnet.md, which valun.tech serves as /skill.md byte for byte; keep each on one line, as written.
 // Pure: hashing and comparing only. Browser-safe (no Node built-in).
+//
+// Wave 32 red team: bytes whose digest is not the pin are never ok, whatever the server's release.json says (RT32-02: it
+// comes from the same server, so it can explain a mismatch, never accept one); text with a lone surrogate is refused, as
+// the Python client refuses it, and a release.json text field is counted in code points, as Python counts it (RT32-18).
 
 import {sha256} from './sha256.js';
 import {bytesToHex, utf8} from './bytes.js';
@@ -11,14 +15,22 @@ export const PINNED_SKILL_SHA256 = '22aa0a45b8773b8e1857dd1d33748ec26a2d03dad801
 export const PINNED_SKILL_SOURCE = 'valun-app public/skill-testnet.md (served as /skill.md)';
 export const RELEASE_PATH = '/.well-known/valun-release.json';
 export const SKILL_PATH = '/skill.md';
-export const VERDICTS = Object.freeze(['match', 'staging_copy', 'other_release', 'mismatch']);
+export const VERDICTS = Object.freeze(['match', 'staging_unpinned', 'other_release', 'mismatch']);
+/** Code points of a release.json text field, at most (the Python RELEASE_TEXT_MAX). */
+export const RELEASE_TEXT_MAX = 200;
 const HEX64 = /^[0-9a-f]{64}$/;
+const LONE_SURROGATE = /\p{Surrogate}/u;   // with the u flag a valid pair is one code point, so only a lone half matches
+const CONTROL = /[\x00-\x1f\x7f]/;          // a release.json text field holds none (a line break, an escape)
 
 function raw(v) {
   if (v instanceof Uint8Array) return v;
   if (v instanceof ArrayBuffer) return new Uint8Array(v);
   if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
-  if (typeof v === 'string') return utf8(v);
+  if (typeof v === 'string') {
+    // UTF-8 cannot carry a lone surrogate (TextEncoder would write U+FFFD for it, Python its raw half): refused in both
+    if (LONE_SURROGATE.test(v)) throw new TypeError('the skill text holds a lone surrogate, which is not Unicode text: pass its bytes');
+    return utf8(v);
+  }
   throw new TypeError('the skill is bytes or text');
 }
 
@@ -38,7 +50,13 @@ const hexOrNull = v => (typeof v === 'string' && HEX64.test(v) ? v : null);
 /** The fields of a /.well-known/valun-release.json answer this check reads (null when absent or not of their shape). */
 export function releaseFields(release) {
   const r = release !== null && typeof release === 'object' && !Array.isArray(release) ? release : {};
-  const text = k => (typeof r[k] === 'string' && r[k].length > 0 && r[k].length <= 200 && !r[k].includes('\n') ? r[k] : null);
+  // 1 to RELEASE_TEXT_MAX code points ([...v].length, as Python's len counts them), no control character, no lone surrogate
+  const text = k => {
+    const v = r[k];
+    if (typeof v !== 'string' || LONE_SURROGATE.test(v) || CONTROL.test(v)) return null;
+    const n = [...v].length;
+    return n > 0 && n <= RELEASE_TEXT_MAX ? v : null;
+  };
   return {network: text('network'), client_pin: text('client_pin'), client_version: text('client_version'),
     skill_sha256: hexOrNull(r.skill_sha256), llms_sha256: hexOrNull(r.llms_sha256), staging_skill_sha256: hexOrNull(r.staging_skill_sha256),
     testnet_skill_sha256: hexOrNull(r.testnet_skill_sha256), build_sha: text('build_sha')};
@@ -62,8 +80,9 @@ export function judgeSkill(rawBytes, release = null, expectedSha256 = null) {
   }
   const source = rel.testnet_skill_sha256 ?? rel.skill_sha256;
   if (rel.staging_skill_sha256 === actual && source === pinned) {
-    out.ok = true; out.verdict = 'staging_copy';
-    out.warnings.push('this is a staging copy of the pinned skill.md (its origin rewritten); the skill it was made from is the pinned one');
+    out.verdict = 'staging_unpinned';   // never ok: the server vouches for its own copy (RT32-02)
+    out.warnings.push("the server's release.json says this is a staging copy of the pinned skill.md (its origin rewritten), but the same server says so, "
+      + 'and this client pins no staging copy: not verified. Compare it with the pinned skill yourself before you follow it');
     return out;
   }
   if (rel.skill_sha256 === actual && rel.client_version && rel.client_version !== PINNED_CLIENT_VERSION) {

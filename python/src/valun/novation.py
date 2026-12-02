@@ -200,6 +200,15 @@ below the new total; not here: that is true right after the set-off applies at o
 above the tracker's timestamp can still apply until t_k + MAX_AGE_MS (the server's clock margin is 60 s, this client's
 FALLBACK_MARGIN_MS 120 s), and client.sync_edges drops a reservation only past its end. An item whose edges do not share
 one timestamp, or a consent policy with presign_slots False, is signed as before (no slot, no reservation).
+A reservation is bound to the exact proposal it holds (Wave 32 red team, RT32-01): its fingerprint
+(reservation_fingerprint) is the SHA-256 of the set-off id, every edge with its prior total, prior timestamp and new
+total, and the complete slot schedule, and each reservation keeps it beside its new_total. The same set-off id is signed
+again on a held edge only as an exact retry: the same fingerprint and the same absolute new total, byte for byte; the
+same id with another total, prior state, edge set or schedule is another proposal (a server equivocating), refused
+setoff_reserved, by the evaluators and by apply_write_ahead alike, and a held reservation's new_total and fingerprint
+are never overwritten (an exact retry only extends max_slot and until). A reservation recorded without a fingerprint
+holds against every operation, its own set-off's retries included, until its end. write_ahead carries the evaluated
+set-off's fingerprint (a member's, two-phase or not), for apply_write_ahead to check its signed groups against.
 
 ctx keys (only me_pk, now_ms and verify are checked as arguments; the others give refusal codes when missing):
   me_pk            this participant's current public key (66 lowercase hex)
@@ -255,8 +264,9 @@ ctx keys (only me_pk, now_ms and verify are checked as arguments; the others giv
                    amount, attempts [{transfer_id, edge, prior, prior_timestamp, prior_signature, total, timestamp,
                    signed_at, server_ended?}], outcome? ('applied')}}; None = empty
   guarantee_honors the backer's own record of the calls it honored (client.GUARANTEE_HONORS_KEY); None = none
-  setoff_reservations  {edge: {op, new_total, max_slot, until, at}}: the edges this client's pre-signed set-off slots
-                   hold (state['setoff_reservations']; Wave 32); None = none
+  setoff_reservations  {edge: {op, new_total, fingerprint, max_slot, until, at}}: the edges this client's pre-signed
+                   set-off slots hold (state['setoff_reservations']; Wave 32; fingerprint: reservation_fingerprint of the
+                   set-off they hold, absent in a record made before it was recorded); None = none
 """
 import re
 
@@ -314,6 +324,7 @@ SLOT_SCHEDULE_MAX = 16                        # a set-off's slot_schedule holds 
 SLOT_SPACING_MS = 2_400_000                   # the server's spacing of the slots (40 minutes), for people
 SLOT_HORIZON_MS = 16 * 3_600_000              # no slot is signed more than 16 hours ahead
 SETOFF_RESERVATIONS_KEY = 'setoff_reservations'   # state[...][edge]: what my pre-signed set-off slots hold
+RESERVATION_FINGERPRINT = 'valun-setoff-reservation/1'    # the domain of a reservation's fingerprint (RT32-01)
 ID_RE = re.compile(r'v[dts]_[0-9a-f]{16}\Z')  # a deal, transfer or set-off id, the only ids a summary carries
 RECORDS_KEEP_MS = 604_800_000                 # = client.RECORDS_KEEP_MS: R4 records are kept this long (proven_dead)
 # Fix inbox #139: what a subrogation consent refused with waits (neither signed nor refused at the server): an earlier
@@ -1139,25 +1150,35 @@ class _Run:
                                                    'yours acknowledged, which could then still apply; it is signed only '
                                                    'once that note is past its maximum age')
 
-    def not_reserved(self, edges, op=None):
-        """Wave 32 (ADR-024 2): setoff_reserved when set-off slots I pre-signed hold one of `edges` for another operation
-        than `op` (None: any operation), now: until the reservation's end (max_slot + MAX_AGE_MS + FALLBACK_MARGIN_MS),
-        whatever the edge shows. An edge at or below the set-off's new total ends nothing: it is there right after the
-        set-off applies at one of its slots, while each later slot can still apply over what is signed after it."""
+    def not_reserved(self, edges, op=None, fingerprint=None, totals=None):
+        """Wave 32 (ADR-024 2): setoff_reserved when set-off slots I pre-signed hold one of `edges` now, until the
+        reservation's end (max_slot + MAX_AGE_MS + FALLBACK_MARGIN_MS), whatever the edge shows, for anything but an
+        exact retry of the set-off they hold (RT32-01): operation `op`, its fingerprint `fingerprint` and, on that edge,
+        the absolute new total totals[edge], each the reservation's own (None: nothing is a retry). An edge at or below
+        the set-off's new total ends nothing: it is there right after the set-off applies at one of its slots, while each
+        later slot can still apply over what is signed after it."""
         for edge in dict.fromkeys(edges):
             held = self.reservations.get(edge)
-            if held is not None and held['op'] != op and held['until'] >= self.now:
+            if held is None or held['until'] < self.now:
+                continue
+            if held['op'] != op:
                 self.refuse('setoff_reserved', 'set-off slots you pre-signed hold this edge until '
                                                f"{held['until']} (ms since the epoch): nothing else is signed on it before")
+            if not _exact_retry(held, fingerprint, (totals or {}).get(edge)):
+                self.refuse('setoff_reserved', 'set-off slots you pre-signed hold this edge until '
+                                               f"{held['until']} (ms since the epoch) for this set-off as it was proposed "
+                                               'then: the same set-off with other totals, prior states, edges or slots is '
+                                               'never signed on it')
 
-    def no_reuse(self, op, slots):
+    def no_reuse(self, op, slots, fingerprint=None, totals=None):
         """R4: refuse when my record holds, at one of the (edge, timestamp) of `slots`, another operation or other
         totals, or (tracker v3.2) a prior acknowledgment of another prior state: a group with a prior slot records the
         state its PA acknowledges (prior_state {total, timestamp}), and a second PA at the same (edge, timestamp, op)
         over another state is refused, as the server's sandbox signer refuses it. A record without prior_state (written
-        before it was recorded) is compared on op and totals only. First, an edge my pre-signed set-off slots hold for
-        another operation is refused (not_reserved). Returns write_ahead['signed']."""
-        self.not_reserved([edge_key(x[1], x[2]) for x in slots], op)
+        before it was recorded) is compared on op and totals only. First, an edge my pre-signed set-off slots hold is
+        refused unless this is an exact retry of their set-off (not_reserved: its fingerprint and totals {edge: new
+        total}). Returns write_ahead['signed']."""
+        self.not_reserved([edge_key(x[1], x[2]) for x in slots], op, fingerprint, totals)
         groups, priors, order = {}, {}, []
         for x in slots:
             s, i, r, total, ts = x[:5]
@@ -1605,9 +1626,39 @@ def _before_total(e):
     return e['before']['total'] if e['before'] is not None else 0
 
 
+def _is_fingerprint(v):
+    return isinstance(v, str) and _HEX64_RE.match(v) is not None
+
+
 def _reservation_ok(v):
+    """A reservation of the shape apply_write_ahead writes: {op, new_total, fingerprint, max_slot, until, at}; one made
+    before fingerprints were recorded has none (it then holds against every operation until its end)."""
     return (isinstance(v, dict) and isinstance(v.get('op'), str) and _u64(v.get('new_total'))
+            and (v.get('fingerprint') is None or _is_fingerprint(v['fingerprint']))
             and _nat(v.get('max_slot')) and _nat(v.get('until')) and _nat(v.get('at')))
+
+
+def _exact_retry(held, fingerprint, new_total):
+    """RT32-01: is the set-off with this fingerprint and this absolute new total on the edge the very proposal the
+    reservation `held` was made for? Both must be the reservation's own, byte for byte; a reservation without a
+    fingerprint has no exact retry (it holds until its end)."""
+    return (_is_fingerprint(held.get('fingerprint')) and held['fingerprint'] == fingerprint
+            and _u64(new_total) and new_total == held['new_total'])
+
+
+def reservation_fingerprint(setoff_id, edges, slot_schedule):
+    """The fingerprint a set-off's reservations are bound to (RT32-01): the SHA-256 (64 lowercase hex) of
+    client.canonical_strict({protocol: RESERVATION_FINGERPRINT, setoff_id, edges: [[edge, prior total, prior
+    timestamp, new total], ...] sorted by edge, slot_schedule: the complete schedule, or None}). `edges`: [(edge,
+    before_total, before_timestamp, new_total)]. js/src/novation.js reservationFingerprint is the same function.
+    ValueError for a value canonical_strict refuses (an id with a lone surrogate, a number beyond 2^53 - 1)."""
+    body = {'protocol': RESERVATION_FINGERPRINT, 'setoff_id': setoff_id,
+            'edges': sorted(([e, bt, bts, nt] for e, bt, bts, nt in edges), key=lambda x: x[0]),
+            'slot_schedule': None if slot_schedule is None else list(slot_schedule)}
+    try:
+        return _client.sha256_hex(_client.canonical_strict(body))
+    except _client.ValunError as e:
+        raise ValueError(f'the set-off cannot be fingerprinted ({e.code})') from None
 
 
 def _slot_schedule(run, item, edges):
@@ -1693,16 +1744,22 @@ def _member(run, item, edges, context):
     run.no_pending_unbound([e['edge'] for e in edges if e['I'] == me])
     run.no_bound_note_restored([(e['edge'], e['new'], e['ts']) for e in edges if e['I'] == me])
     op = 'setoff:' + item['id']
+    try:            # RT32-01: what this proposal is, exactly; a held edge is signed again only for this very one
+        fingerprint = reservation_fingerprint(item['id'], [(e['edge'], e['before']['total'], e['before']['timestamp'],
+                                                            e['new']) for e in edges], schedule)
+    except ValueError:
+        run.bad('the set-off cannot be written in the one form both clients read alike (its id holds a lone surrogate)')
     slots = [(slot_key(e['edge'], 'new'), e['I'], e['R'], e['new'], e['ts']) for e in edges]
     extra = [(slot_key(e['edge'], 'new'), e['I'], e['R'], e['new'], t) for t in later for e in edges]
-    signed = run.no_reuse(op, slots + extra)
+    signed = run.no_reuse(op, slots + extra, fingerprint, {e['edge']: e['new'] for e in edges})
     done = {slot_key(e['edge'], x) for e in edges for x in e['done']}
     pending = [_pending(e['edge'], e['new'], e['ts'], 'setoff', item['id'], 'out' if e['I'] == me else 'in') for e in edges]
-    write_ahead = {'op': op, 'signed': signed, 'pending': pending, 'attempt': None, 'attempts_seen': []}
+    write_ahead = {'op': op, 'signed': signed, 'pending': pending, 'attempt': None, 'attempts_seen': [],
+                   'fingerprint': fingerprint}
     if later:
         until = max(later) + MAX_AGE_MS + FALLBACK_MARGIN_MS
-        write_ahead['reservations'] = [{'edge': e['edge'], 'op': op, 'new_total': e['new'], 'max_slot': max(later),
-                                        'until': until, 'at': run.now} for e in edges]
+        write_ahead['reservations'] = [{'edge': e['edge'], 'op': op, 'new_total': e['new'], 'fingerprint': fingerprint,
+                                        'max_slot': max(later), 'until': until, 'at': run.now} for e in edges]
         run.slot_to_sign = [{'slot_timestamp': t, 'to_sign': [x for x in extra if x[4] == t and x[0] not in done]}
                             for t in later]
         s['slot_schedule'] = list(later)
@@ -1938,10 +1995,13 @@ def apply_write_ahead(state, write_ahead, signed_at=None, now_ms=None):
     state['transfer_attempts'][deal_id] (D-1). Run it inside the store's update(), on the state the evaluation read
     (evaluate and write ahead in one locked step). Idempotent.
     It checks first, and writes nothing when the state changed since the evaluation (a concurrent process): an edge
-    of its signed groups that set-off slots I pre-signed hold for another operation at now_ms (ms since the epoch),
-    until the reservation's end (WriteAheadConflict setoff_reserved, Wave 32: ADR-024 2, so that no signing path, an
-    evaluator's or a client's own, signs on such an edge; now_ms None: every reservation on record holds, fail closed,
-    as this module reads no clock); another
+    of its signed groups that set-off slots I pre-signed hold at now_ms (ms since the epoch), until the reservation's
+    end, for anything but an exact retry of their set-off (the same op, write_ahead['fingerprint'] the reservation's
+    and each slot's total its new_total, RT32-01) (WriteAheadConflict setoff_reserved, Wave 32: ADR-024 2, so that no
+    signing path, an evaluator's or a client's own, signs on such an edge; now_ms None: every reservation on record
+    holds, fail closed, as this module reads no clock), or a reservation it would make on an edge one holds that is no
+    exact retry (setoff_reserved: a held reservation's new_total and fingerprint are never overwritten; an exact retry
+    only extends its max_slot and until); another
     operation, or a prior acknowledgment of another prior state (prior_state), already recorded at one of its (edge,
     timestamp) (WriteAheadConflict timestamp_reused, R4), the deal
     recorded as paid (already_paid), or a payment attempt of the deal that the evaluation did not weigh
@@ -1951,15 +2011,20 @@ def apply_write_ahead(state, write_ahead, signed_at=None, now_ms=None):
     if held_now is not None and write_ahead['signed']:
         if not isinstance(held_now, dict):
             raise ValueError(f'records_unreadable: state[{SETOFF_RESERVATIONS_KEY!r}] is not a JSON object')
+        fingerprint = write_ahead.get('fingerprint')
         for g in write_ahead['signed']:
             have = held_now.get(g['edge'])
             if have is None:
                 continue
             if not _reservation_ok(have):
                 raise ValueError("records_unreadable: state['setoff_reservations'] holds an edge that is not of its shape")
-            if have['op'] != g['op'] and (now_ms is None or have['until'] >= now_ms):
-                raise WriteAheadConflict('setoff_reserved', 'set-off slots you pre-signed hold this edge until '
-                                                            f"{have['until']} (ms since the epoch); nothing was signed")
+            if now_ms is not None and have['until'] < now_ms:
+                continue                    # ended: it holds nothing
+            totals = list(g['slots'].values()) if isinstance(g.get('slots'), dict) else []
+            if have['op'] == g['op'] and totals and all(_exact_retry(have, fingerprint, t) for t in totals):
+                continue                    # an exact retry of the set-off these slots hold (RT32-01)
+            raise WriteAheadConflict('setoff_reserved', 'set-off slots you pre-signed hold this edge until '
+                                                        f"{have['until']} (ms since the epoch); nothing was signed")
     signed, recs, attempts = _sub(state, 'signed'), _sub(state, 'records'), _sub(state, 'transfer_attempts')
     for g in write_ahead['signed']:
         per = signed.get(g['edge'])
@@ -1992,9 +2057,12 @@ def apply_write_ahead(state, write_ahead, signed_at=None, now_ms=None):
         book = _sub(state, SETOFF_RESERVATIONS_KEY)
         for r in held:
             have = book.get(r['edge'])
-            if have is not None and not _reservation_ok(have):
+            if have is None:
+                continue
+            if not _reservation_ok(have):
                 raise ValueError("records_unreadable: state['setoff_reservations'] holds an edge that is not of its shape")
-            if have is not None and have['op'] != r['op'] and have['until'] >= r['at']:
+            if have['until'] >= r['at'] and not (have['op'] == r['op']
+                                                 and _exact_retry(have, r.get('fingerprint'), r['new_total'])):
                 raise WriteAheadConflict('setoff_reserved', 'set-off slots you pre-signed hold this edge; nothing was '
                                                             'signed')
     sw = write_ahead.get('subrogation')       # fix inbox #139: this client's attempt at the call's subrogation
@@ -2018,11 +2086,13 @@ def apply_write_ahead(state, write_ahead, signed_at=None, now_ms=None):
         _records.add_pending(recs, p['pair'], p['total'], p['timestamp'], p['kind'], p['ref'], p['direction'], signed_at)
     for r in held or []:
         have = book.get(r['edge'])
-        keep = dict(r)
-        keep.pop('edge')
-        if have is not None and have['op'] == r['op']:
-            keep['until'] = max(keep['until'], have['until'])
-            keep['max_slot'] = max(keep['max_slot'], have['max_slot'])
+        if have is not None and have['until'] >= r['at']:
+            # a live reservation, of this very set-off (checked above): kept as it is, its new_total and fingerprint
+            # never overwritten; only its end is extended (RT32-01)
+            keep = dict(have, until=max(have['until'], r['until']), max_slot=max(have['max_slot'], r['max_slot']))
+        else:
+            keep = dict(r)
+            keep.pop('edge')
         book[r['edge']] = keep
     if a:
         lst = attempts.setdefault(a['deal_id'], [])

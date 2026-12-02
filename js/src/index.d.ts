@@ -890,6 +890,9 @@ export class Client {
   consents(): Promise<{consents: Array<Record<string, unknown>>; recently_resolved?: unknown[]}>;
   /** POST /consents/{id}: signatures this client made (processConsents makes them after its firewall and write-ahead). */
   submitConsent(consentId: string, signatures: Record<string, string>, revisions: Record<string, number>): Promise<Record<string, unknown>>;
+  /** RT32-13: more of a two-phase set-off's later slots, deposited alone (no active-slot signatures). */
+  submitSlotSignatures(consentId: string, slotSignatures: Array<{slot_timestamp: number; signatures: unknown[]}>,
+    revisions?: Record<string, number> | null): Promise<Record<string, unknown>>;
   /** POST /consents/{id}/refuse (not signed). */
   refuseConsent(consentId: string, reason?: string | null): Promise<Record<string, unknown>>;
   /**
@@ -940,6 +943,10 @@ export const LIVE_TRANSFER: readonly string[];
 export const LOCAL_CHOICES: readonly string[];
 /** The transfer states the server sets only before it ever submits a transfer to the tracker (shown, never used for signing). */
 export const NEVER_APPLIED_TRANSFER: readonly string[];
+/** RT32-13: the most slot signatures one set-off consent request carries (the server checks at most 128). */
+export const SLOT_SIGNATURES_PER_POST: 120;
+/** RT32-13: a two-phase set-off's later slots in whole-slot batches of at most `limit` signatures each. */
+export function slotSignatureBatches<T extends {signatures: readonly unknown[]}>(slotSignatures: readonly T[] | null, limit?: number): T[][];
 /** The approval kinds that hold a payment for the owner (issue_note, pay_by_transfer). */
 export const OWNER_HELD_KINDS: readonly string[];
 /** A record without approval_id is matched to the approval made within this many ms of its timestamp. */
@@ -972,6 +979,11 @@ export namespace novation {
   const SLOT_SPACING_MS: 2400000;
   const SLOT_HORIZON_MS: 57600000;
   const SETOFF_RESERVATIONS_KEY: 'setoff_reservations';
+  /** RT32-01: the domain of a reservation's fingerprint. */
+  const RESERVATION_FINGERPRINT: 'valun-setoff-reservation/1';
+  /** RT32-01: the fingerprint a set-off's reservations are bound to (the Python reservation_fingerprint). */
+  function reservationFingerprint(setoffId: string, edges: Array<[string, number, number, number]>,
+    slotSchedule: readonly number[] | null): string;
   const TRANSFER_MS: 999;
   const SETOFF_MS: 998;
   const BOUND_MS: 997;
@@ -2954,7 +2966,7 @@ export function diffPermissions(before: PermissionsMatrix, after: PermissionsMat
 export function permissionsSummary(matrix: PermissionsMatrix): Record<string, unknown>;
 
 /** The verdict on a server's skill.md (skill_pin.js; the Python skill_pin.py). */
-export interface SkillVerdict {ok: boolean; verdict: 'match' | 'staging_copy' | 'other_release' | 'mismatch'; sha256: string;
+export interface SkillVerdict {ok: boolean; verdict: 'match' | 'staging_unpinned' | 'other_release' | 'mismatch'; sha256: string;
   pinned_sha256: string; pinned_client_version: string; bytes: number; release: Record<string, string | null> | null; warnings: string[]}
 export namespace skillPin {
   const PINNED_CLIENT_VERSION: string;
@@ -2997,4 +3009,8 @@ export function marketPostStatement(listingHash: string): string;
 export function marketWithdrawStatement(listingId: string): string;
 export function listingHash(body: Record<string, unknown>): string;
 export function listingBodyOf(view: unknown): Record<string, unknown> | null;
-export function verifyListing(view: unknown, network?: string | null): {ok: boolean; listing_hash: string | null; problem: string | null};
+/** verifyListing's codes (RT32-08: wrong_network refuses a listing signed for another network than the one expected). */
+export type ListingCode = 'missing_field' | 'wrong_network' | 'bad_price' | 'unhashable' | 'hash_mismatch' | 'bad_signature';
+export const LISTING_PROBLEMS: Readonly<Record<ListingCode, string>>;
+export function verifyListing(view: unknown, network?: string | null): {ok: boolean; code: ListingCode | null;
+  listing_hash: string | null; network: string | null; protocol: string | null; problem: string | null};

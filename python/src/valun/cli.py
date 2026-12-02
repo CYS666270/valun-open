@@ -849,12 +849,15 @@ def cmd_join(args):
         print('Joining failed (bad_response): the server did not answer an owner token.')
         return 1
     # Decision D-3 c: from here on the participant exists, and its owner token is in this answer only. It is handed over
-    # first (_hand_over: written to --owner-token-file, or a new file beside it, and never to stdout), before any local
-    # write that can fail (the agent's key, the profile, the pins); whatever fails after this, join says what is not
-    # done and exits 1.
-    handed = _hand_over(args, owner, server, handle, j.get('participant_id'))
-    step = ['enroll']
+    # first (_hand_over: written to --owner-token-file, or a new file beside it, or the OS keychain, and never to
+    # stdout), before any local write that can fail (the agent's key, the profile, the pins); whatever fails after this,
+    # join says what is not done and exits 1. RT32-06: the hand-over is inside this guarded block, and never raises
+    # (_guarded_hand_over), so a keychain that times out ends in the token shown on this terminal or the words to have a
+    # new one issued, and the join's other steps still run.
+    handed, step = False, ['owner_token']
     try:
+        handed = _guarded_hand_over(args, owner, server, handle, j.get('participant_id'))
+        step[0] = 'enroll'
         finished = _join_steps(args, store, c, j, server, handle, owner, step, key)
     except Exception as e:  # noqa: BLE001 - the owner token is handed over already: say what stopped, never a traceback
         name, pid = _profile(args), _pid_word(j.get('participant_id'))
@@ -871,8 +874,11 @@ def cmd_join(args):
         _forget_join(store)             # this join was answered: what the profile kept of an earlier one is done with
     if not handed:
         written = getattr(args, 'owner_token_written', None)
-        print(f'Exit code 1: {args.owner_token_path} was not written'
-              + (f': your owner token is in {written}.' if written else '.'))
+        if getattr(args, 'keychain_profile_path', None):
+            print('Exit code 1: your owner token is not in the OS keychain (--owner-token-keychain), nor in any file.')
+        else:
+            print(f"Exit code 1: {getattr(args, 'owner_token_path', None)} was not written"
+                  + (f': your owner token is in {written}.' if written else '.'))
     return 0 if finished and handed else 1
 
 
@@ -1206,6 +1212,9 @@ def _forget_lost(store):
 # What a join that stopped on an unexpected error (a disk that is full, say) had not done yet, by the step it was in
 # (cmd_join; decision D-3 c). Each leaves the profile on the safe side, and says how to finish.
 JOIN_NOT_DONE = {
+    'owner_token': ("handing over your owner token, and every step after it: ask the operator of {server} for a new owner "
+                    'token for {pid}; then issue an enrollment code in the owner console ({server}/pilot#owner) and run '
+                    '`{valun} --profile {name} enroll --server {server} --participant {pid}`'),
     'enroll': ("registering and storing this agent's key: issue an enrollment code in the owner console "
                '({server}/pilot#owner) with your owner token, then run `{valun} --profile {name} enroll --server {server} '
                '--participant {pid}`'),
@@ -1509,17 +1518,22 @@ def _hand_over(args, owner, server, handle=None, pid=None):
     args.owner_token_path, args.owner_token_written = path, None
     keychain_path = getattr(args, 'keychain_profile_path', None)
     if keychain_path:
-        # Wave 32: --owner-token-keychain. Anything that runs as this user can read it there, as it can a file.
+        # Wave 32: --owner-token-keychain. Anything that runs as this user can read it there, as it can a file. Asked for
+        # explicitly, so a keychain that fails never turns into a plaintext file (RT32-16): the token is shown on this
+        # terminal only, or join says how to have a new one issued; a timeout or any other failure is no traceback
+        # (RT32-06), and its words hold nothing of the token.
+        args.owner_token_path = None
         try:
             args.owner_token_ref = vk.put_owner_token(keychain_path, owner)
-        except (vk.KeychainError, OSError) as e:
-            print(f'The OS keychain did not take your owner token ({e}); it goes to a file instead.')
-        else:
-            args.owner_token_written = None
-            print(f'Your OWNER token is in the OS keychain ({args.owner_token_ref}), in no file. Keep it from your agent: '
-                  'anything that runs as this user can read it there. `valun key rotate` and `valun card publish` read it '
-                  f'from there; sign in to the owner console ({server}/pilot#owner) with it from your password manager.')
-            return True
+        except Exception as e:  # noqa: BLE001 - whatever stopped the keychain: the token is in this process only
+            print(f'The OS keychain did not take your owner token ({_keychain_words(e)}); --owner-token-keychain writes '
+                  'it to no file.')
+            return _owner_token_emergency(owner, server, pid)
+        args.owner_token_written = None
+        print(f'Your OWNER token is in the OS keychain ({args.owner_token_ref}), in no file. Keep it from your agent: '
+              'anything that runs as this user can read it there. `valun key rotate` and `valun card publish` read it '
+              f'from there; sign in to the owner console ({server}/pilot#owner) with it from your password manager.')
+        return True
     keep = (f'Keep it private; never give it to your agent. Move it into your password manager once you have signed in '
             f'to the owner console ({server}/pilot#owner) with it.')
     try:
@@ -1549,14 +1563,30 @@ def _hand_over(args, owner, server, handle=None, pid=None):
     except OSError as e:
         why = f'{e.strerror or e}'
     print(f'Cannot write {path} ({why}).')
-    if _stderr_at_terminal():
-        sys.stderr.write('Your OWNER token, shown once on this terminal only (never on stdout); keep it in a password '
-                         f'manager, never give it to your agent; it opens {server}/pilot#owner where you can change limits '
-                         f'or revoke this agent:\n  {owner}\n')
-        sys.stderr.flush()
-        print('Your owner token was shown once on this terminal (stderr), never on stdout: copy it into your password '
-              'manager now.')
-        return False
+    return _owner_token_emergency(owner, server, pid)
+
+
+def _keychain_words(e):
+    """What a keychain failure says, fit to print: a KeychainError's own words (which hold no secret, keychain._said),
+    else only the kind of failure."""
+    return str(e) if isinstance(e, vk.KeychainError) else type(e).__name__
+
+
+def _owner_token_emergency(owner, server, pid=None):
+    """The owner token when it could be kept nowhere it was to go (RT32-06, RT32-16): shown once on stderr when stderr is
+    a terminal (a person's, not an agent's pipe), never on stdout and never in a file; otherwise the words to have the
+    operator issue a new one. Always False: the token is not where it was to go. Never raises."""
+    try:
+        if _stderr_at_terminal():
+            sys.stderr.write('Your OWNER token, shown once on this terminal only (never on stdout); keep it in a password '
+                             f'manager, never give it to your agent; it opens {server}/pilot#owner where you can change '
+                             f'limits or revoke this agent:\n  {owner}\n')
+            sys.stderr.flush()
+            print('Your owner token was shown once on this terminal (stderr), never on stdout: copy it into your password '
+                  'manager now.')
+            return False
+    except (OSError, ValueError):       # the terminal went away: as if there were none
+        pass
     who = _pid_word(pid) if pid else 'your participant'
     print('Your owner token was not shown either: stderr is not a terminal here, and an agent may be reading it. No copy '
           f'of it is kept, so nobody can sign in to the owner console ({server}/pilot#owner) for {who}, to approve what it '
@@ -1564,6 +1594,16 @@ def _hand_over(args, owner, server, handle=None, pid=None):
           'for it, at your request' + (' (on valun.tech: https://valun.tech/start#report).' if server == DEFAULT_SERVER
                                        else '.'))
     return False
+
+
+def _guarded_hand_over(args, owner, server, handle=None, pid=None):
+    """_hand_over, which never raises (RT32-06): the participant exists and its owner token is in this process only, so
+    whatever stops the hand-over (a failure nobody foresaw) ends in _owner_token_emergency, never in a traceback."""
+    try:
+        return _hand_over(args, owner, server, handle, pid)
+    except Exception as e:  # noqa: BLE001 - see the docstring
+        print(f'Your owner token could not be handed over ({_keychain_words(e)}).')
+        return _owner_token_emergency(owner, server, pid)
 
 
 def _stderr_at_terminal():
@@ -5004,8 +5044,8 @@ def _skill_verdict(server):
 
 def cmd_verify_skill(args):
     """valun verify-skill [--json]: fetch <server>/skill.md (and /.well-known/valun-release.json) and compare its SHA-256
-    with the one this release pins (skill_pin). Exit 0 when it is the pinned skill (or staging's copy of it), 1 when not,
-    2 when it could not be read."""
+    with the one this release pins (skill_pin). Exit 0 only when it is the pinned skill, byte for byte, 1 when not (a
+    staging copy too: the server's own release.json cannot vouch for it, RT32-02), 2 when it could not be read."""
     try:
         store = _store(args)
     except ProfileUnreadable:
@@ -5085,8 +5125,13 @@ def _key_migrate(args):
             print(f"Profile '{_profile(args)}' keeps its secrets in its private file already.")
             return 0
         refs = []
-        store.update(lambda st: refs.extend(vk.release(st)))
-        vk.forget(store.path, refs)
+
+        def back(st):
+            # every name the file gives (under the lock: the nested ones too, which memory no longer holds), then memory's
+            refs.extend(vk.view_refs(store.keychain_view()))
+            refs.extend(vk.release(st))
+        store.update(back)
+        vk.forget(store.path, sorted(set(refs)))
         print(f"Profile '{_profile(args)}': the agent's key and token are in {store.path} again (private file), and no "
               'longer in the OS keychain.')
         return 0
@@ -5114,15 +5159,30 @@ def _key_migrate(args):
 def _key_rotate(args):
     """valun key rotate [--confirm-freeze-outstanding] [--owner-token-file PATH] [--json] (OWNER; Wave 32, Boardy #5): a
     new agent key, generated here, replaces this agent's: the owner token revokes the old one (POST /owner/revoke-agent,
-    which answers a new enrollment code), Client.enroll keeps the new key and the code in the profile before it sends
-    the enrollment (pending_enrollment: an answer lost on the way never loses the key), the new key and token are saved
-    where this profile keeps secrets, the budget card is attested again with the new key when it is public, and
-    GET /me shows the new key."""
+    which answers a new enrollment code), the new key and the code are kept in the profile before the enrollment is sent
+    (pending_enrollment: an answer lost on the way never loses the key), the new key and token are saved where this
+    profile keeps secrets, the budget card is attested again with the new key when it is public, and GET /me shows the
+    new key.
+    Crash-safe (Wave 32 red team, RT32-04): before anything is revoked, the new key and a random rotation_nonce are kept
+    in the profile (rotation_intent; sealed in the OS keychain where the profile keeps its secrets), and the nonce goes
+    with the revocation, so a server can tell the same rotation sent again. A run that finds that intent goes on with its
+    key and nonce: a revocation whose answer was lost is sent again, and when the old key is revoked already (no_agent)
+    a new enrollment code is issued for the new key (POST /owner/enrollment-code). The code the server answers is kept
+    with the new key (pending_enrollment) in the very save that drops the revoked key and the intent, before enroll; and
+    what is said after a failed enrollment is what the profile file holds then."""
     store = _store(args)
     name = _profile(args)
     pid = store.state.get('participant_id')
-    if not (pid and store.secret() and store.token()):
-        print(f"Profile '{name}' holds no enrolled agent key to rotate" + (f' ({store.keychain_problem})' if store.keychain_problem else '') + '.')
+    intent = vc.rotation_intent_of(store.state, pid)
+    if not (pid and ((store.secret() and store.token()) or intent)):
+        pending = vc.pending_enrollment_of(store.state)
+        if pid and pending and pending['participant_id'] == pid:
+            print(f"Profile '{name}' holds a new agent key whose enrollment no answer confirmed yet (a rotation or an "
+                  f"enrollment that stopped): run `{_valun()} --profile {name} enroll` to send it again while its code is "
+                  'valid.')
+        else:
+            print(f"Profile '{name}' holds no enrolled agent key to rotate"
+                  + (f' ({store.keychain_problem})' if store.keychain_problem else '') + '.')
         return 1
     owner = _owner_token(args, store)
     if owner is None:
@@ -5139,40 +5199,88 @@ def _key_rotate(args):
         return 1
     m = owner_view.get('mandate') if isinstance(owner_view, dict) else None
     public = isinstance(m, dict) and m.get('public_card') is True
-    body = {'confirm_freeze_outstanding': True} if args.confirm_freeze_outstanding else {}
+    out['resumed'] = intent is not None
+    if intent is None:
+        # RT32-04: the new key and the nonce are on disk (sealed where the profile keeps secrets) before anything is sent
+        secret = vb.generate_secret().hex()
+        intent = {'participant_id': pid, 'pubkey': vb.public_key(bytes.fromhex(secret)).hex(), 'secret': secret,
+                  'rotation_nonce': os.urandom(16).hex(), 'since': _now_iso()}
+        try:
+            store.update(lambda st: st.__setitem__(vc.ROTATION_INTENT_KEY, dict(intent)))
+        except (OSError, vc.ValunError) as e:
+            print(f'Not rotated: the new agent key could not be kept in this profile before the old one is revoked '
+                  f'({_keychain_words(e) if isinstance(e, OSError) else e.code}); nothing was sent.')
+            return 1
+    body = {'rotation_nonce': intent['rotation_nonce']}
+    if args.confirm_freeze_outstanding:
+        body['confirm_freeze_outstanding'] = True
     try:
         r = c.request('POST', '/pilot/v1/owner/revoke-agent', body, token=owner)
-    except vc.ValunError as e:
-        print(f'Not rotated ({e.code}): {_terminal_text(e, 600)}')
-        if e.code == 'outstanding_notes_would_freeze':
-            print(f'  To rotate anyway (the way to go if the key may be compromised): `{_valun()} --profile {name} key rotate '
-                  '--confirm-freeze-outstanding`.')
-        return 1
+        out['revoked_pubkey'] = r.get('revoked_pubkey') if isinstance(r, dict) else None
+    except Exception as e:  # noqa: BLE001 - answer_unread decides, as Client.enroll does; anything else is raised
+        unread = vc.answer_unread(e) or (isinstance(e, vc.ValunError) and e.status is not None and e.status >= 500)
+        if not (unread or isinstance(e, vc.ValunError)):
+            raise
+        if unread:
+            print(f"The revocation was sent, and its answer was not read ({getattr(e, 'code', None) or type(e).__name__}): "
+                  'the old agent key may be revoked now. The new key and this rotation are kept in this profile: run '
+                  f'`{_valun()} --profile {name} key rotate` again; it sends the same rotation and finishes it, whichever '
+                  'way this one went.')
+            return 1
+        if e.code == 'no_agent':
+            # No agent key is registered: the old one is revoked already (this rotation, sent before, whose answer was
+            # lost; or the owner console). A new enrollment code is issued for the new key.
+            try:
+                r = c.request('POST', '/pilot/v1/owner/enrollment-code', {}, token=owner)
+            except Exception as e2:  # noqa: BLE001 - said as it is; the intent stays for the next run
+                if not (isinstance(e2, vc.ValunError) or vc.answer_unread(e2)):
+                    raise
+                why = f'({e2.code}): {_terminal_text(e2, 400)}' if isinstance(e2, vc.ValunError) else \
+                      f'(its answer was not read: {type(e2).__name__})'
+                print(f'The old agent key is revoked already, and no enrollment code could be issued for the new one {why}')
+                print(f'  The new key stays kept in this profile: run `{_valun()} --profile {name} key rotate` again.')
+                return 1
+            out['revoked_pubkey'] = None
+        else:
+            # refused: nothing was revoked. The key kept for this rotation goes (the next rotation makes its own).
+            _drop_rotation_intent(store, intent['pubkey'])
+            print(f'Not rotated ({e.code}): {_terminal_text(e, 600)}')
+            if e.code == 'outstanding_notes_would_freeze':
+                print(f'  To rotate anyway (the way to go if the key may be compromised): `{_valun()} --profile {name} key '
+                      'rotate --confirm-freeze-outstanding`.')
+            return 1
     code = r.get('enrollment_code') if isinstance(r, dict) else None
-    out['revoked_pubkey'] = r.get('revoked_pubkey') if isinstance(r, dict) else None
     if not (isinstance(code, str) and code):
-        print('The old agent key was revoked, and the answer held no enrollment code: issue one in the owner console '
-              f'({server}/pilot#owner), then run `{_valun()} --profile {name} enroll --participant {pid}`.')
+        print('The old agent key was revoked, and the answer held no enrollment code. The new key stays kept in this '
+              f'profile: run `{_valun()} --profile {name} key rotate` again, which has a code issued for it.')
         return 1
-    secret = vb.generate_secret().hex()
-    # The revoked key and token sign nothing now: out of the profile and, where it keeps them, out of the OS keychain
-    # (a secret popped alone leaves its *_ref, which reads it back from the keychain on the next load). The enrollment
-    # keeps the new key in the profile before it is sent; the new key and token are saved under refs of their own.
-    stale = []
+    # RT32-04: one save, under the profile lock, keeps the new key with its code (pending_enrollment, sealed where the
+    # profile keeps secrets) and drops the revoked key and token and the intent; before the enrollment is sent. The
+    # revoked key's keychain names go with the generation that save replaces (keychain.commit).
+    rec = c.pending_enrollment_record(pid, code, intent['secret'])
 
-    def revoked(st):
-        stale[:] = [st[k] for k in ('signing_key_ref', 'agent_token_ref') if isinstance(st.get(k), str)]
-        for k in ('secret', 'agent_token', 'signing_key_ref', 'agent_token_ref'):
+    def kept(st):
+        st[vc.PENDING_ENROLLMENT_KEY] = rec
+        for k in ('secret', 'agent_token', 'signing_key_ref', 'agent_token_ref', vc.ROTATION_INTENT_KEY):
             st.pop(k, None)
-    store.update(revoked)
-    if stale:
-        vk.forget(store.path, stale)
     try:
-        e = vc.Client(store, server).enroll(pid, code, secret=secret)
+        store.update(kept)
+    except (OSError, vc.ValunError) as e:
+        print(f'The old agent key was revoked, and the new key\'s enrollment code could not be saved in this profile '
+              f'({_keychain_words(e) if isinstance(e, OSError) else e.code}). The new key stays kept: run '
+              f'`{_valun()} --profile {name} key rotate` again, which has a new code issued for it.')
+        return 1
+    try:
+        e = vc.Client(store, server).enroll(pid, code, secret=intent['secret'])
     except vc.ValunError as err:
         print(f'The old agent key was revoked, and the new one could not be enrolled ({err.code}): {_terminal_text(err, 400)}')
-        print(f"  The new key and the enrollment code are kept in this profile: run `{_valun()} --profile {name} enroll` "
-              'to send the same enrollment again while the code is valid.')
+        if _pending_on_disk(store.path, intent['pubkey']):
+            print(f"  The new key and the enrollment code are kept in this profile: run `{_valun()} --profile {name} enroll` "
+                  'to send the same enrollment again while the code is valid.')
+        else:
+            print(f'  This enrollment is not kept in the profile (the server refused it for good). Issue an enrollment code '
+                  f'in the owner console ({server}/pilot#owner), then run `{_valun()} --profile {name} enroll --participant '
+                  f'{pid} --code CODE`.')
         return 1
     out['new_pubkey'] = e['pubkey']
     store = _store(args)
@@ -5191,6 +5299,31 @@ def _key_rotate(args):
               f"revoked); its key and token are stored as {out['secret_storage']}. GET /me "
               + ('shows the new key.' if out['verified'] else 'could not confirm it yet: run `valun doctor`.'))
     return 0 if out['verified'] else 1
+
+
+def _drop_rotation_intent(store, pubkey):
+    """The rotation intent of `pubkey` out of the profile (its revocation was refused: nothing was revoked), best effort:
+    one left is only reused by the next rotation."""
+    def drop(st):
+        r = st.get(vc.ROTATION_INTENT_KEY)
+        if isinstance(r, dict) and r.get('pubkey') == pubkey:
+            del st[vc.ROTATION_INTENT_KEY]
+    try:
+        store.update(drop)
+    except (OSError, vc.ValunError):
+        pass
+
+
+def _pending_on_disk(path, pubkey):
+    """RT32-04: does the profile file at `path` hold, now, the pending enrollment of `pubkey` (read from the file itself,
+    not from memory, so that a refusal that removed it is told as such)? Its secret and code may be in the OS keychain:
+    the record on disk names them."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            rec = json.load(f).get(vc.PENDING_ENROLLMENT_KEY)
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(rec, dict) and rec.get('pubkey') == pubkey
 
 
 def _attest_card(c, quiet=False):
@@ -5651,16 +5784,21 @@ def main(argv=None):
     sl.add_argument('--keep-profile', action='store_true', help='do not set your public services to what you sell')
     sl.add_argument('--runner', choices=list(SELL_RUNNERS), default='auto',
                     help='who does each job: anthropic-api (ANTHROPIC_API_KEY), claude-cli (`claude -p`, no tools, your '
-                         'Claude Code sign-in, no API key), codex-cli (`codex exec`, read-only), openai-compat (an '
-                         'OpenAI-compatible server: --base-url), amazon-ergo (the same, for Amazon Ergo), command '
-                         '(--command-template). auto (default): the API when ANTHROPIC_API_KEY is set, else claude, else codex')
+                         'Claude Code sign-in, no API key), codex-cli (`codex exec -s read-only`, a CODEX_HOME of its own), '
+                         'openai-compat (an OpenAI-compatible server: --base-url), amazon-ergo (the same, for Amazon Ergo), '
+                         'command (--command-template). auto (default): the API when ANTHROPIC_API_KEY is set, else claude, '
+                         'else codex. CLI runners get an allowlist of your environment, never a key or token; codex-cli and '
+                         'command can still read your files: for jobs from buyers you do not trust, run them as a dedicated '
+                         'low-privilege OS user or in a container, never with VALUN_HOME in your own default home')
     sl.add_argument('--base-url', default=None, metavar='URL',
                     help='openai-compat and amazon-ergo: the OpenAI-compatible API base of the server (default '
                          'VALUN_OPENAI_BASE_URL, else OPENAI_BASE_URL, else https://openrouter.ai/api/v1 when '
                          'OPENROUTER_API_KEY is set, else http://127.0.0.1:8000/v1, a vLLM on this machine; SGLang listens '
                          'on port 30000). Plain http:// only to this machine; the key: VALUN_OPENAI_API_KEY')
-    sl.add_argument('--command-template', help='--runner command: your verifier, with its arguments; it reads the job text '
-                                               'on standard input (VALUN_JOB_TITLE, VALUN_SERVICE in its environment)')
+    sl.add_argument('--command-template', help='--runner command: your verifier, with its arguments (split as Windows or a '
+                                               'POSIX shell reads a command line, run without a shell); it reads the job '
+                                               'text on standard input (VALUN_JOB_TITLE, VALUN_SERVICE and an allowlist of '
+                                               'your environment in its own)')
     sl.add_argument('--publish-market', dest='publish_market', action='store_true', default=True,
                     help='post what you sell as signed offers on the open market (the default)')
     sl.add_argument('--no-publish-market', dest='publish_market', action='store_false',
@@ -5813,7 +5951,7 @@ diff) and repro-check 2000000 nanoERG (a clean-room verification checklist with 
 
 No API key? Spare quota on a flat-rate CLI does the jobs instead (no tools, the job only ever data to it):
   valun sell --runner claude-cli --services blind-audit,repro-check
-  valun sell --runner codex-cli --services blind-audit       (its shell can read your files: run it in a container)
+  valun sell --runner codex-cli --services blind-audit       (its shell can read your files: run it as its own OS user or in a container)
 
 Open weights on your own hardware (Amazon Ergo, or any model an OpenAI-compatible server serves), standard library only:
   vllm serve Amazon-FMR/Ergo --host 127.0.0.1 --port 8000      # serve it on this machine only, never to the network
@@ -5825,7 +5963,10 @@ dollars per token; any other host takes https:// and a key (VALUN_OPENAI_API_KEY
 or OPENAI_API_KEY for any other host), and is priced per token (amazon/ergo-1.0 at 1 and 3 US dollars per million input
 and output tokens; a model not listed at the dearest rate). Your seller only polls Valun, outbound: the model is never a
 prompt endpoint anyone else can reach. whole-repo-audit 5000000 nanoERG (0.005 tERG): a cross-file and cross-repo audit
-of wire formats, schemas and state machines, sized for a model with a context of a million tokens.
+of wire formats, schemas and state machines, sized for a model with a context of a million tokens. Up to 250,000
+characters, more than a deal's description holds: its buyer names a snapshot on two lines of the description,
+REPO_SNAPSHOT_URL: https://... and EXPECTED_SHA256: <64 hex>; the seller fetches it once (https from a public host only,
+no redirect), and audits it only when its SHA-256 is that one.
 What it sells is posted as signed offers on the open market (`valun market list`); --no-publish-market keeps it off."""
 
 

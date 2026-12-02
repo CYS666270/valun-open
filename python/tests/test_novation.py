@@ -7,6 +7,7 @@ throwaway keys derived from public labels."""
 import ast
 import copy
 import hashlib
+import json
 import os
 import sys
 import unittest
@@ -175,6 +176,22 @@ def member_item(ts=T998):
     return item('setoff', SID, 'member',
                 [row(A, B, 10, TS_AB, 8, ts, 'creditor', ['new'], (A_ID, B_ID)),
                  row(B, E, 5, TS_BE, 3, ts, 'issuer', ['new'], (B_ID, E_ID))], {})
+
+
+def two_phase_item(ab=(10, 8), be=(5, 3), ts=T998, extra=()):
+    """A two-phase set-off of B's (Wave 32): AB and BE (prior and new totals), and `extra` edges, at four slots from
+    `ts`, under the same set-off id SID (RT32-01 changes one part at a time)."""
+    it = item('setoff', SID, 'member', [row(A, B, ab[0], TS_AB, ab[1], ts, 'creditor', ['new'], (A_ID, B_ID)),
+                                        row(B, E, be[0], TS_BE, be[1], ts, 'issuer', ['new'], (B_ID, E_ID)), *extra], {})
+    it['slot_schedule'] = [ts + k * nv.SLOT_SPACING_MS for k in range(4)]
+    return it
+
+
+def held_by(it, **over):
+    """The reservations (state['setoff_reservations']) an evaluation of `it` makes, each changed by `over`."""
+    r = nv.evaluate_consent(json.loads(json.dumps(it)), member_ctx())
+    assert r['ok'], r['summary']['reason']
+    return {x['edge']: dict({k: v for k, v in x.items() if k != 'edge'}, **over) for x in r['write_ahead']['reservations']}
 
 
 # ---------- contexts ----------
@@ -791,9 +808,31 @@ CASES = [
     ('member: an edge that set-off slots I pre-signed for another set-off hold', CO, member_item,
      lambda: member_ctx(setoff_reservations={AB: {'op': 'setoff:vs_' + 'f' * 16, 'new_total': 8, 'max_slot': NOW + 3_600_000,
                                                   'until': NOW + 7_320_000, 'at': NOW - 60_000}}), 'setoff_reserved'),
-    ('member: my reservation for this set-off does not hold it', CO, member_item,
+    # Wave 32 red team, RT32-01: a reservation holds its own set-off too, unless the proposal is the very one it holds
+    # (its fingerprint and absolute new total): the same set-off id with other totals, another prior state, a shifted
+    # schedule or another edge set is refused, and a reservation without a fingerprint holds against every proposal.
+    ('member: my reservation for this set-off, without a fingerprint, holds it too', CO, member_item,
      lambda: member_ctx(setoff_reservations={AB: {'op': 'setoff:' + SID, 'new_total': 8, 'max_slot': NOW + 3_600_000,
-                                                  'until': NOW + 7_320_000, 'at': NOW - 60_000}}), None),
+                                                  'until': NOW + 7_320_000, 'at': NOW - 60_000}}), 'setoff_reserved'),
+    ('member: two-phase, an exact retry of the set-off my reservations hold', CO, lambda: two_phase_item(),
+     lambda: member_ctx(setoff_reservations=held_by(two_phase_item())), None),
+    ('member: two-phase, the same set-off id with other totals', CO, lambda: two_phase_item(ab=(10, 7), be=(5, 2)),
+     lambda: member_ctx(setoff_reservations=held_by(two_phase_item())), 'setoff_reserved'),
+    ('member: two-phase, the same set-off id over another prior state', CO, lambda: two_phase_item(ab=(12, 10), be=(7, 5)),
+     lambda: member_ctx(setoff_reservations=held_by(two_phase_item())), 'setoff_reserved'),
+    ('member: two-phase, the same set-off id at a shifted schedule', CO, lambda: two_phase_item(ts=T998 + 1000),
+     lambda: member_ctx(setoff_reservations=held_by(two_phase_item())), 'setoff_reserved'),
+    ('member: two-phase, the same set-off id over another edge set', CO,
+     lambda: two_phase_item(be=(5, 4), extra=[row(B, C, 6, TS_BC, 5, T998, 'issuer', ['new'], (B_ID, C_ID))]),
+     lambda: member_ctx(setoff_reservations=held_by(two_phase_item())), 'setoff_reserved'),
+    ('member: two-phase, the same set-off id where my reservation holds another total', CO, lambda: two_phase_item(),
+     lambda: member_ctx(setoff_reservations=held_by(two_phase_item(), new_total=7)), 'setoff_reserved'),
+    ('member: two-phase, the same set-off id where my reservation holds another fingerprint', CO, lambda: two_phase_item(),
+     lambda: member_ctx(setoff_reservations=held_by(two_phase_item(), fingerprint='0' * 64)), 'setoff_reserved'),
+    ('member: a reservation fingerprint that is not 64 hex', CO, member_item,
+     lambda: member_ctx(setoff_reservations={AB: {'op': 'setoff:' + SID, 'new_total': 8, 'fingerprint': 'f' * 63,
+                                                  'max_slot': NOW + 3_600_000, 'until': NOW + 7_320_000,
+                                                  'at': NOW - 60_000}}), 'records_unreadable'),
     ('member: a reservation past its end holds nothing', CO, member_item,
      lambda: member_ctx(setoff_reservations={AB: {'op': 'setoff:vs_' + 'f' * 16, 'new_total': 8, 'max_slot': NOW - 7_400_000,
                                                   'until': NOW - 1, 'at': NOW - 9_000_000}}), None),

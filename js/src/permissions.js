@@ -8,6 +8,11 @@
 // row: {action, disposition, signs_automatically, human_gate, cap_nanoerg, net_position_change, explanation} (see the
 // Python module for the meaning of each value). diffPermissions(before, after) lists every action whose disposition,
 // signs_automatically, human_gate or cap_nanoerg differs.
+//
+// One numeric domain with the Python module (Wave 32 red team, RT32-14): a cap or approve_above is a whole number in
+// [0, 2^53 - 1] (whole: Number.isSafeInteger, so JSON's 1.0 is 1, while true, 1.5, NaN, a negative number and 2^53 are no
+// cap; the Python _whole reads the same JSON the same way), and a diff compares with === (true is never 1), as the Python
+// _same does.
 
 export const PROTOCOL = 'valun-permissions/1';
 export const MODES = Object.freeze(['ask', 'client-prompt', 'console', 'none']);
