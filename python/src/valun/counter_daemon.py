@@ -892,12 +892,13 @@ def summary_line(s):
 
 
 def serve_counter(client, interval=INTERVAL_DEFAULT, once=False, json_out=False, out=None, sleep=time.sleep,
-                  max_cycles=None, **cycle_options):
+                  max_cycles=None, after_cycle=None, **cycle_options):
     """Run run_counter_cycle every `interval` seconds (5-300) until interrupted, or once with once=True; each cycle's
     summary printed to `out` (stdout) as one JSON line (json_out) or one line of words. Returns 0. Holds the
     single-instance lock (CounterLock; stale after max(10 x interval, 900 s) unrefreshed) for its whole life:
     CounterDaemonError already_running when another daemon holds it, no_setoff_consent when the profile's consent policy
-    does not sign set-offs."""
+    does not sign set-offs. after_cycle: called as after_cycle(out=out, json_out=json_out) after each cycle (`valun
+    counter serve --watch-payouts`: valun.payout_watch.PayoutWatcher, which throttles itself and prints its own line)."""
     check_options(cycle_options.get('runner', DEFAULT_RUNNER), cycle_options.get('analysis_runner', ''),
                   cycle_options.get('harness_backend', 'auto'), interval,
                   cycle_options.get('max_per_holder_per_day', CAP_DEFAULT))
@@ -930,6 +931,8 @@ def serve_counter(client, interval=INTERVAL_DEFAULT, once=False, json_out=False,
                     print(f"[{s['at']}] cycle failed ({e.code})", file=out, flush=True)
             else:
                 print(json.dumps(s, ensure_ascii=True) if json_out else summary_line(s), file=out, flush=True)
+            if after_cycle is not None:
+                after_cycle(out=out, json_out=json_out)
             n += 1
             if once or (max_cycles is not None and n >= max_cycles):
                 return 0
