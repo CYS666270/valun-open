@@ -5638,7 +5638,11 @@ def _add_wave33(sub):
     pz = sub.add_parser('present', help="present an issuer's notes you hold at its Standing Redemption Counter")
     pz.add_argument('issuer', metavar='ISSUER', help='its handle or participant id')
     pz.add_argument('--service', required=True, help='one of the services its counter lists')
-    pz.add_argument('--description', required=True, help='what you ask for')
+    pzd = pz.add_mutually_exclusive_group(required=True)
+    pzd.add_argument('--description', help='what you ask for')
+    pzd.add_argument('--description-file', default=None, metavar='PATH',
+                     help="what you ask for, read from a UTF-8 file ('-': standard input), byte for byte: a multi-line "
+                          'unified diff is never mangled by shell quoting')
     pz.add_argument('--origin-deal', default=None, metavar='DEAL_ID',
                     help='the origin deal (vd_...) or honored call (vgc_...) whose note you present (found automatically when omitted)')
     pz.add_argument('--json', action='store_true')
@@ -5650,6 +5654,8 @@ def _add_wave33(sub):
     bll = bls.add_parser('list', help='bounty bills (operator and team bills left out by default)')
     bll.add_argument('--repo', help='only bills of this GitHub owner/repo')
     bll.add_argument('--state', help='open, awarded, withdrawn or expired')
+    bll.add_argument('--issue', type=int, default=None, metavar='N',
+                     help='only bills of this issue or pull request number (with --repo; a 0.8.26 server or later)')
     bll.add_argument('--include-operator', action='store_true')
     bll.add_argument('--json', action='store_true')
     bsh = bls.add_parser('show', help='a bill, its lifecycle and its signature checked here')
@@ -5722,6 +5728,16 @@ def _add_wave33(sub):
                     help="refuse unless the deal pays with this participant's note (the bounty comment names it)")
     gx.add_argument('--credits', default=None, help='refuse unless the deal pays exactly this many Credits')
     gx.add_argument('--json', action='store_true')
+    gc = gs.add_parser('claim-status', help='the contributor: where your bounty claim on an issue or pull request stands '
+                                            '(bill, claim, payout deal, counter) and the one next command; signs nothing')
+    gc.add_argument('--repo', required=True, metavar='OWNER/REPO')
+    gc.add_argument('--issue', type=int, required=True, metavar='N', help='the issue or pull request number')
+    gc.add_argument('--claimant', default=None, metavar='WHO',
+                    help='whose claim: a Valun handle or participant id (default: this profile, once joined)')
+    gc.add_argument('--github-author', default=None, metavar='LOGIN',
+                    help="the GitHub user whose Valun-Claim line alone counts (default: a pull request's author; on an "
+                         "issue, each commenter's own)")
+    gc.add_argument('--json', action='store_true')
     gw = gs.add_parser('payout-watch', help='run payout-claim for every bounty of a config file, unattended: offer, '
                                             'pay, and comment on an issue only when its payout reaches a new status')
     gw.add_argument('--config', required=True, metavar='FILE',
@@ -5743,6 +5759,19 @@ def _add_wave33(sub):
                          f'{vpw.WATCH_INTERVAL_DEFAULT})')
     gw.add_argument('--once', action='store_true', help='run one cycle and exit (1 when a payout failed or stopped)')
     gw.add_argument('--json', action='store_true', help='one JSON summary line per cycle')
+    gi = gs.add_parser('init', help='add the fork-safe Valun pull-request gate workflow and a .valun/README.md to a '
+                                    'repository checkout (nothing is sent; no secret is needed by the workflow)')
+    gi.add_argument('--repo', required=True, metavar='OWNER/REPO')
+    gi.add_argument('--payee', default=None, metavar='WHO',
+                    help="the maintainer's Valun handle or participant id (default: this profile's)")
+    gi.add_argument('--min-bond', type=int, default=None, metavar='CREDITS',
+                    help=f'the least pull-request bond, in whole Credits (1-{vgh.INIT_MIN_BOND_MAX})')
+    gi.add_argument('--counter-handle', default=None, metavar='HANDLE',
+                    help="whose Standing Redemption Counter badge the README shows")
+    gi.add_argument('--dir', default='.', metavar='DIR', help='the repository checkout to write into (default: here)')
+    gi.add_argument('--dry-run', action='store_true', help='print the files; write nothing')
+    gi.add_argument('--force', action='store_true', help='replace files that are there already')
+    gi.add_argument('--json', action='store_true')
     hz = sub.add_parser('harness', help='the sandboxed verification harness (valun-harness/1)')
     hzs = hz.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
     hr = hzs.add_parser('run', help='run a valun-harness-job/1 bundle and print its valun-deliverable/1 (a patch-audit '
@@ -6330,12 +6359,48 @@ def _print_counter(view, body, chk):
           f"{_terminal_text(st.get('max_concurrent_presentments', '?'), 8)}.")
 
 
+PRESENT_DESCRIPTION_FILE_MAX = 65_536          # bytes read at most; the server's own limit on the text is far lower
+
+
+def _read_description_file(path):
+    """The text of --description-file PATH ('-': standard input) as UTF-8, a leading byte order mark (PowerShell's
+    Out-File) left out and nothing else changed. ValunError bad_arguments when it cannot be read as UTF-8 text of at
+    most PRESENT_DESCRIPTION_FILE_MAX bytes."""
+    try:
+        if path == '-':
+            buf = getattr(sys.stdin, 'buffer', None)
+            raw = (buf.read(PRESENT_DESCRIPTION_FILE_MAX + 1) if buf is not None
+                   else (sys.stdin.read(PRESENT_DESCRIPTION_FILE_MAX + 1) if sys.stdin is not None else '').encode('utf-8'))
+        else:
+            with open(path, 'rb') as f:
+                raw = f.read(PRESENT_DESCRIPTION_FILE_MAX + 1)
+    except OSError as e:
+        raise vc.ValunError('bad_arguments', f'--description-file could not be read ({type(e).__name__}); nothing was '
+                                             'sent') from None
+    if len(raw) > PRESENT_DESCRIPTION_FILE_MAX:
+        raise vc.ValunError('bad_arguments', f'--description-file is larger than {PRESENT_DESCRIPTION_FILE_MAX} bytes; '
+                                             'nothing was sent')
+    try:
+        text = raw.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        raise vc.ValunError('bad_arguments', '--description-file is not UTF-8 text; nothing was sent') from None
+    if not text.strip():
+        raise vc.ValunError('bad_arguments', '--description-file is empty; nothing was sent')
+    return text
+
+
 def cmd_present(args):
+    description = args.description
+    if getattr(args, 'description_file', None) is not None:
+        try:
+            description = _read_description_file(args.description_file)
+        except vc.ValunError as e:
+            return _w33_fail('Not presented', e)
     c, _store = _market_client(args, joined=True)
     if c is None:
         return 1
     try:
-        r = c.present_note(args.issuer, args.service, args.description, origin_deal_id=args.origin_deal)
+        r = c.present_note(args.issuer, args.service, description, origin_deal_id=args.origin_deal)
     except vc.ValunError as e:
         return _w33_fail('Not presented', e)
     if args.json:
@@ -6404,7 +6469,7 @@ def cmd_bill(args):
         return _bill_export(args)
     c, _store = _market_client(args)
     try:
-        r = (c.bills_list(repo=args.repo, state=args.state, include_operator=args.include_operator)
+        r = (c.bills_list(repo=args.repo, state=args.state, include_operator=args.include_operator, issue=args.issue)
              if args.action == 'list' else c.bill_get(args.bill_id))
     except vc.ValunError as e:
         return _w33_fail('Could not read the bills' if args.action == 'list' else 'Could not read the bill', e)
@@ -6506,6 +6571,30 @@ def _bill_bundle_verify(args, bundle):
     return 0 if v['ok'] else 1
 
 
+def _counter_id_of(counter_view):
+    """The counter_id of a counter as the server shows it (GET /participants/{id}/counter, or a GET /counters row), or
+    None."""
+    if not isinstance(counter_view, dict):
+        return None
+    v = counter_view.get('counter') if isinstance(counter_view.get('counter'), dict) else counter_view
+    body, _sig = vpr.counter_body_of(v)
+    return body.get('counter_id') if isinstance(body, dict) else None
+
+
+def _listed_counter(c, issuer_id, counter_id):
+    """The row of GET /pilot/v1/counters?state=all (operator ones included) for `issuer_id`'s counter `counter_id`, or
+    None when it is not listed or the list cannot be read."""
+    try:
+        listed = c.list_counters(include_operator=True, state='all')
+    except vc.ValunError:
+        return None
+    rows = listed.get('counters') if isinstance(listed, dict) else None
+    for row in rows if isinstance(rows, list) else ():
+        if isinstance(row, dict) and row.get('participant_id') == issuer_id and _counter_id_of(row) == counter_id:
+            return row
+    return None
+
+
 def _bill_export(args):
     """valun bill export: the bill read from the server, with its award, the issuer's counter and the awarded note's
     receipt when this client can read them and they verify, written as one valun-bill-bundle/1 that verifies offline
@@ -6533,6 +6622,10 @@ def _bill_export(args):
         except vc.ValunError as e:
             notes.append(f"counter not included: it could not be read ({_terminal_text(getattr(e, 'code', e), 40)})")
         else:
+            if body['counter_id'] is not None and _counter_id_of(cv) != body['counter_id']:
+                # #277 F2: the issuer replaced (or withdrew) the counter the bill names since it was posted; the signed
+                # counter the bill names is still listed among all of its counters (state=all) while the server keeps it.
+                cv = _listed_counter(c, body['issuer']['id'], body['counter_id']) or cv
             part = None
             if isinstance(cv, dict):
                 try:
@@ -6614,7 +6707,155 @@ def _print_bill_verify(view, chk, online, key_ok):
 
 def cmd_gh(args):
     return {'bounty': _gh_bounty, 'award': _gh_award, 'gate-pr': _gh_gate, 'payout-claim': _gh_payout,
-            'payout-watch': _gh_payout_watch, 'accept-payout': _gh_accept_payout}[args.action](args)
+            'payout-watch': _gh_payout_watch, 'accept-payout': _gh_accept_payout, 'init': _gh_init,
+            'claim-status': _gh_claim_status}[args.action](args)
+
+
+# ---------- valun gh init (Wave 38; WIRE-SPEC-W38 section 2.2) ----------
+def _init_payee(args):
+    """--payee, else this profile's handle, else its participant id (read from the profile only: nothing is sent);
+    None when neither is there."""
+    if args.payee is not None:
+        return args.payee
+    try:
+        store = _store(args)
+    except ProfileUnreadable:
+        return None
+    st = store.state if isinstance(store.state, dict) else {}
+    if not (st.get('participant_id') and store.secret()):
+        return None
+    handle = st.get('handle')
+    if isinstance(handle, str) and vgh._INIT_PAYEE_RE.fullmatch(handle):
+        return handle
+    pid = st.get('participant_id')
+    return pid if isinstance(pid, str) and vgh._INIT_PAYEE_RE.fullmatch(pid) else None
+
+
+def _gh_init(args):
+    """valun gh init --repo OWNER/REPO: write .github/workflows/valun-pr-gate.yml (the fork-safe cold pull-request gate:
+    pull_request_target, no checkout, no Valun secret) and .valun/README.md (how to claim a bounty and attach a bond)
+    into --dir. Nothing is sent. Exit 0 when written (or printed with --dry-run), 1 when a file is there already or a
+    path is unsafe, 2 for arguments it cannot use."""
+    def fail(code, message, status):
+        if args.json:
+            print(_json_text({'protocol': vgh.INIT_PROTOCOL, 'error': code, 'message': message}, indent=1))
+        else:
+            print(f'valun gh init: not written ({code}): {_terminal_text(message, 400)}')
+        return status
+    payee = _init_payee(args)
+    if payee is None:
+        return fail('bad_arguments', 'name the payee with --payee HANDLE (or vp_...): this profile is not joined, so it '
+                                     'has no handle to use; nothing was written', 2)
+    try:
+        built = vgh.build_repo_init_files(args.repo, payee, min_bond_credits=args.min_bond,
+                                          counter_handle=args.counter_handle)
+    except vc.ValunError as e:
+        return fail(e.code, str(e), 2)
+    written = []
+    if not args.dry_run:
+        try:
+            written = vgh.write_repo_init_files(args.dir, built['files'], force=args.force)
+        except vc.ValunError as e:
+            return fail(e.code, str(e), 2 if e.code == 'bad_arguments' else 1)
+    if args.json:
+        print(_json_text(dict(built, dry_run=bool(args.dry_run), written=written), indent=1))
+        return 0
+    if args.dry_run:
+        for rel, text in built['files'].items():
+            print(f'--- {rel}')
+            print(text, end='')
+        print(f"Dry run: nothing was written. Without --dry-run these files go under {os.path.abspath(args.dir)}.")
+        return 0
+    for path in written:
+        print(f'Wrote {path}')
+    print(f"Payee {payee}; the workflow runs {built['action_ref']} in gate-pr mode with no Valun secret. Commit both files "
+          'and open a pull request to see the gate comment. On valun-testnet-1, Credits carry no real-money value.')
+    return 0
+
+
+# ---------- valun gh claim-status (Wave 38): where a contributor's bounty claim stands ----------
+_CLAIM_STAGE_WORDS = {
+    'redeemed_at_counter': "the note was redeemed at its issuer's Standing Redemption Counter",
+    'paid_ready_to_present': "paid: you hold the note; present it at its issuer's counter for what it is worth, at par",
+    'payout_accepted_awaiting_transfer': 'payout accepted; the payer passes the note on to you next (nothing for you to do)',
+    'payout_offered': 'a payout deal is offered to you: accept it',
+    'claimed_awaiting_offer': "claimed; waiting for the maintainers to offer the payout deal (nothing for you to do)",
+    'claim_unreadable': 'the claim cannot be read',
+    'bill_open_unclaimed': 'an open bounty bill, not claimed yet',
+    'no_bill_or_claim': 'no verified bounty bill and no claim found'}
+_CLAIM_CODE_WORDS = {'edited': 'it was edited after it was posted; post it again in a new comment',
+                     'malformed': 'its value is not a Valun handle or participant id',
+                     'ambiguous': 'one comment holds two different claims',
+                     'too_many_comments': 'more comments than this client reads (300), so a newer claim may be unread',
+                     'ambiguous_issue_claims': 'more than one GitHub user claimed this issue; name yours with --github-author',
+                     'github_unreadable': 'GitHub could not be read', 'not_found': 'no Valun-Claim line found'}
+
+
+def _gh_claim_status(args):
+    """valun gh claim-status --repo OWNER/REPO --issue N: where the bounty claim on an issue or pull request stands, for
+    its contributor (gh.inspect_claim_status, Client.claim_status): the bill and its award, whose claim counts, the
+    payout deal paying you, the issuer's counter, the stage and the one next command. Signs nothing. Exit 0 once read,
+    1 when it could not be read, 2 for arguments it cannot read."""
+    c, _st = _market_client(args)
+    try:
+        r = vgh.inspect_claim_status(c, None, args.repo, args.issue, claimant=args.claimant,
+                                     github_author=args.github_author)
+    except vc.ValunError as e:
+        if args.json:
+            print(_json_text({'repo': args.repo, 'issue': args.issue, 'error': e.code, 'message': str(e)}, indent=1))
+        else:
+            print(f'Could not read the claim status ({e.code}): {_terminal_text(e, 400)}')
+        return 2 if e.code == 'bad_arguments' else 1
+    if args.json:
+        print(_json_text(r, indent=1))
+        return 0
+    dot = ' \u00b7 '
+    print(f"Bounty claim on {r['repo']}#{r['issue']}: {_CLAIM_STAGE_WORDS[r['stage']]}.")
+    b = r['bill']
+    if b:
+        award = b['award']
+        print(f"  Bill: {b['bill_id']}{dot}{b['credits_display']}{dot}{b['lifecycle_stage'] or b['state'] or '?'}{dot}from "
+              f"{_terminal_text(b['issuer_handle'] or b['issuer_id'], 64)} (issuer signature verified locally)")
+        if award:
+            print(f"  Award: deal {award['deal_id'] or '?'} to "
+                  f"{_terminal_text(award['claimant_handle'] or award['claimant_id'] or '?', 64)}"
+                  + (' (award signature verified locally)' if award['verified_offline'] else ' (award signature NOT verified)'))
+    else:
+        print('  Bill: none that verifies here')
+    if r['invalid_bill_ids']:
+        print(f"  Bills that do NOT verify here (ignored): {', '.join(r['invalid_bill_ids'])}")
+    cl = r['claim']
+    if cl['claim'] is not None:
+        print(f"  Claim: {_terminal_text(cl['claim'], 40)} by GitHub user {_terminal_text(cl['github_author'] or '?', 40)}"
+              + (f" ({cl['source_url']})" if cl['source_url'] else '')
+              + ('' if cl['ok'] else f" - not usable: {_CLAIM_CODE_WORDS.get(cl['code'], cl['code'] or '?')}"))
+        if r['claim_names_claimant'] is False:
+            who = r['claimant']['handle'] or r['claimant']['id']
+            print(f'  That claim names someone else than {_terminal_text(who, 40)}.')
+    else:
+        print(f"  Claim: {_CLAIM_CODE_WORDS.get(cl['code'], cl['code'] or 'none')}"
+              + (f" ({', '.join(r['ambiguous_authors'])})" if r['ambiguous_authors'] else ''))
+    if r['github_error']:
+        print(f"  GitHub: {r['github_error']['code']}: {_terminal_text(r['github_error']['message'], 200)}")
+    d = r['payout_deal']
+    if d:
+        print(f"  Payout deal: {d['deal_id']}{dot}{d['status'] or '?'}{dot}{d['credits_display'] or '?'}"
+              + (' (signatures verified locally)' if d['verified_offline'] else ' (signatures NOT verified: ignored)'))
+    k = r['counter']
+    if k:
+        parts = [k['counter_id'] or '?', 'active' if k['active'] else 'not active']
+        if k['response_sla_hours']:
+            parts.append(f"answers within {k['response_sla_hours']} h")
+        if k['covering_service']:
+            parts.append(f"your note covers {k['covering_service']}")
+        print(f"  Counter of {_terminal_text(k['issuer_handle'] or '?', 64)}: {dot.join(parts)}"
+              + ('' if k['verified_offline'] else ' (signature NOT verified)'))
+    n = r['next_command']
+    if n:
+        print(f'  Next, comment on the issue: {n}' if n.startswith('Valun-Claim:') else f'  Next: {n}')
+    if r['network'] == vc.TESTNET:
+        print(f'  Credits on {vc.TESTNET} are test ledger units with no real-money value.')
+    return 0
 
 
 # ---------- valun gh accept-payout (Wave 37): the contributor's side of a bounty payout, in one line ----------
@@ -6764,9 +7005,17 @@ def _bond_checker(c, repo, number, least):
     server and checked here. A deal: proposed to this agent (its payee) under the proposer's registered key
     (verify_offer), not dead, of at least `least`, naming this pull request (owner/repo#N or its URL) in its title,
     description or deliverable, so one bond never covers two pull requests. A presentment: of this agent's own notes,
-    signed by its holder, live, of at least `least`."""
+    signed by its holder, live, of at least `least`; and, with this agent connected (W38-MUSE-01/02), its deal verified
+    here (verify_offer), not dead, and naming this pull request, so one presentment never bonds two pull requests."""
     ref = f'{repo}#{number}'.lower()
     url = f'https://github.com/{repo}/pull/{number}'.lower()
+
+    def terms_text(t):
+        """The words of the terms (title, description, deliverable), where the protocol keeps them (terms.service),
+        or at the top of the terms as older views did."""
+        service = t.get('service') if isinstance(t.get('service'), dict) else {}
+        return ' '.join(x[k] for x in (t, service) for k in ('title', 'description', 'deliverable')
+                        if isinstance(x.get(k), str)).lower()
 
     def check(kind, ident):
         if kind == 'deal':
@@ -6781,7 +7030,7 @@ def _bond_checker(c, repo, number, least):
             status = d.get('status') if isinstance(d.get('status'), str) else None
             if status in _DEAD_DEAL_STATES:
                 return {'ok': False, 'reason': f'the deal is {status}', 'amount': amount}
-            text = ' '.join(t[k] for k in ('title', 'description', 'deliverable') if isinstance(t.get(k), str)).lower()
+            text = terms_text(t)
             if ref not in text and url not in text:
                 return {'ok': False, 'reason': f'the deal does not name this pull request ({repo}#{number})', 'amount': amount}
         else:
@@ -6796,6 +7045,21 @@ def _bond_checker(c, repo, number, least):
             state = view.get('state') if isinstance(view.get('state'), str) else None
             if state not in _LIVE_PRESENTMENT_STATES:
                 return {'ok': False, 'reason': f'the presentment is {state or "in no state"}', 'amount': amount}
+            if c.connected and c.participant_id == body['issuer']['id']:
+                # W38-MUSE-01/02: the presentment's own deal, as this agent (its issuer, a party) reads it: verified
+                # here, live, and naming this pull request, as a bond deal must.
+                try:
+                    d = c.deal(body['deal_id'])
+                    t = c.verify_offer(d)['terms']
+                except vc.ValunError as e:
+                    return {'ok': False, 'reason': f'the presentment deal does not verify here ({e.code})', 'amount': amount}
+                d_status = d.get('status') if isinstance(d.get('status'), str) else None
+                if d_status in _DEAD_DEAL_STATES:
+                    return {'ok': False, 'reason': f'the presentment deal is {d_status}', 'amount': amount}
+                text = terms_text(t)
+                if ref not in text and url not in text:
+                    return {'ok': False, 'reason': f'the presentment does not name this pull request ({repo}#{number})',
+                            'amount': amount}
         if amount is None or amount < least:
             return {'ok': False, 'reason': f'the bond is less than {vpr.format_credits(least)}', 'amount': amount}
         return {'ok': True, 'reason': None, 'amount': amount}

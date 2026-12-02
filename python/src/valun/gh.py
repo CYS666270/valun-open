@@ -19,7 +19,11 @@ pins them).
   find_verified_author_claim (Wave 34) the Valun-Claim line that the GitHub user a bounty was promised to wrote on the
                              issue or pull request: only that login's own description or comments count, so no third
                              party's comment can front-run the contributor's claim.
-  render_claim_payout_markdown  the comment of `valun gh payout-claim`: where the bounty's payout stands."""
+  render_claim_payout_markdown  the comment of `valun gh payout-claim`: where the bounty's payout stands.
+  inspect_claim_status       (Wave 38) where a contributor's bounty claim stands, bill to redemption: Client.claim_status,
+                             which holds the check (with presentment.py's marker scanner and author-claim rules, moved
+                             there from here so the Hermes plugin's valun_core, which never carries this module, answers
+                             the same)."""
 import http.client
 import json
 import os
@@ -31,7 +35,7 @@ import urllib.request
 from . import client as vc
 from . import presentment as vpr
 
-MARKER_SCAN_MAX = 65_536
+MARKER_SCAN_MAX = vpr.MARKER_SCAN_MAX
 CLIENT_PIN = 'valun==0.8.25'
 GITHUB_API = 'https://api.github.com'
 GITHUB_HOST = 'api.github.com'
@@ -42,23 +46,20 @@ GATE_PROTOCOL = 'valun-pr-gate/1'
 GATE_VERDICTS = ('exempt', 'bonded', 'needs_bond', 'bad_marker', 'bond_unverified', 'bond_refused', 'bad_pr')
 LIFECYCLE_STAGES = ('open', 'awarded', 'transferred_second_hand', 'redeemed_at_counter')
 LIFECYCLE_ENDS = ('withdrawn', 'expired')
-_CLAIM_KEYS = (('valun-claim:', 'claim'),)
-_BOND_KEYS = (('valun-bond:', 'deal'), ('valun-presentment:', 'presentment'))
 _PIN_RE = re.compile(r'valun(?:\[[a-z,]+\])?==[0-9]+\.[0-9]+\.[0-9]+')
 _BILL_URL_RE = re.compile(r'https://[a-z0-9.-]{1,253}(?::[0-9]{1,5})?/bill/(vb_[0-9a-f]{16})')
-_LOGIN_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:\[bot\])?')
+_LOGIN_RE = vpr.LOGIN_RE
 _ASSOCIATION_RE = re.compile(r'[A-Z_]{1,32}')
 _STATE_RE = re.compile(r'[a-z_]{1,32}')
 _TOKEN_RE = re.compile(r'[!-~]{1,512}')
 _GH_NUMBER_MAX = 2_147_483_647
-CLAIM_PAGE_SIZE = 100                  # comments read per page by find_verified_author_claim
-CLAIM_PAGES_MAX = 3                    # pages read at most: 300 comments
+CLAIM_PAGE_SIZE = vpr.CLAIM_PAGE_SIZE  # comments read per page by find_verified_author_claim
+CLAIM_PAGES_MAX = vpr.CLAIM_PAGES_MAX  # pages read at most: 300 comments
 PAYOUT_PROTOCOL = 'valun-gh-payout/1'
 PAYOUT_STATUSES = ('waiting_for_claim', 'claim_unreadable', 'would_offer', 'offered', 'waiting_for_delivery', 'would_pay',
                    'payment_pending', 'paid', 'claim_changed', 'offer_ended', 'failed')
 CLAIM_DELIVERY_WORD = 'claimed'        # the one word a claimant delivers under a payout deal
-_ITEM_URL_RE = re.compile(r'https://github\.com/[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}/(?:issues|pull)/[1-9][0-9]{0,9}'
-                          r'(?:#issuecomment-[1-9][0-9]{0,19})?')
+_ITEM_URL_RE = vpr.ITEM_URL_RE
 
 
 class GitHubError(Exception):
@@ -71,122 +72,11 @@ class GitHubError(Exception):
         self.code, self.status = code, status
 
 
-# ---------- markers ----------
-def _ascii_lower(s):
-    return ''.join(chr(ord(c) + 32) if 'A' <= c <= 'Z' else c for c in s)
-
-
-def _fence_open(line):
-    """(char, length) of the code fence `line` opens (up to 3 spaces, then 3 or more ` or ~), or None."""
-    i = 0
-    while i < len(line) and i < 3 and line[i] == ' ':
-        i += 1
-    if i >= len(line) or line[i] not in '`~':
-        return None
-    ch, j = line[i], i
-    while j < len(line) and line[j] == ch:
-        j += 1
-    if j - i < 3 or (ch == '`' and '`' in line[j:]):
-        return None
-    return ch, j - i
-
-
-def _fence_closes(line, fence):
-    i = 0
-    while i < len(line) and i < 3 and line[i] == ' ':
-        i += 1
-    ch, need = fence
-    j = i
-    while j < len(line) and line[j] == ch:
-        j += 1
-    return j - i >= need and line[j:].strip(' \t') == ''
-
-
-def _uncommented(line, in_comment):
-    """The part of `line` outside HTML comments, and whether a comment is still open at its end."""
-    out, i = [], 0
-    while True:
-        if in_comment:
-            k = line.find('-->', i)
-            if k < 0:
-                return ''.join(out), True
-            i, in_comment = k + 3, False
-        else:
-            k = line.find('<!--', i)
-            if k < 0:
-                out.append(line[i:])
-                return ''.join(out), False
-            out.append(line[i:k])
-            i, in_comment = k + 4, True
-
-
-def _scan(text, keys):
-    """[(line number, kind, value)] of every marker line in the first MARKER_SCAN_MAX characters of `text`, outside fenced
-    code and HTML comments, and whether the text was longer."""
-    head, truncated = text[:MARKER_SCAN_MAX], len(text) > MARKER_SCAN_MAX
-    found, fence, in_comment = [], None, False
-    for n, raw in enumerate(head.split('\n'), 1):
-        line = raw[:-1] if raw.endswith('\r') else raw
-        if fence is not None:
-            if _fence_closes(line, fence):
-                fence = None
-            continue
-        if not in_comment:
-            opened = _fence_open(line)
-            if opened is not None:
-                fence = opened
-                continue
-        visible, in_comment = _uncommented(line, in_comment)
-        s = visible.strip(' \t')
-        for key, kind in keys:
-            if len(s) >= len(key) and _ascii_lower(s[:len(key)]) == key:
-                found.append((n, kind, _ascii_lower(s[len(key):].strip(' \t'))))
-                break
-    return found, truncated
-
-
-def _parse(text, keys, valid):
-    """The one marker of `keys` in `text`: (code, (kind, value) or None, line, truncated)."""
-    if text is None:
-        text = ''
-    if not isinstance(text, str):
-        return 'not_text', None, None, False
-    found, truncated = _scan(text, keys)
-    good, bad_line = {}, None
-    for n, kind, value in found:
-        if valid(kind, value):
-            good.setdefault((kind, value), n)
-        elif bad_line is None:
-            bad_line = n
-    if len(good) > 1:
-        return 'ambiguous', None, None, truncated
-    if good:
-        (pair, n), = good.items()
-        return None, pair, n, truncated
-    return ('malformed', None, bad_line, truncated) if bad_line is not None else ('not_found', None, None, truncated)
-
-
-def parse_claim_marker(text):
-    """The bounty claim of a pull request's description: {ok, code, claim, kind, line, truncated}. claim: a Valun handle
-    or participant id (lower-cased), kind 'handle' or 'participant_id'. code: None, not_found, malformed (a Valun-Claim
-    line whose value is no handle or id), ambiguous (two different claims), not_text. None reads as empty text."""
-    def valid(_kind, v):
-        return vpr.PARTICIPANT_ID_RE.fullmatch(v) is not None or vpr.HANDLE_RE.fullmatch(v) is not None
-    code, pair, line, truncated = _parse(text, _CLAIM_KEYS, valid)
-    claim = pair[1] if pair else None
-    kind = None if claim is None else 'participant_id' if vpr.PARTICIPANT_ID_RE.fullmatch(claim) else 'handle'
-    return {'ok': code is None, 'code': code, 'claim': claim, 'kind': kind, 'line': line, 'truncated': truncated}
-
-
-def parse_bond_marker(text):
-    """The bond line of a pull request's description: {ok, code, kind, id, line, truncated}. kind 'deal' (Valun-Bond:
-    vd_ and 16 hex) or 'presentment' (Valun-Presentment: vpr_ and 16 hex). code: None, not_found, malformed, ambiguous
-    (two different bonds), not_text."""
-    def valid(kind, v):
-        return (vpr.DEAL_ID_RE if kind == 'deal' else vpr.PRESENTMENT_ID_RE).fullmatch(v) is not None
-    code, pair, line, truncated = _parse(text, _BOND_KEYS, valid)
-    return {'ok': code is None, 'code': code, 'kind': pair[0] if pair else None, 'id': pair[1] if pair else None,
-            'line': line, 'truncated': truncated}
+# ---------- markers (presentment.py since Wave 38: valun_core vendors it, never this module) ----------
+_ascii_lower = vpr._ascii_lower
+_scan, _parse = vpr._scan, vpr._parse
+parse_claim_marker = vpr.parse_claim_marker
+parse_bond_marker = vpr.parse_bond_marker
 
 
 # ---------- Markdown ----------
@@ -667,41 +557,8 @@ def evaluate_pr_gate(pr_data, bond_check_fn=None, allowed_associations=ALLOWED_A
 
 
 # ---------- the author-verified claim payout (Wave 34; WIRE-SPEC-W34 section 4.2) ----------
-def _login_ok(v):
-    return isinstance(v, str) and _LOGIN_RE.fullmatch(v) is not None
-
-
-def _written_by(item, author_lower, bots_ok):
-    """Whether GitHub shows `item` (the issue or pull request itself, or a comment) as written by the login whose ASCII
-    lower case is `author_lower`: the item's user, never a name or a mention in its text. An account GitHub types 'Bot'
-    counts only when the login asked for is a bot's (ends [bot])."""
-    user = _d(_d(item).get('user'))
-    login = user.get('login')
-    if not _login_ok(login) or _ascii_lower(login) != author_lower:
-        return False
-    return bots_ok or user.get('type') != 'Bot'
-
-
-def _github_user_id(item):
-    """The numeric GitHub user id of the item's user (user.id, a whole number from 1), or None. A login can be given up
-    and taken by another account; the id stays with the account."""
-    uid = _nat(_d(_d(item).get('user')).get('id'))
-    return uid if uid else None
-
-
-def _item_url(v):
-    return v if isinstance(v, str) and _ITEM_URL_RE.fullmatch(v) else None
-
-
-def _edited(source, item):
-    """Whether GitHub shows the comment `item` changed after it was made. Never for the description (source 'body'): an
-    issue's updated_at moves with every new comment, label or state change, so it says nothing about an edit there."""
-    if source != 'comment':
-        return False
-    made, changed = item.get('created_at'), item.get('updated_at')
-    a = vpr._iso_ms(made) if isinstance(made, str) else None
-    b = vpr._iso_ms(changed) if isinstance(changed, str) else None
-    return a is not None and b is not None and b > a
+_login_ok = vpr.login_ok
+_written_by, _github_user_id, _item_url, _edited = vpr._written_by, vpr._github_user_id, vpr._item_url, vpr._edited
 
 
 def find_verified_author_claim(gh_client, repo, number, github_author):
@@ -729,37 +586,58 @@ def find_verified_author_claim(gh_client, repo, number, github_author):
     if not _login_ok(github_author):
         raise GitHubError('bad_arguments', 'github_author is a GitHub login (letters, digits and -, up to 39); nothing was sent')
     _repo_path(repo, number)
-    author_lower = _ascii_lower(github_author)
-    bots_ok = author_lower.endswith('[bot]')
     issue = gh_client.get_issue(repo, number)
     if not isinstance(issue, dict):
         raise GitHubError('bad_response', 'GitHub answered the issue with something that is not an object')
-    items, truncated = [('body', issue)], False
+    comments, truncated = read_issue_comments(gh_client, repo, number)
+    return vpr.author_claim([('body', issue)] + [('comment', row) for row in comments], github_author, truncated)
+
+
+def read_issue_comments(gh_client, repo, number):
+    """(comments oldest first, truncated) of issue or pull request `number`: at most CLAIM_PAGES_MAX pages of
+    CLAIM_PAGE_SIZE; truncated when the last page read was full, so a newer comment may be unread."""
+    comments, truncated = [], False
     for page in range(1, CLAIM_PAGES_MAX + 1):
         rows = gh_client.list_issue_comments(repo, number, page=page, per_page=CLAIM_PAGE_SIZE)
         if not isinstance(rows, list):
             raise GitHubError('bad_response', "GitHub answered an issue's comments with something that is not a list")
-        items += [('comment', row) for row in rows if isinstance(row, dict)]
+        comments += [row for row in rows if isinstance(row, dict)]
         if len(rows) < CLAIM_PAGE_SIZE:
             break
         truncated = page == CLAIM_PAGES_MAX
-    out = {'ok': False, 'code': 'not_found', 'claim': None, 'kind': None, 'github_author': github_author,
-           'github_user_id': None, 'source': None, 'source_url': None, 'comment_url': None, 'edited': False, 'items_read': len(items), 'truncated': truncated}
-    seen = set()
-    for source, item in reversed(items):
-        if not _written_by(item, author_lower, bots_ok):
-            continue
-        p = parse_claim_marker(item.get('body') if isinstance(item.get('body'), str) else None)
-        if p['ok']:
-            url = _item_url(item.get('html_url'))
-            out.update(ok=not truncated, code='too_many_comments' if truncated else None, claim=p['claim'], kind=p['kind'],
-                       github_author=item['user']['login'], github_user_id=_github_user_id(item), source=source,
-                       source_url=url, comment_url=url if source == 'comment' else None, edited=_edited(source, item))
-            return out
-        seen.add(p['code'])
-    out['code'] = ('too_many_comments' if truncated else 'ambiguous' if 'ambiguous' in seen
-                   else 'malformed' if 'malformed' in seen else 'not_found')
-    return out
+    return comments, truncated
+
+
+_GH_READ_PATH_RE = re.compile(r'/repos/([A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100})/issues/([1-9][0-9]{0,9})'
+                              r'(?:/comments\?per_page=([1-9][0-9]{0,2})&page=([1-9][0-9]{0,2}))?')
+
+
+def _gh_client_fetch(gh_client):
+    """The GitHub reads of Client.claim_status (a path -> its JSON answer), made through gh_client (GitHubClient, or
+    anything with get_issue and list_issue_comments); a GitHubError as the ValunError of the same code and status."""
+    def fetch(path):
+        m = _GH_READ_PATH_RE.fullmatch(path)
+        if m is None:
+            raise vc.ValunError('bad_arguments', 'claim-status reads an issue and its comments only; nothing was sent')
+        repo, number = m.group(1), int(m.group(2))
+        try:
+            if m.group(3) is None:
+                return gh_client.get_issue(repo, number)
+            return gh_client.list_issue_comments(repo, number, page=int(m.group(4)), per_page=int(m.group(3)))
+        except GitHubError as e:
+            raise vc.ValunError(e.code, str(e), e.status) from None
+    return fetch
+
+
+def inspect_claim_status(client, gh_client, repo, issue, *, claimant=None, github_author=None, gh_token=None):
+    """Where the bounty claim on GitHub issue or pull request repo#issue stands (`valun gh claim-status`): the
+    valun-gh-claim-status/1 report of client.claim_status (vc.Client.claim_status, which holds the whole check so that
+    valun_core, which never carries this module, answers the same). gh_client: None to read https://api.github.com
+    (gh_token, else GITHUB_TOKEN, else GH_TOKEN, else unauthenticated), or a GitHubClient (or anything with get_issue
+    and list_issue_comments) to read through. js/src/gh.js inspectClaimStatus is the same."""
+    fetch = None if gh_client is None else _gh_client_fetch(gh_client)
+    return client.claim_status(repo, issue, claimant=claimant, github_author=github_author, gh_token=gh_token,
+                               _gh_fetch=fetch)
 
 
 _PAYOUT_HEADS = {'waiting_for_claim': 'waiting for the claim', 'claim_unreadable': 'claim not readable',
@@ -863,3 +741,162 @@ def render_claim_payout_markdown(report, client_pin=CLIENT_PIN):
         lines.append('The payout could not go on' + (f': {md_code(reason, 300)}' if isinstance(reason, str) and reason
                                                      else '') + '.')
     return _footer(lines)
+
+
+# ---------- valun gh init (Wave 38; WIRE-SPEC-W38 sections 2.2 and 4.1) ----------
+INIT_PROTOCOL = 'valun-gh-init/1'
+INIT_WORKFLOW_PATH = '.github/workflows/valun-pr-gate.yml'
+INIT_README_PATH = '.valun/README.md'
+INIT_MIN_BOND_MAX = 1_000_000
+_INIT_REPO_RE = re.compile(r'[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}')
+_INIT_PAYEE_RE = re.compile(r'(?:vp_[0-9a-f]{12}|[a-z][a-z0-9_-]{2,23})')
+_INIT_HANDLE_RE = re.compile(r'[a-z][a-z0-9_-]{2,23}')
+_INIT_PIN_RE = re.compile(r'valun==([0-9]+\.[0-9]+\.[0-9]+)')     # ASCII digits only (\d takes any Unicode digit)
+
+
+def _init_refuse(message):
+    raise vc.ValunError('bad_arguments', message + '; nothing was written')
+
+
+def build_repo_init_files(repo, payee, *, min_bond_credits=None, counter_handle=None, client_pin=CLIENT_PIN):
+    """The files `valun gh init` adds to a repository (valun-gh-init/1): the fork-safe pull-request gate workflow
+    (pull_request_target, no checkout, no Valun secret) and .valun/README.md, byte for byte as js/src/gh.js
+    buildRepoInitFiles makes them (WIRE-SPEC-W38 section 4.1). Pure: reads nothing, writes nothing. ValunError
+    bad_arguments for a repo, payee, min_bond_credits, counter_handle or client_pin that is not exactly what it should
+    be (nothing is trimmed: no text from outside reaches the YAML unchecked)."""
+    if not (isinstance(repo, str) and _INIT_REPO_RE.fullmatch(repo)) or any(s in ('.', '..') for s in repo.split('/')):
+        _init_refuse('repo is OWNER/REPO (letters, digits, -, _ and .; neither part . or ..)')
+    if not (isinstance(payee, str) and _INIT_PAYEE_RE.fullmatch(payee)):
+        _init_refuse('payee is a Valun handle (3-24 lowercase letters, digits, _ or -, starting with a letter) or a '
+                     'participant id (vp_ and 12 hex digits)')
+    if min_bond_credits is not None and (isinstance(min_bond_credits, bool) or not isinstance(min_bond_credits, int)
+                                         or not 1 <= min_bond_credits <= INIT_MIN_BOND_MAX):
+        _init_refuse(f'min_bond_credits is a whole number of Credits from 1 to {INIT_MIN_BOND_MAX}')
+    if counter_handle is not None and not (isinstance(counter_handle, str) and _INIT_HANDLE_RE.fullmatch(counter_handle)):
+        _init_refuse('counter_handle is a Valun handle (3-24 lowercase letters, digits, _ or -, starting with a letter)')
+    m = _INIT_PIN_RE.fullmatch(client_pin) if isinstance(client_pin, str) else None
+    if m is None:
+        _init_refuse('client_pin is valun==X.Y.Z')
+    action_ref = f'fitzss/valun-open@v{m.group(1)}'
+    wf = ['name: Valun PR Gate',
+          '',
+          '# Fork-PR safe: pull_request_target runs in the base repository context with ZERO code checkout',
+          '# and ZERO Valun secrets. Untrusted PR text is read via the GitHub API inside Python, never shell-interpolated.',
+          'on:',
+          '  pull_request_target:',
+          '    types: [opened, edited, synchronize, reopened]',
+          '',
+          'permissions:',
+          '  contents: read',
+          '  pull-requests: write',
+          '',
+          'jobs:',
+          '  valun-gate:',
+          '    runs-on: ubuntu-latest',
+          '    steps:',
+          '      - name: Verify Valun PR bond or Standing Counter presentment',
+          f'        uses: {action_ref}',
+          '        with:',
+          '          mode: gate-pr',
+          f"          payee: '{payee}'"]
+    if min_bond_credits is not None:
+        wf.append(f"          min-bond: '{min_bond_credits}'")
+    wf += ["          post-comment: 'true'",
+           "          fail-on-unbonded: 'false'"]
+    md = [f'# Valun Git Bills & Standing Counter (`{repo}`)', '']
+    if counter_handle is not None:
+        md += [f'[![Redemption Counter (testnet)](https://valun.tech/badge/counter/{counter_handle}.svg)]'
+               f'(https://valun.tech/counter/{counter_handle})', '']
+    md += ['This repository uses [Valun](https://valun.tech) for git-native bounty bills and optional pull-request bonds '
+           'on `valun-testnet-1` (test ledger units with no real-money value; no wallet, seed phrase, or gas needed).',
+           '',
+           '## Claiming a Bounty',
+           '',
+           '1. Join once in your terminal (30 seconds):',
+           '',
+           '```sh',
+           f'uvx --from {client_pin} valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME"',
+           '```',
+           '',
+           '2. Comment on the bounty issue or your pull request with one line:',
+           '',
+           '```text',
+           'Valun-Claim: YOUR-HANDLE',
+           '```',
+           '',
+           '3. Check your claim status or accept an offered payout deal in one command:',
+           '',
+           '```sh',
+           f'uvx --from {client_pin} valun gh claim-status --repo {repo} --issue ISSUE_NUMBER',
+           f'uvx --from {client_pin} valun gh accept-payout DEAL_ID',
+           '```',
+           '',
+           '## Optional Pull-Request Bond',
+           '',
+           'Outside contributors can attach a refundable Valun bond or Standing Counter presentment to a pull request '
+           'description:',
+           '',
+           '```text',
+           'Valun-Bond: vd_<16 hex digits>',
+           'Valun-Presentment: vpr_<16 hex digits>',
+           '```']
+    return {'protocol': INIT_PROTOCOL, 'repo': repo, 'payee': payee, 'action_ref': action_ref, 'client_pin': client_pin,
+            'files': {INIT_WORKFLOW_PATH: '\n'.join(wf) + '\n', INIT_README_PATH: '\n'.join(md) + '\n'}}
+
+
+def _inside(root_real, path):
+    try:
+        return os.path.commonpath([root_real, path]) == root_real
+    except ValueError:                  # another drive (Windows)
+        return False
+
+
+def _init_target(root_real, rel):
+    """The absolute path a relative file of build_repo_init_files goes to under root_real; ValunError unsafe_path for a
+    name that is not a plain relative path, one that is (or passes through) a symbolic link, or one that resolves
+    outside root_real."""
+    if (not isinstance(rel, str) or not rel or '\\' in rel or '\x00' in rel or rel.startswith('/') or ':' in rel
+            or any(seg in ('', '.', '..') for seg in rel.split('/'))):
+        raise vc.ValunError('unsafe_path', f'{rel!r} is not a plain relative path; nothing was written')
+    target = os.path.join(root_real, *rel.split('/'))
+    walk = root_real
+    for seg in rel.split('/'):
+        walk = os.path.join(walk, seg)
+        if os.path.islink(walk):
+            raise vc.ValunError('unsafe_path', f'{rel} passes through a symbolic link ({walk}); nothing was written')
+    if not _inside(root_real, os.path.realpath(target)):
+        raise vc.ValunError('unsafe_path', f'{rel} resolves outside {root_real}; nothing was written')
+    return target
+
+
+def write_repo_init_files(dest_dir, files_dict, *, force=False):
+    """Write the files of build_repo_init_files (its `files`: {relative path: text}) under dest_dir, as UTF-8 with LF
+    line ends, and return the absolute paths written. Every path is checked before any is written: ValunError
+    unsafe_path for one that is not a plain relative path, passes through a symbolic link, or resolves outside
+    realpath(dest_dir); file_exists for one already there, unless force (a link is refused even then)."""
+    if not isinstance(dest_dir, (str, os.PathLike)) or not os.path.isdir(dest_dir):
+        raise vc.ValunError('bad_arguments', f'{dest_dir!r} is not a folder; nothing was written')
+    if not isinstance(files_dict, dict) or not files_dict:
+        raise vc.ValunError('bad_arguments', 'no files to write; nothing was written')
+    root_real = os.path.realpath(dest_dir)
+    plan = []
+    for rel in sorted(files_dict):
+        text = files_dict[rel]
+        if not isinstance(text, str):
+            raise vc.ValunError('bad_arguments', f'{rel!r}: the file text is not text; nothing was written')
+        target = _init_target(root_real, rel)
+        if os.path.lexists(target):
+            if not force:
+                raise vc.ValunError('file_exists', f'{rel} is there already (--force replaces it); nothing was written')
+            if not os.path.isfile(target):
+                raise vc.ValunError('unsafe_path', f'{rel} is there and is not a file; nothing was written')
+        plan.append((target, text))
+    written = []
+    for target, text in plan:
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        if not _inside(root_real, os.path.realpath(os.path.dirname(target))):
+            raise vc.ValunError('unsafe_path', f'{target} resolves outside {root_real}; it was not written')
+        with open(target, 'wb') as f:
+            f.write(text.encode('utf-8'))
+        written.append(target)
+    return written

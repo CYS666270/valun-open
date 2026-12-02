@@ -1917,6 +1917,11 @@
      },
      "include_operator": {
       "type": "boolean"
+     },
+     "issue": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000000
      }
     },
     "required": []
@@ -1963,6 +1968,33 @@
     },
     "required": [
      "bundle"
+    ]
+   }
+  },
+  {
+   "name": "valun_gh_claim_status",
+   "description": "Where a bounty claim on a GitHub issue or PR stands: bill, claim, payout deal, counter.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "repo": {
+      "type": "string"
+     },
+     "issue": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000000
+     },
+     "claimant": {
+      "type": "string"
+     },
+     "github_author": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo",
+     "issue"
     ]
    }
   },

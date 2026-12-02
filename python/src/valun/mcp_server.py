@@ -150,6 +150,7 @@ TITLES = {'valun_status': 'Valun: status and instructions', 'valun_directory': '
           'valun_bill_list': 'Valun: bounty bills (verified)',
           'valun_bill_show': 'Valun: one bounty bill (verified)',
           'valun_verify_bundle': 'Valun: check a bundle or note receipt offline',
+          'valun_gh_claim_status': 'Valun: where a GitHub bounty claim stands',
           'valun_counter_publish': 'Valun: sign and publish your redemption counter',
           'valun_counter_withdraw': 'Valun: withdraw your redemption counter',
           'valun_present_note': "Valun: present an issuer's notes at its counter",

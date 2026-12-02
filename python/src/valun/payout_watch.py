@@ -206,25 +206,34 @@ def payout_terms_text(repo, issue, login, claim, source_url, escrow):
 
 
 def payout_reconcile(c, title, claimant_id):
-    """The live payout deal an earlier run offered and could not record (it stopped between sending and saving), found
-    in this agent's deals by its title (which names the escrow deal, so another escrow's payout on the same issue is
-    never adopted) and payee, or None."""
+    """The payout deal this agent already offered for this escrow and claimant, found in its deals by its exact title
+    (which names the escrow deal, so another escrow's payout on the same issue is never adopted), payee and payer, in any
+    state from offered to paid; or None when there is none. It is read before every offer, not only after a run that
+    stopped between sending and saving: on a stateless runner (a GitHub Actions job) gh-payouts.json starts empty each
+    run, and the deal on the server is then the only record that the payout was offered (or paid) already. A deal list
+    that cannot be read raises (deals_unreadable): offering without it could offer, and pay, twice."""
     try:
         listed = c.deals()
-    except vc.ValunError:
-        return None
+    except vc.ValunError as e:
+        raise vc.ValunError('deals_unreadable', f"this agent's deals could not be read ({e.code}), so an earlier offer of "
+                                                'this payout cannot be ruled out; nothing was signed') from None
     rows = listed.get('deals') if isinstance(listed, dict) else listed
-    live = OFFERED_DEAL_STATES + AGREED_DEAL_STATES + DELIVERED_DEAL_STATES
+    known = (OFFERED_DEAL_STATES + AGREED_DEAL_STATES + DELIVERED_DEAL_STATES + PAYING_DEAL_STATES
+             + PAID_DEAL_STATES)
+
+    def party_id(row, t, role):
+        v = row.get(role) if row.get(role) is not None else t.get(role)
+        return v.get('id') if isinstance(v, dict) else v
+
     for row in rows if isinstance(rows, list) else ():
-        if not isinstance(row, dict) or row.get('status') not in live:
+        if not isinstance(row, dict) or row.get('status') not in known:
             continue
         cur = row.get('current') if isinstance(row.get('current'), dict) else {}
         t = row.get('terms') if isinstance(row.get('terms'), dict) else cur.get('terms') if isinstance(cur.get('terms'), dict) else {}
         service = t.get('service') if isinstance(t.get('service'), dict) else {}
-        payee = row.get('payee') if row.get('payee') is not None else t.get('payee')
-        payee_id = payee.get('id') if isinstance(payee, dict) else payee
         did = row.get('id') or row.get('deal_id')
-        if ((row.get('title') or service.get('title')) == title and payee_id == claimant_id
+        if ((row.get('title') or service.get('title')) == title and party_id(row, t, 'payee') == claimant_id
+                and party_id(row, t, 'payer') == c.participant_id
                 and isinstance(did, str) and vpr.DEAL_ID_RE.fullmatch(did)):
             return did
     return None
@@ -312,29 +321,38 @@ def payout_step(c, book, spec, report, found, amount_arg, dry_run):
         raise vc.ValunError('self_claim', 'the claim names this agent itself; nothing was signed')
     funding = payout_funding(c, key, spec.issuer, amount_arg)
     report.update(amount=funding['amount'], issuer=funding['issuer_handle'] or funding['issuer_id'])
+    title, description, deliverable = payout_terms_text(spec.repo, spec.issue, found['github_author'], found['claim'],
+                                                        found['source_url'], key)
+    # Always look for this payout among the deals already offered before offering it (REDTEAM P-1): gh-payouts.json may
+    # be new (a stateless runner, a wiped VALUN_HOME) while the payout was offered, accepted or even paid in an earlier
+    # run. A deal found is adopted, and moved on (or only reported) by payout_advance; it is never offered again.
+    existing = payout_reconcile(c, title, who['id'])
+    fields = dict(**where, github_user_id=found['github_user_id'], claim=found['claim'], claimant_id=who['id'],
+                  payer_id=c.participant_id, issuer_id=funding['issuer_id'], issuer_handle=funding['issuer_handle'],
+                  amount=funding['amount'], source_url=found['source_url'])
+    if existing is not None:
+        adopted = dict(entry or {}, **fields, deal_id=existing, status='offered', adopted=True, updated_at=_now_iso())
+        adopted.setdefault('created_at', adopted['updated_at'])
+        report['deal_id'] = existing
+        if not dry_run:
+            book.state['payouts'][key] = adopted
+            book.save()
+        payout_advance(c, book, adopted, report, dry_run)
+        return adopted if not dry_run else entry
     if dry_run:
         report['status'] = 'would_offer'
         return entry
-    title, description, deliverable = payout_terms_text(spec.repo, spec.issue, found['github_author'], found['claim'],
-                                                        found['source_url'], key)
-    was_proposing = entry is not None and entry.get('status') == 'proposing'
-    entry = dict(entry or {}, **where, github_user_id=found['github_user_id'], claim=found['claim'], claimant_id=who['id'],
-                 payer_id=c.participant_id,
-                 issuer_id=funding['issuer_id'], issuer_handle=funding['issuer_handle'], amount=funding['amount'],
-                 source_url=found['source_url'], status='proposing', updated_at=_now_iso())
+    entry = dict(entry or {}, **fields, status='proposing', updated_at=_now_iso())
     entry.setdefault('created_at', entry['updated_at'])
     book.state['payouts'][key] = entry
     book.save()
-    deal_id = payout_reconcile(c, title, who['id']) if was_proposing else None
-    deal_status = None
-    if deal_id is None:
-        view = c.propose(who['id'], 'payer', title, description, deliverable, funding['amount'],
-                         deliver_by_hours=PAYOUT_DELIVER_HOURS, offer_ttl_hours=PAYOUT_OFFER_HOURS,
-                         pay_with=funding['issuer_id'])
-        deal_id = view.get('id') if isinstance(view, dict) else None
-        deal_status = view.get('status') if isinstance(view, dict) and isinstance(view.get('status'), str) else None
-        if not (isinstance(deal_id, str) and vpr.DEAL_ID_RE.fullmatch(deal_id)):
-            raise vc.ValunError('bad_response', 'the server answered the payout offer without its deal id')
+    view = c.propose(who['id'], 'payer', title, description, deliverable, funding['amount'],
+                     deliver_by_hours=PAYOUT_DELIVER_HOURS, offer_ttl_hours=PAYOUT_OFFER_HOURS,
+                     pay_with=funding['issuer_id'])
+    deal_id = view.get('id') if isinstance(view, dict) else None
+    deal_status = view.get('status') if isinstance(view, dict) and isinstance(view.get('status'), str) else None
+    if not (isinstance(deal_id, str) and vpr.DEAL_ID_RE.fullmatch(deal_id)):
+        raise vc.ValunError('bad_response', 'the server answered the payout offer without its deal id')
     entry.update(deal_id=deal_id, status='offered', deal_status=deal_status, updated_at=_now_iso())
     book.save()
     report.update(status='offered', deal_id=deal_id, deal_status=deal_status)

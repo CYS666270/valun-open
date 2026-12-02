@@ -1,0 +1,129 @@
+# The Valun composite GitHub Action (WIRE-SPEC-W38 section 2.1): docs/GITHUB-ACTION.md.
+# Security: every input reaches scripts/gh_action_runner.py through `env:` only. No `run:` script below interpolates an
+# input or event value, so no pull-request text can become shell. gate-pr needs no Valun secret and no checkout;
+# verify-bundles reads no network; payout-watch refuses pull-request events before it reads its secret.
+name: 'Valun'
+description: 'Valun cold pull-request gate, offline bundle verification, and unattended bounty payouts (valun-testnet-1).'
+author: 'fitzss'
+branding:
+  icon: 'check-circle'
+  color: 'green'
+
+inputs:
+  mode:
+    description: "gate-pr (default), verify-bundles, or payout-watch"
+    required: false
+    default: 'gate-pr'
+  payee:
+    description: "gate-pr: the maintainer's Valun handle or participant id (vp_...)"
+    required: false
+    default: ''
+  min-bond:
+    description: "gate-pr: the least bond, in whole Credits (0: any bond)"
+    required: false
+    default: '0'
+  post-comment:
+    description: "'true' to keep one sticky verdict comment (gate-pr) or post payout status comments (payout-watch)"
+    required: false
+    default: 'false'
+  fail-on-unbonded:
+    description: "gate-pr: 'true' fails the step unless the verdict is exempt or bonded"
+    required: false
+    default: 'true'
+  pr-number:
+    description: "gate-pr: the pull request to read when the event carries none (workflow_dispatch)"
+    required: false
+    default: ''
+  bundle-glob:
+    description: "verify-bundles: a glob relative to the workspace"
+    required: false
+    default: 'evidence/**/*.json'
+  expected-network:
+    description: "the Valun network bundles and presentments must name"
+    required: false
+    default: 'valun-testnet-1'
+  watch-config:
+    description: "payout-watch: the payout-watch.json file, relative to the workspace"
+    required: false
+    default: ''
+  valun-profile-json:
+    description: "payout-watch: the maintainer's profile (JSON, or base64 of it); pass a secret, never plain text"
+    required: false
+    default: ''
+  server:
+    description: "the Valun server (https only)"
+    required: false
+    default: 'https://valun.tech'
+  github-token:
+    description: "the token used to read the pull request and to comment"
+    required: false
+    default: ${{ github.token }}
+  valun-version:
+    description: "the valun release installed when this action's checkout has no python/src"
+    required: false
+    default: '0.8.25'
+
+outputs:
+  ok:
+    description: "'true' or 'false'"
+    value: ${{ steps.valun.outputs.ok }}
+  mode:
+    description: "the mode that ran"
+    value: ${{ steps.valun.outputs.mode }}
+  verdict:
+    description: "gate-pr: exempt, bonded, needs_bond, bad_marker, bond_unverified, bond_refused, or bad_pr"
+    value: ${{ steps.valun.outputs.verdict }}
+  bond-id:
+    description: "gate-pr: the bond line's deal or presentment id"
+    value: ${{ steps.valun.outputs.bond-id }}
+  claim:
+    description: "gate-pr: the Valun-Claim of the pull request"
+    value: ${{ steps.valun.outputs.claim }}
+  verified-count:
+    description: "verify-bundles: how many bundles verified"
+    value: ${{ steps.valun.outputs.verified-count }}
+  summary-json:
+    description: "the mode's summary as JSON (no secret in it)"
+    value: ${{ steps.valun.outputs.summary-json }}
+
+runs:
+  using: 'composite'
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Install valun (only when this action's checkout has no python/src)
+      shell: bash
+      env:
+        INPUT_VALUN_VERSION: ${{ inputs.valun-version }}
+      run: |
+        set -euo pipefail
+        if [ ! -d "${GITHUB_ACTION_PATH}/python/src/valun" ]; then
+          if ! [[ "${INPUT_VALUN_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::valun-version is X.Y.Z"
+            exit 2
+          fi
+          python -P -m pip install --no-cache-dir "valun==${INPUT_VALUN_VERSION}"
+        fi
+    - id: valun
+      name: Run Valun
+      shell: bash
+      env:
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_PAYEE: ${{ inputs.payee }}
+        INPUT_MIN_BOND: ${{ inputs.min-bond }}
+        INPUT_POST_COMMENT: ${{ inputs.post-comment }}
+        INPUT_FAIL_ON_UNBONDED: ${{ inputs.fail-on-unbonded }}
+        INPUT_PR_NUMBER: ${{ inputs.pr-number }}
+        INPUT_BUNDLE_GLOB: ${{ inputs.bundle-glob }}
+        INPUT_EXPECTED_NETWORK: ${{ inputs.expected-network }}
+        INPUT_WATCH_CONFIG: ${{ inputs.watch-config }}
+        INPUT_VALUN_PROFILE_JSON: ${{ inputs.valun-profile-json }}
+        INPUT_SERVER: ${{ inputs.server }}
+        INPUT_GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        set -euo pipefail
+        if [ -d "${GITHUB_ACTION_PATH}/python/src/valun" ]; then
+          export PYTHONPATH="${GITHUB_ACTION_PATH}/python/src"
+        fi
+        python -P "${GITHUB_ACTION_PATH}/scripts/gh_action_runner.py"

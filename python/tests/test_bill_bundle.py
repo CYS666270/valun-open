@@ -198,8 +198,13 @@ class BillBundleCliTest(unittest.TestCase):
             if receipt_error:
                 raise vc.ValunError(receipt_error, 'no receipt for you')
             return copy.deepcopy(receipt)
+
+        def list_counters(self_, state='active', service=None, include_operator=False):
+            calls.append(('counters', state, include_operator))
+            return {'counters': []}                     # the bill's counter is no longer listed either
         with mock.patch.object(vc.Client, 'bill_get', bill_get), mock.patch.object(vc.Client, 'counter_get', counter_get), \
                 mock.patch.object(vc.Client, 'deal_receipt', deal_receipt), \
+                mock.patch.object(vc.Client, 'list_counters', list_counters), \
                 mock.patch.object(vc.Client, 'request', side_effect=AssertionError('unexpected request')), \
                 mock.patch.object(vpr, 'verify_bill_bundle', wraps=lambda b, n=None, t=None: _ORIG_VERIFY(b, n, VECTORS['now_ms'])):
             rc, out, err = self.run_cli(['bill', 'export', bill_id, *argv])
@@ -255,6 +260,42 @@ class BillBundleCliTest(unittest.TestCase):
         self.assertEqual((rc, v['ok'], v['source'], v['issuer_key_registered']), (0, True, 'server', True))
         self.assertEqual(rc_show, 0, out_show)
         self.assertIn('Fetched from server; issuer signature verified locally.', out_show)
+
+    def test_export_finds_the_bills_own_counter_after_the_issuer_replaced_it(self):
+        """#277 F2: counter_get shows the issuer's newer counter; the export finds the very counter the bill names among
+        all of its counters (list_counters state=all, operator ones included) and includes it."""
+        built = VECTORS['builds'][0]
+        view, cv, receipt = (copy.deepcopy(built[k]) for k in ('bill_view', 'counter_view', 'receipt'))
+        newer = copy.deepcopy(cv)
+        newer['counter']['counter_id'] = 'vctr_' + 'f' * 16
+        listed = []
+
+        def list_counters(self_, state='active', service=None, include_operator=False):
+            listed.append((state, include_operator))
+            return {'counters': [dict(copy.deepcopy(newer), url=None), dict(copy.deepcopy(cv), url=None)]}
+        with mock.patch.object(vc.Client, 'bill_get', return_value=copy.deepcopy(view)), \
+                mock.patch.object(vc.Client, 'counter_get', return_value=newer), \
+                mock.patch.object(vc.Client, 'list_counters', list_counters), \
+                mock.patch.object(vc.Client, 'deal_receipt', return_value=receipt), \
+                mock.patch.object(vc.Client, 'request', side_effect=AssertionError('unexpected request')), \
+                mock.patch.object(vpr, 'verify_bill_bundle', wraps=lambda b, n=None, t=None: _ORIG_VERIFY(b, n, VECTORS['now_ms'])):
+            rc, out, err = self.run_cli(['bill', 'export', view['bill_id']])
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(listed, [('all', True)])
+        bundle = json.loads(out)
+        self.assertEqual(bundle['counter'], built['expect']['counter'])
+        self.assertNotIn('counter not included', err)
+
+        with mock.patch.object(vc.Client, 'bill_get', return_value=copy.deepcopy(view)), \
+                mock.patch.object(vc.Client, 'counter_get', return_value=newer), \
+                mock.patch.object(vc.Client, 'list_counters', return_value={'counters': [newer]}), \
+                mock.patch.object(vc.Client, 'deal_receipt', return_value=receipt), \
+                mock.patch.object(vc.Client, 'request', side_effect=AssertionError('unexpected request')), \
+                mock.patch.object(vpr, 'verify_bill_bundle', wraps=lambda b, n=None, t=None: _ORIG_VERIFY(b, n, VECTORS['now_ms'])):
+            rc, out, err = self.run_cli(['bill', 'export', view['bill_id']])
+        self.assertEqual(rc, 0, out + err)
+        self.assertIsNone(json.loads(out)['counter'])                 # no longer listed: left out, with a note
+        self.assertIn('counter not included', err)
 
     def test_export_refuses_a_bad_id(self):
         rc, out, _ = self.run_cli(['bill', 'export', 'vb_nope'])

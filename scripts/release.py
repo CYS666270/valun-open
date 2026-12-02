@@ -45,10 +45,14 @@ SITES = [
     # The install line `valun gh` comments print ("Join in one command"): the release itself, not the one before it.
     ('python/src/valun/gh.py', "CLIENT_PIN = 'valun=={v}'", 1),
     ('js/src/gh.js', "export const CLIENT_PIN = 'valun=={v}';", 1),
+    # Wave 38: the composite GitHub Action's pip fallback, and its document's pins and `uses:` lines.
+    ('action.yml', "default: '{v}'", 1),
+    ('docs/GITHUB-ACTION.md', 'valun=={v}', None),
+    ('docs/GITHUB-ACTION.md', 'fitzss/valun-open@v{v}', None),
 ]
 # The documents whose commands pin the client: every pin names the release (SITES bumps them; check() refuses a pin of
 # another version there, as it does in SKILL.md).
-PINNED_DOCS = ('README.md', 'docs/GETTING-STARTED.md', 'python/README.md')
+PINNED_DOCS = ('README.md', 'docs/GETTING-STARTED.md', 'python/README.md', 'docs/GITHUB-ACTION.md')
 PIN_RE = re.compile(r'valun(?:\[[a-z,]+\])?==(\d+\.\d+\.\d+)')
 VERSION_RE = re.compile(r'^\d+\.\d+\.\d+$')
 SHA_RE = re.compile(r'^[0-9a-f]{40}$')

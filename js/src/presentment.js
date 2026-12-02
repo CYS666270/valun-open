@@ -614,6 +614,18 @@ function awardVerdict(award, bill) {
   return out(null);
 }
 
+/**
+ * Check the award a bill view carries (Wave 38, Client.claimStatus): its BILL_AWARD_FIELDS (any other key the server adds,
+ * such as claimant_handle, is left aside; a missing one is null) and the bill issuer's signature over
+ * valun-pilot/bill-award/1, as verifyBillBundle checks a bundle's award: {ok, code, field, deal_id, merge_sha, problem}.
+ * `bill` is the bill body verifyBill accepted.
+ */
+export function verifyBillAward(awardView, bill) {
+  if (!isObject(awardView)) return awardVerdict(awardView, bill);
+  const a = Object.fromEntries(BILL_AWARD_FIELDS.map(k => [k, own(awardView, k) ? awardView[k] : null]));
+  return awardVerdict(a, bill);
+}
+
 // A bundle's counter entry ({counter, signature}): its form, then verifyCounter's verdict on `network` (null: any this
 // client knows); and its counter_id when it is of its form (the Python _counter_entry_check).
 function counterEntryCheck(entry, network) {

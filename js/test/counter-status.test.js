@@ -265,11 +265,11 @@ test('valun_counter_status is a read: in PRESENTMENT_READ_ONLY_TOOLS, never a co
   assert.deepEqual(schemas.COUNTER_STATUS.parameters, {type: 'object', properties: {}, required: []});
 });
 
-test('valunTools() lists 28 tools with valun_counter_status right after valun_counter_list, in every mode', () => {
+test('valunTools() lists 29 tools with valun_counter_status right after valun_counter_list, in every mode', () => {
   for (const approvals of ['none', 'console', 'client-prompt', null]) {
     for (const compact of [false, true]) {
       const tools = valunTools(agentOf(fakeServer()), {...(approvals ? {approvals} : {}), compact});
-      assert.equal(tools.length, 28, String(approvals));
+      assert.equal(tools.length, 29, String(approvals));
       const names = tools.map(t => t.name);
       assert.equal(names.indexOf('valun_counter_status'), names.indexOf('valun_counter_list') + 1);
       assert.equal(tools.find(t => t.name === 'valun_counter_status')._meta, undefined);

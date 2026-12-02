@@ -17,6 +17,7 @@ import {bytesToHex, hexToBytes, utf8} from './bytes.js';
 import {SignatureError, ValunError} from './errors.js';
 import * as nv from './novation.js';
 import * as pe from './private_envelope.js';
+import * as gh from './gh.js';
 import * as pr from './presentment.js';
 import {CONSIDERATION, GUARANTEE_BACKING_LEVELS, GUARANTEE_PROTOCOL_V3, NETWORK, NETWORKS, PROTOCOL, TESTNET, UNIT, amountText, canonical, networkOf, reasonProblem, sha256Hex, statement,
   statements, suretyFeeAmount, suretyProblems, termsHash} from './protocol.js';
@@ -1869,6 +1870,63 @@ export class MemoryStore {
   save() {}
 }
 
+// ---------- Wave 38: bills of one issue, and claimStatus ----------
+const GITHUB_LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:\[bot\])?$/;
+const STAGE_WORD_RE = /^[a-z_]{1,32}$/;
+/** Is `v` an issue or pull request number (a whole number 1..10,000,000, never a boolean, fraction or text)? */
+const issueNumberOk = v => typeof v === 'number' && Number.isSafeInteger(v) && v >= 1 && v <= gh.GH_ISSUE_MAX;
+/** The issue_number of a bill row (its signed body's, else the row's), or null. */
+function billIssueOf(row) {
+  const [body] = pr.billBodyOf(row);
+  const n = isObject(body) && Object.hasOwn(body, "issue_number") ? body.issue_number : isObject(row) ? row.issue_number : undefined;
+  return typeof n === 'number' && Number.isSafeInteger(n) ? n : null;
+}
+const stageWord = v => (typeof v === 'string' && STAGE_WORD_RE.test(v) ? v : null);
+
+/**
+ * Does a deal title name `repo#issue` (ASCII case ignored) as a token: the character before is the start or not one of
+ * a-z 0-9 _ . / -, the one after is the end or not a digit (so #12 never matches #123)?
+ */
+export function titleNamesIssue(title, repo, issue) {
+  if (typeof title !== 'string') return false;
+  const low = title.replace(/[A-Z]/g, c => c.toLowerCase());
+  const want = `${repo.replace(/[A-Z]/g, c => c.toLowerCase())}#${issue}`;
+  for (let at = low.indexOf(want); at !== -1; at = low.indexOf(want, at + 1)) {
+    const before = at === 0 ? '' : low[at - 1];
+    const after = low[at + want.length] ?? '';
+    if ((before === '' || !/[a-z0-9_./-]/.test(before)) && (after === '' || !/[0-9]/.test(after))) return true;
+  }
+  return false;
+}
+
+/**
+ * The counter summary claimStatus reports from a counter view (GET /participants/{id}/counter): {counter_id, active,
+ * issuer_handle, covering_service, response_sla_hours, verified_offline}. verified_offline: the issuer's signature
+ * verifies on `network` and the counter is `issuerId`'s. Only then are its services read: covering_service is the cheapest
+ * whose price is at most `amount` (ties by slug), and response_sla_hours its body's.
+ */
+function counterSummary(view, issuerId, network, amount) {
+  let body = null, ok = false;
+  for (const src of [view.counter, view]) {
+    const [b, sig] = pr.counterBodyOf(src);
+    if (!isObject(b) || !Object.hasOwn(b, "protocol")) continue;
+    body = b;
+    ok = pr.verifyCounter(b, sig, network).ok && isObject(b.issuer) && b.issuer.id === issuerId
+      && (view.participant_id === null || view.participant_id === undefined || view.participant_id === issuerId);
+    if (ok) break;
+  }
+  let covering = null;
+  if (ok && natural(amount)) {
+    const fit = body.services.filter(s => natural(s.price) && s.price <= amount)
+      .sort((a, b) => (a.price - b.price) || (a.service < b.service ? -1 : a.service > b.service ? 1 : 0));
+    covering = fit.length ? fit[0].service : null;
+  }
+  const id = isObject(body) && typeof body.counter_id === 'string' ? body.counter_id : null;
+  return {counter_id: id, active: view.active === true,
+    issuer_handle: typeof view.handle === 'string' && pr.HANDLE_RE.test(view.handle) ? view.handle : null,
+    covering_service: covering, response_sla_hours: ok ? body.response_sla_hours : null, verified_offline: ok};
+}
+
 export class Client {
   #store;
   #fetch;
@@ -3390,20 +3448,200 @@ export class Client {
     return this.request('GET', `/pilot/v1/bills/${billId}`, undefined, {auth: false});
   }
 
-  /** GET /pilot/v1/bills (public): {repo, state, includeOperator false by default}. */
-  async billsList({repo = null, state = null, includeOperator = false} = {}) {
+  /**
+   * GET /pilot/v1/bills (public): {repo, state, includeOperator false by default, issue}. issue (Wave 38): only bills of
+   * that issue or pull request number, a whole number 1..10,000,000 (no boolean, fraction or text); it is sent as
+   * issue=N and the answer's bills are kept to that number here too.
+   */
+  async billsList({repo = null, state = null, includeOperator = false, issue = null} = {}) {
     if (typeof includeOperator !== 'boolean') throw new ValunError('bad_arguments', 'include_operator must be true or false; nothing was read');
     const q = new URLSearchParams();
     if (repo !== null && repo !== undefined) {
       if (!pr.repoOk(repo)) throw new ValunError('bad_arguments', 'repo is owner/repo; nothing was read');
       q.set('repo', repo);
     }
+    if (issue !== null && issue !== undefined) {
+      if (!issueNumberOk(issue)) throw new ValunError('bad_arguments', 'issue is a whole number, 1 to 10000000; nothing was read');
+      q.set('issue', String(issue));
+    }
     if (state !== null && state !== undefined) {
       if (!(typeof state === 'string' && /^[a-z_]{1,32}$/.test(state))) throw new ValunError('bad_arguments', 'state is a word such as open or awarded; nothing was read');
       q.set('state', state);
     }
     q.set('include_operator', includeOperator ? '1' : '0');
-    return this.request('GET', `/pilot/v1/bills?${q.toString()}`, undefined, {auth: false});
+    const r = await this.request('GET', `/pilot/v1/bills?${q.toString()}`, undefined, {auth: false});
+    if (issue === null || issue === undefined) return r;
+    const keep = rows => rows.filter(b => billIssueOf(b) === issue);
+    if (Array.isArray(r)) return keep(r);
+    if (isObject(r) && Array.isArray(r.bills)) return {...r, bills: keep(r.bills)};
+    return r;
+  }
+
+  /**
+   * Where a bounty claim on issue or pull request `issue` of `repo` stands, in one read (Wave 38, `valun gh claim-status`,
+   * valun_gh_claim_status; the Python Client.claim_status): {protocol: valun-gh-claim-status/1, network, repo, issue,
+   * stage, bill, claim, payout_deal, counter, next_command, invalid_bill_ids}. Nothing is signed or posted.
+   * - bill: the newest of the repo's bills of that number whose issuer's signature verifies here (verifyBill); rows that
+   *   fail are listed in invalid_bill_ids. Its award counts only when the issuer's signature over it verifies.
+   * - claim: what GitHub shows (GET /repos/{repo}/issues/{issue} and its comments, read through ghClient, or a
+   *   GitHubClient at ghApiBase with ghToken and ghFetch; GITHUB_TOKEN or GH_TOKEN go to https://api.github.com only):
+   *   githubAuthor's Valun-Claim line, or a pull request's author's; on a plain issue only unedited comments by people,
+   *   and two different authors' claims are ambiguous_issue_claims, never guessed. GitHub unreadable: github_unreadable.
+   * - claimant (handle or participant id; default this agent when joined): whose claim and payout deal to look for.
+   * - payout_deal: this agent's deal paying the claimant for this bill (its award's deal, or a title naming repo#issue),
+   *   its signatures checked here (verified_offline); counter: the note issuer's Standing Redemption Counter.
+   * - stage and next_command: claimStatusStage (gh.js).
+   */
+  async claimStatus(repo, issue, {claimant = null, githubAuthor = null, ghToken = null, ghApiBase = gh.GITHUB_API, ghFetch = null,
+    ghClient = null} = {}) {
+    if (!pr.repoOk(repo)) throw new ValunError('bad_arguments', 'repo is owner/repo (letters, digits, -, _ and .); nothing was read');
+    if (!issueNumberOk(issue)) throw new ValunError('bad_arguments', 'issue is a whole number, 1 to 10000000; nothing was read');
+    claimant ??= null;
+    githubAuthor ??= null;
+    if (claimant !== null && !(typeof claimant === 'string' && HANDLE_OR_ID_RE.test(strip(claimant).toLowerCase()))) {
+      throw new ValunError('bad_arguments', 'claimant is a Valun handle or participant id; nothing was read');
+    }
+    if (githubAuthor !== null && !(typeof githubAuthor === 'string' && GITHUB_LOGIN_RE.test(githubAuthor))) {
+      throw new ValunError('bad_arguments', 'github_author is a GitHub login (letters, digits and -, up to 39); nothing was read');
+    }
+    if (ghToken !== null && ghToken !== undefined && typeof ghToken !== 'string') {
+      throw new ValunError('bad_arguments', 'gh_token is text; nothing was read');
+    }
+    let reader = ghClient;
+    if (reader === null || reader === undefined) {
+      try {
+        reader = new gh.GitHubClient({token: ghToken ?? null, apiBase: ghApiBase ?? gh.GITHUB_API, ...(ghFetch ? {fetch: ghFetch} : {})});
+      } catch (e) {
+        if (e instanceof gh.GitHubError) throw new ValunError('bad_arguments', e.message);
+        throw e;
+      }
+    }
+    const network = this.state.network || TESTNET;
+    // whose claim
+    let subject = null;
+    if (claimant !== null) {
+      const r = await this.resolveParticipant(claimant);
+      subject = {id: r.id, handle: typeof r.handle === 'string' && pr.HANDLE_RE.test(r.handle) ? r.handle : null};
+    } else if (this.connected && this.participantId) {
+      const h = this.state.handle;
+      subject = {id: this.participantId, handle: typeof h === 'string' && pr.HANDLE_RE.test(h) ? h : null};
+    }
+    // the bill, checked here
+    const listed = await this.billsList({repo, includeOperator: true});
+    const rows = (Array.isArray(listed) ? listed : isObject(listed) && Array.isArray(listed.bills) ? listed.bills : []).filter(isObject);
+    const verified = [], invalid = [];
+    for (const row of rows) {
+      if (billIssueOf(row) !== issue) continue;
+      const [body] = pr.billBodyOf(row);
+      const chk = pr.verifyBill(row, null, network);
+      if (chk.ok && typeof body.repo === 'string' && body.repo.toLowerCase() === repo.toLowerCase() && body.issue_number === issue) {
+        verified.push([row, body]);
+      } else {
+        const id = [body?.bill_id, row.bill_id, row.id].find(v => typeof v === 'string' && pr.BILL_ID_RE.test(v));
+        if (id !== undefined && !invalid.includes(id)) invalid.push(id);
+      }
+    }
+    verified.sort(([, a], [, b]) => (pr.isoMs(b.created_at) ?? 0) - (pr.isoMs(a.created_at) ?? 0)
+      || (a.bill_id < b.bill_id ? -1 : a.bill_id > b.bill_id ? 1 : 0));
+    let bill = null, award = null, billAmount = null;
+    if (verified.length) {
+      const [row, body] = verified[0];
+      billAmount = body.amount;
+      bill = {bill_id: body.bill_id, state: stageWord(row.state), lifecycle_stage: stageWord(row.lifecycle_stage), amount: body.amount,
+        credits_display: pr.formatCredits(body.amount), issuer_id: body.issuer.id,
+        issuer_handle: typeof row.issuer_handle === 'string' && pr.HANDLE_RE.test(row.issuer_handle) ? row.issuer_handle : null,
+        counter_id: body.counter_id ?? null, verified_offline: true};
+      if (isObject(row.award) && pr.verifyBillAward(row.award, body).ok) {
+        const a = row.award;
+        award = {deal_id: a.deal_id, claimant_id: typeof a.claimant_id === 'string' && PARTICIPANT_ID_RE.test(a.claimant_id) ? a.claimant_id : null,
+          claimant_handle: typeof a.claimant_handle === 'string' && pr.HANDLE_RE.test(a.claimant_handle) ? a.claimant_handle : null};
+      }
+    }
+    // the claim, as GitHub shows it
+    let read;
+    try {
+      read = await gh.readIssueAndComments(reader, repo, issue);
+    } catch (e) {
+      if (!(e instanceof gh.GitHubError)) throw e;
+      throw new ValunError('github_unreadable', `GitHub could not be read for ${repo}#${issue} (${e.code}): ${e.message}`, undefined,
+        {github_code: e.code, github_status: e.status ?? null, rate_limited: e.rateLimited === true});
+    }
+    const claim = gh.claimOfItem(read.item, read.comments, read.truncated, {githubAuthor, subject});
+    if (subject === null && claim.ok && typeof claim.claim === 'string') {
+      subject = PARTICIPANT_ID_RE.test(claim.claim) ? {id: claim.claim, handle: null} : {id: null, handle: claim.claim};
+    }
+    // the payout deal, checked here
+    let payoutDeal = null;
+    if (this.connected && subject !== null && subject.id) {
+      const resp = await this.deals();
+      const dealRows = (Array.isArray(resp) ? resp : isObject(resp) && Array.isArray(resp.deals) ? resp.deals : []).filter(isObject);
+      const good = [], bad = [];
+      for (const row of dealRows) {
+        const cur = isObject(row.current) ? row.current : null;
+        const t = cur !== null && isObject(cur.terms) ? cur.terms : null;
+        if (t === null || !isObject(t.payee) || t.payee.id !== subject.id) continue;
+        const dealId = typeof row.id === 'string' && DEAL_ID_RE.test(row.id) ? row.id : null;
+        if (dealId === null) continue;
+        const isAward = award !== null && award.deal_id === dealId;
+        const title = isObject(t.service) && typeof t.service.title === 'string' ? t.service.title : t.title;
+        if (!isAward && !titleNamesIssue(title, repo, issue)) continue;
+        (this.#payoutDealVerified(row, network) ? good : bad).push({row, t, dealId, isAward});
+      }
+      const rank = s => (gh.PAYOUT_PAID_STATUSES.includes(s) ? 0 : gh.PAYOUT_ACCEPTED_STATUSES.includes(s) ? 1 : s === 'open' ? 2 : 3);
+      good.forEach((g, i) => { g.i = i; });
+      good.sort((a, b) => (b.isAward - a.isAward) || (rank(a.row.status) - rank(b.row.status)) || (a.i - b.i));
+      const pick = good[0] ?? bad[0] ?? null;
+      if (pick !== null) {
+        const {row, t, dealId} = pick;
+        const amount = isObject(t.price) && natural(t.price.amount) ? t.price.amount : null;
+        const issuerRef = isObject(t.payment_issuer) ? t.payment_issuer.id : isObject(t.payer) ? t.payer.id : null;
+        payoutDeal = {deal_id: dealId, status: stageWord(row.status), amount, credits_display: amount !== null ? pr.formatCredits(amount) : null,
+          payer_id: isObject(t.payer) && typeof t.payer.id === 'string' ? t.payer.id : null,
+          payment_issuer_id: typeof issuerRef === 'string' && PARTICIPANT_ID_RE.test(issuerRef) ? issuerRef : null,
+          verified_offline: pick === good[0]};
+      }
+    }
+    // the issuer's Standing Redemption Counter
+    let counter = null;
+    const dealOk = payoutDeal !== null && payoutDeal.verified_offline;
+    const issuerId = (dealOk ? payoutDeal.payment_issuer_id : null) ?? (bill !== null ? bill.issuer_id : null);
+    if (issuerId !== null) {
+      let view = null;
+      try {
+        view = await this.counterGet(issuerId);
+      } catch (e) {
+        if (!(isValunError(e) && (e.status === 404 || e.code === 'not_found' || e.code === 'no_counter'))) throw e;
+      }
+      if (isObject(view) && view.counter !== null && view.counter !== undefined) {
+        counter = counterSummary(view, issuerId, network, dealOk ? payoutDeal.amount : billAmount);
+      }
+    }
+    const {stage, next_command: nextCommand} = gh.claimStatusStage({repo, issue, bill, award, claim, payoutDeal, counter, subject});
+    return {protocol: gh.CLAIM_STATUS_PROTOCOL, network, repo, issue, stage, bill, claim, payout_deal: payoutDeal, counter,
+      next_command: nextCommand, invalid_bill_ids: invalid};
+  }
+
+  /**
+   * Are a payout deal row's terms checked here (claimStatus): of their shape, hashing to current.terms_hash, proposed by a
+   * party whose key in the terms signs the propose statement, for `network`, and, once agreed, both signatures
+   * (verifiedAgreement)? No read.
+   */
+  #payoutDealVerified(row, network) {
+    try {
+      const cur = row.current;
+      const t = cur.terms;
+      checkTermsShape(t);
+      const h = termsHash(t);
+      if (h !== cur.terms_hash || t.network !== network) return false;
+      if (cur.by !== t.payer.id && cur.by !== t.payee.id) return false;
+      const key = (cur.by === t.payer.id ? t.payer : t.payee).pubkey;
+      if (!verifyHex(cur.signature, utf8(statements.propose(h)), key)) return false;
+      if (isObject(row.agreement)) this.verifiedAgreement(row);
+      return true;
+    } catch (e) {
+      if (isValunError(e) || e instanceof TypeError || e instanceof SignatureError) return false;
+      throw e;
+    }
   }
 
   // ---------- one-call offer evaluation and payment matching (offers.js; QUEUE 388) ----------

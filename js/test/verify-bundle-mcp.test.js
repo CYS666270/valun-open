@@ -183,7 +183,7 @@ test('it does not mutate the bundle; the Python spelling is the same function', 
 });
 
 // ---------- the tool ----------
-test('schemas.ALL stays 17; valun_verify_bundle is the last read, exactly the Python schema', () => {
+test('schemas.ALL stays 17; valun_verify_bundle follows valun_bill_show, exactly the Python schema', () => {
   assert.equal(schemas.ALL.length, 17);
   assert.equal(TOOL_NAMES.length, 17);
   assert.ok(!TOOL_NAMES.includes(NAME));
@@ -197,7 +197,7 @@ test('schemas.ALL stays 17; valun_verify_bundle is the last read, exactly the Py
   assert.deepStrictEqual(py.find(t => t.name === NAME), JSON.parse(JSON.stringify(schemas.VERIFY_BUNDLE)));
   for (const compact of [false, true]) {
     const listed = schemas.allToolSchemas(TESTNET, compact);
-    assert.equal(listed.length, 28);                  // 17 + 11 (Wave 34 to 37)
+    assert.equal(listed.length, 29);                  // 17 + 12 (Wave 34 to 38)
     assert.deepEqual(Object.keys(listed.find(t => t.name === NAME).parameters.properties),
       ['bundle', 'expected_network', 'now_ms', 'mandate_record_pubkey']);
   }
@@ -205,7 +205,7 @@ test('schemas.ALL stays 17; valun_verify_bundle is the last read, exactly the Py
   assert.ok(compact.description.length <= 90);
 });
 
-test('valunTools() lists 28 tools in every mode; valun_verify_bundle never asks and runs with no join', async () => {
+test('valunTools() lists 29 tools in every mode; valun_verify_bundle never asks and runs with no join', async () => {
   const bill = BILLS.cases[0];
   for (const mode of ['none', 'console', 'client-prompt', 'ask', 'no-hook']) {
     const seen = [], asked = [];
@@ -215,7 +215,7 @@ test('valunTools() lists 28 tools in every mode; valun_verify_bundle never asks 
       return true;
     }} : mode === 'no-hook' ? {} : {approvals: mode};
     const tools = valunTools(agent, options);
-    assert.equal(tools.length, 28, mode);
+    assert.equal(tools.length, 29, mode);
     const t = tools.find(x => x.name === NAME);
     assert.deepEqual(Object.keys(t), ['name', 'description', 'parameters', 'execute'], mode);
     await noNetwork(async () => {

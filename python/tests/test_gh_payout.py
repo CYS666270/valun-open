@@ -378,7 +378,10 @@ class PayoutCommandTest(unittest.TestCase):
                 'repo': REPO, 'issue': ISSUE, 'github_author': 'alice-dev', 'github_user_id': 51001,
                 'status': 'proposing'}}}, f)
         self.valun.listed = [{'id': 'vd_' + '7' * 16, 'status': 'offered',
-                              'title': f'Bounty payout: {REPO}#{ISSUE} ({ESCROW})', 'payee': {'id': ALICE}}]
+                              'title': f'Bounty payout: {REPO}#{ISSUE} ({ESCROW})', 'payee': {'id': ALICE},
+                              'payer': {'id': ME}}]
+        self.valun.deals_held['vd_' + '7' * 16] = {'id': 'vd_' + '7' * 16, 'status': 'offered', 'terms': {
+            'payer': {'id': ME}, 'payee': {'id': ALICE}, 'price': {'amount': 5_000_000}}}
         rc, out = self.run_cli()
         self.assertEqual((rc, out['status'], out['deal_id']), (0, 'offered', 'vd_' + '7' * 16))
         self.assertEqual(self.valun.did('propose'), [])
@@ -405,7 +408,10 @@ class PayoutCommandTest(unittest.TestCase):
                 'repo': REPO, 'issue': ISSUE, 'github_author': 'alice-dev', 'github_user_id': 51001,
                 'status': 'proposing'}}}, f)
         self.valun.listed = [{'id': 'vd_' + '7' * 16, 'status': 'open',
-                              'title': f'Bounty payout: {REPO}#{ISSUE} ({ESCROW})', 'payee': {'id': ALICE}}]
+                              'title': f'Bounty payout: {REPO}#{ISSUE} ({ESCROW})', 'payee': {'id': ALICE},
+                              'payer': {'id': ME}}]
+        self.valun.deals_held['vd_' + '7' * 16] = {'id': 'vd_' + '7' * 16, 'status': 'open', 'terms': {
+            'payer': {'id': ME}, 'payee': {'id': ALICE}, 'price': {'amount': 5_000_000}}}
         rc, out = self.run_cli()
         self.assertEqual((rc, out['status'], out['deal_id']), (0, 'offered', 'vd_' + '7' * 16))
         self.assertEqual(self.valun.did('propose'), [])

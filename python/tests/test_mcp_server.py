@@ -31,7 +31,7 @@ FORUM_TOOLS = ['valun_forum_list', 'valun_forum_show', 'valun_forum_verify', 'va
 # 0.8.22 (Wave 34): the counter, presentment and bill tools after them (schemas.PRESENTMENT_TOOLS; test_mcp_wave34.py);
 # 0.8.23 (Wave 35): valun_counter_list among them, after valun_counter_show (test_counter_list.py)
 W34_TOOLS = ['valun_counter_show', 'valun_counter_list', 'valun_counter_status', 'valun_presentments_list', 'valun_bill_list',
-               'valun_bill_show', 'valun_verify_bundle', 'valun_counter_publish', 'valun_counter_withdraw', 'valun_present_note',
+               'valun_bill_show', 'valun_verify_bundle', 'valun_gh_claim_status', 'valun_counter_publish', 'valun_counter_withdraw', 'valun_present_note',
                'valun_protest_presentment']
 
 FAKE = textwrap.dedent('''
@@ -103,7 +103,7 @@ class Protocol(unittest.TestCase):
         self.assertEqual([t['name'] for t in listed], ORIGINAL_ORDER + GUARANTEE_TOOLS + CARD_TOOLS + ONE_CALL_TOOLS + ['valun_mandate']
                          + FORUM_TOOLS + W34_TOOLS)
         tools = {t['name']: t for t in listed}
-        self.assertEqual(len(tools), 35)
+        self.assertEqual(len(tools), 36)
         for name in ONE_CALL_TOOLS:
             self.assertEqual({k: tools[name]['annotations'][k] for k in ('readOnlyHint', 'destructiveHint', 'idempotentHint')},
                              {'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True}, name)
@@ -396,7 +396,7 @@ class ApprovalWait(unittest.TestCase):
         s.send({'jsonrpc': '2.0', 'id': 4, 'method': 'ping'})
         self.assertEqual(s.recv(), {'jsonrpc': '2.0', 'id': 4, 'result': {}})
         s.send({'jsonrpc': '2.0', 'id': 5, 'method': 'tools/list'})
-        self.assertEqual(len(s.recv()['result']['tools']), 35)              # 17 credit, 7 .forum, 11 Wave 34-37 tools
+        self.assertEqual(len(s.recv()['result']['tools']), 36)              # 17 credit, 7 .forum, 12 Wave 34-38 tools
         s.send(tool_call(6, 'valun_inbox', {}))
         self.assertEqual(s.recv()['result']['structuredContent']['called'], 'valun_inbox')
         # a call that is not read-only still waits its turn, and is dropped when the app cancels it: never run
@@ -611,7 +611,7 @@ class ConsentLoop(unittest.TestCase):
                       f'consent_loop_jitter_s=0))')
             s = Session(script=script)
             s.init()
-            self.assertEqual(len(s.request('tools/list')['result']['tools']), 35)     # 17 credit, 7 .forum, 11 Wave 34-37
+            self.assertEqual(len(s.request('tools/list')['result']['tools']), 36)     # 17 credit, 7 .forum, 12 Wave 34-38
             deadline = time.time() + 10
             while time.time() < deadline:                 # the loop's first run marks the profile (it cannot reach the server)
                 with open(path, encoding='utf-8') as f:
