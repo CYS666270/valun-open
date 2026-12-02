@@ -5694,7 +5694,8 @@ def _add_wave33(sub):
     bw = bls.add_parser('withdraw', help='withdraw an open bounty bill of yours (signed)')
     bw.add_argument('bill_id', metavar='BILL_ID')
     bw.add_argument('--json', action='store_true')
-    g = sub.add_parser('gh', help='GitHub: post bounty bills and awards on issues, and the cold pull-request gate')
+    g = sub.add_parser('gh', help='GitHub: post bounty bills and awards on issues, the cold pull-request gate, and '
+                                  'pull-request audits')
     gs = g.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
     gb = gs.add_parser('bounty', help='sign and post a bounty bill for a GitHub issue (and comment it there)')
     gb.add_argument('--repo', required=True, metavar='OWNER/REPO')
@@ -5801,6 +5802,18 @@ def _add_wave33(sub):
     gi.add_argument('--dry-run', action='store_true', help='print the files; write nothing')
     gi.add_argument('--force', action='store_true', help='replace files that are there already')
     gi.add_argument('--json', action='store_true')
+    gd = gs.add_parser('audit-pr', help='audit a pull request: its diff through the deterministic patch audit (nothing '
+                                        'runs) and its cold pull-request gate, as one report (exit 0 clean, 1 flagged, '
+                                        '2 not audited)')
+    gd.add_argument('pr', nargs='?', default=None, metavar='PR',
+                    help='OWNER/REPO#N or https://github.com/OWNER/REPO/pull/N (optional with --diff-file)')
+    gd.add_argument('--diff-file', default=None, metavar='FILE',
+                    help='audit this unified diff (- for standard input) instead of reading GitHub: offline, nothing is '
+                         'sent and no gate runs (PR, when given, only names the report)')
+    gd.add_argument('--min-bond', default='0', metavar='CREDITS',
+                    help="the least bond the gate accepts, in Credits (default 0: any bond); a bond line is checked "
+                         "with this profile's client once it is joined, as gate-pr checks it")
+    gd.add_argument('--json', action='store_true')
     hz = sub.add_parser('harness', help='the sandboxed verification harness (valun-harness/1)')
     hzs = hz.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
     hr = hzs.add_parser('run', help='run a valun-harness-job/1 bundle and print its valun-deliverable/1 (a patch-audit '
@@ -6964,7 +6977,7 @@ def _print_bill_verify(view, chk, online, key_ok):
 def cmd_gh(args):
     return {'bounty': _gh_bounty, 'award': _gh_award, 'gate-pr': _gh_gate, 'payout-claim': _gh_payout,
             'payout-watch': _gh_payout_watch, 'accept-payout': _gh_accept_payout, 'init': _gh_init,
-            'claim-status': _gh_claim_status}[args.action](args)
+            'claim-status': _gh_claim_status, 'audit-pr': _gh_audit_pr}[args.action](args)
 
 
 # ---------- valun gh init (Wave 38; WIRE-SPEC-W38 section 2.2) ----------
@@ -7370,6 +7383,130 @@ def _gh_gate(args):
     if why:
         return 2
     return 1 if args.enforce and not report['pass'] else 0
+
+
+# ---------- valun gh audit-pr (Wave 41): a pull request's patch audit and gate, as one report ----------
+_ZERO_CREDITS_RE = re.compile(r'0(?:\.0{1,6})?')
+_AUDIT_PR_LISTS = (('Form problems', 'problems'), ('Unsafe paths', 'unsafe_paths'), ('Sensitive paths', 'sensitive_paths'),
+                   ('Secrets added', 'secret_findings'))
+_AUDIT_PR_SHOWN = 5             # entries of each list the summary shows (--json has them all)
+
+
+def _audit_pr_min_bond(text):
+    """--min-bond CREDITS in base units: 0 (any bond), else a Credits amount (presentment.parse_credits: CreditsError)."""
+    return 0 if isinstance(text, str) and _ZERO_CREDITS_RE.fullmatch(text) else vpr.parse_credits(text)
+
+
+def _read_diff_file(path):
+    """(text, None) of the unified diff in `path` (- for standard input), at most gh.PR_DIFF_MAX bytes, read as
+    GitHubClient.get_pull_request_diff reads GitHub's (UTF-8; a byte that is not, as U+FFFD); or (None, (code, why))."""
+    cap = vgh.PR_DIFF_MAX
+    try:
+        if path == '-':
+            stream = sys.stdin
+            buf = getattr(stream, 'buffer', None) if stream is not None else None
+            raw = buf.read(cap + 1) if buf is not None else (stream.read(cap + 1) if stream is not None else b'')
+        else:
+            with open(path, 'rb') as f:
+                raw = f.read(cap + 1)
+    except OSError as e:
+        return None, ('unreadable', f'{path} cannot be read ({e.strerror or e})')
+    if isinstance(raw, str):            # a text stream without a binary buffer
+        raw = raw.encode('utf-8', 'replace')
+    if len(raw) > cap:
+        return None, ('too_large', f'{path} is more than {cap} bytes, more than a patch audit reads')
+    if raw[:2] in (b'\xff\xfe', b'\xfe\xff'):
+        return None, ('bad_patch', f"{path} is UTF-16 text (Windows PowerShell 5's > writes it): write the diff as UTF-8, "
+                                   'with git diff --output=FILE say')
+    return raw.decode('utf-8', 'replace'), None
+
+
+def _audit_pr_bond_check(args, repo, number, least):
+    """(bond_check_fn, joined): _bond_checker over this profile's client once it is joined (reads only: a bond line is
+    checked as gate-pr checks it), else (None, False), and a bond line is then bond_unverified."""
+    try:
+        store = _store(args)
+    except ProfileUnreadable:
+        return None, False
+    if not (store.state.get('participant_id') and store.secret()):
+        return None, False
+    return _bond_checker(vc.Client(store, _server(args, store)), repo, number, least), True
+
+
+def _print_pr_audit(report, joined):
+    """A valun-gh-pr-audit/1 report in a few lines; every text from the diff or the pull request through _terminal_text."""
+    result, gate, dot = report['patch_audit'], report['pr_gate'], ' · '
+    pa = result['patch_audit']
+    where = f"{report['repo']}#{report['number']}" if report['repo'] and report['number'] else 'a diff'
+    print(f"Pull request audit of {where}: {report['verdict']}")
+    files = f"{pa['files_changed']} file{'' if pa['files_changed'] == 1 else 's'}"
+    print(f"  Patch audit: {result['verdict']}{dot}{files}, +{pa['lines_added']} -{pa['lines_removed']}"
+          + (f'{dot}touches tests' if pa['touches_tests'] else ''))
+    for label, key in _AUDIT_PR_LISTS:
+        items = pa[key]
+        if items:
+            more = f' (and {len(items) - _AUDIT_PR_SHOWN} more)' if len(items) > _AUDIT_PR_SHOWN else ''
+            print(f"    {label}: {'; '.join(_terminal_text(x, 160) for x in items[:_AUDIT_PR_SHOWN])}{more}")
+    if gate is None:
+        print('  PR gate: not run (an offline diff: no pull request was read)')
+    else:
+        parts = [f"{gate['verdict']} ({'passes' if gate['pass'] else 'does not pass'})"]
+        if gate['author']:
+            parts.append(f"author {gate['author']}" + (f" ({gate['association']})" if gate['association'] else ''))
+        bond, check = gate['bond'], gate['bond_check'] or {}
+        if bond.get('ok') is True:
+            amount = check.get('amount')
+            parts.append(f"{bond['kind']} {bond['id']}" + (f' ({vpr.format_credits(amount)})' if amount else ''))
+        if check.get('reason'):
+            parts.append(_terminal_text(check['reason'], 200))
+        if gate['claim'].get('ok') is True:
+            parts.append(f"claim {gate['claim']['claim']}")
+        print('  PR gate: ' + dot.join(parts) + ('; this profile is not joined, so no bond could be checked'
+                                                 if joined is False and gate['verdict'] == 'bond_unverified' else ''))
+    print(f"  Patch SHA-256: {result['patch_sha256']}")
+    print(f'  {vharness.LIMITATION_PATCH_AUDIT}')
+
+
+def _gh_audit_pr(args):
+    """valun gh audit-pr PR: a pull request's diff through the deterministic patch audit (nothing runs) and its cold
+    pull-request gate, as one valun-gh-pr-audit/1 report (gh.audit_pull_request). The pull request and its diff are read
+    from https://api.github.com (GITHUB_TOKEN or GH_TOKEN, else unauthenticated); a bond line is checked with this
+    profile's client once it is joined, as gate-pr checks it. --diff-file FILE audits that diff instead, offline: nothing
+    is sent and no gate runs. Exit 0 when clean, 1 when flagged, 2 when not audited (an argument it cannot use, a diff it
+    cannot read, or a read that failed)."""
+    def fail(code, message):
+        if args.json:
+            print(_json_text({'protocol': vgh.PR_AUDIT_PROTOCOL, 'error': code, 'message': message}, indent=1))
+        else:
+            print(f'valun gh audit-pr: not audited ({code}): {_terminal_text(message, 400)}')
+        return 2
+    try:
+        least = _audit_pr_min_bond(args.min_bond)
+    except vpr.CreditsError as e:
+        return fail('bad_arguments', f'--min-bond: {e}; nothing was sent')
+    if args.pr is None and args.diff_file is None:
+        return fail('bad_arguments', 'name the pull request (OWNER/REPO#N or https://github.com/OWNER/REPO/pull/N), or '
+                                     'audit a diff with --diff-file FILE; nothing was sent')
+    joined = None
+    try:
+        repo, number = vgh.parse_pr_ref(args.pr) if args.pr is not None else (None, None)
+        if args.diff_file is not None:
+            text, why = _read_diff_file(args.diff_file)
+            if why:
+                return fail(*why)
+            report = vgh.audit_pull_request(args.pr, diff_text=text, min_bond=least)
+        else:
+            fn, joined = _audit_pr_bond_check(args, repo, number, least)
+            report = vgh.audit_pull_request(args.pr, gh_client=vgh.GitHubClient(), min_bond=least, bond_check_fn=fn)
+    except (vgh.GitHubError, vharness.HarnessValidationError, vc.ValunError) as e:
+        return fail(e.code, str(e))
+    except BadServer as e:
+        return fail('bad_server', str(e))
+    if args.json:
+        print(_json_text(report, indent=1))
+    else:
+        _print_pr_audit(report, joined)
+    return 0 if report['verdict'] == 'clean' else 1
 
 
 # ---------- valun gh payout-claim (Wave 34; WIRE-SPEC-W34 section 4.2) and payout-watch (Wave 36; WIRE-SPEC-W36 2) ----

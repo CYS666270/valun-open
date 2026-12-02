@@ -1,7 +1,7 @@
 {
   "name": "@fitzdoud/valun",
-  "version": "0.8.27",
-  "description": "Zero-dependency JavaScript/TypeScript client for Valun on Ergo testnet: signed notes, circulating credit, guarantees and reserve redemption. Local keys and checks before signing. Test coins only, no monetary value.",
+  "version": "0.8.28",
+  "description": "Zero-dependency JavaScript/TypeScript CLI and SDK for GitBills & Valun: GitHub issue bounties, fork-safe PR gate, 24h code-audit Standing Redemption Counters, and signed secp256k1 bearer credit (pilot).",
   "license": "MIT",
   "author": "Fitz Doud",
   "type": "module",
@@ -10,6 +10,10 @@
   },
   "main": "./src/index.js",
   "types": "./src/index.d.ts",
+  "bin": {
+    "valun": "./src/cli.js",
+    "gitbills": "./src/cli.js"
+  },
   "exports": {
     ".": {
       "types": "./src/index.d.ts",
@@ -35,6 +39,12 @@
   },
   "keywords": [
     "valun",
+    "gitbills",
+    "github-actions",
+    "bounty",
+    "pull-request",
+    "code-review",
+    "mcp",
     "agents",
     "agent-to-agent",
     "credit",

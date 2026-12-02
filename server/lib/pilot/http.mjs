@@ -34,7 +34,9 @@ import {counterStatements, presentmentStatements, counterPublish, counterWithdra
 import {billStatements, billPost, billAward, billWithdraw, billGet, billList, billView, parseBillQuery, renderBillPage, renderBillNotFound, BILL_ID_RE} from './bills.mjs';
 import {renderCounterPage, renderCounterNotFound, billBadge, counterBadge, notFoundBadge, agentCounterSummary, BADGE_TYPE, BADGE_HEADERS} from './badges.mjs';
 // Wave 35: the discovery indexes, GET /counters (JSON) and the pages GET /bills and GET /counters.
-import {parseCounterListQuery, counterList, renderBillsIndexPage, renderCountersIndexPage, renderIndexQueryError} from './discovery.mjs';
+import {parseCounterListQuery, counterList, renderBillsIndexPage, renderCountersIndexPage, renderGitBillsLandingPage, renderGitBillsAuditPage, renderGitBillsTopupPage, GITBILLS_ORIGIN, renderIndexQueryError} from './discovery.mjs';
+import {parsePrRef, fetchPublicPrAndAudit} from './gitbills-audit.mjs';
+import {createTopupQuote} from './gitbills-topup.mjs';
 
 // The source text of each statement template, as /info publishes it (OQ-18).
 const sources = o => Object.fromEntries(Object.entries(o).map(([k, f]) => [k, f.toString().replace(/\s+/g, ' ')]));
@@ -244,6 +246,28 @@ export const LOCAL_LIMITS_NOTE = 'The limits this server runs with. sandbox_join
 
 export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
   const perMinute = cfg.pilotRateLimitPerMinute ?? WRITES_PER_MINUTE, readsPerMinute = cfg.pilotReadLimitPerMinute ?? perMinute * 4;
+  // The API and receipt page share one upstream cache and one dedicated address budget.
+  // This cache is independent of pilot state changes: a quote cannot invalidate PR audits.
+  const prAudits = new Map(), prAuditHits = new Map();
+  async function cachedPrAudit(req, clientIp, input) {
+    const now = pilot.now(), ip = clientIp(req);
+    for (const [key, times] of prAuditHits) if (now - times.at(-1) >= 60_000 || now < times.at(-1)) prAuditHits.delete(key);
+    if (!prAuditHits.has(ip) && prAuditHits.size >= 5000) throw rateLimited(60_000);
+    const times = (prAuditHits.get(ip) ?? []).filter(t => now >= t && now - t < 60_000);
+    const recent = [...times, now].slice(-12);
+    const wait = times.length >= 12 ? Math.max(1000, recent[0] + 60_000 - now) : 0;
+    prAuditHits.set(ip, recent);
+    if (wait) throw rateLimited(wait);
+    const ref = parsePrRef(input), key = `${ref.repo.toLowerCase()}#${ref.pull_number}`;
+    const hit = prAudits.get(key);
+    if (hit && now >= hit.at && now - hit.at < 60_000) return hit.value;
+    for (const [name, entry] of prAudits) if (now < entry.at || now - entry.at >= 60_000) prAudits.delete(name);
+    const entry = {at: now, value: fetchPublicPrAndAudit(key, {fetchImpl: cfg.githubFetch ?? globalThis.fetch, now: () => pilot.now(), clientPin: CLIENT})};
+    prAudits.set(key, entry);
+    if (prAudits.size > 500) prAudits.delete(prAudits.keys().next().value);
+    try { return await entry.value; }
+    catch (error) { if (prAudits.get(key) === entry) prAudits.delete(key); throw error; }
+  }
   const redemptionBuilds = new Map();             // agent id -> times of its redemption builds in the last 24 hours
   const redemptionAttempts = new Map();           // agent id -> times of its build requests (refused ones too)
   // The tracker's anchoring (lib/pilot/anchors.mjs): since when its state has gone unanchored with no update in flight,
@@ -441,6 +465,14 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     // served before authentication, so a made-up bearer token must not skip it (F2, OQ-30). A HEAD counts as the read
     // it is answered as.
     if (R && (wait = limited(`ipr:${ip}`, ipReadsPerMinute))) throw rateLimited(wait, {kind: 'reads', per: 'address', max: ipReadsPerMinute});
+
+    // Public GitBills tools never authenticate or issue notes, even during tracker bootstrap.
+    if (R && p === '/gitbills/audit-pr')
+      return send(res, 200, await cachedPrAudit(req, clientIp, url.searchParams.get('pr')), undefined, {'Access-Control-Allow-Origin': '*'});
+    if (P && p === '/gitbills/topup-quote') {
+      const body = await readJson(req, 4096);
+      return send(res, 201, await pilot.serial(() => createTopupQuote(pilot, body)));
+    }
 
     // ---------- admin: loopback only (e.g. `fly ssh console`), never via the proxy, with the volume-held admin token ----------
     if (p.startsWith('/admin/')) {
@@ -1272,6 +1304,34 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     const r = await cachedRead(`counters-page:${q.state}:${q.service ?? ''}:${q.includeOperator ? 1 : 0}`, async () => ({status: 200,
       body: renderCountersIndexPage(counterList(pilot, q, pilot.now()), {query: q, client: CLIENT})}));
     return send(res, r.status, r.body, HTML);
+  };
+  handle.gitBillsPage = async (req, res, send, clientIp, {isRoot = false} = {}) => {
+    readBudget(req, clientIp);
+    const canonicalUrl = isRoot ? GITBILLS_ORIGIN : `${PUBLIC_ORIGIN}/gitbills`;
+    const r = await cachedRead(`gitbills-page:${isRoot ? 'root' : 'sub'}`, async () => {
+      const now = pilot.now();
+      const openList = billList(pilot, {state: 'open', includeOperator: true}, now, {client: CLIENT});
+      const activeCounters = counterList(pilot, {state: 'active', includeOperator: true}, now);
+      return {status: 200, body: renderGitBillsLandingPage(openList, activeCounters, {pages: pageHandles(pilot.s.participants), client: CLIENT, canonicalUrl})};
+    });
+    return send(res, r.status, r.body, HTML);
+  };
+  handle.gitBillsAuditPage = async (req, res, url, send, clientIp) => {
+    const pr = url.searchParams.get('pr') ?? '';
+    try {
+      readBudget(req, clientIp);
+      const audit = url.searchParams.has('pr') ? await cachedPrAudit(req, clientIp, pr) : null;
+      const canonicalUrl = `${GITBILLS_ORIGIN}/gitbills/audit${audit ? `?pr=${encodeURIComponent(`${audit.repo}#${audit.pull_number}`)}` : ''}`;
+      return send(res, 200, renderGitBillsAuditPage(audit, {pr, canonicalUrl}), HTML);
+    } catch (error) {
+      if (!(error instanceof PilotError)) throw error;
+      return send(res, error.status, renderGitBillsAuditPage(null, {error, canonicalUrl: `${GITBILLS_ORIGIN}/gitbills/audit`}), HTML,
+        error.status === 429 ? {'Retry-After': String(Math.ceil((error.extra?.retry_after_ms ?? 60_000) / 1000))} : {});
+    }
+  };
+  handle.gitBillsTopupPage = async (req, res, send, clientIp) => {
+    readBudget(req, clientIp);
+    return send(res, 200, renderGitBillsTopupPage({canonicalUrl: `${GITBILLS_ORIGIN}/gitbills/topup`}), HTML);
   };
   // The badges (GET /badge/bill/<id>.svg and GET /badge/counter/<handle>.svg, lib/http.mjs; lib/pilot/badges.mjs): SVG
   // read from the record (cached as the public reads are), under their own CSP (BADGE_HEADERS). A cached badge is served

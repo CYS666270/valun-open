@@ -23,7 +23,11 @@ pins them).
   inspect_claim_status       (Wave 38) where a contributor's bounty claim stands, bill to redemption: Client.claim_status,
                              which holds the check (with presentment.py's marker scanner and author-claim rules, moved
                              there from here so the Hermes plugin's valun_core, which never carries this module, answers
-                             the same)."""
+                             the same).
+  audit_pull_request         (Wave 41) a pull request's diff through the deterministic patch audit (harness.run_patch_audit:
+                             nothing runs) and its cold pull-request gate, as one valun-gh-pr-audit/1 report; offline when
+                             the diff is given. parse_pr_ref reads OWNER/REPO#N or https://github.com/OWNER/REPO/pull/N
+                             strictly; GitHubClient.get_pull_request_diff reads the diff as every request is sent."""
 import http.client
 import json
 import os
@@ -33,10 +37,11 @@ import urllib.parse
 import urllib.request
 
 from . import client as vc
+from . import harness as vharness
 from . import presentment as vpr
 
 MARKER_SCAN_MAX = vpr.MARKER_SCAN_MAX
-CLIENT_PIN = 'valun==0.8.27'
+CLIENT_PIN = 'valun==0.8.28'
 GITHUB_API = 'https://api.github.com'
 GITHUB_HOST = 'api.github.com'
 GITHUB_ANSWER_MAX = 4_000_000          # bytes of a GitHub answer read at most
@@ -60,6 +65,14 @@ PAYOUT_STATUSES = ('waiting_for_claim', 'claim_unreadable', 'would_offer', 'offe
                    'payment_pending', 'paid', 'claim_changed', 'offer_ended', 'failed')
 CLAIM_DELIVERY_WORD = 'claimed'        # the one word a claimant delivers under a payout deal
 _ITEM_URL_RE = vpr.ITEM_URL_RE
+JSON_MEDIA_TYPE = 'application/vnd.github+json'
+DIFF_MEDIA_TYPE = 'application/vnd.github.diff'
+PR_AUDIT_PROTOCOL = 'valun-gh-pr-audit/1'
+PR_AUDIT_VERDICTS = ('clean', 'flagged')
+PR_NUMBER_MAX = 10_000_000             # the largest pull request number parse_pr_ref reads
+PR_DIFF_MAX = vharness.PATCH_MAX_BYTES  # bytes of a pull request's diff read at most (262,144: what a patch audit reads)
+_PR_REF_RE = re.compile(rf'(?P<repo>{vpr.REPO_RE.pattern})#(?P<n>[1-9][0-9]{{0,7}})')
+_PR_URL_REF_RE = re.compile(rf'https://github\.com/(?P<repo>{vpr.REPO_RE.pattern})/pull/(?P<n>[1-9][0-9]{{0,7}})')
 
 
 class GitHubError(Exception):
@@ -421,7 +434,11 @@ class GitHubClient:
     def has_token(self):
         return self._token is not None
 
-    def request(self, method, path, body=None):
+    def _send(self, method, path, accept, body=None, limit=GITHUB_ANSWER_MAX):
+        """The answer to one request to https://api.github.com{path}, as bytes (at most limit + 1 of them read). Every
+        request of this client is sent here, so each is held to the same rules: a /repos/ path with no . or ..
+        segment, https://api.github.com and nowhere else, the token as an unredirected header, self._opener
+        (github_opener: Happy Eyeballs, tls_context(), no redirect followed), and an answer from api.github.com itself."""
         if not (isinstance(path, str) and path.startswith('/repos/') and not any(seg in ('.', '..') for seg in path.split('/'))):
             raise GitHubError('bad_arguments', 'a GitHub API path starts /repos/; nothing was sent')
         url = GITHUB_API + path
@@ -429,8 +446,7 @@ class GitHubClient:
         if parts.scheme != 'https' or parts.hostname != GITHUB_HOST or parts.port is not None or parts.username:
             raise GitHubError('bad_arguments', 'requests go to https://api.github.com only; nothing was sent')
         from . import __version__
-        headers = {'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
-                   'User-Agent': f'valun-gh/{__version__}'}
+        headers = {'Accept': accept, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': f'valun-gh/{__version__}'}
         data = None
         if body is not None:
             data = json.dumps(body, ensure_ascii=False).encode('utf-8')
@@ -440,7 +456,7 @@ class GitHubClient:
             req.add_unredirected_header('Authorization', f'Bearer {self._token}')
         try:
             with self._opener.open(req, timeout=self.timeout) as r:
-                raw = r.read(GITHUB_ANSWER_MAX + 1)
+                raw = r.read(limit + 1)
                 final = r.geturl()
         except urllib.error.HTTPError as e:
             status = e.code
@@ -460,6 +476,10 @@ class GitHubClient:
             raise GitHubError('unreachable', f'GitHub could not be reached ({type(e).__name__})') from None
         if urllib.parse.urlsplit(final).hostname != GITHUB_HOST:
             raise GitHubError('redirected', 'the answer came from another host than api.github.com; it was not used')
+        return raw
+
+    def request(self, method, path, body=None):
+        raw = self._send(method, path, JSON_MEDIA_TYPE, body)
         if len(raw) > GITHUB_ANSWER_MAX:
             raise GitHubError('too_large', f'GitHub answered with more than {GITHUB_ANSWER_MAX} bytes')
         try:
@@ -470,6 +490,27 @@ class GitHubClient:
     def get_pull_request(self, repo, number):
         """GET /repos/{owner}/{repo}/pulls/{number}."""
         return self.request('GET', _repo_path(repo, number, 'pulls/'))
+
+    def get_pull_request_diff(self, repo, number, max_bytes=PR_DIFF_MAX):
+        """GET /repos/{owner}/{repo}/pulls/{number} as a unified diff (Accept: application/vnd.github.diff): its text, read
+        as UTF-8 (a byte that is not UTF-8 is read as U+FFFD). Sent as every request of this client is (_send): to
+        https://api.github.com only, no redirect followed, so the token goes nowhere else. GitHubError too_large for a
+        diff of more than max_bytes bytes (a whole number from 1 to GITHUB_ANSWER_MAX; by default PR_DIFF_MAX, the most a
+        patch audit reads) or one GitHub does not make (HTTP 406: too many files or lines), and bad_arguments, nothing
+        sent, for a repo, number or max_bytes it cannot use."""
+        path = _repo_path(repo, number, 'pulls/')
+        cap = vc.js_safe_int(max_bytes)
+        if cap is None or not 1 <= cap <= GITHUB_ANSWER_MAX:
+            raise GitHubError('bad_arguments', f'max_bytes is a whole number from 1 to {GITHUB_ANSWER_MAX}; nothing was sent')
+        try:
+            raw = self._send('GET', path, DIFF_MEDIA_TYPE, limit=cap)
+        except GitHubError as e:
+            if e.status == 406:
+                raise GitHubError('too_large', f'{e} (GitHub makes no diff of a pull request this large)', 406) from None
+            raise
+        if len(raw) > cap:
+            raise GitHubError('too_large', f'the diff is more than {cap} bytes; the rest was not read')
+        return raw.decode('utf-8', 'replace')
 
     def get_issue(self, repo, number):
         """GET /repos/{owner}/{repo}/issues/{number}."""
@@ -908,3 +949,83 @@ def write_repo_init_files(dest_dir, files_dict, *, force=False):
             f.write(text.encode('utf-8'))
         written.append(target)
     return written
+
+
+# ---------- valun gh audit-pr (Wave 41): a pull request's patch audit and gate, as one report ----------
+def parse_pr_ref(pr_ref):
+    """(repo, number) of a pull request named OWNER/REPO#N or https://github.com/OWNER/REPO/pull/N, exactly: no other
+    scheme, host, port, user, path, query or fragment, and no space; OWNER/REPO as presentment.REPO_RE (neither part . or
+    ..), N from 1 to PR_NUMBER_MAX in ASCII digits without a leading zero. GitHubError bad_arguments otherwise, nothing
+    sent. Only the two parts are kept: a request goes to https://api.github.com, never to a URL given here."""
+    m = None
+    if isinstance(pr_ref, str):
+        m = _PR_REF_RE.fullmatch(pr_ref) or _PR_URL_REF_RE.fullmatch(pr_ref)
+    if m is not None and vpr.repo_ok(m.group('repo')) and int(m.group('n')) <= PR_NUMBER_MAX:
+        return m.group('repo'), int(m.group('n'))
+    raise GitHubError('bad_arguments', 'a pull request is OWNER/REPO#N or https://github.com/OWNER/REPO/pull/N (N from 1 to '
+                                       f'{PR_NUMBER_MAX:,}); nothing was sent')
+
+
+def _other_pr(pr, repo, number):
+    """Why `pr` (a pull request as GitHub's API shows it) is not repo#number, by the number and base repository it
+    states (the repository in any ASCII case); None when it states nothing else."""
+    if not isinstance(pr, dict):
+        return None
+    n = vc.js_safe_int(pr.get('number'))
+    if n is not None and n != number:
+        return f'the pull request is #{n}, not {repo}#{number}'
+    full = _d(_d(pr.get('base')).get('repo')).get('full_name')
+    if vpr.repo_ok(full) and _ascii_lower(full) != _ascii_lower(repo):
+        return f'the pull request is of {full}, not {repo}'
+    return None
+
+
+def audit_pull_request(pr_ref=None, *, diff_text=None, pr_data=None, gh_client=None, min_bond=0, bond_check_fn=None):
+    """A pull request audited (`valun gh audit-pr`): its diff through the deterministic patch audit (harness.run_patch_audit
+    of a patch-audit job holding the diff alone: nothing runs) and, given the pull request as GitHub's API shows it, its
+    cold pull-request gate (evaluate_pr_gate). The valun-gh-pr-audit/1 report:
+      {protocol, verdict, repo, number, patch_audit, pr_gate}
+    verdict 'clean' when patch_audit's verdict is 'clean' and pr_gate is None or passes, else 'flagged'. patch_audit is the
+    valun-harness-result/1 (harness.verify_harness_result derives it again from the diff), pr_gate evaluate_pr_gate's
+    report or None; repo and number as the pull request names them (pr_gate), else as pr_ref does, else None. The same
+    inputs always give the same report.
+
+    pr_ref: OWNER/REPO#N or https://github.com/OWNER/REPO/pull/N (parse_pr_ref), or None.
+    diff_text given: offline, nothing is sent and gh_client is not used; the gate runs on pr_data when it is given.
+    diff_text None: pr_ref is needed; the pull request (unless pr_data is given) and its diff
+      (get_pull_request_diff: at most PR_DIFF_MAX bytes) are read through gh_client: a GitHubClient (anything with
+      get_pull_request and get_pull_request_diff), or None for GitHubClient() (GITHUB_TOKEN, else GH_TOKEN).
+    min_bond: the least bond in base units (a whole number from 0), which the gate reports; bond_check_fn(kind, id): the
+      gate's bond check, which applies it (without one, a bond line is bond_unverified, which does not pass).
+    GitHubError: bad_arguments, before anything is sent, for an argument it cannot use or pr_data of another pull request
+    than pr_ref; bad_response when GitHub answers with another one; or a GitHub read that failed.
+    harness.HarnessValidationError for a diff the patch audit does not read (bad_patch: empty or not text; too_large)."""
+    repo, number = parse_pr_ref(pr_ref) if pr_ref is not None else (None, None)
+    least = _nat(min_bond)
+    if least is None:
+        raise GitHubError('bad_arguments', 'min_bond is a whole number of base units, from 0; nothing was sent')
+    if bond_check_fn is not None and not callable(bond_check_fn):
+        raise GitHubError('bad_arguments', 'bond_check_fn is a function (kind, id) -> {ok, reason, amount}; nothing was sent')
+    why = _other_pr(pr_data, repo, number) if repo is not None else None
+    if why:
+        raise GitHubError('bad_arguments', why + '; nothing was sent')
+    if diff_text is None:
+        if repo is None:
+            raise GitHubError('bad_arguments', 'name the pull request (OWNER/REPO#N or its URL), or give its diff; nothing '
+                                               'was sent')
+        gh = gh_client if gh_client is not None else GitHubClient()
+        if pr_data is None:
+            pr_data = gh.get_pull_request(repo, number)
+            why = (_other_pr(pr_data, repo, number) if isinstance(pr_data, dict)
+                   else 'GitHub answered the pull request with something that is not an object')
+            if why:
+                raise GitHubError('bad_response', why + '; its diff was not read')
+        diff_text = gh.get_pull_request_diff(repo, number)
+    result = vharness.run_patch_audit({'protocol': vharness.HARNESS_JOB_PROTOCOL, 'job_type': vharness.JOB_PATCH_AUDIT,
+                                       'patch': diff_text})
+    gate = None if pr_data is None else evaluate_pr_gate(pr_data, bond_check_fn, min_bond=least)
+    if gate is not None:                # as GitHub names it, when it does (_other_pr: the same, in any ASCII case)
+        repo, number = gate['repo'] or repo, gate['number'] or number
+    clean = result['verdict'] == 'clean' and (gate is None or gate['pass'] is True)
+    return {'protocol': PR_AUDIT_PROTOCOL, 'verdict': PR_AUDIT_VERDICTS[0] if clean else PR_AUDIT_VERDICTS[1],
+            'repo': repo, 'number': number, 'patch_audit': result, 'pr_gate': gate}

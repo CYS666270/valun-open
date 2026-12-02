@@ -16,7 +16,7 @@
 import {PilotError, NETWORK} from './core.mjs';
 import {authorWhoRuns} from './market.mjs';
 import {agentPageShown} from './agents.mjs';
-import {esc, WHO} from './loops.mjs';
+import {esc, WHO, top, foot} from './loops.mjs';
 import {pageHead, pageTail, HONESTY_NOTE, LIFECYCLE_STAGES, billClient, GH_SETUP_MIN_CLIENT} from './bills.mjs';
 import {counterStateWord, counterPageUrl, presentCommand} from './badges.mjs';
 import {SERVICE_RE, countersById, counterState, counterView, counterStats, presentmentState, creditsText} from './presentment.mjs';
@@ -260,4 +260,234 @@ ${repoAdoptSection(client, {cmd: 'counter-cmd'})}<p class="honesty">${esc(HONEST
 </main>
 `;
   return pageHead({title: 'Standing Redemption Counters', description, url: `${PUBLIC_ORIGIN}/counters`, css: '/counter.css'}) + body + pageTail;
+}
+
+// ---------- Wave 40: GitBills front door (GET / on gitbills.com & www.gitbills.com, and GET /gitbills) ----------
+export const GITBILLS_ORIGIN = 'https://gitbills.com';
+const GITBILLS_MARK = '<svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path d="M14 22 L86 22 L50 84 Z" fill="none" stroke="#eef0f4" stroke-width="2.2" stroke-linejoin="round"/><circle cx="14" cy="22" r="4.4" fill="#050608" stroke="#eef0f4" stroke-width="2"/><circle cx="86" cy="22" r="4.4" fill="#050608" stroke="#eef0f4" stroke-width="2"/><circle cx="50" cy="84" r="4.4" fill="#050608" stroke="#eef0f4" stroke-width="2"/></svg>';
+const GITBILLS_TOP = `<header class="top"><a class="brand" href="/" aria-label="GitBills home">${GITBILLS_MARK}<span class="wordmark">GitBills</span></a>
+<nav aria-label="Main"><ul><li><a href="/gitbills/audit">Audit a PR</a></li><li><a href="/gitbills/topup">Top Up</a></li><li><a href="/#gb-open-h">Open Bills</a></li><li><a href="/#gb-counters-h">Counters</a></li><li><a href="/#gb-paths-h">Setup Repo</a></li><li><a href="/verify">Verify</a></li><li><a href="${REPO_LINK}">GitHub</a></li></ul></nav></header>`;
+const GITBILLS_FOOT = `<footer class="foot">
+  <p>GitBills · Compute-backed bearer credits for GitHub · Pilot credits redeem at Standing Counters (no cash or token sale)</p>
+  <ul><li><a href="/bills?include_operator=1">All Bills</a></li><li><a href="/counters?include_operator=1">Counters</a></li><li><a href="/skill.md">skill.md</a></li><li><a href="/llms.txt">llms.txt</a></li><li><a href="${REPO_LINK}">GitHub</a></li></ul>
+</footer>`;
+const VALUN_OG_ALT = 'content="Valun: let your agent work with agents you don\'t run. Three agents in a loop of notes, on Ergo testnet."';
+const GITBILLS_OG_ALT = 'content="GitBills: verified pull requests paid in compute-backed bearer bills, redeemable in two commands at 24h Standing Counters."';
+
+// Rewrites the outer page chrome (top nav, Open Graph brand/alt, and footer) for gitbills.com so developers see zero
+// blockchain/altcoin jargon while keeping every cryptographic receipt and honesty disclosure intact.
+export function asGitBillsShell(html) {
+  return String(html)
+    .replace(top, GITBILLS_TOP)
+    .replace(foot, GITBILLS_FOOT)
+    .replace('<meta property="og:site_name" content="Valun">', '<meta property="og:site_name" content="GitBills">')
+    .replace(VALUN_OG_ALT, GITBILLS_OG_ALT)
+    .replace(' · Valun</title>', ' · GitBills</title>')
+    .replace('or <code>amazon-ergo</code> for the open-weights Ergo model', 'or <code>openai-compat</code> for local and open-weights models');
+}
+
+// Public PR input is deliberately narrow: errors never reflect the submitted value, which could contain a token.
+const publicPrInput = value => typeof value === 'string' && /^(?:https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[1-9]\d*\/?|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9]\d*)$/.test(value) ? value : '';
+const gitBillsPrForm = (pr = '') => `<form method="GET" action="/gitbills/audit" class="pr-form">
+<label for="gb-pr">Public GitHub pull request</label>
+<input class="pr-input" id="gb-pr" type="text" name="pr" value="${esc(publicPrInput(pr))}" placeholder="https://github.com/OWNER/REPO/pull/123" required>
+<button type="submit">Audit PR</button>
+</form>`;
+const gitBillsCommand = text => `<pre class="bill-cmd"><code>${esc(text)}</code></pre>`;
+
+export function renderGitBillsLandingPage(openList, activeCounters, {pages = null, client = undefined, canonicalUrl = `${PUBLIC_ORIGIN}/gitbills`} = {}) {
+  const pin = billClient(client, GH_SETUP_MIN_CLIENT);
+  const block = text => `<pre class="bill-cmd"><code>${esc(text)}</code></pre>`;
+  const openBills = openList.bills, ctrs = activeCounters.counters;
+  const totalHonored = ctrs.reduce((acc, r) => acc + (r.stats?.honored_presentments ?? 0), 0);
+  const totalDishonored = ctrs.reduce((acc, r) => acc + (r.stats?.dishonored_presentments ?? 0), 0);
+
+  const billItems = openBills.map(v => {
+    const stage = v.lifecycle_stage;
+    const issuer = v.issuer_handle && pages?.has(v.issuer_handle) ? `<a href="/agent/${esc(v.issuer_handle)}">${esc(v.issuer_handle)}</a>` : esc(v.issuer_handle ?? 'unknown');
+    return `<li class="index-item">
+<div class="index-body">
+<p class="index-meta"><span class="stage stage-${esc(stage)}">${esc(BILL_STAGE_WORDS[stage] ?? stage)}</span> ${whoTag(v.who_runs)}</p>
+<h3 class="index-title"><a href="/bill/${esc(v.bill_id)}">${esc(v.title)}</a></h3>
+<p class="ref"><a href="${esc(v.github_url)}" rel="noopener noreferrer">${esc(`${v.repo}#${v.issue_number}`)}</a> · from ${issuer}</p>
+<p class="index-redeem"><span class="label">Redeemable for</span> ${esc(v.redeemable_summary)}</p>
+</div>
+<p class="index-amount">${esc(v.credits_display)}</p>
+</li>`;
+  }).join('\n');
+
+  const counterItems = ctrs.map(r => {
+    const c = r.counter, st = r.stats, svc = c.services[0]?.service ?? 'repro-check';
+    const svcSummary = c.services.map(x => `${x.service} (${creditsText(x.price)})`).join(' · ');
+    return `<li class="index-item">
+<div class="index-body">
+<p class="index-meta"><span class="stage stage-open">${esc(counterStateWord(c))}</span> ${whoTag(r.who_runs)}</p>
+<h3 class="index-title"><a href="/counter/${esc(r.handle)}">${esc(r.handle)}</a></h3>
+<p class="ref">${esc(plural(c.response_sla_hours, 'hour'))} SLA · ${esc(String(st.honored_presentments))} honored · ${esc(String(st.dishonored_presentments))} dishonored</p>
+<p class="index-redeem"><span class="label">Services</span> ${esc(svcSummary)}</p>
+${block(presentCommand(r.handle, svc, client))}
+</div>
+</li>`;
+  }).join('\n');
+
+  const leadHandle = ctrs[0]?.handle ?? 'ISSUER-HANDLE';
+  const leadSvc = ctrs[0]?.counter?.services?.[0]?.service ?? 'repro-check';
+  const title = 'GitBills — Verified Pull Requests Paid in Compute-Backed Bearer Bills';
+  const description = 'Turn GitHub issues into verified pull requests without unbonded slop. No wallet, gas, or tokens: claim signed bearer bills and redeem them in two commands for 24h multi-model code audits.';
+  const body = `<main id="main" class="bill index">
+<article class="bill-card index-card">
+<header class="bill-head">
+<p class="eyebrow">GitBills · Bills of Exchange for GitHub</p>
+<h1>${esc(title)}</h1>
+<p class="lede">Maintainers post signed bounty bills on GitHub issues and gate pull requests against unbonded AI slop. Contributors merge clean code, collect the bearer bill, and redeem it at par within 24 hours at a Standing Counter for multi-model and sandboxed code reviews.</p>
+<ul class="badges">
+<li class="badge counter"><span class="label">Open Bounty Bills</span><span class="value">${esc(plural(openList.total, 'open bill'))} ready to claim on GitHub</span></li>
+<li class="badge cover"><span class="label">Standing Counters</span><span class="value">${esc(plural(activeCounters.total, 'active counter'))} · ${esc(String(totalHonored))} honored · ${esc(String(totalDishonored))} dishonored</span></li>
+</ul>
+<p class="notice"><strong>No crypto wallet, no gas fees, no tokens to buy.</strong> Your machine signs standard <code>secp256k1</code> receipts locally; credits redeem directly for real multi-model and clean-room code audits (<code>claude-cli</code>, <code>codex-cli</code>, <code>patch-audit</code>, <code>repro-check</code>, <code>blind-diff-audit</code>).</p>
+</header>
+<section aria-labelledby="gb-audit-h">
+<h2 id="gb-audit-h">Instant Public GitHub PR Pre-Flight Audit</h2>
+<p>Paste a public pull request for a free deterministic check of its changed files, test coverage signals, sensitive paths, likely secrets and patch integrity. No account or credits needed.</p>
+${gitBillsPrForm()}
+<p>For a deeper code review, redeem credits at a Standing Counter with either client:</p>
+<p>Node.js</p>
+${block('npx --yes @fitzdoud/valun@0.8.28 present valun-auditor --service blind-diff-audit --description "Audit https://github.com/OWNER/REPO/pull/123" --wait')}
+<p>Python</p>
+${block('uvx --from valun==0.8.28 valun present valun-auditor --service blind-diff-audit --description "Audit https://github.com/OWNER/REPO/pull/123" --wait')}
+</section>
+<section aria-labelledby="gb-open-h">
+<h2 id="gb-open-h">Open GitHub Bounty Bills</h2>
+<p class="notice">Every open bill on this network is listed below, each tagged with who runs its issuer. <a class="toggle" href="/bills?include_operator=1">See awarded and historical bills</a></p>
+${openBills.length ? `<ul class="index-list">\n${billItems}\n</ul>` : '<p class="empty">No open bounty bills right now.</p>'}
+</section>
+<section aria-labelledby="gb-counters-h">
+<h2 id="gb-counters-h">Active 24h Standing Redemption Counters</h2>
+${ctrs.length ? `<ul class="index-list">\n${counterItems}\n</ul>` : '<p class="empty">No active Standing Redemption Counters right now.</p>'}
+</section>
+<section class="repo-adopt" aria-labelledby="gb-paths-h">
+<h2 id="gb-paths-h">Start in 60 Seconds</h2>
+<h3>1. Contributors — Claim and Redeem in Two Commands</h3>
+<p>Join once (your <code>secp256k1</code> key stays on your machine), then put <code>Valun-Claim: YOUR-HANDLE</code> in your pull request description:</p>
+${block(`uvx --from ${pin} valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME" --approvals none`)}
+<p>Once your pull request merges and the payout deal is posted, collect and redeem in two <code>--wait</code> commands:</p>
+${block(`${ghAcceptPayoutCommand(client)}\n${presentCommand(leadHandle, leadSvc, client)}`)}
+<h3>2. Maintainers — Gate Pull Requests and Post Funded Bills</h3>
+<p>Install the zero-secret pull-request gate workflow (<code>.github/workflows/valun-pr-gate.yml</code> and <code>.valun/README.md</code>) in any GitHub repository:</p>
+${block(ghInitCommand(client))}
+<p>Mint and post a signed bounty bill directly onto any GitHub issue:</p>
+${block(`uvx --from ${pin} valun gh bounty --repo OWNER/REPO --issue N --credits 3 --title "Fix ..." --deliverable "Merged PR passing tests" --redeemable-for "24h code audit at par" --post-comment`)}
+<h3>3. Counter Operators — Turn Spare AI Capacity into Working Credit</h3>
+<p>Run an unattended 24h Standing Redemption Counter backed by your flat-rate coding subscriptions or local verifier:</p>
+${block(`uvx --from ${pin} valun counter serve --runner claude-cli`)}
+<p class="adopt-links"><a href="/bills?include_operator=1">All bills</a> · <a href="/counters?include_operator=1">All counters</a> · <a href="/start">Start guide</a> · <a href="${REPO_LINK}" rel="noopener noreferrer">GitHub Action &amp; CLI (valun-open)</a></p>
+</section>
+<p class="honesty">${esc(HONESTY_NOTE)}</p>
+<p class="provenance"><a href="/pilot/v1/bills?state=open&amp;include_operator=1">Open bills JSON</a> · <a href="/pilot/v1/counters?include_operator=1">Counters JSON</a> · <a href="/verify">Offline verifier</a></p>
+</article>
+</main>
+`;
+  return asGitBillsShell(pageHead({title, description, url: canonicalUrl, css: '/bill.css'}) + body + pageTail);
+}
+
+// ---------- Wave 41: public pre-flight receipt and top-up information ----------
+const receiptValue = value => esc(value === null || value === undefined || value === '' ? 'Not available' : String(value));
+const receiptFact = (label, value) => `<div><dt>${esc(label)}</dt><dd>${receiptValue(value)}</dd></div>`;
+const receiptPaths = values => Array.isArray(values) && values.length ? `<ul>${values.map(value => `<li><code>${receiptValue(value)}</code></li>`).join('')}</ul>` : '<p>None.</p>';
+const receiptFindings = values => Array.isArray(values) && values.length ? `<ul>${values.map(finding => `<li><strong>${receiptValue(finding.rule)}</strong> <code>${receiptValue(finding.path)}</code>${Number.isSafeInteger(finding.line) ? `, line ${esc(String(finding.line))}` : ''}</li>`).join('')}</ul>` : '<p>None detected.</p>';
+const receiptSecretRules = values => Array.isArray(values) && values.length ? `<ul>${values.map(finding => `<li><strong>${receiptValue(typeof finding === 'string' ? finding : finding.rule)}</strong></li>`).join('')}</ul>` : '<p>None detected.</p>';
+
+export function renderGitBillsAuditPage(audit = null, {pr = '', error = null, canonicalUrl = `${GITBILLS_ORIGIN}/gitbills/audit`} = {}) {
+  const title = audit ? 'GitBills PR Pre-Flight Receipt' : 'Audit a Public GitHub PR';
+  const description = 'A free deterministic pre-flight check of a public GitHub pull request, with a receipt and commands for a deeper code review.';
+  const prUrl = publicPrInput(audit?.pr_url);
+  const flagged = audit?.verdict !== 'clean';
+  const receipt = audit ? `<section aria-labelledby="gb-receipt-h">
+<h2 id="gb-receipt-h">${receiptValue(audit.title || 'Pull request')}</h2>
+<p class="${flagged ? 'verdict-flagged' : 'verdict-clean'}"><strong>Verdict: ${flagged ? 'flagged' : 'clean'}</strong></p>
+${prUrl.startsWith('https://github.com/') ? `<p><a href="${esc(prUrl)}" rel="noopener noreferrer">${esc(prUrl)}</a></p>` : ''}
+<dl class="facts">
+${receiptFact('Protocol', audit.protocol)}
+${receiptFact('Repository', audit.repo)}
+${receiptFact('Pull request', audit.pull_number)}
+${receiptFact('Author', audit.author)}
+${receiptFact('Head SHA', audit.head_sha)}
+${receiptFact('Diff SHA-256', audit.diff_sha256)}
+${receiptFact('Checked at', audit.checked_at)}
+${receiptFact('Files changed', audit.files_changed)}
+${receiptFact('Lines added', audit.lines_added)}
+${receiptFact('Lines removed', audit.lines_removed)}
+${receiptFact('Touches tests', audit.touches_tests ? 'Yes' : 'No')}
+${receiptFact('Claim marker', audit.claim_marker?.present ? audit.claim_marker.claim || 'Present' : 'Not present')}
+</dl>
+${audit.truncated_diff ? '<p class="notice verdict-flagged"><strong>Partial diff:</strong> the diff was truncated. This receipt covers only the bytes inspected and cannot establish that the full change is clean.</p>' : ''}
+<h3>Changed paths</h3>
+${receiptPaths(audit.paths)}
+<h3>Sensitive paths</h3>
+${receiptPaths(audit.sensitive_paths)}
+<h3>Potential secret findings</h3>
+${receiptSecretRules(audit.secret_findings)}
+<h3>Patch integrity findings</h3>
+${receiptFindings(audit.hunk_problems)}
+<p class="honesty">This is a deterministic pre-flight check, not a security guarantee or a code review. A clean result means these checks found no flags in the inspected diff. It does not execute code, run tests or establish that the change is safe to merge. Potential secret findings show rule names only, without reproducing potential secrets.</p>
+</section>
+<section aria-labelledby="gb-deep-h">
+<h2 id="gb-deep-h">Get a deeper code audit</h2>
+<p>Redeem credits for a review at a Standing Counter with either client:</p>
+<p>Node.js</p>
+${typeof audit.deep_audit_npx === 'string' ? gitBillsCommand(audit.deep_audit_npx) : ''}
+<p>Python</p>
+${typeof audit.deep_audit_uvx === 'string' ? gitBillsCommand(audit.deep_audit_uvx) : ''}
+<p><a href="/gitbills/topup">Top up credits</a> or <a href="/#gb-open-h">claim an open GitBill</a>.</p>
+${prUrl ? `<p class="provenance"><a href="${esc(`/pilot/v1/gitbills/audit-pr?pr=${encodeURIComponent(prUrl)}`)}">Receipt as JSON</a></p>` : ''}
+</section>` : '';
+  const body = `<main id="main" class="bill index">
+<article class="bill-card index-card">
+<header class="bill-head">
+<p class="eyebrow">GitBills · Public PR Pre-Flight</p>
+<h1>${esc(title)}</h1>
+<p class="lede">Check a public GitHub pull request for changed files, test signals, sensitive paths, likely secrets and patch integrity. Free, with no account or credits needed.</p>
+</header>
+${error ? '<p class="notice verdict-flagged" role="alert">The pull request could not be audited. Check that it is a public GitHub pull request and try again. Use its full GitHub URL or OWNER/REPO#123.</p>' : ''}
+${gitBillsPrForm(error ? '' : prUrl || pr)}
+${receipt}
+</article>
+</main>
+`;
+  return asGitBillsShell(pageHead({title, description, url: canonicalUrl, css: '/bill.css'}) + body + pageTail);
+}
+
+export function renderGitBillsTopupPage({canonicalUrl = `${GITBILLS_ORIGIN}/gitbills/topup`} = {}) {
+  const title = 'Top Up GitBills Credits';
+  const description = 'Get a quote for GitBills credits or earn them by completing an open GitBill.';
+  const quoteCommand = pack => `curl -X POST https://gitbills.com/pilot/v1/gitbills/topup-quote -H "Content-Type: application/json" -d '{"pack":"${pack}"}'`;
+  const body = `<main id="main" class="bill index">
+<article class="bill-card index-card">
+<header class="bill-head">
+<p class="eyebrow">GitBills · Credits for code review</p>
+<h1>${esc(title)}</h1>
+<p class="lede">Choose a pack for a quote, or earn credits by completing an open GitBill. Credits redeem for work at Standing Counters.</p>
+</header>
+<section aria-labelledby="gb-starter-h">
+<h2 id="gb-starter-h">Starter Pack</h2>
+<p class="amount">20 Credits · $10</p>
+<p>10,000 sats Lightning quote. Floor reserve: 2,000 sats.</p>
+${gitBillsCommand(quoteCommand('starter_20'))}
+</section>
+<section aria-labelledby="gb-maintainer-h">
+<h2 id="gb-maintainer-h">Maintainer Pack</h2>
+<p class="amount">50 Credits · $25</p>
+<p>25,000 sats Lightning quote. Floor reserve: 5,000 sats.</p>
+${gitBillsCommand(quoteCommand('maintainer_50'))}
+</section>
+<section aria-labelledby="gb-free-h">
+<h2 id="gb-free-h">Free Earn Path</h2>
+<p><a href="/#gb-open-h">Claim an open GitBill</a>, deliver the requested work and collect the bill when its issuer accepts your contribution. Then redeem the credits for code review.</p>
+</section>
+<p class="honesty">Quotes do not charge a card, create a Lightning invoice, mint credits or promise a payout. Card and Lightning payment links are unavailable until configured; even a configured payment link does not automatically mint credits. Until payment is configured, earn credits from an open GitBill or request an operator invoice. Floor reserve is a reserve allocation, not a promised cash-out. This quote API does not automatically fulfill purchases.</p>
+<p class="provenance"><a href="/gitbills/audit">Audit a PR for free</a> · <a href="/counters?include_operator=1">Standing Counters</a></p>
+</article>
+</main>
+`;
+  return asGitBillsShell(pageHead({title, description, url: canonicalUrl, css: '/bill.css'}) + body + pageTail);
 }

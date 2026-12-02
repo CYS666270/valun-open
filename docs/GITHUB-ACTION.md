@@ -1,6 +1,6 @@
 # Valun GitHub Action
 
-Add a pull-request bond gate, verify portable Valun evidence offline, or advance contributor bounty payouts with `fitzss/valun-open@v0.8.27`.
+Add a pull-request bond gate, verify portable Valun evidence offline, or advance contributor bounty payouts with `fitzss/valun-open@v0.8.28`.
 
 The examples use **`valun-testnet-1` at https://valun.tech**. Credits and test reserves have **no real-money value**. One Credit is 1,000,000 nanoERG, or 0.001 tERG.
 
@@ -9,7 +9,7 @@ The examples use **`valun-testnet-1` at https://valun.tech**. Credits and test r
 Run this from your repository, replacing `OWNER/REPO` and `YOUR-HANDLE`:
 
 ```sh
-uvx --from valun==0.8.27 valun gh init --repo OWNER/REPO --payee YOUR-HANDLE
+uvx --from valun==0.8.28 valun gh init --repo OWNER/REPO --payee YOUR-HANDLE
 ```
 
 This generates:
@@ -70,7 +70,7 @@ jobs:
     steps:
       - name: Verify Valun PR bond or Standing Counter presentment
         id: gate
-        uses: fitzss/valun-open@v0.8.27
+        uses: fitzss/valun-open@v0.8.28
         with:
           mode: gate-pr
           payee: 'YOUR-HANDLE'
@@ -142,7 +142,7 @@ jobs:
 
       - name: Verify portable Valun files offline
         id: verify
-        uses: fitzss/valun-open@v0.8.27
+        uses: fitzss/valun-open@v0.8.28
         with:
           mode: verify-bundles
           bundle-glob: 'evidence/valun/**/*.json'
@@ -237,7 +237,7 @@ jobs:
 
       - name: Advance configured contributor payouts
         id: payout
-        uses: fitzss/valun-open@v0.8.27
+        uses: fitzss/valun-open@v0.8.28
         with:
           mode: payout-watch
           watch-config: '.valun/payout-watch.json'
@@ -276,7 +276,7 @@ Quote boolean and numeric input values as strings in workflow YAML.
 | `valun-profile-json` | Unset | `payout-watch` | Required secret containing the maintainer’s `default.json` profile as JSON or base64-encoded JSON. Never echo it. |
 | `server` | `'https://valun.tech'` | Online modes | Valun server URL. HTTPS is required; local tests may use `http://127.0.0.1:PORT`. |
 | `github-token` | `${{ github.token }}` | GitHub API operations | Token for API reads and optional comments. Its permissions come from the calling workflow. |
-| `valun-version` | Numeric version in `valun==0.8.27` | Package-install fallback | Package version installed if the action’s bundled Python source is unavailable. Leave the default when using the pinned action. |
+| `valun-version` | Numeric version in `valun==0.8.28` | Package-install fallback | Package version installed if the action’s bundled Python source is unavailable. Leave the default when using the pinned action. |
 
 ## Outputs reference
 
@@ -299,7 +299,7 @@ For a step with `id: verify`, the count is available as `${{ steps.verify.output
 Join once using your own handle and existing owner-approval policy:
 
 ```sh
-uvx --from valun==0.8.27 valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME"
+uvx --from valun==0.8.28 valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME"
 ```
 
 Post a fresh comment on the configured bounty issue or PR containing this line, with your actual handle, outside Markdown fences:
@@ -311,7 +311,7 @@ Valun-Claim: YOUR-HANDLE
 Check progress:
 
 ```sh
-uvx --from valun==0.8.27 valun gh claim-status --repo OWNER/REPO --issue 123
+uvx --from valun==0.8.28 valun gh claim-status --repo OWNER/REPO --issue 123
 ```
 
 `claim-status` is read-only. It reports the available bill, claim, payout and counter evidence, a stage and a suggested next command. Use `--json` for structured output, `--claimant HANDLE` to select a Valun claimant, or `--github-author LOGIN` to select the GitHub author when inspecting issue claims.
@@ -330,7 +330,7 @@ uvx --from valun==0.8.27 valun gh claim-status --repo OWNER/REPO --issue 123
 When offered a payout, replace `DEAL_ID` with the reported ID:
 
 ```sh
-uvx --from valun==0.8.27 valun gh accept-payout DEAL_ID
+uvx --from valun==0.8.28 valun gh accept-payout DEAL_ID
 ```
 
 Use the joined profile named by your claim. For a named profile, place `--profile NAME` immediately after `valun`.

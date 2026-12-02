@@ -10,7 +10,7 @@ import {renderAgentNotFound, renderMaintainersPage} from './pilot/agents.mjs';
 import {renderBackerNotFound} from './pilot/backer.mjs';
 import {renderBillNotFound} from './pilot/bills.mjs';
 import {renderCounterNotFound, notFoundBadge, BADGE_TYPE, BADGE_HEADERS} from './pilot/badges.mjs';
-import {renderIndexUnavailable} from './pilot/discovery.mjs';
+import {renderIndexUnavailable, asGitBillsShell, renderGitBillsAuditPage, renderGitBillsTopupPage} from './pilot/discovery.mjs';
 import {A2A_PATHS, LOCAL_MCP, CLIENT} from './a2a.mjs';
 import {ON_TESTNET, PUBLIC_ORIGIN, NETWORK} from './pilot/units.mjs';
 import {BUILD_SHA} from './pilot/http.mjs';
@@ -119,6 +119,7 @@ export function byteRange(header, size) {
 // console stays at / on valun-desk.fly.dev and every other host. A local server runs no desk (fix inbox #143): its / is
 // the landing too, on any host.
 const HOME_HOSTS = new Set(['valun.tech', 'www.valun.tech']);
+export const GITBILLS_HOSTS = new Set(['gitbills.com', 'www.gitbills.com']);
 const HTML = 'text/html; charset=utf-8';
 const TYPES = {'.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json; charset=utf-8', '.jpg': 'image/jpeg', '.vtt': 'text/vtt; charset=utf-8', '.mp4': 'video/mp4'};
 const SEC_HEADERS = {
@@ -259,7 +260,20 @@ export function createHandler({service, mcp, cfg, publicDir, pilotRoutes = null,
     // `curl -I` see what a GET sees. A HEAD never reaches a write: the pilot's routes answer it only on their public reads,
     // and never authenticate it (lib/pilot/http.mjs). The legacy desk's /api answers GET only, as before.
     const GH = req.method === 'GET' || req.method === 'HEAD';
-    if (p === '/' && GH && (LOCAL || HOME_HOSTS.has(String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '')))) {
+    const hostName = String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
+    if (GH && (p === '/gitbills/audit' || (p === '/audit' && GITBILLS_HOSTS.has(hostName)))) {
+      if (pilotRoutes?.gitBillsAuditPage) return pilotRoutes.gitBillsAuditPage(req, res, url, send, clientIp);
+      return send(res, 503, renderGitBillsAuditPage(null, {error: {message: 'PR audits are temporarily unavailable.'}}), HTML);
+    }
+    if (GH && (p === '/gitbills/topup' || (p === '/topup' && GITBILLS_HOSTS.has(hostName)))) {
+      if (pilotRoutes?.gitBillsTopupPage) return pilotRoutes.gitBillsTopupPage(req, res, send, clientIp);
+      return send(res, 200, renderGitBillsTopupPage(), HTML);
+    }
+    if (GH && (p === '/gitbills' || (p === '/' && !LOCAL && GITBILLS_HOSTS.has(hostName)))) {
+      if (pilotRoutes?.gitBillsPage) return pilotRoutes.gitBillsPage(req, res, send, clientIp, {isRoot: p === '/' && GITBILLS_HOSTS.has(hostName)});
+      return send(res, 404, renderIndexUnavailable('bills'), HTML);
+    }
+    if (p === '/' && GH && (LOCAL || HOME_HOSTS.has(hostName))) {
       return send(res, 200, ownPage(fs.readFileSync(path.join(publicDir, 'home.html')), 'home.html'), HTML);
     }
     // A loop card (lib/pilot/loops.mjs): server-rendered with its Open Graph tags, for link previews.
@@ -281,20 +295,23 @@ export function createHandler({service, mcp, cfg, publicDir, pilotRoutes = null,
       return send(res, 404, renderBackerNotFound(), HTML);
     }
     // A bounty bill (lib/pilot/bills.mjs, Wave 33), server-rendered with its Open Graph tags, for a GitHub issue or PR.
+    const sendShell = GITBILLS_HOSTS.has(hostName)
+      ? (r, status, body, type, extra) => send(r, status, typeof body === 'string' && String(type).startsWith('text/html') ? asGitBillsShell(body) : body, type, extra)
+      : send;
     if (GH && (lm = /^\/bill\/([^/]{1,64})$/.exec(p))) {
-      if (pilotRoutes?.billPage) return pilotRoutes.billPage(req, res, lm[1], send, clientIp);
-      return send(res, 404, renderBillNotFound(), HTML);
+      if (pilotRoutes?.billPage) return pilotRoutes.billPage(req, res, lm[1], sendShell, clientIp);
+      return sendShell(res, 404, renderBillNotFound(), HTML);
     }
     // A Standing Redemption Counter's page (lib/pilot/badges.mjs, Wave 34), server-rendered like a bill's.
     if (GH && (lm = /^\/counter\/([^/]{1,64})$/.exec(p))) {
-      if (pilotRoutes?.counterPage) return pilotRoutes.counterPage(req, res, lm[1], send, clientIp);
-      return send(res, 404, renderCounterNotFound(), HTML);
+      if (pilotRoutes?.counterPage) return pilotRoutes.counterPage(req, res, lm[1], sendShell, clientIp);
+      return sendShell(res, 404, renderCounterNotFound(), HTML);
     }
     // The discovery indexes of bills and counters (lib/pilot/discovery.mjs, Wave 35), server-rendered like a bill's page.
     if (GH && (p === '/bills' || p === '/counters')) {
       const h = p === '/bills' ? pilotRoutes?.billsIndexPage : pilotRoutes?.countersIndexPage;
-      if (h) return h(req, res, url, send, clientIp);
-      return send(res, 404, renderIndexUnavailable(p.slice(1)), HTML);
+      if (h) return h(req, res, url, sendShell, clientIp);
+      return sendShell(res, 404, renderIndexUnavailable(p.slice(1)), HTML);
     }
     // The SVG badges of a bill and of a counter (lib/pilot/badges.mjs, Wave 34), for a README: their own CSP (BADGE_HEADERS).
     if (GH && (lm = /^\/badge\/(bill|counter)\/([^/]{1,64})\.svg$/.exec(p))) {
@@ -363,7 +380,7 @@ export function createHandler({service, mcp, cfg, publicDir, pilotRoutes = null,
   function publicRead(req) {
     let p = '';
     try { p = new URL(req.url, 'http://x').pathname; } catch { return null; }
-    return (req.method === 'GET' || req.method === 'HEAD') && !req.headers.authorization && p.startsWith('/pilot/v1/') ? {'Access-Control-Allow-Origin': '*'} : null;
+    return (req.method === 'GET' || req.method === 'HEAD') && (!req.headers.authorization || p === '/pilot/v1/gitbills/audit-pr') && p.startsWith('/pilot/v1/') ? {'Access-Control-Allow-Origin': '*'} : null;
   }
 
   return async (req, res) => {

@@ -3,7 +3,7 @@
 # input or event value, so no pull-request text can become shell. gate-pr needs no Valun secret and no checkout;
 # verify-bundles reads no network; payout-watch refuses pull-request events before it reads its secret.
 name: 'Valun'
-description: 'Valun cold pull-request gate, offline bundle verification, and unattended bounty payouts (valun-testnet-1).'
+description: 'GitBills & Valun fork-safe pull-request gate, offline bundle verification, and unattended GitHub bounty payouts.'
 author: 'fitzss'
 branding:
   icon: 'check-circle'
@@ -61,7 +61,7 @@ inputs:
   valun-version:
     description: "the valun release installed when this action's checkout has no python/src"
     required: false
-    default: '0.8.27'
+    default: '0.8.28'
 
 outputs:
   ok:

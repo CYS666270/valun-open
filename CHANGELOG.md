@@ -3,6 +3,13 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.28 (2026-12-02)
+
+### Added
+- **Zero-Python `npx @fitzdoud/valun` & `gitbills` CLI binaries (`js/package.json` `bin`, `js/src/cli.js`; `python/pyproject.toml` `gitbills` script):** `@fitzdoud/valun` now exposes `valun` and `gitbills` CLI executables on npm (`npx --yes @fitzdoud/valun@0.8.28 ...`, resolving POSIX symlinked `node_modules/.bin` shims via `realpathSync`), and the Python package adds the `gitbills` console alias alongside `valun`. Cold public/offline commands (`--version`, `--help`, `gh init`, `bills`, `bill verify`, `gh audit-pr`) run without requiring a joined local profile, with symlink-refusing atomic `gh init` file writes, `redirect: 'error'`, bounded `2 MiB` streaming JSON reads, and ANSI/C1 terminal escape stripping on untrusted strings and error paths.
+- **Pull-request pre-flight audit (`gh.audit_pull_request`, `gh.parse_pr_ref`, `GitHubClient.get_pull_request_diff`, `valun gh audit-pr`; `valun-gh-pr-audit/1`):** audits any unified diff (`--diff-file`, zero network) or public GitHub pull request (`OWNER/REPO#N` or `https://github.com/OWNER/REPO/pull/N`) through deterministic `harness.run_patch_audit` and `evaluate_pr_gate` in one report (`exit 0` `clean`, `exit 1` `flagged`).
+- **GitBills discovery metadata (`server.json`, `js/package.json`, `python/pyproject.toml`, `action.yml`) & `valun-app` Wave 41 sync (`8066c91`):** updates MCP Registry, npm, PyPI, and GitHub Action descriptions for GitBills bounty discovery, PR gating, and 24h Standing Redemption Counters, and syncs `server/` + `SKILL.md` (`skill_pin` `aeacbe4ba888`) with `GET /pilot/v1/gitbills/audit-pr`, `POST /pilot/v1/gitbills/topup-quote`, `/gitbills/audit`, and `/gitbills/topup`.
+
 ## 0.8.27 (2026-12-02)
 
 ### Added

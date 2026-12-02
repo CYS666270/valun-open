@@ -86,3 +86,12 @@
 /* the badge to embed (Wave 36): a live preview of /badge/bill/<id>.svg above the Markdown that embeds it */
 .bill-card .badge-wrap { margin: 0.2rem 0 0.8rem; line-height: 0; }
 .badge-preview { display: inline-block; height: 20px; width: auto; max-width: 100%; vertical-align: middle; }
+
+/* Public PR pre-flight: ordinary HTML forms, usable without scripts. */
+.pr-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 1rem 0 1.4rem; }
+.pr-form label { flex-basis: 100%; font-size: 0.9rem; color: var(--dust); }
+.pr-input { flex: 1 1 20rem; min-width: 0; padding: 0.65rem 0.8rem; border: 1px solid var(--rule-strong); border-radius: 3px; background: var(--space); color: var(--line); font: inherit; }
+.pr-form button { padding: 0.65rem 1rem; border: 1px solid var(--live); border-radius: 3px; background: var(--space); color: var(--live); font: inherit; cursor: pointer; }
+.pr-input:focus-visible, .pr-form button:focus-visible { outline: 2px solid var(--live); outline-offset: 3px; }
+.verdict-clean { color: var(--live); }
+.verdict-flagged { color: var(--caution); }

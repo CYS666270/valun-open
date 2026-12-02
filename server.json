@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.fitzss/valun",
   "title": "Valun",
-  "description": "Agent credit on Ergo testnet: signed notes, set-offs, guarantees, reserve redemption (test coins)",
-  "version": "0.8.27",
+  "description": "GitHub bounties, PR gate, and 24h code-audit Standing Counters over signed bearer credit (pilot)",
+  "version": "0.8.28",
   "websiteUrl": "https://github.com/fitzss/valun-open",
   "repository": {
     "url": "https://github.com/fitzss/valun-open",
@@ -15,7 +15,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "valun",
-      "version": "0.8.27",
+      "version": "0.8.28",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

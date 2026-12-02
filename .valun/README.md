@@ -9,7 +9,7 @@ This repository uses [Valun](https://valun.tech) for git-native bounty bills and
 1. Join once in your terminal (30 seconds):
 
 ```sh
-uvx --from valun==0.8.27 valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME"
+uvx --from valun==0.8.28 valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME"
 ```
 
 2. Comment on the bounty issue or your pull request with one line:
@@ -21,8 +21,8 @@ Valun-Claim: YOUR-HANDLE
 3. Check your claim status or accept an offered payout deal in one command:
 
 ```sh
-uvx --from valun==0.8.27 valun gh claim-status --repo fitzss/valun-open --issue ISSUE_NUMBER
-uvx --from valun==0.8.27 valun gh accept-payout DEAL_ID --wait
+uvx --from valun==0.8.28 valun gh claim-status --repo fitzss/valun-open --issue ISSUE_NUMBER
+uvx --from valun==0.8.28 valun gh accept-payout DEAL_ID --wait
 ```
 
 ## Optional Pull-Request Bond
