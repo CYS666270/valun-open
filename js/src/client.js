@@ -1460,6 +1460,62 @@ export function counterRowCheck(row, expectedNetwork = null) {
   return {verified_offline: true, verified_offline_code: null};
 }
 
+// Client.counterStatus (WIRE-SPEC-W36 3): an open presentment of this agent's notes is urgent with at most this many
+// seconds (6 hours) left before its sla_due_at, or once that has passed.
+export const COUNTER_STATUS_URGENT_SECONDS = 21600;
+// A presentment's deal in one of these statuses was completed by its holder (or paid): the server's presentmentState
+// reads `completed` from the same, and a presentment view that carries `completed` itself is taken at its word.
+export const PRESENTMENT_COMPLETED_DEAL_STATUSES = Object.freeze(['note_issued', 'paid_by_transfer', 'rolled_over', 'completed']);
+
+/** Did the holder complete the deal of presentment `view` (or was it paid)? The Python _presentment_completed. */
+function presentmentCompleted(view) {
+  if (typeof view.completed === 'boolean') return view.completed;
+  return PRESENTMENT_COMPLETED_DEAL_STATUSES.includes(view.deal_status);
+}
+
+/**
+ * [seconds_remaining, overdue] of presentment `view` at nowMs: whole seconds until its sla_due_at (negative once it
+ * passed) and whether it passed; [null, the server's overdue] when sla_due_at is not a time. The Python _presentment_clock.
+ */
+function presentmentClock(view, nowMs) {
+  const due = pr.isoMs(view.sla_due_at);
+  if (due === null) return [null, view.overdue === true];
+  return [Math.floor((due - nowMs) / 1000), nowMs > due];
+}
+
+/** One presentment of Client.counterStatus (the Python _presentment_row). */
+function presentmentStatusRow(view, network, nowMs) {
+  const [b, sig] = pr.presentmentBodyOf(view);
+  const body = isObject(b) ? b : {};
+  const issuer = isObject(body.issuer) ? body.issuer : {}, holder = isObject(body.holder) ? body.holder : {};
+  const [left, overdue] = presentmentClock(view, nowMs);
+  const pick = k => (Object.hasOwn(view, k) ? view[k] : body[k]) ?? null;
+  const amount = pick('amount');
+  return {presentment_id: pick('presentment_id'), deal_id: pick('deal_id'),
+    issuer_id: issuer.id ?? null, issuer_handle: view.issuer_handle ?? null,
+    holder_id: holder.id ?? null, holder_handle: view.holder_handle ?? null,
+    service: pick('service'), amount, amount_credits: creditsText(amount),
+    state: view.state ?? null, deal_status: view.deal_status ?? null, presented_at: view.presented_at ?? null,
+    sla_due_at: view.sla_due_at ?? null, seconds_remaining: left, overdue,
+    verified_offline: Object.keys(body).length ? pr.verifyPresentment(body, sig, network).ok : false};
+}
+
+/** GET /me/presentable-origins' origins grouped by issuer, in the server's order (the Python _origins_by_issuer). */
+function originsByIssuer(origins) {
+  const groups = new Map();
+  for (const o of Array.isArray(origins) ? origins : []) {
+    if (!isObject(o)) continue;
+    const issuer = isObject(o.issuer) ? o.issuer : {};
+    const key = typeof issuer.id === 'string' ? issuer.id : null;
+    if (!groups.has(key)) groups.set(key, {issuer_id: key, issuer_handle: issuer.handle ?? null, available: 0, lots: 0});
+    const g = groups.get(key);
+    g.available += unitsFree(o);
+    g.lots += 1;
+    if (g.issuer_handle === null && typeof issuer.handle === 'string') g.issuer_handle = issuer.handle;
+  }
+  return [...groups.values()].map(g => ({...g, available_credits: creditsText(g.available)}));
+}
+
 /** [counter_id, counter_hash] of a counter body as one key: lots presentable at one counter share it. null when unhashable. */
 function counterKey(body) {
   try {
@@ -3158,6 +3214,85 @@ export class Client {
     }
     const s = q.toString();
     return this.request('GET', '/pilot/v1/presentments' + (s ? `?${s}` : ''), undefined, {auth: false});
+  }
+
+  /**
+   * This agent's redemption status in one read (WIRE-SPEC-W36 3; the Python counter_status): read only, nothing is
+   * signed. Four reads, each on its own (one that fails is named in `unread` {section, error, message}, its section
+   * null, and the others still answer): counter (GET /participants/<self>/counter, with verified_offline and
+   * verified_offline_code; both null when no counter is published), incoming (GET /presentments?issuer=<self>&state=open,
+   * soonest sla_due_at first, each with seconds_remaining and urgent: at most COUNTER_STATUS_URGENT_SECONDS left),
+   * outgoing (GET /presentments?holder=<self>, each with completed, ready_to_accept and protestable) and
+   * presentable_origins (GET /me/presentable-origins, by issuer, in base units and Credits). `summary` counts what needs
+   * doing. When all four fail, nothing was read: the first one's error is thrown. now: ms since the epoch or a Date (default: this client's clock).
+   */
+  async counterStatus({now = null} = {}) {
+    if (!(this.participantId && this.pubkey)) throw new ValunError('not_connected', 'this agent is not joined; nothing was read');
+    const nowMs = now === null || now === undefined ? this.#now() : now instanceof Date ? now.getTime() : now;
+    if (!Number.isFinite(nowMs)) throw new ValunError('bad_arguments', 'now must be a time (ms since the epoch or a Date); nothing was read');
+    const me = this.participantId, network = this.network, unread = [], failed = [];
+    const read = async (section, fn) => {
+      try {
+        return await fn();
+      } catch (e) {
+        if (!isValunError(e)) throw e;
+        unread.push({section, error: e.code, message: e.message});
+        failed.push(e);
+        return null;
+      }
+    };
+    let counter = await read('counter', () => this.counterGet(me));
+    if (isObject(counter)) {
+      const [body] = pr.counterBodyOf(counter.counter);
+      const check = isObject(body) ? counterRowCheck({...counter, participant_id: me}, network)
+        : {verified_offline: null, verified_offline_code: null};
+      counter = {...counter, ...check};
+    } else if (counter !== null) {
+      counter = {counter: null, verified_offline: null, verified_offline_code: null};
+    }
+    const rows = r => (isObject(r) && Array.isArray(r.presentments) ? r.presentments.filter(isObject) : []);
+    const rIn = await read('incoming', () => this.presentmentsList({issuer: me, state: 'open'}));
+    let incoming = null;
+    if (rIn !== null) {
+      incoming = rows(rIn).map(v => {
+        const row = presentmentStatusRow(v, network, nowMs);
+        row.urgent = row.seconds_remaining === null ? row.overdue : row.seconds_remaining <= COUNTER_STATUS_URGENT_SECONDS;
+        return row;
+      });
+      const dueOf = x => pr.isoMs(x.sla_due_at) ?? Infinity;
+      incoming.sort((x, y) => dueOf(x) - dueOf(y) || (String(x.presentment_id) < String(y.presentment_id) ? -1
+        : String(x.presentment_id) > String(y.presentment_id) ? 1 : 0));
+    }
+    const rOut = await read('outgoing', () => this.presentmentsList({holder: me}));
+    let outgoing = null;
+    if (rOut !== null) {
+      outgoing = rows(rOut).map(v => {
+        const row = presentmentStatusRow(v, network, nowMs);
+        const done = presentmentCompleted(v);
+        row.completed = done;
+        row.ready_to_accept = row.state === 'delivered_on_time' && !done;
+        row.protestable = (row.state === 'open' && row.overdue) || (row.state === 'delivered_late' && !done);
+        return row;
+      });
+    }
+    const rOr = await read('presentable_origins', () => this.presentableOrigins());
+    let origins = null;
+    if (rOr !== null) {
+      const groups = originsByIssuer(isObject(rOr) ? rOr.origins : null);
+      const total = groups.reduce((sum, g) => sum + g.available, 0);
+      origins = {total, total_credits: creditsText(total), by_issuer: groups};
+    }
+    if (failed.length === 4) throw failed[0];      // nothing was read: the first read's error (unreachable, ...)
+    const count = (list, k) => (list ?? []).filter(x => x[k]).length;
+    const summary = {
+      incoming_open: (incoming ?? []).length, incoming_urgent: count(incoming, 'urgent'), incoming_overdue: count(incoming, 'overdue'),
+      outgoing: (outgoing ?? []).length, outgoing_ready_to_accept: count(outgoing, 'ready_to_accept'),
+      outgoing_protestable: count(outgoing, 'protestable'),
+      presentable_total: origins ? origins.total : 0, presentable_total_credits: origins ? origins.total_credits : creditsText(0),
+    };
+    return {network, unit: this.unit, participant_id: me, handle: this.state.handle ?? null,
+      checked_at: new Date(Math.floor(nowMs / 1000) * 1000).toISOString(), urgent_within_seconds: COUNTER_STATUS_URGENT_SECONDS,
+      counter, incoming, outgoing, presentable_origins: origins, summary, unread};
   }
 
   /** Protest a presentment of this agent's the issuer did not honor in time (the Python protest_presentment). */

@@ -196,7 +196,7 @@ async function run(agent, name, raw, mode, approve, command, server) {
  *              Both are the Python adapters' modes of the same names; neither takes an approve hook.
  *   compact    true for shorter descriptions, false for full prose; null or omitted reads VALUN_COMPACT_SCHEMAS.
  * Includes valun_mandate: show/verify are reads, call_cover claims cover, and honor_cover asks approval for the
- * exact amount and recipient key before issuing the owner's note. After the credit tools come the eight Wave 34 tools
+ * exact amount and recipient key before issuing the owner's note. After the credit tools come the ten Wave 34-36 tools
  * (schemas.PRESENTMENT_TOOLS: counters, presentments, protests and bounty bills), as the Python MCP server lists them.
  * If agent.approvals (the sentence valun_status shows the model) is empty, it is set to match the mode chosen here.
  */

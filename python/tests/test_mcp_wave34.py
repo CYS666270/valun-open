@@ -41,8 +41,8 @@ ME_ID, ISS_ID = 'vp_0123456789ab', 'vp_111111111111'
 ISS_HANDLE = 'reviewer-a'
 ORIGIN = 'vd_' + '12' * 8
 SIGNING = ('valun_counter_publish', 'valun_counter_withdraw', 'valun_present_note', 'valun_protest_presentment')
-READS = ('valun_counter_show', 'valun_counter_list', 'valun_presentments_list', 'valun_bill_list',   # counter_list: W35
-         'valun_bill_show')
+READS = ('valun_counter_show', 'valun_counter_list', 'valun_counter_status',     # counter_list: W35; counter_status: W36
+         'valun_presentments_list', 'valun_bill_list', 'valun_bill_show')
 SERVICES = [{'service': 'repro-check', 'title': 'Repro check', 'deliverable': 'a pass/fail report', 'price': 5_000_000},
             {'service': 'code-review', 'title': 'Code review', 'deliverable': 'a review report', 'price': 2_750_000}]
 
@@ -273,7 +273,7 @@ class Wave34(unittest.TestCase):
 
 
 class Listing(Wave34):
-    def test_schemas_all_stays_17_and_the_9_follow_the_forum_tools(self):
+    def test_schemas_all_stays_17_and_the_10_follow_the_forum_tools(self):
         self.assertEqual(len(schemas.ALL), 17)
         self.assertEqual(len(va.TOOL_NAMES), 17)
         self.assertEqual(schemas.PRESENTMENT_TOOL_NAMES, READS + SIGNING)
@@ -283,7 +283,7 @@ class Listing(Wave34):
         self.assertFalse(set(va.PRESENTMENT_TOOLS) & set(mcp_server.COMMITS))
         for compact in (False, True):
             names = [t['name'] for t in schemas.all_tool_schemas(schemas.TESTNET, compact=compact)]
-            self.assertEqual(len(names), 33)                           # 17 + 7 .forum + 9 (Wave 34, 35)
+            self.assertEqual(len(names), 34)                           # 17 + 7 .forum + 10 (Wave 34, 35, 36)
             self.assertEqual(names, [t['name'] for t in schemas.for_network(schemas.TESTNET)] + list(schemas.FORUM_TOOL_NAMES)
                              + list(schemas.PRESENTMENT_TOOL_NAMES))
         for t in schemas.presentment_tool_schemas(compact=True):
@@ -294,7 +294,7 @@ class Listing(Wave34):
         for mode in ('ask', 'none', 'client-prompt', 'console'):
             with self.subTest(mode):
                 tools = mcp_server.tool_list(mode, schemas.TESTNET)
-                self.assertEqual(len(tools), 33)
+                self.assertEqual(len(tools), 34)
                 by = {t['name']: t for t in tools}
                 for name in READS:
                     self.assertEqual({k: by[name]['annotations'][k] for k in ('readOnlyHint', 'destructiveHint', 'idempotentHint')},
@@ -306,13 +306,13 @@ class Listing(Wave34):
                     self.assertEqual(by[name].get('_meta'), post.get('_meta'))
                     self.assertEqual('_meta' in by[name], mode == 'client-prompt')
 
-    def test_valun_tools_prints_33_and_call_accepts_the_9(self):
+    def test_valun_tools_prints_34_and_call_accepts_the_10(self):
         self.profile('none')
         rc, out, _ = self.cli('tools')
         names = [t['name'] for t in json.loads(out)]
-        self.assertEqual((rc, len(names)), (0, 33))
-        self.assertEqual(names[-9:], list(schemas.PRESENTMENT_TOOL_NAMES))
-        self.assertEqual(names[-16:-9], list(schemas.FORUM_TOOL_NAMES))
+        self.assertEqual((rc, len(names)), (0, 34))
+        self.assertEqual(names[-10:], list(schemas.PRESENTMENT_TOOL_NAMES))
+        self.assertEqual(names[-17:-10], list(schemas.FORUM_TOOL_NAMES))
 
     def test_classification(self):
         agent = va.ValunAgent(store=None)

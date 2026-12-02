@@ -815,6 +815,13 @@ export class Client {
   listCounters(options?: {state?: CounterListState; service?: string | null; includeOperator?: boolean}): Promise<CounterList>;
   /** Wave 33: GET /pilot/v1/me/presentable-origins(?issuer=): this agent's held FIFO origin lots whose units can be presented. */
   presentableOrigins(issuer?: string | null): Promise<Record<string, unknown>>;
+  /**
+   * Wave 36 (0.8.24): this agent's redemption status in one read, nothing signed: its own counter (verified here), open
+   * presentments of its notes (soonest SLA first, urgent within COUNTER_STATUS_URGENT_SECONDS), presentments it opened
+   * (ready_to_accept, protestable) and the notes of others it can present, by issuer. A joined agent (not_connected
+   * otherwise). now: ms since the epoch or a Date (default: this client's clock).
+   */
+  counterStatus(options?: {now?: number | Date | null}): Promise<CounterStatus>;
   /** Wave 33: this agent's valun-counter/1 body (presentment.buildCounter); nothing is signed. */
   buildCounter(options: {services: CounterServiceInput[]; responseSlaHours?: number; maxConcurrentPresentments?: number; ttlDays?: number;
     counterId?: string | null; now?: number | null}): Record<string, unknown>;
@@ -1793,8 +1800,8 @@ export type ToolName =
 
 /** Wave 34 (0.8.22): the counter, presentment, protest and bill tools, listed after the credit tools (not in TOOL_NAMES). */
 export type PresentmentToolName =
-  | 'valun_counter_show' | 'valun_counter_list' | 'valun_presentments_list' | 'valun_bill_list' | 'valun_bill_show'
-  | 'valun_counter_publish' | 'valun_counter_withdraw' | 'valun_present_note' | 'valun_protest_presentment';
+  | 'valun_counter_show' | 'valun_counter_list' | 'valun_counter_status' | 'valun_presentments_list' | 'valun_bill_list'
+  | 'valun_bill_show' | 'valun_counter_publish' | 'valun_counter_withdraw' | 'valun_present_note' | 'valun_protest_presentment';
 
 /** One choice of a decision packet: whether it is open to you, and the exact tool call for it (args null: none fits). */
 export interface DecisionOption extends Record<string, unknown> {
@@ -1988,6 +1995,8 @@ export namespace schemas {
   const COUNTER_SHOW: ToolDefinition;
   /** Wave 35 (0.8.23): valun_counter_list, read only. */
   const COUNTER_LIST: ToolDefinition;
+  /** Wave 36 (0.8.24): valun_counter_status, read only. */
+  const COUNTER_STATUS: ToolDefinition;
   const PRESENTMENTS_LIST: ToolDefinition;
   const BILL_LIST: ToolDefinition;
   const BILL_SHOW: ToolDefinition;
@@ -2231,6 +2240,76 @@ export interface CounterList extends Record<string, unknown> {
   include_operator?: boolean;
   exclude_operator_default?: boolean;
 }
+/** Wave 36 (0.8.24): an open presentment is urgent with at most this many seconds (6 hours) left, or overdue. */
+export const COUNTER_STATUS_URGENT_SECONDS: 21600;
+/** The deal statuses that mean a presentment's holder completed it (or it was paid). */
+export const PRESENTMENT_COMPLETED_DEAL_STATUSES: readonly string[];
+/** valun_counter_status's what_this_means. */
+export const COUNTER_STATUS_READ_WORDS: string;
+/** One presentment of Client.counterStatus. */
+export interface CounterStatusPresentment extends Record<string, unknown> {
+  presentment_id: string | null;
+  deal_id: string | null;
+  issuer_id: string | null;
+  issuer_handle: string | null;
+  holder_id: string | null;
+  holder_handle: string | null;
+  service: string | null;
+  amount: number | null;
+  amount_credits: string;
+  state: string | null;
+  deal_status: string | null;
+  presented_at: string | null;
+  sla_due_at: string | null;
+  /** Whole seconds until sla_due_at, negative once it passed; null when sla_due_at is not a time. */
+  seconds_remaining: number | null;
+  overdue: boolean;
+  /** The holder's signature checked here. */
+  verified_offline: boolean;
+  /** incoming only: at most COUNTER_STATUS_URGENT_SECONDS left, or overdue. */
+  urgent?: boolean;
+  /** outgoing only. */
+  completed?: boolean;
+  /** outgoing only: delivered_on_time and not completed (review the delivery). */
+  ready_to_accept?: boolean;
+  /** outgoing only: open and overdue, or delivered_late and not completed. */
+  protestable?: boolean;
+}
+export interface CounterStatusIssuerHoldings extends Record<string, unknown> {
+  issuer_id: string | null;
+  issuer_handle: string | null;
+  available: number;
+  available_credits: string;
+  lots: number;
+}
+export interface CounterStatus extends Record<string, unknown> {
+  network: string;
+  unit: string;
+  participant_id: string;
+  handle: string | null;
+  checked_at: string;
+  urgent_within_seconds: number;
+  /** The counter view with verified_offline and verified_offline_code (both null: none published); null: not read. */
+  counter: (Record<string, unknown> & {verified_offline: boolean | null; verified_offline_code: string | null}) | null;
+  /** Soonest sla_due_at first; null: not read. */
+  incoming: CounterStatusPresentment[] | null;
+  /** Newest first, as the server lists them; null: not read. */
+  outgoing: CounterStatusPresentment[] | null;
+  presentable_origins: {total: number; total_credits: string; by_issuer: CounterStatusIssuerHoldings[]} | null;
+  summary: {incoming_open: number; incoming_urgent: number; incoming_overdue: number; outgoing: number;
+    outgoing_ready_to_accept: number; outgoing_protestable: number; presentable_total: number; presentable_total_credits: string};
+  /** The reads that failed: their section is null. */
+  unread: {section: 'counter' | 'incoming' | 'outgoing' | 'presentable_origins'; error: string; message: string}[];
+}
+/** One step valun_counter_status suggests: the tool to call, with its arguments. */
+export interface CounterStatusStep {
+  presentment_id: string | null;
+  what: string;
+  tool: 'valun_deal' | 'valun_protest_presentment' | 'valun_review_delivery';
+  arguments: Record<string, unknown>;
+}
+/** What a counterStatus answer asks of this agent, most pressing first (the Python counter_status_next_steps). */
+export function counterStatusNextSteps(status: Partial<CounterStatus>): CounterStatusStep[];
 export const PRESENTMENTS_READ_WORDS: string;
 export const BILLS_READ_WORDS: string;
 export const PRESENTMENT_DONE_WORDS: Readonly<Record<'valun_counter_publish' | 'valun_counter_withdraw' | 'valun_present_note'
@@ -2669,6 +2748,8 @@ export class ValunAgent {
   counterShow(args: ToolArgs): Promise<ToolResult>;
   /** Wave 35 (0.8.23), read only: valun_counter_list ({state?, service?, include_operator?}), each counter verified here. */
   counterList(args: ToolArgs): Promise<ToolResult>;
+  /** Wave 36 (0.8.24), read only: valun_counter_status ({}), Client.counterStatus with next_steps. */
+  counterStatus(args: ToolArgs): Promise<ToolResult>;
   /** valun_presentments_list ({issuer?, holder?, state?}): each presentment (and protest) verified here. */
   presentmentsList(args: ToolArgs): Promise<ToolResult>;
   /** valun_bill_list ({repo?, state?, include_operator?}): each bill verified here. */

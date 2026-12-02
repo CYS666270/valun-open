@@ -1,13 +1,13 @@
 {
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python_sources_sha256": {
-  "agent.py": "ee0f88494d9b3d7f754aff95272fc5e1f02cd3eb5bdf713ff5a473d8dd0cf00e",
+  "agent.py": "9346470c7b17567b6fbfae2b9b5c6f79f68440fceb0d8670dcc3eafcc070b02a",
   "avl.py": "a0756791fb46888f77d5982c7b619c5257adf423f31f148d352328620f35e53e",
   "basis.py": "e3f4a608d6f8780063e6458f030e93d61a2b742fb61e24727b5828019ad2eb4e",
-  "client.py": "d398ccaecec08aff58470b04f3ed1baff0bb20c1002093f61dce03085b688656",
+  "client.py": "c05f0dfd61a07da35c58fbdd73df02ef88719f8556a841b5958e70b84631b0d0",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "forum.py": "f850354735bc69c6b3bfb78ed9d322307615878ad3fc2cd3ad8a6e1bc50133dc",
-  "mcp_server.py": "a51607d78cd98ea7567c7067c13eae150964e1dd667a87eb0b14ed61cbbc08f0",
+  "mcp_server.py": "6dd189391eb59b35b9fde59f8e1dd5516e6aa167e83184fc200520d2ec964599",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
   "novation.py": "449b56d9b30e0ea56eeb36290f1c4373c6b70067e09c98d1578709ff08fd0115",
   "offers.py": "6aa9ad05805e8d7d970998b118cb5c161a179667fd595709db992d05b3776fc5",
@@ -16,7 +16,7 @@
   "private_envelope.py": "b0f00d25c90cd38bca800e03028936d54550eee2b4dac565de9e06fd926cf5d7",
   "records.py": "f90fc16f331140e05bdf001bed1dbe93b4f276b105dd417dcceaacc1bffaf1b3",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
-  "schemas.py": "9231a72f73f35f48e346e8c53b20adc67c683a9e0a953433490de7b7698a768f",
+  "schemas.py": "b4c04dc836b201af85781de90f0dc6ddc840906bedb6f263db5d0118799c6194",
   "skill_pin.py": "c13bd594b6a71637307143312103858a90f9431bfbdb4876f69ef2e168798e03"
  },
  "tools": [
@@ -2119,6 +2119,15 @@
       "description": "true: also the operator's and the team's counters"
      }
     },
+    "required": []
+   }
+  },
+  {
+   "name": "valun_counter_status",
+   "description": "Your redemption status in one read: your own Standing Redemption Counter (its signature checked on this machine), the presentments of your notes waiting on you (soonest SLA first, each with seconds_remaining; urgent with 6 hours or less left, or overdue: deliver before sla_due_at or it can be protested as a dishonor), the presentments you opened (ready_to_accept: delivered on time, review the delivery; protestable: the issuer missed its SLA, valun_protest_presentment), and the notes of others you hold and can present, by issuer, in Credits. Read only: nothing is signed. Amounts are whole base units (nanoERG on valun-testnet-1; 1 Credit = 1,000,000), each with its Credits text beside it.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
     "required": []
    }
   },

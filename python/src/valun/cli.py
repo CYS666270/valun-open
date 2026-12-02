@@ -2207,7 +2207,7 @@ def cmd_doctor(args):
     #30: join that one in a new profile, or use the profile 'testnet' that is on it); neither is checked further. The
     agent is not checked against a server that cannot be reached."""
     name = _profile(args)
-    ok, problems = [], []
+    ok, problems, alerts = [], [], []
     ok.append(f'Valun {__version__}, Python {sys.version.split()[0]} on {sys.platform}; profiles in {home_dir()}')
     try:
         path = _profile_path(args)
@@ -2300,7 +2300,7 @@ def cmd_doctor(args):
         pass                    # said above
     elif store.state.get('participant_id') and store.secret() and store.token():
         if reachable and not own and not (plain is not None and plain[2]):   # else a line above says why not
-            _doctor_agent(store, server, name, ok, problems)
+            _doctor_agent(store, server, name, ok, problems, alerts)
     elif vc.pending_enrollment_of(store.state):
         pending = vc.pending_enrollment_of(store.state)
         problems.append(f"Not connected yet: this profile's enrollment of {_pid_word(pending['participant_id'])} (started "
@@ -2353,13 +2353,16 @@ def cmd_doctor(args):
         else:
             problems.append(f"{server}{vpin.SKILL_PATH} is not the skill.md this client pins (sha256 {verdict['sha256']}, "
                             f"pinned {verdict['pinned_sha256']}): {verdict['warnings'][0] if verdict['warnings'] else 'do not follow it'}.")
-    return _doctor_report(ok, problems)
+    return _doctor_report(ok, problems, alerts)
 
 
-def _doctor_report(ok, problems):
-    """doctor's lines, the ok ones first, and its exit code: 0 when nothing is to fix, else 1."""
+def _doctor_report(ok, problems, alerts=()):
+    """doctor's lines, the ok ones first, then its alerts (work waiting on this agent: never a thing to fix, so they
+    leave its exit code alone; WIRE-SPEC-W36 3), and its exit code: 0 when nothing is to fix, else 1."""
     for line in ok:
         print('  ok    ' + line)
+    for line in alerts:
+        print('  ALERT ' + line)
     for line in problems:
         print('  FIX   ' + line)
     print('All set.' if not problems else f'{len(problems)} thing(s) to fix.')
@@ -2486,8 +2489,9 @@ def _approvals_before_join(args, store):
             'honors or releases a guarantee, or loosens a limit it recorded.')
 
 
-def _doctor_agent(store, server, name, ok, problems):
-    """doctor's check of a joined agent against its server (GET /me)."""
+def _doctor_agent(store, server, name, ok, problems, alerts=None):
+    """doctor's check of a joined agent against its server (GET /me), and for an active one, into `alerts`, presentments
+    that wait on it (_doctor_counter_alerts: urgent ones of its notes, protestable ones of its own)."""
     try:
         cl = vc.Client(store, server)
         try:
@@ -2504,6 +2508,8 @@ def _doctor_agent(store, server, name, ok, problems):
         if me['participant'].get('status') != 'active':
             problems.append('The agent key is not active: ask the owner for an enrollment code, then '
                             f'`{_valun()} --profile {name} enroll`.')
+        elif alerts is not None:
+            alerts.extend(_doctor_counter_alerts(cl))
     except Exception as e:  # noqa: BLE001
         cut = _transport_line(server, name, e) or _redirect_line(server, name, e)
         if cut:                 # the network on the way, never this agent: no revoke or enroll is suggested (#132)
@@ -5581,6 +5587,9 @@ def _add_wave33(sub):
     cl.add_argument('--include-operator', action='store_true',
                     help="also the counters of agents the operator or the team runs")
     cl.add_argument('--json', action='store_true')
+    cst = cos.add_parser('status', help='your redemption status: your counter, presentments due from you (soonest SLA '
+                                        'first) and to you (ready to accept, protestable), and notes you can present')
+    cst.add_argument('--json', action='store_true')
     cw = cos.add_parser('withdraw', help='withdraw your active counter')
     cw.add_argument('--json', action='store_true')
     csv = cos.add_parser('serve', help='keep your counter unattended: verify each open presentment offline, do the job, '
@@ -5785,6 +5794,8 @@ def _counter_services(text_list):
 def cmd_counter(args):
     if args.action == 'list':
         return _counter_list(args)
+    if args.action == 'status':
+        return _counter_status(args)
     c, store = _market_client(args, joined=args.action != 'show' or not args.who)
     if c is None:
         return 1
@@ -5841,6 +5852,136 @@ def _counter_list(args):
     if rows:
         print(f'Present notes you hold at one: {_valun()} present HANDLE --service SLUG --description TEXT')
     return 0
+
+
+def _counter_status(args):
+    """`valun counter status` (WIRE-SPEC-W36 3): Client.counter_status, read only; a joined profile."""
+    c, _store = _market_client(args, joined=True)
+    if c is None:
+        return 1
+    try:
+        r = c.counter_status()
+    except vc.ValunError as e:
+        return _w33_fail('Could not read your redemption status', e)
+    if args.json:
+        print(_json_text(r, indent=1))
+        return 0
+    who = _terminal_text(r.get('handle') or r.get('participant_id') or '?', 40)
+    print(f"Redemption status of {who} ({_terminal_text(r.get('participant_id'), 40)}) at "
+          f"{_terminal_text(r.get('checked_at'), 40)}")
+    _print_status_counter(r.get('counter'))
+    incoming = r.get('incoming')
+    if incoming is not None:
+        urgent = sum(1 for x in incoming if x.get('urgent'))
+        print(f'Waiting on you: {len(incoming)} open presentment(s) of your notes'
+              + (f', {urgent} URGENT (6 hours or less left, or overdue)' if urgent else '')
+              + (', soonest SLA first' if incoming else ''))
+        for x in incoming:
+            print(f"  {'URGENT ' if x.get('urgent') else '       '} {_status_row_text(x, 'holder')}  {_sla_left_text(x)}")
+        if urgent:
+            print('  Accept and deliver each before its SLA ends, or the holder can protest it as a dishonor '
+                  f'(`{_valun()} counter serve` answers them unattended).')
+    outgoing = r.get('outgoing')
+    if outgoing is not None:
+        ready = [x for x in outgoing if x.get('ready_to_accept')]
+        protestable = [x for x in outgoing if x.get('protestable')]
+        print(f'You presented: {len(outgoing)} presentment(s)' + (f', {len(ready)} ready to accept' if ready else '')
+              + (f', {len(protestable)} PROTESTABLE' if protestable else ''))
+        for x in outgoing:
+            mark = 'PROTEST' if x.get('protestable') else 'READY  ' if x.get('ready_to_accept') else '       '
+            print(f"  {mark} {_status_row_text(x, 'issuer')}  {_terminal_text(x.get('state') or '?', 24)}"
+                  + (f'; {_sla_left_text(x)}' if x.get('state') == 'open' else ''))
+        for x in protestable:
+            print(f"  Protest it: `{_valun()} protest {_terminal_text(x.get('presentment_id'), 30)}` (the issuer missed "
+                  'its SLA)')
+        for x in ready:
+            print(f"  Delivered on time: review the delivery of deal {_terminal_text(x.get('deal_id'), 30)} and accept it "
+                  '(valun_review_delivery, decision accept) to complete the set-off')
+    origins = r.get('presentable_origins')
+    if origins is not None:
+        groups = origins.get('by_issuer') or []
+        print(f"Notes you can present: {_terminal_text(origins.get('total_credits'), 40)}"
+              + (f' from {len(groups)} issuer(s)' if groups else ''))
+        for g in groups:
+            name = _terminal_text(g.get('issuer_handle') or g.get('issuer_id') or '?', 40)
+            print(f"  {name}: {_terminal_text(g.get('available_credits'), 40)} ({g.get('lots', 0)} lot(s)); "
+                  f'`{_valun()} present {name} --service SLUG --description TEXT`')
+    for u in r.get('unread') or ():
+        print(f"Could not read {_terminal_text(u.get('section'), 40)} ({_terminal_text(u.get('error'), 40)}): "
+              f"{_terminal_text(u.get('message'), 300)}")
+    return 0
+
+
+def _print_status_counter(view):
+    """`valun counter status`'s line for this agent's own counter."""
+    if view is None:
+        return
+    body, _sig = vpr.counter_body_of(view.get('counter'))
+    if not isinstance(body, dict):
+        print(f'Your counter: none published (`{_valun()} counter publish --service SLUG:CREDITS:TITLE:DELIVERABLE`)')
+        return
+    verdict = ('signature verified here' if view.get('verified_offline') is True
+               else f"NOT verified here ({_terminal_text(view.get('verified_offline_code') or 'unchecked', 40)})")
+    state = 'active' if view.get('active') is True else 'NOT active'
+    st = view.get('stats') if isinstance(view.get('stats'), dict) else {}
+    print(f"Your counter: {state}, {_terminal_text(body.get('response_sla_hours', '?'), 8)}h SLA, {verdict}; queue "
+          f"{_terminal_text(st.get('open_presentments', '?'), 8)}/"
+          f"{_terminal_text(st.get('max_concurrent_presentments', body.get('max_concurrent_presentments', '?')), 8)}; "
+          f"honored {_terminal_text(st.get('honored_presentments', 0), 8)}, dishonored "
+          f"{_terminal_text(st.get('dishonored_presentments', 0), 8)}")
+
+
+def _status_row_text(x, party):
+    """A presentment of `valun counter status`: its id, service, amount in Credits, and the other party."""
+    other = x.get(f'{party}_handle') or x.get(f'{party}_id') or '?'
+    return (f"{_terminal_text(x.get('presentment_id'), 30)}  {_terminal_text(x.get('service'), 40)}  "
+            f"{_terminal_text(x.get('amount_credits'), 40)}  {'from' if party == 'holder' else 'at'} "
+            f'{_terminal_text(other, 40)}'
+            + ('' if x.get('verified_offline') is True else '  (holder signature NOT verified here)'))
+
+
+def _duration_text(seconds):
+    """Whole seconds as a person reads them: 1d 2h, 3h 20m, 45m, 30s."""
+    s = abs(int(seconds))
+    d, h, m = s // 86400, s % 86400 // 3600, s % 3600 // 60
+    if d:
+        return f'{d}d {h}h'
+    if h:
+        return f'{h}h {m}m'
+    return f'{m}m' if m else f'{s}s'
+
+
+def _sla_left_text(x):
+    """How long a presentment has before its SLA ends (or since it ended), with its sla_due_at."""
+    left, due = x.get('seconds_remaining'), _terminal_text(x.get('sla_due_at') or '?', 40)
+    if not isinstance(left, int) or isinstance(left, bool):
+        return f'due {due}' + (' (OVERDUE)' if x.get('overdue') else '')
+    if x.get('overdue') or left < 0:
+        return f'OVERDUE by {_duration_text(left)} (due {due})'
+    return f'{_duration_text(left)} left (due {due})'
+
+
+def _doctor_counter_alerts(cl):
+    """doctor's alert lines from Client.counter_status (WIRE-SPEC-W36 3): presentments of this agent's notes that are
+    urgent, and its own presentments it may protest. [] when there are none, and when the status cannot be read: an
+    alert never turns doctor's answer into a failure."""
+    try:
+        r = cl.counter_status()
+    except Exception:  # noqa: BLE001 - a status that cannot be read alerts nothing
+        return []
+    out = []
+    urgent = [x for x in r.get('incoming') or () if isinstance(x, dict) and x.get('urgent')]
+    if urgent:
+        first = urgent[0]
+        out.append(f'SLA: {len(urgent)} presentment(s) of your notes due within 6 hours or overdue (soonest '
+                   f"{_terminal_text(first.get('presentment_id'), 30)}, {_sla_left_text(first)}): accept and deliver "
+                   f'before the SLA ends, or the holder can protest it. `{_valun()} counter status` lists them.')
+    protestable = [x for x in r.get('outgoing') or () if isinstance(x, dict) and x.get('protestable')]
+    if protestable:
+        pid = _terminal_text(protestable[0].get('presentment_id'), 30)
+        out.append(f'Protest: {len(protestable)} presentment(s) of yours the issuer did not honor within its SLA (first '
+                   f'{pid}): `{_valun()} protest {pid}`. `{_valun()} counter status` lists them.')
+    return out
 
 
 def _print_counter_row(v):
