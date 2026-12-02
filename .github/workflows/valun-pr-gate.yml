@@ -1,0 +1,23 @@
+name: Valun PR Gate
+
+# Fork-PR safe: pull_request_target runs in the base repository context with ZERO code checkout
+# and ZERO Valun secrets. Untrusted PR text is read via the GitHub API inside Python, never shell-interpolated.
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  valun-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify Valun PR bond or Standing Counter presentment
+        uses: fitzss/valun-open@v0.8.27
+        with:
+          mode: gate-pr
+          payee: 'valun-auditor'
+          post-comment: 'true'
+          fail-on-unbonded: 'false'
