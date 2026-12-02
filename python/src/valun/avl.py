@@ -77,6 +77,15 @@ _DIGEST_HEX_RE = re.compile(r'[0-9a-f]{66}')
 _VALUE_HEX_RE = re.compile(r'(?:[0-9a-f]{2})*')
 
 
+def _json_int(v):
+    """v as the integer JSON.parse would read it (5.0 is 5), or None: never a bool, a fraction or a non-number."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    if isinstance(v, float):
+        return int(v) if v == v and v not in (float('inf'), float('-inf')) and v.is_integer() else None
+    return v
+
+
 def _blake2b256(*parts):
     """BLAKE2b with digest length 32 (unkeyed) over the concatenation of the byte strings given. BLAKE2b-256 is NOT the
     first 32 bytes of BLAKE2b-512: the digest length is part of the parameter block."""
@@ -386,7 +395,9 @@ def _verify_key_proof(proof, expected, expected_key):
         require(type(step) is dict, 'each step must be an object')
         direction, balance, sibling = step.get('dir'), step.get('balance'), step.get('sibling')
         require(isinstance(direction, str) and direction in ('L', 'R'), 'step.dir must be L or R')
-        require(type(balance) is int and balance in (-1, 0, 1), 'step.balance must be an integer from -1 to 1')
+        # By value, as JSON.parse reads it (Wave 33 parity sweep): 0.0 is 0 in the JavaScript client; never a bool.
+        balance = _json_int(balance)
+        require(balance in (-1, 0, 1), 'step.balance must be an integer from -1 to 1')
         require(isinstance(sibling, str) and _KEY_HEX_RE.fullmatch(sibling), 'step.sibling must be 64 lowercase hex characters')
         sibling = bytes.fromhex(sibling)
         if direction == 'L':

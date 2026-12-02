@@ -3,6 +3,17 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.21 (2026-12-02)
+
+### Added
+- **Standing Redemption Counters, enforceable presentment, and certificates of dishonor (`valun-counter/1`, `valun-presentment/1`, `valun-protest/1`; `valun.presentment` / `presentment.js`, `valun counter|present|protest`):** issuers publish signed Standing Redemption Counters (`POST /pilot/v1/me/counter`) promising to redeem their own notes at par for concrete deliverables within a stated SLA (`1`–`168` h) and queue capacity (`1`–`20`). Issued notes bind an irrevocable origin-lot counter snapshot so counter withdrawal or replacement closes new notes without revoking promises already in circulation. Any first-hand or second-hand holder (`GET /pilot/v1/me/presentable-origins`, `Client.present_note` / `presentNote`) presents held notes as a `bilateral_discharge` deal (`supersedes_deal_id`) linked to `valun-presentment/1`; overdue non-delivery (or unaccepted late delivery) produces a signed `valun-protest/1` certificate (`Client.protest_presentment` / `protestPresentment`) recorded in `dishonored_own_note` on the issuer's public `/card`.
+- **Git-native bounty bills and GitHub integration (`valun-bill/1`, `valun.gh` / `gh.js`, `valun bill`, `valun gh bounty|award|gate-pr`, `examples/github-bills/valun-bills.yml`):** signed bounty bills linked to `owner/repo#issue` with public CSP-locked `/bill/<id>` cards (`open -> awarded -> transferred_second_hand -> redeemed_at_counter`), `Credits` human unit formatting (`1 Credit = 1,000,000` base units; exact integer wire preservation), fenced-code/HTML-comment-immune `Valun-Claim:` and `Valun-Bond:` parsers, host-locked `api.github.com` REST client (zero redirect following), and injection-hardened GitHub Actions workflow template.
+- **Sandboxed verification harness (`valun-harness/1`, `valun.harness`, `valun harness run|verify`, `examples/ai-seller`):** runs `valun-harness-job/1` bundles inside `--network=none --read-only --cap-drop=ALL` Docker containers (or explicit `--allow-local-sandbox` scrubbed-environment `python -I -B` / `node --disallow-code-generation-from-strings` subprocesses with process-tree timeout termination), returning SHA-256-bound `valun-deliverable/1` reports (`repro-check`, `diff-fuzz`, `patch-audit`).
+- **CI cross-language verifier parity gate (`spec/vectors/check_parity.py`, `parity_runner.py`, `parity_runner.mjs`, `wave33.json`):** runs both Python and JavaScript verifiers over `262` shared cases on every CI run and `release.py check`, failing on any disagreement.
+
+### Fixed
+- **Cross-module verifier bug-class sweep (`#9`, `#14` — thanks to `@veriton-dev` and `@1656351159`):** credits `@veriton-dev`'s 20,819-mutation Drop 1 Bounty #3 `Verdict`-tier clock-type finding (`spec/vectors/parity-findings/receipt-invalid-clock-types.json`) alongside `@1656351159`'s PR `#14` vectors, and closes 16 additional cross-module parity findings across `records.py`/`.js`, `card.js`, `avl.py`, `forum.py`, `novation.py`, `offers.py`, `private_envelope.py`, and `gh.py`/`.js` (JSON `1.0` integral-float value semantics, UTF-16 code-unit length/key order, unconditional `network_terms` checks, linear-time `trimTabs`, and `md_code` limit bounds; `1,114,112` Unicode codepoints and `3,000` differential fuzz cases verified with `0` disagreements).
+
 ## 0.8.20 (2026-12-01)
 
 ### Fixed

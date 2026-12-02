@@ -39,7 +39,7 @@ import {noteMessage, priorAckMessage, validatePublicKey, verify as basisVerify} 
 import {bytesToHex, hexToBytes, utf8} from './bytes.js';
 import {randomBytes} from './random.js';
 import {NETWORKS, PROTOCOL, TESTNET, canonical, sha256Hex, statement, suretyProblems, termsHash} from './protocol.js';
-import {PyError, get as pyGet, isDict, isoUtcMs, pyEq, str, truthy} from './py.js';
+import {PyError, cmpCodePoints, get as pyGet, isDict, isoUtcMs, pyEq, str, truthy} from './py.js';
 
 /** 2^64: totals and timestamps are unsigned 64-bit on the tracker (here: safe integers, 0 <= v < 2^53). */
 export const MAX_U64 = 2 ** 64;
@@ -639,19 +639,16 @@ class Receipt {
     if (capAmount === null || field(cap, 'unit') !== sl.unit) problems.push("the cap is not a positive amount of the slice's unit");
     else if (covered !== null && covered > Math.min(sl.amount, capAmount)) problems.push('covered_units exceeds the slice or the cap');
     if (due === null || expires === null || !(due < expires)) problems.push('due_at and expires_at must be ISO 8601 UTC times, due before expiry');
-    let mismatch = false;
     if (agreement) {
       if (['tracker_nft_id', 'denomination'].some(k => !jsonEq(field(terms, k), field(agreement.terms, k)))) {
         problems.push(this.isHonor ? "another tracker or unit than the honored guarantee's" : "another tracker or unit than the deal's");
-        mismatch = true;
       }
     } else if (this.noteNet) {
-      if (Object.entries(this.noteNet).some(([k, v]) => !jsonEq(field(terms, k), v))) {
-        problems.push("another tracker or unit than the note's");
-        mismatch = true;
-      }
+      if (Object.entries(this.noteNet).some(([k, v]) => !jsonEq(field(terms, k), v))) problems.push("another tracker or unit than the note's");
     }
-    if (!mismatch && !this.networkTerms(terms, this.network)) {
+    // Unconditional (Wave 33, Bounty #3 follow-through; the Python guarantee): a guarantee that names another tracker than
+    // the deal's AND one that is not this network's reports both; neither problem masks the other.
+    if (!this.networkTerms(terms, this.network)) {
       problems.push("the tracker or denomination is not this network's");
     }
     this.check('backing.parties_and_units', problems.length === 0, problems.join('; ') || 'its scope, deal, issuer, cap and unit');
@@ -1198,7 +1195,8 @@ function mandateAnswer(input) {
     try { value = strictJson(input); } catch { return {envelope: input, fields: null}; }
   }
   if (isDict(value) && !Object.hasOwn(value, 'body') && Object.hasOwn(value, 'mandate') && isDict(value.mandate)) {
-    return {envelope: value.mandate, fields: Object.keys(value).filter(k => k !== 'mandate').sort()};
+    // Code point order, as the Python sorted() (Wave 33 parity sweep: .sort() is UTF-16 order).
+    return {envelope: value.mandate, fields: Object.keys(value).filter(k => k !== 'mandate').sort(cmpCodePoints)};
   }
   return {envelope: input, fields: null};
 }

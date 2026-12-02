@@ -1,40 +1,44 @@
-"""Cross-language parity regression tests for spec/vectors/parity-findings/ (#9, #14)."""
+"""Cross-language parity regression tests for spec/vectors/parity-findings/ and spec/vectors/wave33.json (#9, #14)."""
 import json
+import shutil
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
-from valun import records
-
 ROOT = Path(__file__).resolve().parents[2]
-FINDINGS = ROOT / 'spec' / 'vectors' / 'parity-findings'
+VEC = ROOT / 'spec' / 'vectors'
+if str(VEC) not in sys.path:
+    sys.path.insert(0, str(VEC))
+
+import parity_runner  # noqa: E402
 
 
 class ParityFindingsTest(unittest.TestCase):
-    def test_receipt_parity_findings_agree_word_for_word_with_js(self):
-        cases = sorted(FINDINGS.glob('*.json'))
-        self.assertGreaterEqual(len(cases), 2)
-        js_entry = (ROOT / 'js' / 'src' / 'index.js').as_uri()
-        for path in cases:
-            case = json.loads(path.read_text(encoding='utf-8'))
-            self.assertEqual(case['kind'], 'receipt')
-            py_out = json.loads(json.dumps(
-                records.verify_note_receipt(case['args']['receipt'], now_ms=case['args']['now_ms'])
-            ))
-            script = (
-                f"import fs from 'node:fs';"
-                f"import {{verifyNoteReceipt}} from {json.dumps(js_entry)};"
-                f"const c = JSON.parse(fs.readFileSync({json.dumps(str(path))}, 'utf8'));"
-                f"process.stdout.write(JSON.stringify(verifyNoteReceipt(c.args.receipt, {{nowMs: c.args.now_ms}})));"
-            )
-            js_out = json.loads(subprocess.run(
-                ['node', '--input-type=module', '-e', script],
-                capture_output=True, text=True, check=True,
-            ).stdout)
-            self.assertEqual(py_out, js_out, path.name)
-            self.assertFalse(py_out['valid'], path.name)
-            backing_chk = next(c for c in py_out['signature_checks'] if c['check'] == 'backing.parties_and_units')
-            self.assertFalse(backing_chk['ok'], path.name)
+    def test_every_parity_finding_matches_expected_verdict(self):
+        files = sorted((VEC / 'parity-findings').glob('*.json'))
+        self.assertGreaterEqual(len(files), 18)
+        for path in files:
+            for where, case in parity_runner.load_cases([str(path)]):
+                got = parity_runner.run_case(case)
+                if 'expect' in case:
+                    self.assertEqual(got, case['expect'], where)
+                if path.name.startswith('receipt-backing-'):
+                    self.assertFalse(got['valid'], where)
+                    chk = next(c for c in got['signature_checks'] if c['check'] == 'backing.parties_and_units')
+                    self.assertFalse(chk['ok'], where)
+
+    def test_python_and_js_verifiers_agree_across_all_vectors(self):
+        node = shutil.which('node')
+        if node is None:
+            self.skipTest('node is not on PATH')
+        proc = subprocess.run(
+            [sys.executable, '-B', str(VEC / 'check_parity.py'), '--node', node],
+            cwd=str(ROOT), capture_output=True, text=True, encoding='utf-8',
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        last = (proc.stdout.strip().splitlines() or [''])[-1]
+        self.assertRegex(last, r'^\d+ cases, 0 disagreements$')
 
 
 if __name__ == '__main__':

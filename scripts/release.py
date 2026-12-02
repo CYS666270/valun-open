@@ -1,7 +1,8 @@
 """Release helper for valun-open (see RELEASING.md). Standard library only; Python 3.9 or later.
 
   python scripts/release.py bump X.Y.Z [--dry-run]           every version this repository names, in one step
-  python scripts/release.py fixtures [--python PY314]        regenerate the JS client's Python fixtures (CPython 3.14)
+  python scripts/release.py fixtures [--python PY314]        regenerate the JS client's Python fixtures and the Wave 32
+                                                             and 33 vectors (CPython 3.14)
   python scripts/release.py vendor-plugin DIR [--plugin-version X.Y.Z]
                                                              copy the package's core into a Hermes plugin checkout
   python scripts/release.py pin-plugin SHA VERSION           point CI and the release workflow at a plugin commit
@@ -9,8 +10,10 @@
                                                              the release workflow's gate, run here first
 
 `bump` changes each file only where a version is named, and refuses if any is not where it is expected. `check` is
-what the release workflow's verify job checks, plus the plugin pin, and the client pins of SKILL.md, README.md and
-docs/GETTING-STARTED.md. Each exits non-zero with what is wrong."""
+what the release workflow's verify job checks, plus the plugin pin, the client pins of SKILL.md, README.md and
+docs/GETTING-STARTED.md, and (unless --no-vectors) the cross-language parity gate, spec/vectors/check_parity.py: the
+Python and JavaScript clients' verdicts on every Wave 33 and parity-findings case (it runs node). Each exits non-zero
+with what is wrong."""
 import argparse
 import pathlib
 import re
@@ -46,6 +49,10 @@ PINNED_DOCS = ('README.md', 'docs/GETTING-STARTED.md', 'python/README.md')
 PIN_RE = re.compile(r'valun(?:\[[a-z,]+\])?==(\d+\.\d+\.\d+)')
 VERSION_RE = re.compile(r'^\d+\.\d+\.\d+$')
 SHA_RE = re.compile(r'^[0-9a-f]{40}$')
+# The waves whose shared vectors fixtures() regenerates (spec/vectors/generate_<wave>.py), in this order.
+VECTOR_WAVES = ('wave32', 'wave33')
+# What spec/vectors/check_parity.py prints last when the two clients agree on every case.
+PARITY_RE = re.compile(r'^\d+ cases, 0 disagreements$')
 
 
 def current_version(root=ROOT):
@@ -118,10 +125,13 @@ def fixtures(python):
     r = subprocess.run([python, '-B', 'js/test/fixtures/generate_python_fixtures.py'], cwd=ROOT)
     if r.returncode != 0:
         sys.exit('the fixtures generator failed')
-    if (ROOT / 'spec/vectors/generate_wave32.py').is_file():
-        r2 = subprocess.run([python, '-B', 'spec/vectors/generate_wave32.py'], cwd=ROOT)
-        if r2.returncode != 0:
-            sys.exit('the wave32 vectors generator failed')
+    # The shared vectors the Python client writes and both clients replay: wave32.json; wave33.json and the
+    # parity-findings files (check() holds the two clients to them with spec/vectors/check_parity.py).
+    for wave in VECTOR_WAVES:
+        if (ROOT / f'spec/vectors/generate_{wave}.py').is_file():
+            r2 = subprocess.run([python, '-B', f'spec/vectors/generate_{wave}.py'], cwd=ROOT)
+            if r2.returncode != 0:
+                sys.exit(f'the {wave} vectors generator failed')
 
 
 def vendor_plugin(plugin_dir, plugin_version=None, root=ROOT):
@@ -191,6 +201,26 @@ def pin_plugin(sha, version, core=None, root=ROOT):
     print(f'CI and the release workflow pin the plugin {version} ({sha[:7]}; was {old_v}, {old_sha[:7]})')
 
 
+def parity_problems(root=ROOT, node='node', run=subprocess.run):
+    """The cross-language parity gate (spec/vectors/check_parity.py): every case of spec/vectors/wave33.json and
+    spec/vectors/parity-findings/ answered by the Python client and the JavaScript client (with node), the two compared
+    with each other and with the answer each case records. [] when they agree on every case; else what is wrong."""
+    if not (root / 'spec/vectors/check_parity.py').is_file():
+        return ['spec/vectors/check_parity.py is missing: the two clients\' verdicts are not compared']
+    if shutil.which(node) is None:
+        return [f'{node} is not on PATH: spec/vectors/check_parity.py runs the JavaScript client with it']
+    r = run([sys.executable, '-B', 'spec/vectors/check_parity.py', '--node', node], cwd=root, capture_output=True, text=True,
+            encoding='utf-8', errors='replace')
+    lines = r.stdout.strip().splitlines()
+    last = lines[-1] if lines else ''
+    print(last or r.stderr.strip()[:300])
+    if r.returncode == 0 and PARITY_RE.match(last):
+        return []
+    named = [line for line in lines if line.startswith('DISAGREE ')][:5]
+    return [f'the Python and JavaScript clients disagree (spec/vectors/check_parity.py): {last or r.stderr.strip()[:300]}'
+            + ''.join(f'\n    {line[:300]}' for line in named)]
+
+
 def check(version=None, plugin_dir=None, vectors=True, root=ROOT):
     v = version or current_version(root)
     problems = []
@@ -237,6 +267,7 @@ def check(version=None, plugin_dir=None, vectors=True, root=ROOT):
             print(r.stdout.strip() or r.stderr.strip())
             if r.returncode != 0:
                 problems.append('the plugin\'s valun_core differs from the package')
+        problems += parity_problems(root)
     if problems:
         print('NOT ready:\n  ' + '\n  '.join(problems))
         return 1

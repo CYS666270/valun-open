@@ -1,0 +1,15 @@
+{
+ "kind": "mandate_answer",
+ "name": "answer_fields_not_checked in code point order",
+ "credit": "Wave 33 verifier sweep",
+ "args": {
+  "text": "{\"mandate\": {}, \"\ue000\": 1, \"\ud83d\ude00\": 1}"
+ },
+ "expect": {
+  "fields": [
+   "\ue000",
+   "\ud83d\ude00"
+  ]
+ },
+ "generated_by": "spec/vectors/generate_wave33.py"
+}

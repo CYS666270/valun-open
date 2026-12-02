@@ -777,6 +777,36 @@ export class Client {
   marketPost(options: Parameters<Client['buildListing']>[0]): Promise<Record<string, unknown>>;
   marketWithdraw(listingId: string): Promise<Record<string, unknown>>;
 
+  /** Wave 33: GET /pilot/v1/participants/<handle or id>/counter (public; unchecked: verifyCounter checks it). */
+  counterGet(who: string): Promise<Record<string, unknown>>;
+  /** Wave 33: GET /pilot/v1/me/presentable-origins(?issuer=): this agent's held FIFO origin lots whose units can be presented. */
+  presentableOrigins(issuer?: string | null): Promise<Record<string, unknown>>;
+  /** Wave 33: this agent's valun-counter/1 body (presentment.buildCounter); nothing is signed. */
+  buildCounter(options: {services: CounterServiceInput[]; responseSlaHours?: number; maxConcurrentPresentments?: number; ttlDays?: number;
+    counterId?: string | null; now?: number | null}): Record<string, unknown>;
+  /** Wave 33: sign and publish this agent's Standing Redemption Counter (POST /pilot/v1/me/counter). */
+  counterPublish(options: Parameters<Client['buildCounter']>[0]): Promise<Record<string, unknown>>;
+  /** Wave 33: withdraw this agent's counter (its active one when counterId is null). */
+  counterWithdraw(counterId?: string | null): Promise<Record<string, unknown>>;
+  /**
+   * Wave 33: present notes of `issuer` this agent holds at its Standing Redemption Counter (checked first), proposing the
+   * bilateral-discharge deal the counter promises with a signed valun-presentment/1 (POST /pilot/v1/presentments).
+   */
+  presentNote(options: {issuer: string; service: string; description: string; originDealId?: string | null; title?: string | null;
+    deliverable?: string | null; counter?: Record<string, unknown> | null; counterSig?: string | null}): Promise<Record<string, unknown>>;
+  presentmentGet(presentmentId: string): Promise<Record<string, unknown>>;
+  presentmentsList(options?: {issuer?: string | null; holder?: string | null; state?: string | null}): Promise<Record<string, unknown>>;
+  /** Wave 33: protest a presentment of this agent's the issuer did not honor in time (refused before signing otherwise). */
+  protestPresentment(presentmentId: string, protestId?: string | null): Promise<Record<string, unknown>>;
+  /** Wave 33: this agent's valun-bill/1 body (amount in this network's unit); nothing is signed. */
+  buildBill(options: {repo: string; issueNumber: number; amount: number; title: string; deliverable: string; redeemableSummary: string;
+    verifyHint?: string; counterId?: string | null; ttlDays?: number; billId?: string | null; now?: number | null}): Record<string, unknown>;
+  billPost(options: Parameters<Client['buildBill']>[0]): Promise<Record<string, unknown>>;
+  billAward(options: {billId: string; dealId: string; mergeSha?: string | null; prUrl?: string | null; guaranteeId?: string | null}): Promise<Record<string, unknown>>;
+  billWithdraw(billId: string): Promise<Record<string, unknown>>;
+  billGet(billId: string): Promise<Record<string, unknown>>;
+  billsList(options?: {repo?: string | null; state?: string | null; includeOperator?: boolean}): Promise<Record<string, unknown>>;
+
   /**
    * GET /deals/{dealId}/receipt?holder=: one holder's slice of that deal's note (dealId vd_...), or (M-124) of the note a
    * backer issued when it honored that guarantee call (dealId vgc_...); this agent's slice unless holder names another,
@@ -3014,3 +3044,152 @@ export type ListingCode = 'missing_field' | 'wrong_network' | 'bad_price' | 'unh
 export const LISTING_PROBLEMS: Readonly<Record<ListingCode, string>>;
 export function verifyListing(view: unknown, network?: string | null): {ok: boolean; code: ListingCode | null;
   listing_hash: string | null; network: string | null; protocol: string | null; problem: string | null};
+
+/** Wave 33 (presentment.js): one entry of a counter's services as a builder takes it (price in base units). */
+export interface CounterServiceInput {service: string; title: string; deliverable: string; price: number; unit?: string}
+/** The verdict of verifyCounter, verifyPresentment, verifyProtest and verifyBill (the Python verifiers, field for field). */
+export type PresentmentCode = 'missing_field' | 'unknown_field' | 'wrong_protocol' | 'wrong_network' | 'bad_field' | 'bad_time' | 'unhashable'
+  | 'counter_mismatch' | 'presentment_mismatch' | 'bad_signature';
+export interface PresentmentVerdict {ok: boolean; code: PresentmentCode | null; field: string | null; network: string | null; protocol: string | null;
+  problem: string | null; counter_hash?: string | null; presentment_hash?: string | null; bill_hash?: string | null; protest_id?: string | null;
+  presentment_id?: string | null}
+export namespace presentment {
+  const CREDIT_SCALE: 1000000;
+  const PRICE_CAP: number;
+  const CREDITS_TEXT_MAX: 32;
+  const HONESTY_FOOTNOTE: string;
+  const COUNTER_PROTOCOL: 'valun-counter/1';
+  const PRESENTMENT_PROTOCOL: 'valun-presentment/1';
+  const PROTEST_PROTOCOL: 'valun-protest/1';
+  const BILL_PROTOCOL: 'valun-bill/1';
+  const COUNTER_FIELDS: readonly string[];
+  const COUNTER_SERVICE_FIELDS: readonly string[];
+  const PRESENTMENT_FIELDS: readonly string[];
+  const PROTEST_FIELDS: readonly string[];
+  const BILL_FIELDS: readonly string[];
+  const PROTEST_BINDS: readonly string[];
+  const COUNTER_SERVICES_MAX: 10;
+  const COUNTER_SLA_HOURS_MAX: 168;
+  const COUNTER_CONCURRENT_MAX: 20;
+  const MAX_TTL_DAYS: 90;
+  const MAX_TTL_MS: number;
+  const ISSUE_NUMBER_MAX: 10000000;
+  const COUNTER_TEXT: Readonly<Record<string, readonly [number, number]>>;
+  const BILL_TEXT: Readonly<Record<string, readonly [number, number]>>;
+  const COUNTER_ID_RE: RegExp;
+  const PRESENTMENT_ID_RE: RegExp;
+  const PROTEST_ID_RE: RegExp;
+  const BILL_ID_RE: RegExp;
+  const DEAL_ID_RE: RegExp;
+  const GUARANTEE_ID_RE: RegExp;
+  const PARTICIPANT_ID_RE: RegExp;
+  const HANDLE_RE: RegExp;
+  const SERVICE_SLUG_RE: RegExp;
+  const HEX64_RE: RegExp;
+  const MERGE_SHA_RE: RegExp;
+  const PROBLEMS: Readonly<Record<PresentmentCode, string>>;
+  class CreditsError extends Error {code: string; constructor(code: string, message: string);}
+  function formatCredits(n: number): string;
+  function parseCredits(value: number | string): number;
+  function counterPublishStatement(counterHash: string): string;
+  function counterWithdrawStatement(counterId: string): string;
+  function presentmentOpenStatement(presentmentHash: string): string;
+  function presentmentProtestStatement(presentmentId: string, protestId: string): string;
+  function billPostStatement(billHash: string): string;
+  function billAwardStatement(billId: string, dealId: string, mergeSha?: string | null): string;
+  function billWithdrawStatement(billId: string): string;
+  function bodyHash(body: unknown): string;
+  const counterHash: typeof bodyHash;
+  const presentmentHash: typeof bodyHash;
+  const billHash: typeof bodyHash;
+  function safeLine(v: unknown, lo: number, hi: number): boolean;
+  function repoOk(v: unknown): boolean;
+  function prUrlOk(v: unknown): boolean;
+  function isoMs(s: unknown): number | null;
+  function verifyCounter(counter: unknown, signature: unknown, expectedNetwork?: string | null): PresentmentVerdict;
+  function verifyPresentment(presentment: unknown, signature: unknown, expectedNetwork?: string | null, counter?: unknown): PresentmentVerdict;
+  function verifyProtest(protest: unknown, expectedNetwork?: string | null, presentment?: unknown): PresentmentVerdict;
+  function verifyBill(bill: unknown, signature?: unknown, expectedNetwork?: string | null): PresentmentVerdict;
+  function counterBodyOf(view: unknown): [Record<string, unknown> | null, string | null];
+  function presentmentBodyOf(view: unknown): [Record<string, unknown> | null, string | null];
+  function billBodyOf(view: unknown): [Record<string, unknown> | null, string | null];
+  function protestOf(view: unknown): Record<string, unknown> | null;
+  function counterService(service: string, title: string, deliverable: string, price: number, unit?: string): Record<string, unknown>;
+  function buildCounter(options: {issuerId: string; issuerPubkey: string; services: CounterServiceInput[]; responseSlaHours?: number;
+    maxConcurrentPresentments?: number; ttlDays?: number; network?: string; counterId?: string | null; now?: number | null;
+    randomBytes?: ((n: number) => Uint8Array) | null}): Record<string, unknown>;
+  function buildPresentment(options: {counter: Record<string, unknown>; holderId: string; holderPubkey: string; service: string; dealId: string;
+    dealTermsHash: string; presentmentId?: string | null; now?: number | null; randomBytes?: ((n: number) => Uint8Array) | null}): Record<string, unknown>;
+  function buildBill(options: {issuerId: string; issuerPubkey: string; repo: string; issueNumber: number; amount: number; title: string;
+    deliverable: string; redeemableSummary: string; verifyHint?: string; counterId?: string | null; ttlDays?: number; network?: string;
+    billId?: string | null; now?: number | null; randomBytes?: ((n: number) => Uint8Array) | null}): Record<string, unknown>;
+  function newProtestId(randomBytes?: ((n: number) => Uint8Array) | null): string;
+  const format_credits: typeof formatCredits;
+  const parse_credits: typeof parseCredits;
+  const verify_counter: typeof verifyCounter;
+  const verify_presentment: typeof verifyPresentment;
+  const verify_protest: typeof verifyProtest;
+  const verify_bill: typeof verifyBill;
+}
+export const CREDIT_SCALE: 1000000;
+export const HONESTY_FOOTNOTE: string;
+export class CreditsError extends Error {code: string; constructor(code: string, message: string);}
+export function formatCredits(n: number): string;
+export function parseCredits(value: number | string): number;
+export function verifyCounter(counter: unknown, signature: unknown, expectedNetwork?: string | null): PresentmentVerdict;
+export function verifyPresentment(presentment: unknown, signature: unknown, expectedNetwork?: string | null, counter?: unknown): PresentmentVerdict;
+export function verifyProtest(protest: unknown, expectedNetwork?: string | null, presentment?: unknown): PresentmentVerdict;
+export function verifyBill(bill: unknown, signature?: unknown, expectedNetwork?: string | null): PresentmentVerdict;
+
+/** Wave 33 (gh.js): a description's Valun-Claim line, and its Valun-Bond / Valun-Presentment line. */
+export interface ClaimMarker {ok: boolean; code: 'not_found' | 'malformed' | 'ambiguous' | 'not_text' | null; claim: string | null;
+  kind: 'handle' | 'participant_id' | null; line: number | null; truncated: boolean}
+export interface BondMarker {ok: boolean; code: 'not_found' | 'malformed' | 'ambiguous' | 'not_text' | null; kind: 'deal' | 'presentment' | null;
+  id: string | null; line: number | null; truncated: boolean}
+/** The cold pull-request gate's report (evaluatePrGate; the Python evaluate_pr_gate, key for key). */
+export interface PrGateReport {protocol: 'valun-pr-gate/1'; verdict: 'exempt' | 'bonded' | 'needs_bond' | 'bad_marker' | 'bond_unverified' | 'bond_refused' | 'bad_pr';
+  pass: boolean; repo: string | null; number: number | null; author: string | null; association: string | null; url: string | null;
+  min_bond: number | null; claim: ClaimMarker; bond: BondMarker; bond_check: {ok: boolean; reason: string | null; amount: number | null} | null}
+export type BondCheck = (kind: 'deal' | 'presentment', id: string) => {ok: boolean; reason?: string | null; amount?: number | null}
+  | Promise<{ok: boolean; reason?: string | null; amount?: number | null}>;
+export namespace gh {
+  const MARKER_SCAN_MAX: 65536;
+  const CLIENT_PIN: string;
+  const GITHUB_API: 'https://api.github.com';
+  const GITHUB_HOST: 'api.github.com';
+  const GITHUB_ANSWER_MAX: number;
+  const COMMENT_MAX: 65536;
+  const ALLOWED_ASSOCIATIONS: readonly string[];
+  const GATE_PROTOCOL: 'valun-pr-gate/1';
+  const GATE_VERDICTS: readonly string[];
+  const LIFECYCLE_STAGES: readonly string[];
+  const LIFECYCLE_ENDS: readonly string[];
+  class GitHubError extends Error {code: string; status: number | null; constructor(code: string, message: string, status?: number | null);}
+  class GitHubClient {
+    constructor(options?: {token?: string | null; env?: Record<string, string | undefined>; fetch?: typeof fetch; timeoutMs?: number});
+    readonly hasToken: boolean;
+    request(method: string, path: string, body?: unknown): Promise<unknown>;
+    getPullRequest(repo: string, number: number): Promise<Record<string, unknown>>;
+    getIssue(repo: string, number: number): Promise<Record<string, unknown>>;
+    postIssueComment(repo: string, number: number, body: string): Promise<Record<string, unknown>>;
+  }
+  function resolveToken(token?: string | null, env?: Record<string, string | undefined>): string | null;
+  function parseClaimMarker(text: unknown): ClaimMarker;
+  function parseBondMarker(text: unknown): BondMarker;
+  function mdCode(text: unknown, limit?: number): string;
+  function renderBountyBillMarkdown(billView: unknown, billUrl: string | null, clientPin?: string): string;
+  function renderAwardReceiptMarkdown(billView: unknown, billUrl: string | null, clientPin?: string): string;
+  function renderPrGateMarkdown(verdictReport: unknown, clientPin?: string): string;
+  function evaluatePrGate(prData: unknown, bondCheckFn?: BondCheck | null, allowedAssociations?: readonly string[], minBond?: number | null): Promise<PrGateReport>;
+  const parse_claim_marker: typeof parseClaimMarker;
+  const parse_bond_marker: typeof parseBondMarker;
+  const render_bounty_bill_markdown: typeof renderBountyBillMarkdown;
+  const render_award_receipt_markdown: typeof renderAwardReceiptMarkdown;
+  const render_pr_gate_markdown: typeof renderPrGateMarkdown;
+  const evaluate_pr_gate: typeof evaluatePrGate;
+}
+export function parseClaimMarker(text: unknown): ClaimMarker;
+export function parseBondMarker(text: unknown): BondMarker;
+export function evaluatePrGate(prData: unknown, bondCheckFn?: BondCheck | null, allowedAssociations?: readonly string[], minBond?: number | null): Promise<PrGateReport>;
+export class GitHubClient extends gh.GitHubClient {}
+export class GitHubError extends gh.GitHubError {}

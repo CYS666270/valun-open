@@ -218,8 +218,10 @@ test('HTTP: honor retries a bound_note_required refusal with a bound template', 
 
 test('card verification refuses a signed mandate under an untrusted recording key', () => {
   const e = envelope();
+  // Wave 33 parity sweep: the JavaScript verifier checks in the Python reference's order, so a packet with no card
+  // version or mandate is invalid_card before its signed mandate is read (it was invalid_mandate here, invalid_card there).
   const r = verifyCard({signed_mandate: e, agent: {id: ids.agent}, network: e.body.network}, {mandate_record_pubkey: keys.creditor.pubkey, now: NOW});
-  assert.equal(r.valid, false); assert.equal(r.code, 'invalid_mandate');
+  assert.equal(r.valid, false); assert.equal(r.code, 'invalid_card');
 });
 
 

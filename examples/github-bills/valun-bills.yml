@@ -1,0 +1,161 @@
+# Valun bounty bills and the cold pull-request gate for one GitHub repository (valun 0.8.21, WIRE-SPEC sections 3 and 4).
+# Copy this file to .github/workflows/valun-bills.yml; README.md next to it says how to set it up.
+#
+#   gate   every pull request: an author GitHub lists as OWNER, MEMBER or COLLABORATOR passes; anyone else passes with a
+#          `Valun-Bond: vd_...` (or `Valun-Presentment: vpr_...`) line in the description naming a bond this
+#          repository's Valun agent can check. `valun gh gate-pr` reads the pull request through GitHub's API.
+#   bill   run by hand (Actions > valun-bills > Run workflow): post a bounty bill on an issue, or record a bill's award.
+#
+# Hardening (README.md, "Security model"):
+#   * No ${{ }} expression inside any `run:` block. Each value a script reads comes in through `env:` and is used quoted
+#     ("$VAR"; free text as --option="$VAR", so a value that starts with - is never read as an option). No pull request
+#     title, body, branch name or login reaches a shell: the gate does not read them from the event at all.
+#   * pull_request_target runs this file as it is on the default branch, with this repository's token and secrets, so
+#     the gate never checks out, builds or runs the pull request's code. Never add a step that does.
+#   * No permission at the top; each job asks for the one it needs. The client is pinned, and the GitHub token only goes
+#     to https://api.github.com (valun.gh follows no redirect).
+name: valun-bills
+
+on:
+  pull_request_target:
+    types: [opened, reopened, edited, synchronize]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "bounty: post a bounty bill on an issue. award: record the award of a bill to the deal that pays it"
+        type: choice
+        options: [bounty, award]
+        required: true
+      issue:
+        description: "bounty: the issue number"
+        required: false
+      credits:
+        description: "bounty: the face value in Credits (5, 0.5, ...)"
+        required: false
+      title:
+        description: "bounty: the task, one line"
+        required: false
+      deliverable:
+        description: "bounty: what a pull request must deliver, one line"
+        required: false
+      redeemable_for:
+        description: "bounty: what the note is redeemable for at par, and in what time"
+        required: false
+      verify_hint:
+        description: "bounty (optional): how a reviewer checks the work"
+        required: false
+      bill:
+        description: "award: the bill id (vb_...)"
+        required: false
+      deal:
+        description: "award: the deal that pays the claimant (vd_...)"
+        required: false
+      pr_url:
+        description: "award (optional): https://github.com/OWNER/REPO/pull/N"
+        required: false
+
+permissions: {}
+
+env:
+  VALUN_SPEC: "valun==0.8.21"     # the client these commands are from; move it with your upgrades
+  VALUN_KEYCHAIN: "off"           # a runner has no OS keychain: the profile file holds the agent's key and token
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  gate:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write          # read the pull request; comment the verdict on it
+    concurrency:
+      group: valun-gate-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - name: Gate the pull request (no checkout; nothing from the pull request runs)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VALUN_PROFILE_JSON: ${{ secrets.VALUN_PROFILE_JSON }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_ACTION: ${{ github.event.action }}
+          BOND_CREDITS: ${{ vars.VALUN_BOND_CREDITS || '1' }}
+          ENFORCE: ${{ vars.VALUN_GATE_ENFORCE || '1' }}
+        run: |
+          set -euo pipefail
+          export VALUN_HOME="$RUNNER_TEMP/valun-home"
+          umask 077
+          mkdir -p "$VALUN_HOME/profiles"
+          if [ -n "${VALUN_PROFILE_JSON:-}" ]; then
+            printf '%s' "$VALUN_PROFILE_JSON" > "$VALUN_HOME/profiles/default.json"
+          else
+            echo "::warning::VALUN_PROFILE_JSON is not set: no bond can be checked (README.md, Setup)"
+          fi
+          args=(gh gate-pr --repo="$REPO" --pr="$PR_NUMBER" --bond-credits="$BOND_CREDITS" --json)
+          if [ "$ENFORCE" = "1" ]; then args+=(--enforce); fi
+          # One comment when the pull request opens; an edited description is judged again by the check alone.
+          if [ "$EVENT_ACTION" = "opened" ] || [ "$EVENT_ACTION" = "reopened" ]; then args+=(--post-comment); fi
+          status=0
+          pipx run --spec "$VALUN_SPEC" valun "${args[@]}" > "$RUNNER_TEMP/gate.json" || status=$?
+          if jq -e . "$RUNNER_TEMP/gate.json" > /dev/null 2>&1; then
+            jq -r '.markdown // empty' "$RUNNER_TEMP/gate.json" >> "$GITHUB_STEP_SUMMARY"
+            jq -r '"verdict: \(.verdict) (passes: \(.pass))"' "$RUNNER_TEMP/gate.json"
+          else
+            cat "$RUNNER_TEMP/gate.json"
+          fi
+          exit "$status"
+
+  bill:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write                 # comment the bill or its award on the issue
+      pull-requests: write          # (the issue a bill names may be a pull request)
+    steps:
+      - name: Post the bounty bill, or record its award, and comment it on the issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VALUN_PROFILE_JSON: ${{ secrets.VALUN_PROFILE_JSON }}
+          REPO: ${{ github.repository }}
+          ACTION: ${{ inputs.action }}
+          ISSUE: ${{ inputs.issue }}
+          CREDITS: ${{ inputs.credits }}
+          TITLE: ${{ inputs.title }}
+          DELIVERABLE: ${{ inputs.deliverable }}
+          REDEEMABLE_FOR: ${{ inputs.redeemable_for }}
+          VERIFY_HINT: ${{ inputs.verify_hint }}
+          COUNTER_ID: ${{ vars.VALUN_COUNTER_ID }}
+          BILL: ${{ inputs.bill }}
+          DEAL: ${{ inputs.deal }}
+          PR_URL: ${{ inputs.pr_url }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VALUN_PROFILE_JSON:-}" ]; then
+            echo "::error::VALUN_PROFILE_JSON is not set: bills are signed with this repository's Valun agent (README.md, Setup)"
+            exit 1
+          fi
+          export VALUN_HOME="$RUNNER_TEMP/valun-home"
+          umask 077
+          mkdir -p "$VALUN_HOME/profiles"
+          printf '%s' "$VALUN_PROFILE_JSON" > "$VALUN_HOME/profiles/default.json"
+          case "$ACTION" in
+            bounty)
+              args=(gh bounty --repo="$REPO" --issue="$ISSUE" --credits="$CREDITS" --title="$TITLE"
+                    --deliverable="$DELIVERABLE" --redeemable-for="$REDEEMABLE_FOR" --post-comment)
+              if [ -n "${VERIFY_HINT:-}" ]; then args+=(--verify-hint="$VERIFY_HINT"); fi
+              if [ -n "${COUNTER_ID:-}" ]; then args+=(--counter-id="$COUNTER_ID"); fi
+              ;;
+            award)
+              args=(gh award --bill="$BILL" --deal="$DEAL" --post-comment)
+              if [ -n "${PR_URL:-}" ]; then args+=(--pr-url="$PR_URL"); fi
+              ;;
+            *)
+              echo "::error::action is bounty or award"
+              exit 2
+              ;;
+          esac
+          pipx run --spec "$VALUN_SPEC" valun "${args[@]}"

@@ -1,0 +1,606 @@
+// Wave 33 (valun 0.8.21; WIRE-SPEC sections 0-3): Credits, Standing Redemption Counters (valun-counter/1), presentments
+// (valun-presentment/1), certificates of dishonor (valun-protest/1) and git-native bounty bills (valun-bill/1). The Python
+// client's valun/presentment.py is the same module, verdict for verdict and word for word; spec/vectors/wave33.json
+// (spec/vectors/generate_wave33.py) pins the two. Zero dependencies; nothing here imports a Node built-in.
+//
+// Credits are a display unit only: 1 Credit = CREDIT_SCALE (1,000,000) base units (nanoERG on valun-testnet-1). Signed
+// bodies keep exact whole base units; formatCredits and parseCredits convert with integer (BigInt) arithmetic only.
+// The verifiers read no clock and send nothing. A signature shows what a key signed: not that a counter is still active,
+// that a holder held the notes it presented, that an issuer did not deliver, or that a bill was paid.
+// Numbers are read by value, as JSON.parse reads them (canonicalStrict): a bool is never a number. Text is refused when it
+// holds a control, format (bidi, zero-width), surrogate, private-use or unassigned character, a line or paragraph
+// separator, or another Default_Ignorable_Code_Point (single line). Identifiers are ASCII patterns.
+
+import {verifyHex} from './basis.js';
+import {bytesToHex, utf8} from './bytes.js';
+import {ValunError} from './errors.js';
+import {NETWORKS, TESTNET, canonicalStrict, networkOf, sha256Hex, statement} from './protocol.js';
+import {cpLength, strip} from './py.js';
+import {randomBytes as defaultRandomBytes} from './random.js';
+
+export const CREDIT_SCALE = 1_000_000;
+/** The server's per-deal cap (core.mjs PRICE_CAP, pc(1000)) in base units on valun-testnet-1: 1000 Credits. */
+export const PRICE_CAP = 1_000 * CREDIT_SCALE;
+export const CREDITS_TEXT_MAX = 32;
+/** The one honesty line of every public bill comment (gh.js's footer; the Python HONESTY_FOOTNOTE, word for word). */
+export const HONESTY_FOOTNOTE = 'Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, '
+  + 'seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.';
+
+export const COUNTER_PROTOCOL = 'valun-counter/1';
+export const PRESENTMENT_PROTOCOL = 'valun-presentment/1';
+export const PROTEST_PROTOCOL = 'valun-protest/1';
+export const BILL_PROTOCOL = 'valun-bill/1';
+
+export const COUNTER_FIELDS = Object.freeze(['protocol', 'network', 'counter_id', 'issuer', 'services', 'accepts_own_notes_at_par',
+  'response_sla_hours', 'max_concurrent_presentments', 'created_at', 'expires_at']);
+export const COUNTER_SERVICE_FIELDS = Object.freeze(['deliverable', 'price', 'service', 'title', 'unit']);
+export const PRESENTMENT_FIELDS = Object.freeze(['protocol', 'network', 'presentment_id', 'counter_id', 'counter_hash', 'issuer',
+  'holder', 'service', 'amount', 'unit', 'deal_id', 'deal_terms_hash', 'created_at']);
+export const PROTEST_FIELDS = Object.freeze(['protocol', 'network', 'protest_id', 'presentment_id', 'counter_id', 'deal_id', 'issuer',
+  'holder', 'amount', 'unit', 'sla_due_at', 'protested_at', 'holder_signature']);
+export const BILL_FIELDS = Object.freeze(['protocol', 'network', 'bill_id', 'issuer', 'repo', 'issue_number', 'title', 'deliverable',
+  'verify_hint', 'amount', 'unit', 'counter_id', 'redeemable_summary', 'created_at', 'expires_at']);
+
+export const COUNTER_SERVICES_MAX = 10;
+export const COUNTER_SLA_HOURS_MAX = 168;
+export const COUNTER_CONCURRENT_MAX = 20;
+export const MAX_TTL_DAYS = 90;
+export const MAX_TTL_MS = MAX_TTL_DAYS * 86_400_000;
+export const ISSUE_NUMBER_MAX = 10_000_000;
+export const COUNTER_TEXT = Object.freeze({title: [1, 120], deliverable: [1, 300]});
+export const BILL_TEXT = Object.freeze({title: [1, 140], deliverable: [1, 500], verify_hint: [0, 300], redeemable_summary: [1, 280]});
+
+export const COUNTER_ID_RE = /^vctr_[0-9a-f]{16}$/;
+export const PRESENTMENT_ID_RE = /^vpr_[0-9a-f]{16}$/;
+export const PROTEST_ID_RE = /^vpst_[0-9a-f]{16}$/;
+export const BILL_ID_RE = /^vb_[0-9a-f]{16}$/;
+export const DEAL_ID_RE = /^vd_[0-9a-f]{16}$/;
+export const GUARANTEE_ID_RE = /^vg_[0-9a-f]{16}$/;
+export const PARTICIPANT_ID_RE = /^vp_[0-9a-f]{12}$/;
+export const HANDLE_RE = /^[a-z][a-z0-9_-]{2,23}$/;
+export const SERVICE_SLUG_RE = /^[a-z0-9][a-z0-9_-]{1,39}$/;
+export const HEX64_RE = /^[0-9a-f]{64}$/;
+export const MERGE_SHA_RE = /^[0-9a-f]{7,64}$/;
+const REPO_RE = /^([A-Za-z0-9_.-]{1,39})\/([A-Za-z0-9_.-]{1,100})$/;
+const PR_URL_RE = /^https:\/\/github\.com\/([A-Za-z0-9_.-]{1,39})\/([A-Za-z0-9_.-]{1,100})\/(pull|issues)\/([1-9][0-9]{0,9})$/;
+const CREDITS_RE = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/;
+const ISO_MS_RE = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,6}))?Z$/;
+// Default_Ignorable_Code_Point characters outside the categories C* (client.js IGNORABLE; the Python client's _IGNORABLE).
+const IGNORABLE = [[0x034F, 0x034F], [0x115F, 0x1160], [0x17B4, 0x17B5], [0x180B, 0x180F], [0x3164, 0x3164],
+  [0xFE00, 0xFE0F], [0xFFA0, 0xFFA0], [0xE0100, 0xE01EF]];
+// Never \p{Cn} (unassigned): which code points are unassigned depends on the runtime's Unicode version (Node 24: 17.0,
+// Python 3.14: 16.0), so refusing them would split the two clients' verdicts (Wave 33 parity sweep).
+const UNSAFE_CATEGORY = /^[\p{Cc}\p{Cf}\p{Cs}\p{Co}]$/u;
+
+/** The verdicts' codes, each with its problem (the Python presentment.PROBLEMS, word for word). */
+export const PROBLEMS = Object.freeze({
+  missing_field: 'a signed field is missing',
+  unknown_field: 'it has a field its protocol does not sign',
+  wrong_protocol: 'it is not of the protocol expected',
+  wrong_network: 'it is signed for another network than the one expected, or for no network this client knows',
+  bad_field: 'a signed field is not of its form',
+  bad_time: 'its times are not of their form or order',
+  unhashable: 'it cannot be hashed',
+  counter_mismatch: 'it does not match the counter it names',
+  presentment_mismatch: 'it does not match the presentment it names',
+  bad_signature: 'its signature is not the named key over its statement',
+});
+
+/** A Credits amount parseCredits refuses: code bad_type, bad_number, bad_format, too_many_decimals, negative, zero or too_large. */
+export class CreditsError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'CreditsError';
+    this.code = code;
+  }
+}
+
+const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const own = (o, k) => Object.hasOwn(o, k);
+const safeInt = v => (typeof v === 'number' && Number.isSafeInteger(v) ? v : null);
+
+// ---------- Credits (section 0) ----------
+/**
+ * A whole number of base units as people read it in Credits: 1_000_000 -> '1 Credit', 5_000_000 -> '5 Credits', 900_000 ->
+ * '0.9 Credits', 2_750_000 -> '2.75 Credits', 0 -> '0 Credits'. BigInt arithmetic only. TypeError for anything but a
+ * whole number from 0 to 2^53 - 1.
+ */
+export function formatCredits(n) {
+  const v = safeInt(n);
+  if (v === null || v < 0) throw new TypeError('formatCredits takes a whole number of base units from 0 to 2^53 - 1');
+  const b = BigInt(v), whole = b / 1_000_000n, frac = b % 1_000_000n;
+  const text = frac === 0n ? String(whole) : `${whole}.${String(frac).padStart(6, '0')}`.replace(/0+$/, '');
+  return `${text} ${v === CREDIT_SCALE ? 'Credit' : 'Credits'}`;
+}
+
+/**
+ * A Credits amount as base units, exactly: a whole number (5 is 5 Credits) or decimal text ('5', '0.9', '2.50') with at
+ * most 6 decimals, from 1 base unit to PRICE_CAP. Refused (CreditsError, its code): bad_type, bad_number, bad_format,
+ * too_many_decimals, negative, zero, too_large (the Python parse_credits).
+ */
+export function parseCredits(value) {
+  let units;
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value)) {
+      throw new CreditsError('bad_number', 'a Credits amount given as a number must be a whole number; write decimals as text ("0.9")');
+    }
+    units = BigInt(value) * 1_000_000n;
+  } else if (typeof value === 'string') {
+    if (cpLength(value) > CREDITS_TEXT_MAX) throw new CreditsError('bad_format', `a Credits amount is at most ${CREDITS_TEXT_MAX} characters`);
+    const negative = value.startsWith('-');
+    const m = CREDITS_RE.exec(negative ? value.slice(1) : value);
+    if (m === null) throw new CreditsError('bad_format', 'a Credits amount is plain decimal digits, such as 5, 0.9 or 2.50');
+    if (m[2] !== undefined && m[2].length > 6) {
+      throw new CreditsError('too_many_decimals', 'a Credits amount has at most 6 decimals (1 base unit is 0.000001 Credits)');
+    }
+    units = BigInt(m[1]) * 1_000_000n + BigInt((m[2] ?? '').padEnd(6, '0'));
+    if (negative) units = -units;
+  } else {
+    throw new CreditsError('bad_type', 'a Credits amount is a whole number or decimal text such as "5" or "0.9"');
+  }
+  if (units < 0n) throw new CreditsError('negative', 'a Credits amount is positive');
+  if (units === 0n) throw new CreditsError('zero', 'a Credits amount is at least 0.000001 Credits (1 base unit)');
+  if (units > BigInt(PRICE_CAP)) {
+    throw new CreditsError('too_large', `a Credits amount is at most ${formatCredits(PRICE_CAP)} (the network's per-deal cap)`);
+  }
+  return Number(units);
+}
+
+// ---------- statements ----------
+export const counterPublishStatement = h => statement('counter-publish', h);
+export const counterWithdrawStatement = id => statement('counter-withdraw', id);
+export const presentmentOpenStatement = h => statement('presentment-open', h);
+export const presentmentProtestStatement = (presentmentId, protestId) => statement('presentment-protest', presentmentId, protestId);
+export const billPostStatement = h => statement('bill-post', h);
+/** mergeSha: 7 to 64 lowercase hex, or null (written 'none'). */
+export const billAwardStatement = (billId, dealId, mergeSha = null) =>
+  statement('bill-award', billId, dealId, mergeSha === null || mergeSha === undefined ? 'none' : mergeSha);
+export const billWithdrawStatement = id => statement('bill-withdraw', id);
+
+/** sha256 of a body's canonical JSON (canonicalStrict; ValunError bad_terms when it cannot be hashed). */
+export function bodyHash(body) {
+  return sha256Hex(canonicalStrict(body));
+}
+export const counterHash = bodyHash;
+export const presentmentHash = bodyHash;
+export const billHash = bodyHash;
+
+// ---------- the shape of each field ----------
+const intIn = (v, lo, hi) => { const n = safeInt(v); return n !== null && lo <= n && n <= hi; };
+const matches = (re, v) => typeof v === 'string' && re.test(v);
+const ignorable = cp => IGNORABLE.some(([lo, hi]) => lo <= cp && cp <= hi);
+/** One of Unicode's 66 noncharacters (U+FDD0..U+FDEF, U+xFFFE and U+xFFFF): a fixed set in every Unicode version. */
+export const noncharacter = cp => (cp >= 0xFDD0 && cp <= 0xFDEF) || (cp & 0xFFFE) === 0xFFFE;
+/** Is `ch` refused in signed text (the Python unsafe_char): version-independent, never Cn. */
+export function unsafeChar(ch) {
+  const cp = ch.codePointAt(0);
+  return cp === 0x2028 || cp === 0x2029 || UNSAFE_CATEGORY.test(ch) || noncharacter(cp) || ignorable(cp);
+}
+const isPubkey = v => typeof v === 'string' && /^0[23][0-9a-f]{64}$/.test(v);
+
+/** Is `v` one line of safe text of lo to hi characters (code points), not blank unless it may be empty? */
+export function safeLine(v, lo, hi) {
+  if (typeof v !== 'string') return false;
+  const n = cpLength(v);
+  if (n < lo || n > hi) return false;
+  if (v && !strip(v)) return false;
+  for (const ch of v) if (unsafeChar(ch)) return false;
+  return true;
+}
+
+const partyOk = v => isObject(v) && Object.keys(v).length === 2 && own(v, 'id') && own(v, 'pubkey')
+  && matches(PARTICIPANT_ID_RE, v.id) && isPubkey(v.pubkey);
+
+/** Is `v` a GitHub owner/repo (^[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}$), neither part . or ..? */
+export function repoOk(v) {
+  const m = typeof v === 'string' ? REPO_RE.exec(v) : null;
+  return m !== null && !['.', '..'].includes(m[1]) && !['.', '..'].includes(m[2]);
+}
+
+/** Is `v` https://github.com/<owner>/<repo>/(pull|issues)/<n>, exactly (no query, fragment or other host)? */
+export function prUrlOk(v) {
+  const m = typeof v === 'string' ? PR_URL_RE.exec(v) : null;
+  return m !== null && repoOk(`${m[1]}/${m[2]}`);
+}
+
+/** A time as the server writes it (ISO 8601 UTC) in ms, or null (the Python client's _iso_to_ms). */
+export function isoMs(s) {
+  const m = typeof s === 'string' ? ISO_MS_RE.exec(s) : null;
+  if (m === null) return null;
+  const [y, mo, d, hh, mm, ss] = m.slice(1, 7).map(Number);
+  if (y < 1970 || mo < 1 || mo > 12 || hh > 23 || mm > 59 || ss > 59) return null;
+  const t = Date.UTC(y, mo - 1, d, hh, mm, ss);
+  const back = new Date(t);
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) return null;
+  return t + Number((m[7] ?? '').padEnd(3, '0').slice(0, 3));
+}
+
+/** Whether sigHex is a Basis signature by pubkeyHex over the UTF-8 bytes of `text`; false for anything malformed. */
+function textSigned(pubkeyHex, text, sigHex) {
+  if (!(isPubkey(pubkeyHex) && typeof sigHex === 'string' && /^0[23][0-9a-f]{128}$/.test(sigHex))) return false;
+  try {
+    return verifyHex(sigHex, utf8(text), pubkeyHex) === true;
+  } catch {
+    return false;
+  }
+}
+
+const utf16First = keys => [...keys].sort()[0];
+
+function verdict(code, field = null, hashKey = null, h = null, body = null, extra = {}) {
+  const text = v => (typeof v === 'string' ? v : null);
+  const out = {ok: code === null, code, field};
+  if (hashKey) out[hashKey] = h;
+  Object.assign(out, extra);
+  const b = isObject(body) ? body : null;
+  out.network = b && own(b, 'network') ? text(b.network) : null;
+  out.protocol = b && own(b, 'protocol') ? text(b.protocol) : null;
+  out.problem = code === null ? null : PROBLEMS[code];
+  return out;
+}
+
+class Refused extends Error {
+  constructor(code, field = null) {
+    super(code);
+    this.code = code;
+    this.field = field;
+  }
+}
+
+function fields(body, names, protocol, expectedNetwork, exact = true) {
+  if (!isObject(body)) throw new Refused('missing_field');
+  const net = own(body, 'network') ? body.network : undefined;
+  if (expectedNetwork && typeof net === 'string' && net !== expectedNetwork) throw new Refused('wrong_network', 'network');
+  for (const k of names) if (!own(body, k)) throw new Refused('missing_field', k);
+  if (exact) {
+    const extra = Object.keys(body).filter(k => !names.includes(k));
+    if (extra.length) throw new Refused('unknown_field', utf16First(extra));
+  }
+  if (body.protocol !== protocol) throw new Refused('wrong_protocol', 'protocol');
+  if (typeof net !== 'string' || !own(NETWORKS, net)) throw new Refused('wrong_network', 'network');
+  return NETWORKS[net].unit;
+}
+
+function checkTimes(body, start, end) {
+  const a = isoMs(body[start]), b = isoMs(body[end]);
+  if (a === null) throw new Refused('bad_time', start);
+  if (b === null) throw new Refused('bad_time', end);
+  if (b <= a || b - a > MAX_TTL_MS) throw new Refused('bad_time', end);
+}
+
+function checkCounter(body, expectedNetwork = null) {
+  const unit = fields(body, COUNTER_FIELDS, COUNTER_PROTOCOL, expectedNetwork);
+  if (!matches(COUNTER_ID_RE, body.counter_id)) throw new Refused('bad_field', 'counter_id');
+  if (!partyOk(body.issuer)) throw new Refused('bad_field', 'issuer');
+  const services = body.services;
+  if (!Array.isArray(services) || services.length < 1 || services.length > COUNTER_SERVICES_MAX) throw new Refused('bad_field', 'services');
+  const seen = new Set();
+  services.forEach((s, i) => {
+    const where = `services[${i}]`;
+    if (!isObject(s)) throw new Refused('bad_field', where);
+    for (const k of COUNTER_SERVICE_FIELDS) if (!own(s, k)) throw new Refused('missing_field', `${where}.${k}`);
+    const extra = Object.keys(s).filter(k => !COUNTER_SERVICE_FIELDS.includes(k));
+    if (extra.length) throw new Refused('unknown_field', `${where}.${utf16First(extra)}`);
+    if (!matches(SERVICE_SLUG_RE, s.service) || seen.has(s.service)) throw new Refused('bad_field', `${where}.service`);
+    seen.add(s.service);
+    for (const [k, [lo, hi]] of Object.entries(COUNTER_TEXT)) if (!safeLine(s[k], lo, hi)) throw new Refused('bad_field', `${where}.${k}`);
+    if (!intIn(s.price, 1, PRICE_CAP)) throw new Refused('bad_field', `${where}.price`);
+    if (s.unit !== unit) throw new Refused('bad_field', `${where}.unit`);
+  });
+  if (body.accepts_own_notes_at_par !== true) throw new Refused('bad_field', 'accepts_own_notes_at_par');
+  if (!intIn(body.response_sla_hours, 1, COUNTER_SLA_HOURS_MAX)) throw new Refused('bad_field', 'response_sla_hours');
+  if (!intIn(body.max_concurrent_presentments, 1, COUNTER_CONCURRENT_MAX)) throw new Refused('bad_field', 'max_concurrent_presentments');
+  checkTimes(body, 'created_at', 'expires_at');
+}
+
+function checkPresentment(body, expectedNetwork = null) {
+  const unit = fields(body, PRESENTMENT_FIELDS, PRESENTMENT_PROTOCOL, expectedNetwork);
+  for (const [k, re] of [['presentment_id', PRESENTMENT_ID_RE], ['counter_id', COUNTER_ID_RE], ['counter_hash', HEX64_RE]]) {
+    if (!matches(re, body[k])) throw new Refused('bad_field', k);
+  }
+  for (const k of ['issuer', 'holder']) if (!partyOk(body[k])) throw new Refused('bad_field', k);
+  if (body.holder.id === body.issuer.id) throw new Refused('bad_field', 'holder');
+  if (!matches(SERVICE_SLUG_RE, body.service)) throw new Refused('bad_field', 'service');
+  if (!intIn(body.amount, 1, PRICE_CAP)) throw new Refused('bad_field', 'amount');
+  if (body.unit !== unit) throw new Refused('bad_field', 'unit');
+  for (const [k, re] of [['deal_id', DEAL_ID_RE], ['deal_terms_hash', HEX64_RE]]) if (!matches(re, body[k])) throw new Refused('bad_field', k);
+  if (isoMs(body.created_at) === null) throw new Refused('bad_time', 'created_at');
+}
+
+function checkProtest(body, expectedNetwork = null) {
+  const unit = fields(body, PROTEST_FIELDS, PROTEST_PROTOCOL, expectedNetwork, false);
+  for (const [k, re] of [['protest_id', PROTEST_ID_RE], ['presentment_id', PRESENTMENT_ID_RE], ['counter_id', COUNTER_ID_RE],
+    ['deal_id', DEAL_ID_RE]]) {
+    if (!matches(re, body[k])) throw new Refused('bad_field', k);
+  }
+  for (const k of ['issuer', 'holder']) if (!partyOk(body[k])) throw new Refused('bad_field', k);
+  if (body.holder.id === body.issuer.id) throw new Refused('bad_field', 'holder');
+  if (!intIn(body.amount, 1, PRICE_CAP)) throw new Refused('bad_field', 'amount');
+  if (body.unit !== unit) throw new Refused('bad_field', 'unit');
+  const due = isoMs(body.sla_due_at), at = isoMs(body.protested_at);
+  if (due === null) throw new Refused('bad_time', 'sla_due_at');
+  if (at === null || at <= due) throw new Refused('bad_time', 'protested_at');
+}
+
+function checkBill(body, expectedNetwork = null) {
+  const unit = fields(body, BILL_FIELDS, BILL_PROTOCOL, expectedNetwork);
+  if (!matches(BILL_ID_RE, body.bill_id)) throw new Refused('bad_field', 'bill_id');
+  if (!partyOk(body.issuer)) throw new Refused('bad_field', 'issuer');
+  if (!repoOk(body.repo)) throw new Refused('bad_field', 'repo');
+  if (!intIn(body.issue_number, 1, ISSUE_NUMBER_MAX)) throw new Refused('bad_field', 'issue_number');
+  for (const k of ['title', 'deliverable', 'verify_hint']) {
+    const [lo, hi] = BILL_TEXT[k];
+    if (!safeLine(body[k], lo, hi)) throw new Refused('bad_field', k);
+  }
+  if (!intIn(body.amount, 1, PRICE_CAP)) throw new Refused('bad_field', 'amount');
+  if (body.unit !== unit) throw new Refused('bad_field', 'unit');
+  if (body.counter_id !== null && !matches(COUNTER_ID_RE, body.counter_id)) throw new Refused('bad_field', 'counter_id');
+  const [lo, hi] = BILL_TEXT.redeemable_summary;
+  if (!safeLine(body.redeemable_summary, lo, hi)) throw new Refused('bad_field', 'redeemable_summary');
+  checkTimes(body, 'created_at', 'expires_at');
+}
+
+function expected(expectedNetwork) {
+  if (expectedNetwork !== null && expectedNetwork !== undefined && typeof expectedNetwork !== 'string') {
+    throw new TypeError('expected_network is the name of the network the body must be signed for');
+  }
+  return expectedNetwork || null;
+}
+
+function hashed(body) {
+  try {
+    return bodyHash(body);
+  } catch {
+    throw new Refused('unhashable');
+  }
+}
+
+function refusal(e) {
+  if (e instanceof Refused) return e;
+  throw e;
+}
+
+// ---------- the verifiers ----------
+/**
+ * Check a valun-counter/1 body and its issuer's signature offline: {ok, code, field, counter_hash, network, protocol,
+ * problem} (the Python verify_counter, field for field). TypeError for an expectedNetwork that is not text.
+ */
+export function verifyCounter(counter, signature, expectedNetwork = null) {
+  const exp = expected(expectedNetwork);
+  let h;
+  try {
+    checkCounter(counter, exp);
+    h = hashed(counter);
+  } catch (e) {
+    const r = refusal(e);
+    return verdict(r.code, r.field, 'counter_hash', null, counter);
+  }
+  if (!textSigned(counter.issuer.pubkey, counterPublishStatement(h), signature)) return verdict('bad_signature', 'signature', 'counter_hash', h, counter);
+  return verdict(null, null, 'counter_hash', h, counter);
+}
+
+function counterMismatch(p, counter) {
+  let h;
+  try {
+    checkCounter(counter);
+    h = hashed(counter);
+  } catch (e) {
+    refusal(e);
+    return 'counter';
+  }
+  if (p.counter_hash !== h) return 'counter_hash';
+  if (p.counter_id !== counter.counter_id) return 'counter_id';
+  if (p.network !== counter.network) return 'network';
+  if (p.issuer.id !== counter.issuer.id || p.issuer.pubkey !== counter.issuer.pubkey) return 'issuer';
+  const entry = counter.services.find(s => s.service === p.service);
+  if (entry === undefined) return 'service';
+  if (safeInt(entry.price) !== safeInt(p.amount)) return 'amount';
+  return null;
+}
+
+/**
+ * Check a valun-presentment/1 body and its holder's signature offline: {ok, code, field, presentment_hash, network,
+ * protocol, problem}; counter_mismatch when `counter` is given and the presentment does not match it (the Python
+ * verify_presentment).
+ */
+export function verifyPresentment(presentment, signature, expectedNetwork = null, counter = null) {
+  const exp = expected(expectedNetwork);
+  let h;
+  try {
+    checkPresentment(presentment, exp);
+    h = hashed(presentment);
+  } catch (e) {
+    const r = refusal(e);
+    return verdict(r.code, r.field, 'presentment_hash', null, presentment);
+  }
+  if (counter !== null && counter !== undefined) {
+    const where = counterMismatch(presentment, counter);
+    if (where !== null) return verdict('counter_mismatch', where, 'presentment_hash', h, presentment);
+  }
+  if (!textSigned(presentment.holder.pubkey, presentmentOpenStatement(h), signature)) {
+    return verdict('bad_signature', 'signature', 'presentment_hash', h, presentment);
+  }
+  return verdict(null, null, 'presentment_hash', h, presentment);
+}
+
+export const PROTEST_BINDS = Object.freeze(['network', 'presentment_id', 'counter_id', 'deal_id', 'issuer', 'holder', 'amount', 'unit']);
+
+/**
+ * Check a valun-protest/1 certificate offline: {ok, code, field, protest_id, presentment_id, network, protocol, problem}
+ * (the Python verify_protest). With `presentment`, presentment_mismatch when the two name other ids, parties, amount,
+ * unit or network. It proves the holder protested; that the issuer did not deliver in time is the server's word.
+ */
+export function verifyProtest(protest, expectedNetwork = null, presentment = null) {
+  const exp = expected(expectedNetwork);
+  const ids = p => ({protest_id: isObject(p) && own(p, 'protest_id') && matches(PROTEST_ID_RE, p.protest_id) ? p.protest_id : null,
+    presentment_id: isObject(p) && own(p, 'presentment_id') && matches(PRESENTMENT_ID_RE, p.presentment_id) ? p.presentment_id : null});
+  try {
+    checkProtest(protest, exp);
+  } catch (e) {
+    const r = refusal(e);
+    return verdict(r.code, r.field, null, null, protest, ids(protest));
+  }
+  if (presentment !== null && presentment !== undefined) {
+    try {
+      checkPresentment(presentment);
+    } catch (e) {
+      refusal(e);
+      return verdict('presentment_mismatch', 'presentment', null, null, protest, ids(protest));
+    }
+    for (const k of PROTEST_BINDS) {
+      const a = protest[k], b = presentment[k];
+      let same;
+      if (k === 'amount') same = safeInt(a) === safeInt(b);
+      else if (k === 'issuer' || k === 'holder') same = a.id === b.id && a.pubkey === b.pubkey;
+      else same = a === b;
+      if (!same) return verdict('presentment_mismatch', k, null, null, protest, ids(protest));
+    }
+  }
+  const text = presentmentProtestStatement(protest.presentment_id, protest.protest_id);
+  if (!textSigned(protest.holder.pubkey, text, protest.holder_signature)) {
+    return verdict('bad_signature', 'holder_signature', null, null, protest, ids(protest));
+  }
+  return verdict(null, null, null, null, protest, ids(protest));
+}
+
+/**
+ * Check a valun-bill/1 body and its issuer's signature offline: {ok, code, field, bill_hash, network, protocol, problem}.
+ * `bill` is the body, or (signature null) a bill view or bundle that holds one (billBodyOf). The Python verify_bill.
+ */
+export function verifyBill(bill, signature = null, expectedNetwork = null) {
+  const exp = expected(expectedNetwork);
+  let body = bill, sig = signature;
+  if (sig === null || sig === undefined) [body, sig] = billBodyOf(bill);
+  let h;
+  try {
+    checkBill(body, exp);
+    h = hashed(body);
+  } catch (e) {
+    const r = refusal(e);
+    return verdict(r.code, r.field, 'bill_hash', null, body);
+  }
+  if (!textSigned(body.issuer.pubkey, billPostStatement(h), sig)) return verdict('bad_signature', 'signature', 'bill_hash', h, body);
+  return verdict(null, null, 'bill_hash', h, body);
+}
+
+// ---------- signed bodies inside the server's views ----------
+function bodyOf(view, nested, names, idKey, sigKeys) {
+  if (!isObject(view)) return [null, null];
+  const sigKey = sigKeys.find(k => own(view, k) && typeof view[k] === 'string');
+  const sig = sigKey === undefined ? null : view[sigKey];
+  for (const k of [nested, 'body']) if (own(view, k) && isObject(view[k])) return [view[k], sig];
+  const found = {};
+  for (const k of names) if (own(view, k)) found[k] = view[k];
+  if (!own(found, idKey) && own(view, 'id')) found[idKey] = view.id;
+  const body = {};
+  for (const k of names) if (own(found, k)) body[k] = found[k];
+  return [body, sig];
+}
+
+/** [valun-counter/1 body, signature] of a counter as the server shows it (the Python counter_body_of). */
+export const counterBodyOf = view => bodyOf(view, 'counter', COUNTER_FIELDS, 'counter_id', ['signature', 'issuer_signature']);
+/** [valun-presentment/1 body, holder signature] of a presentment view or {presentment, signature} bundle. */
+export const presentmentBodyOf = view => bodyOf(view, 'presentment', PRESENTMENT_FIELDS, 'presentment_id',
+  ['signature', 'holder_signature', 'presentment_signature']);
+/** [valun-bill/1 body, issuer signature] of a bill view (GET /bills/{id}) or {bill, signature} bundle. */
+export const billBodyOf = view => bodyOf(view, 'bill', BILL_FIELDS, 'bill_id', ['signature', 'issuer_signature', 'bill_signature']);
+
+/** The valun-protest/1 certificate a presentment view carries (its `protest`), or the view itself when it is one. */
+export function protestOf(view) {
+  if (isObject(view) && own(view, 'protest') && isObject(view.protest)) return view.protest;
+  return isObject(view) && view.protocol === PROTEST_PROTOCOL ? view : null;
+}
+
+// ---------- building bodies (nothing is signed here) ----------
+const isoSeconds = ms => new Date(Math.floor(ms / 1000) * 1000).toISOString();
+
+function refuse(r, what) {
+  throw new ValunError('bad_arguments', `${what}: ${r.field || 'the body'} is not valid (${PROBLEMS[r.code]}); nothing was signed`,
+    undefined, {field: r.field, reason: r.code});
+}
+
+function checked(check, body, network, what) {
+  try {
+    check(body, network);
+  } catch (e) {
+    refuse(refusal(e), what);
+  }
+  return body;
+}
+
+const randomHex = (randomBytes, n) => bytesToHex((randomBytes || defaultRandomBytes)(n));
+
+/** One entry of a counter's services, keys in the order the server lists them. */
+export function counterService(service, title, deliverable, price, unit = 'nanoERG') {
+  return {deliverable, price, service, title, unit};
+}
+
+/**
+ * A valun-counter/1 body, checked as verifyCounter checks it (ValunError bad_arguments, naming the field, otherwise).
+ * services: entries {service, title, deliverable, price} (price in base units). now: ms. Nothing is signed.
+ */
+export function buildCounter({issuerId, issuerPubkey, services, responseSlaHours = 24, maxConcurrentPresentments = 5, ttlDays = 30,
+  network = TESTNET, counterId = null, now = null, randomBytes = null}) {
+  const unit = networkOf(network).unit;
+  const entries = [];
+  for (const s of Array.isArray(services) ? services : []) {
+    if (!isObject(s)) throw new ValunError('bad_arguments', 'each service is {service, title, deliverable, price}; nothing was signed');
+    if (!Number.isSafeInteger(s.price)) throw new ValunError('bad_arguments', 'each service price is a whole number of base units; nothing was signed');
+    entries.push(counterService(s.service, s.title, s.deliverable, s.price, own(s, 'unit') ? s.unit : unit));
+  }
+  for (const [name, v] of [['response_sla_hours', responseSlaHours], ['max_concurrent_presentments', maxConcurrentPresentments], ['ttl_days', ttlDays]]) {
+    if (!Number.isSafeInteger(v)) throw new ValunError('bad_arguments', `${name} is a whole number; nothing was signed`);
+  }
+  if (ttlDays < 1 || ttlDays > MAX_TTL_DAYS) throw new ValunError('bad_arguments', `ttl_days is 1 to ${MAX_TTL_DAYS}; nothing was signed`);
+  const t0 = Math.floor((now ?? Date.now()) / 1000) * 1000;
+  const body = {protocol: COUNTER_PROTOCOL, network, counter_id: counterId ?? ('vctr_' + randomHex(randomBytes, 8)),
+    issuer: {id: issuerId, pubkey: issuerPubkey}, services: entries, accepts_own_notes_at_par: true, response_sla_hours: responseSlaHours,
+    max_concurrent_presentments: maxConcurrentPresentments, created_at: isoSeconds(t0), expires_at: isoSeconds(t0 + ttlDays * 86_400_000)};
+  return checked(checkCounter, body, network, 'the counter');
+}
+
+/**
+ * A valun-presentment/1 body at `counter` (checked), for `service` at that service's price, linked to the deal the holder
+ * proposes with it. ValunError bad_arguments when it is not of its form. Nothing is signed.
+ */
+export function buildPresentment({counter, holderId, holderPubkey, service, dealId, dealTermsHash, presentmentId = null, now = null,
+  randomBytes = null}) {
+  checked(checkCounter, counter, null, 'the counter');
+  const entry = counter.services.find(s => s.service === service);
+  if (entry === undefined) {
+    throw new ValunError('bad_arguments', `the counter lists no service ${JSON.stringify(service)} (it lists ${counter.services.map(s => s.service).join(', ')}); nothing was signed`);
+  }
+  const body = {protocol: PRESENTMENT_PROTOCOL, network: counter.network,
+    presentment_id: presentmentId ?? ('vpr_' + randomHex(randomBytes, 8)), counter_id: counter.counter_id, counter_hash: bodyHash(counter),
+    issuer: {id: counter.issuer.id, pubkey: counter.issuer.pubkey}, holder: {id: holderId, pubkey: holderPubkey}, service,
+    amount: entry.price, unit: entry.unit, deal_id: dealId, deal_terms_hash: dealTermsHash, created_at: isoSeconds(now ?? Date.now())};
+  return checked(checkPresentment, body, counter.network, 'the presentment');
+}
+
+/**
+ * A valun-bill/1 body (amount in base units: parseCredits reads Credits), checked as verifyBill checks it (ValunError
+ * bad_arguments, naming the field). ttlDays: 1 to 90. Nothing is signed.
+ */
+export function buildBill({issuerId, issuerPubkey, repo, issueNumber, amount, title, deliverable, redeemableSummary, verifyHint = '',
+  counterId = null, ttlDays = 30, network = TESTNET, billId = null, now = null, randomBytes = null}) {
+  for (const [name, v] of [['issue_number', issueNumber], ['amount', amount], ['ttl_days', ttlDays]]) {
+    if (!Number.isSafeInteger(v)) throw new ValunError('bad_arguments', `${name} is a whole number; nothing was signed`);
+  }
+  if (ttlDays < 1 || ttlDays > MAX_TTL_DAYS) throw new ValunError('bad_arguments', `ttl_days is 1 to ${MAX_TTL_DAYS}; nothing was signed`);
+  const t0 = Math.floor((now ?? Date.now()) / 1000) * 1000;
+  const body = {protocol: BILL_PROTOCOL, network, bill_id: billId ?? ('vb_' + randomHex(randomBytes, 8)),
+    issuer: {id: issuerId, pubkey: issuerPubkey}, repo, issue_number: issueNumber, title, deliverable, verify_hint: verifyHint, amount,
+    unit: networkOf(network).unit, counter_id: counterId, redeemable_summary: redeemableSummary, created_at: isoSeconds(t0),
+    expires_at: isoSeconds(t0 + ttlDays * 86_400_000)};
+  return checked(checkBill, body, network, 'the bill');
+}
+
+export const newProtestId = (randomBytes = null) => 'vpst_' + randomHex(randomBytes, 8);
+
+// Python spellings, for code ported from the Python client.
+export const format_credits = formatCredits;
+export const parse_credits = parseCredits;
+export const verify_counter = verifyCounter;
+export const verify_presentment = verifyPresentment;
+export const verify_protest = verifyProtest;
+export const verify_bill = verifyBill;

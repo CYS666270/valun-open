@@ -29,10 +29,17 @@ Without ANTHROPIC_API_KEY the agents run paused: they decline every offer, sayin
 AI_SELLER_RUNNER=claude-cli or codex-cli, a flat-rate CLI does the jobs; with openai-compat or amazon-ergo, an
 OpenAI-compatible server: a vLLM or SGLang the operator serves, VALUN_OPENAI_BASE_URL; valun.ai_seller.runner_for).
 
+Wave 33: AI_SELLER_RUNNER=sandbox-harness (or `python ai_seller.py --runner sandbox-harness`) does each job by running
+the valun-harness-job/1 bundle its description holds in the sandboxed verification harness (valun.harness: Docker with
+no network, else, only with AI_SELLER_HARNESS_ALLOW_LOCAL=1, a local process that is NOT isolated) and delivers the
+valun-deliverable/1; AI_SELLER_ANALYSIS_RUNNER (or --analysis-runner) claude-cli, codex-cli or amazon-ergo also has a
+model review the run, the buyer's files and output fenced as untrusted data. A job with no bundle is declined.
+
 Wave 32: at start each agent also posts what it sells (signed offers) and the work it pays for (its wants, as open
 bounties) on the open market (valun.ai_seller.publish_market; AI_SELLER_PUBLISH_MARKET=0 turns it off). The market
 leaves the house agents out by default (they are the operator's): `valun market list --include-operator` shows them.
 """
+import argparse
 import json
 import os
 import re
@@ -42,6 +49,7 @@ import time
 
 from valun import ai_seller as ais
 from valun import client as vc
+from valun import harness as vharness
 from valun.home import home_dir, profile_path
 
 SERVER = os.environ.get('VALUN_SERVER', 'https://valun-testnet.fly.dev').rstrip('/')
@@ -56,6 +64,12 @@ OPERATOR = os.environ.get('AI_SELLER_OPERATOR', 'Valun (house agents)')
 RUNNER = os.environ.get('AI_SELLER_RUNNER', '')          # '' or anthropic-api: the API (ANTHROPIC_API_KEY); claude-cli,
 #                                                          codex-cli, openai-compat or amazon-ergo (AI_SELLER_MODEL, else Ergo's)
 PUBLISH_MARKET = os.environ.get('AI_SELLER_PUBLISH_MARKET', '1') != '0'
+# Wave 33 (sandbox-harness): the model runner that reviews each run ('' for none), the harness backend (auto, docker or
+# isolated-subprocess) and whether the local backend, which is NOT isolated from this machine, may run buyers' jobs.
+ANALYSIS_RUNNER = os.environ.get('AI_SELLER_ANALYSIS_RUNNER', '')
+HARNESS_BACKEND = os.environ.get('AI_SELLER_HARNESS_BACKEND', 'auto')
+HARNESS_ALLOW_LOCAL = os.environ.get('AI_SELLER_HARNESS_ALLOW_LOCAL', '0') == '1'
+ANALYSIS_RUNNERS = ('claude-cli', 'codex-cli') + tuple(ais.OPENAI_RUNNERS)
 # The network these agents are on: 'testnet' (valun-testnet-1: nanoERG of Ergo testnet, test coins; the default) or
 # 'pilot' (valun-pilot-1, PC: retired). Prices stay PC-sized here (valun.ai_seller scales them by the client's network);
 # the words and the mandate use the unit and the scale of the client's own table of networks.
@@ -254,14 +268,47 @@ def publish(handle, store):
     return r
 
 
-def runner():
-    """The model runner: the API with ANTHROPIC_API_KEY (None without it: paused), or AI_SELLER_RUNNER's CLI or
-    OpenAI-compatible server (its model AI_SELLER_MODEL when set, else the runner's own)."""
-    if RUNNER in ('claude-cli', 'codex-cli'):
-        return ais.runner_for(RUNNER)[0]
-    if RUNNER in ais.OPENAI_RUNNERS:
-        return ais.runner_for(RUNNER, os.environ.get('AI_SELLER_MODEL') or None)[0]
+def model_runner(name):
+    """A model runner by name: a flat-rate CLI or an OpenAI-compatible server (its model AI_SELLER_MODEL when set)."""
+    if name in ('claude-cli', 'codex-cli'):
+        return ais.runner_for(name)[0]
+    return ais.runner_for(name, os.environ.get('AI_SELLER_MODEL') or None)[0]
+
+
+def harness_runner(analysis=None, backend=None, allow_local=None):
+    """--runner sandbox-harness: each job's valun-harness-job/1 bundle run in the sandboxed harness (valun.harness),
+    reviewed by the analysis runner when one is named (claude-cli, codex-cli, openai-compat or amazon-ergo)."""
+    if analysis not in (None, '') and analysis not in ANALYSIS_RUNNERS:
+        raise SystemExit(f"--analysis-runner must be one of {', '.join(ANALYSIS_RUNNERS)}, not {analysis!r}")
+    backend = backend or HARNESS_BACKEND
+    if backend not in ('auto',) + vharness.BACKENDS:
+        raise SystemExit(f"AI_SELLER_HARNESS_BACKEND must be auto, {' or '.join(vharness.BACKENDS)}, not {backend!r}")
+    return vharness.SandboxHarnessRunner(model_runner(analysis) if analysis else None, backend=backend,
+                                         allow_local_subprocess=HARNESS_ALLOW_LOCAL if allow_local is None else allow_local)
+
+
+def runner(name=None, analysis=None):
+    """The model runner: the API with ANTHROPIC_API_KEY (None without it: paused), AI_SELLER_RUNNER's CLI or
+    OpenAI-compatible server (its model AI_SELLER_MODEL when set, else the runner's own), or sandbox-harness (Wave 33)
+    with AI_SELLER_ANALYSIS_RUNNER's review. name and analysis: the command line's, over the environment's."""
+    name = RUNNER if name is None else name
+    if name == 'sandbox-harness':
+        return harness_runner(ANALYSIS_RUNNER if analysis is None else analysis)
+    if name in ANALYSIS_RUNNERS:
+        return model_runner(name)
     return ais.Claude(MODEL) if os.environ.get('ANTHROPIC_API_KEY') else None
+
+
+def parse_args(argv=None):
+    ap = argparse.ArgumentParser(description='The Valun house agents (settings: README.md; the environment by default).')
+    ap.add_argument('--runner', choices=('anthropic-api', 'sandbox-harness') + ANALYSIS_RUNNERS, default=None,
+                    help='who does the jobs (default: AI_SELLER_RUNNER, else the API)')
+    ap.add_argument('--analysis-runner', choices=ANALYSIS_RUNNERS, default=None,
+                    help='with --runner sandbox-harness: the model that reviews each run (default: AI_SELLER_ANALYSIS_RUNNER)')
+    a = ap.parse_args(argv)
+    if a.analysis_runner and (a.runner or RUNNER) != 'sandbox-harness':
+        ap.error('--analysis-runner goes with --runner sandbox-harness')
+    return a
 
 
 def sellers(stores, ai, budget):
@@ -273,9 +320,10 @@ def sellers(stores, ai, budget):
             for h, st in stores.items()]
 
 
-def main():
+def main(argv=None):
+    a = parse_args(argv)
     os.makedirs(home_dir(), exist_ok=True)
-    ai = runner()
+    ai = runner('' if a.runner == 'anthropic-api' else a.runner, a.analysis_runner)
     budget = ais.Budget(os.path.join(home_dir(), 'ai-seller-budget.json'), MONTHLY_USD, DAILY_USD)
     stores = {h: bootstrap(h) for h in AGENTS}
     for h, st in stores.items():
