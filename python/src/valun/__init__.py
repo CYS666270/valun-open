@@ -8,7 +8,7 @@ cleared in a loop of notes (a set-off: the netting is committed, not final), or 
 tERG reserve locked under the key that signed it, if one was posted. The earlier pilot network
 (valun-pilot-1, synthetic units) was retired on 2026-11-13.
 """
-__version__ = '0.8.20'
+__version__ = '0.8.21'
 
 # A note receipt is checked offline by anyone, with no profile and no network (#231; valun.records).
 from .records import verify_note_receipt  # noqa: E402,F401
