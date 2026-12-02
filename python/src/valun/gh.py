@@ -32,7 +32,7 @@ from . import client as vc
 from . import presentment as vpr
 
 MARKER_SCAN_MAX = 65_536
-CLIENT_PIN = 'valun==0.8.23'
+CLIENT_PIN = 'valun==0.8.24'
 GITHUB_API = 'https://api.github.com'
 GITHUB_HOST = 'api.github.com'
 GITHUB_ANSWER_MAX = 4_000_000          # bytes of a GitHub answer read at most

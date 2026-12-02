@@ -3,6 +3,17 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.24 (2026-12-02)
+
+### Added
+- **Bounty payout watch (`valun.payout_watch`, `valun gh payout-watch --config FILE`, `valun counter serve --watch-payouts FILE`; WIRE-SPEC-W36 section 2):** the author-verified GitHub bounty payout now runs for 1..50 issues per cycle from a config file, under one lock on `gh-payouts.json` (`valun-gh-payouts/1`), with a recorded state machine (`waiting_for_claim`, `offered`, `waiting_for_delivery`, `paid`; `claim_unreadable`, `claim_changed`, `offer_ended` and `failed` stop a payout where it is). With a co-hosted issuer profile, a transfer waiting on the issuer's signature is completed in the same cycle; with `post_comments`, a status comment is posted only when an entry reaches a new status. `valun gh payout-claim` now runs on the same module (CLI only; not part of the plugin's `valun_core`).
+- **Redemption status (`Client.counter_status` / `counterStatus`, `valun counter status`, `valun_counter_status` MCP / `valun call` tool):** your counter, presentments due from you (soonest SLA first, urgent ones marked) and to you (ready to accept, protestable), and notes you can present. `valun doctor` adds alerts for presentments that wait on a joined agent (urgent SLAs, protestable presentments). `valunTools()` is 27 tools; the shared credit tool set (`schemas.ALL`, 17 tools) is unchanged.
+- **Portable counter bundles (`valun-counter-bundle/1`; `build_counter_bundle` / `verify_counter_bundle` in `valun.presentment` and `js/src/presentment.js`, `valun counter export`, `valun counter verify`):** a participant's counter with its public card and protest certificates in one file, verified before it is written; `valun counter verify <file>` (or `-`) checks the counter, the card packet (`card_verify.verify_card_packet`, bound to the issuer's key) and each protest offline. Shared vectors: `spec/vectors/wave36-counter-bundle.json`.
+
+### Fixed
+- **`patch-audit` harness parity (Wave 36 100k differential fuzz, root causes A..E; `harness.py` / `harness.js`):** (A) an option given as `null` is checked, never read as left out; (B) a `files` object of text is checked before the patch is read; (C) a job's text nests at most `JOB_JSON_DEPTH_MAX` deep, whatever either parser could read; (D) characters assigned in Unicode 17 (e.g. U+0C5C, U+1FA54) are refused as unassigned in Unicode 16 by both clients; (E) a lone surrogate in a result is a mismatch, never an exception.
+- **Docs:** `server/` synced to `valun-app` `87ef764`.
+
 ## 0.8.23 (2026-12-02)
 
 ### Added
