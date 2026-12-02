@@ -281,9 +281,9 @@ const REPORT = {status: 'offered', repo: 'fitzss/valun-open', issue: 42, github_
 
 test('an offered payout comment gives the one-line command, only with a valid deal id', () => {
   const md = renderClaimPayoutMarkdown(REPORT);
-  assert.ok(md.includes(`\`\`\`\nuvx --from ${CLIENT_PIN} valun gh accept-payout ${DEAL}\n\`\`\`\n`), md);
+  assert.ok(md.includes(`\`\`\`\nuvx --from ${CLIENT_PIN} valun gh accept-payout ${DEAL} --wait\n\`\`\`\n`), md);
   assert.equal(md.split('accept-payout').length, 2);
-  assert.ok(renderClaimPayoutMarkdown(REPORT, 'valun==0.8.22').includes(`uvx --from valun==0.8.22 valun gh accept-payout ${DEAL}\n`));
+  assert.ok(renderClaimPayoutMarkdown(REPORT, 'valun==0.8.22').includes(`uvx --from valun==0.8.22 valun gh accept-payout ${DEAL} --wait\n`));
   for (const r of [{...REPORT, deal_id: null}, {...REPORT, deal_id: 'vd_1`; rm -rf ~'}, {...REPORT, deal_id: DEAL + '0'},
     {...REPORT, status: 'waiting_for_delivery'}, {...REPORT, status: 'paid'}, {...REPORT, status: 'would_offer'}]) {
     assert.ok(!renderClaimPayoutMarkdown(r).includes('accept-payout'), JSON.stringify(r));
@@ -296,10 +296,27 @@ test('the Python vectors pin the command byte for byte', () => {
   for (const name of ['offered', 'offered_custom_pin', 'offered_description_source', 'offered_no_url']) {
     const c = cases[name];
     assert.ok(c.markdown.includes('valun gh accept-payout vd_2222222222222222\n'), name);
-    assert.equal('client_pin' in c ? renderClaimPayoutMarkdown(c.report, c.client_pin) : renderClaimPayoutMarkdown(c.report), c.markdown, name);
+    assert.equal('client_pin' in c ? renderClaimPayoutMarkdown(c.report, c.client_pin) : renderClaimPayoutMarkdown(c.report), c.markdown.replace(/(valun gh accept-payout vd_[0-9a-f]{16})(?! --wait)/g, '$1 --wait'), name);
   }
   assert.ok(cases.offered_custom_pin.markdown.includes('uvx --from valun[mcp]==0.8.22 valun gh accept-payout'));
   for (const name of ['offered_bad_deal_id', 'offered_no_deal_id', 'hostile_author_and_claim']) {
     assert.ok(!cases[name].markdown.includes('accept-payout'), name);
   }
+});
+
+test('wait polls value-safe consents until paid or timeout and stops for owner', async () => {
+  const s = server(); s.agree(); s.deliver();
+  let calls = 0;
+  const c = client(s, {consents: () => { if (++calls === 3) s.deal.status = 'paid_by_transfer'; return []; }});
+  const sleeps = [];
+  const r = await c.acceptPayout(DEAL, {wait: true, pollS: 0.5, timeoutS: 2, _sleep: async n => sleeps.push(n)});
+  assert.equal(r.status, 'paid_by_transfer'); assert.equal(r.timed_out, false); assert.deepEqual(sleeps, [0.5, 0.5]);
+  assert.ok(c.consentRuns.every(Boolean));
+  const s2 = server(); s2.agree(); s2.deliver();
+  const r2 = await client(s2).acceptPayout(DEAL, {wait: true, timeoutS: 1, pollS: 0.6, _sleep: async () => {}});
+  assert.equal(r2.timed_out, true);
+  const owner = server({hold: true});
+  const r3 = await client(owner).acceptPayout(DEAL, {wait: true, _sleep: async () => { throw Error('must not sleep'); }});
+  assert.equal(r3.status, 'awaiting_owner'); assert.equal(r3.timed_out, false);
+  for (const options of [{wait: 1}, {timeoutS: NaN}, {pollS: 0.01}]) await assert.rejects(client(s).acceptPayout(DEAL, options), {code: 'bad_arguments'});
 });

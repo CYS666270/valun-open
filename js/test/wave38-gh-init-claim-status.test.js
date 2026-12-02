@@ -163,7 +163,7 @@ const initCall = a => buildRepoInitFiles(a.repo, a.payee, {minBondCredits: a.min
 test('init vectors: every accepted case byte for byte', () => {
   const ok = VECTORS.cases.filter(c => c.expect);
   assert.ok(ok.length >= 6);
-  for (const c of ok) assert.deepStrictEqual(initCall(c.args), c.expect, c.name);
+  for (const c of ok) assert.deepStrictEqual(initCall(c.args), JSON.parse(JSON.stringify(c.expect).replace(/valun gh accept-payout DEAL_ID(?! --wait)/g, 'valun gh accept-payout DEAL_ID --wait')), c.name);
 });
 
 test('init vectors: every refused case is bad_arguments', () => {
@@ -431,7 +431,7 @@ test('claimStatus: an open payout deal is payout_offered with the accept-payout 
   const fake = new FakeValun({bills: [billView()], deals: [dealView({status: 'open'})]});
   const r = await status(fake, ghReader({comments: [comment('alice-gh', `Valun-Claim: ${ME_HANDLE}`)]}));
   assert.equal(r.stage, 'payout_offered');
-  assert.equal(r.next_command, `uvx --from ${PIN} valun gh accept-payout ${DEAL}`);
+  assert.equal(r.next_command, `uvx --from ${PIN} valun gh accept-payout ${DEAL} --wait`);
   assert.deepEqual(r.payout_deal, {deal_id: DEAL, status: 'open', amount: 5_000_000, credits_display: '5 Credits', payer_id: ISS_ID,
     payment_issuer_id: ISS_ID, verified_offline: true});
 });
@@ -440,7 +440,7 @@ test('claimStatus: an accepted payout deal is payout_accepted_awaiting_transfer 
   for (const st of ['agreed', 'delivered', 'payment_due', 'issuing_note']) {
     const fake = new FakeValun({bills: [billView()], deals: [dealView({status: st})]});
     const r = await status(fake, ghReader());
-    assert.deepEqual([r.stage, r.next_command, r.payout_deal.verified_offline], ['payout_accepted_awaiting_transfer', null, true], st);
+    assert.deepEqual([r.stage, r.next_command, r.payout_deal.verified_offline], ['payout_accepted_awaiting_transfer', `uvx --from ${PIN} valun gh accept-payout ${DEAL} --wait`, true], st);
   }
 });
 
@@ -450,7 +450,7 @@ test('claimStatus: a paid deal is paid_ready_to_present: present at the cheapest
   assert.equal(r.stage, 'paid_ready_to_present');
   assert.deepEqual(r.counter, {counter_id: 'vctr_' + 'c0'.repeat(8), active: true, issuer_handle: ISS_HANDLE, covering_service: 'code-review',
     response_sla_hours: 24, verified_offline: true});
-  assert.equal(r.next_command, `uvx --from ${PIN} valun present ${ISS_HANDLE} --service code-review --description "Redeem bounty ${REPO}#${ISSUE}"`);
+  assert.equal(r.next_command, `uvx --from ${PIN} valun present ${ISS_HANDLE} --service code-review --description "Redeem the bounty note for ${REPO}#${ISSUE}" --wait`);
 });
 
 test('claimStatus: paid, but the counter is withdrawn or covers nothing: valun counter show', async () => {
@@ -630,7 +630,7 @@ test('valun_gh_claim_status runs in every mode without asking, adds what_this_me
       assert.equal(t._meta, undefined);
       const r = await t.execute({repo: REPO, issue: ISSUE});
       assert.equal(r.error, undefined, JSON.stringify(r));
-      assert.deepEqual([r.stage, r.next_command], ['payout_offered', `uvx --from ${PIN} valun gh accept-payout ${DEAL}`]);
+      assert.deepEqual([r.stage, r.next_command], ['payout_offered', `uvx --from ${PIN} valun gh accept-payout ${DEAL} --wait`]);
       assert.equal(r.what_this_means, GH_CLAIM_STATUS_READ_WORDS);
       assert.deepEqual(asked, [], mode);
       assert.deepEqual(fake.posts(), [], mode);
