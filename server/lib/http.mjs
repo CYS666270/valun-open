@@ -8,6 +8,7 @@ import {PROTOCOL_VERSIONS, unavailableReply} from './mcp.mjs';
 import {renderLoopNotFound} from './pilot/loops.mjs';
 import {renderAgentNotFound, renderMaintainersPage} from './pilot/agents.mjs';
 import {renderBackerNotFound} from './pilot/backer.mjs';
+import {renderBillNotFound} from './pilot/bills.mjs';
 import {A2A_PATHS, LOCAL_MCP, CLIENT} from './a2a.mjs';
 import {ON_TESTNET, PUBLIC_ORIGIN, NETWORK} from './pilot/units.mjs';
 import {BUILD_SHA} from './pilot/http.mjs';
@@ -38,6 +39,7 @@ const STATIC = new Map([['/', 'index.html'], ['/app.js', 'app.js'], ['/styles.cs
   ['/pilot', 'pilot.html'], ['/pilot/', 'pilot.html'], ['/pilot.js', 'pilot.js'], ['/pilot.css', 'pilot.css'],
   ['/network', 'network.html'], ['/network.js', 'network.js'], ['/network.css', 'network.css'], ['/who.js', 'who.js'],   // live network view (public, read-only)
   ['/home', 'home.html'], ['/home.js', 'home.js'], ['/home.css', 'home.css'], ['/loop.css', 'loop.css'],   // landing and loop cards
+  ['/bill.css', 'bill.css'],   // a bounty bill's page (GET /bill/<id>, lib/pilot/bills.mjs; Wave 33)
   // The film on the landing (public/home.html #film): its poster and English captions; the video is streamed (STREAMED).
   // A copy without the media (the published one) answers 404 for them.
   ['/media/at-par-poster.jpg', 'media/at-par-poster.jpg'], ['/media/at-par.vtt', 'media/at-par.vtt'],
@@ -274,6 +276,11 @@ export function createHandler({service, mcp, cfg, publicDir, pilotRoutes = null,
     if (GH && (lm = /^\/backer\/([^/]{1,64})$/.exec(p))) {
       if (pilotRoutes?.backerPage) return pilotRoutes.backerPage(req, res, lm[1], send, clientIp);
       return send(res, 404, renderBackerNotFound(), HTML);
+    }
+    // A bounty bill (lib/pilot/bills.mjs, Wave 33), server-rendered with its Open Graph tags, for a GitHub issue or PR.
+    if (GH && (lm = /^\/bill\/([^/]{1,64})$/.exec(p))) {
+      if (pilotRoutes?.billPage) return pilotRoutes.billPage(req, res, lm[1], send, clientIp);
+      return send(res, 404, renderBillNotFound(), HTML);
     }
     // Staging only (lib/staging-docs.mjs): skill.md (also /agents.md), its joins included, names staging's origin and opens
     // with how to keep a client on staging (the pages' own changes are ownPage's: stagingPage). Everywhere else they are

@@ -28,6 +28,10 @@ import {CLIENT} from '../a2a.mjs';
 import {marketStatements, marketList, marketGet, marketPost, marketWithdraw, parseMarketQuery, LISTING_ID_RE as MARKET_LISTING_RE} from './market.mjs';
 import {computeFirstLight, computeCanaryStatus} from './first-light.mjs';
 import {attestCard} from './card.mjs';
+// Wave 33: Redemption Counters, presentments and their protests, and git-native bounty bills (WIRE-SPEC sections 1 to 3).
+import {counterStatements, presentmentStatements, counterPublish, counterWithdraw, counterRead, presentableOrigins, presentmentOpen, presentmentProtest, presentmentGet, presentmentList,
+  parsePresentmentQuery, PRESENTMENT_ID_RE} from './presentment.mjs';
+import {billStatements, billPost, billAward, billWithdraw, billGet, billList, billView, parseBillQuery, renderBillPage, renderBillNotFound, BILL_ID_RE} from './bills.mjs';
 
 // The source text of each statement template, as /info publishes it (OQ-18).
 const sources = o => Object.fromEntries(Object.entries(o).map(([k, f]) => [k, f.toString().replace(/\s+/g, ' ')]));
@@ -496,6 +500,9 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         // The open market (Wave 32, lib/pilot/market.mjs): what a listing's author signs, from mode bound up (in mode
         // off /info stays v15's, word for word).
         ...(mode !== 'off' ? {market_statements: sources(marketStatements)} : {}),
+        // Wave 33 (lib/pilot/presentment.mjs, bills.mjs): what a Redemption Counter's issuer, a presenting holder and a
+        // bill's issuer sign, from mode bound up as the market's.
+        ...(mode !== 'off' ? {counter_statements: sources(counterStatements), presentment_statements: sources(presentmentStatements), bill_statements: sources(billStatements)} : {}),
         // MIG-1 (release v16.1): only while pilot writes are refused (Pilot.writeRefusal), so that the operator's live
         // check sees it; absent otherwise (a v15 state in mode off answers exactly as before). Cached like the rest of
         // /info, so it shows at most PUBLIC_CACHE_MS after the refusal starts or ends.
@@ -682,6 +689,28 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     // (fix inbox #190), counted from the record; GET /canary: the synthetic canary's latest run, which never counts.
     if (R && p === '/first-light') return sendCached(res, send, 'first-light', () => computeFirstLight(pilot, {client: CLIENT}));
     if (R && p === '/canary') return sendCached(res, send, 'canary', () => computeCanaryStatus(pilot));
+    // ---------- Wave 33: Redemption Counters, presentments and bills (public reads, cached as the others) ----------
+    // GET /participants/<id or handle>/counter (lib/pilot/presentment.mjs): the participant's latest counter and its
+    // presentment record. GET /presentments (issuer=, holder=, state=) and /presentments/<id>: presentments, never their
+    // deals' private text. GET /bills (repo=, state=, include_operator=) and /bills/<id> (lib/pilot/bills.mjs).
+    if (R && (m = /^\/participants\/([^/]{1,64})\/counter$/.exec(p)))
+      return sendCached(res, send, `counter:${m[1].toLowerCase()}`, () => counterRead(pilot, m[1], pilot.now()));
+    if (R && p === '/presentments') {
+      const q = parsePresentmentQuery(pilot, url.searchParams);
+      return sendCached(res, send, `presentments:${q.issuer ?? ''}:${q.holder ?? ''}:${q.state ?? ''}`, () => presentmentList(pilot, q, pilot.now()));
+    }
+    if (R && (m = /^\/presentments\/([^/]+)$/.exec(p))) {
+      if (!PRESENTMENT_ID_RE.test(m[1])) throw new PilotError('not_found', 'unknown presentment: a presentment id is vpr_ and 16 hex digits', 404);
+      return sendCached(res, send, `presentment:${m[1]}`, () => presentmentGet(pilot, m[1], pilot.now()));
+    }
+    if (R && p === '/bills') {
+      const q = parseBillQuery(url.searchParams);
+      return sendCached(res, send, `bills:${q.repo?.toLowerCase() ?? ''}:${q.state ?? ''}:${q.includeOperator ? 1 : 0}`, () => billList(pilot, q, pilot.now(), {client: CLIENT}));
+    }
+    if (R && (m = /^\/bills\/([^/]+)$/.exec(p))) {
+      if (!BILL_ID_RE.test(m[1])) throw new PilotError('not_found', 'unknown bill: a bill id is vb_ and 16 hex digits', 404);
+      return sendCached(res, send, `bill:${m[1]}`, () => billGet(pilot, m[1], pilot.now(), {client: CLIENT}));
+    }
     // The reconciliation rows are v15's in every mode (SV-PRIV-1, owner decision 9): no per-edge journal columns here.
     if (R && p === '/ledger') return sendCached(res, send, 'ledger', async () => { const l = await pilot.ledger(); return {unit: pilot.unit, notes: l, reconciliation: await pilot.reconcile(l, {public: true})}; });
     // Closed loops (applied set-offs; lib/pilot/loops.mjs): public handles and amounts only, newest first. In every mode
@@ -774,6 +803,18 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     if (P && (m = /^\/market\/(vm_[0-9a-f]{16})\/withdraw$/.exec(p))) return send(res, 200, await marketWithdraw(pilot, who, m[1], await readJson(req), {client: CLIENT}));
     // The agent's own signature on its budget card, bound to a tracker box (Wave 32, lib/pilot/card.mjs attestCard).
     if (P && p === '/me/card-attest') return send(res, 200, await attestCard(pilot, who, await readJson(req)));
+    // Wave 33 (lib/pilot/presentment.mjs, bills.mjs): a Redemption Counter and its withdrawal, a presentment at one and its
+    // protest, a bill and its award or withdrawal, each signed by the agent's own key.
+    if (G && p === '/me/presentable-origins') return send(res, 200, await presentableOrigins(pilot, who, url.searchParams));
+    if (P && p === '/me/counter') return send(res, 201, await counterPublish(pilot, who, await readJson(req)));
+    if (P && p === '/me/counter/withdraw') return send(res, 200, await counterWithdraw(pilot, who, await readJson(req)));
+    if (P && p === '/presentments') return send(res, 201, await presentmentOpen(pilot, who, await readJson(req)));
+    if (P && (m = /^\/presentments\/(vpr_[0-9a-f]{16})\/protest$/.exec(p))) return send(res, 200, await presentmentProtest(pilot, who, m[1], await readJson(req)));
+    if (P && p === '/bills') return send(res, 201, await billPost(pilot, who, await readJson(req), {client: CLIENT}));
+    if (P && (m = /^\/bills\/(vb_[0-9a-f]{16})\/(award|withdraw)$/.exec(p))) {
+      const body = await readJson(req);
+      return send(res, 200, await (m[2] === 'award' ? billAward : billWithdraw)(pilot, who, m[1], body, {client: CLIENT}));
+    }
 
     // The bearer identifies a party; every write also needs the creditor's signature.
     if (G && p === '/tabs') return send(res, 200, await pilot.tabStatement(me, url.searchParams.get('with')));
@@ -1155,6 +1196,18 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     if (!x || !backerShown(pilot, x)) return send(res, 404, renderBackerNotFound(), HTML);
     const r = await cachedRead(`backer-page:${x.id}`, async () => ({status: 200,
       body: renderBackerPage(await backerView(pilot, x), {pages: pageHandles(pilot.s.participants), now: Date.now()})}));
+    return send(res, r.status, r.body, HTML);
+  };
+  // A bill's page (GET /bill/<id>, lib/http.mjs; lib/pilot/bills.mjs, Wave 33): server-rendered HTML of a bill, its
+  // Redemption Counter, its Portable Cover and its lifecycle, cached as the public reads are and counted against the same
+  // per-address read budget. An id no bill has is a 404 page (not cached).
+  handle.billPage = async (req, res, id, send, clientIp) => {
+    const wait = limited(`ipr:${clientIp(req)}`, ipReadsPerMinute);
+    if (wait) throw rateLimited(wait, {kind: 'reads', per: 'address', max: ipReadsPerMinute});
+    const all = pilot.s.bills || {}, b = BILL_ID_RE.test(id) && Object.hasOwn(all, id) ? all[id] : null;
+    if (!b) return send(res, 404, renderBillNotFound(), HTML);
+    const r = await cachedRead(`bill-page:${id}`, async () => ({status: 200,
+      body: renderBillPage(billView(pilot, b, pilot.now(), {client: CLIENT}), {pages: pageHandles(pilot.s.participants), client: CLIENT})}));
     return send(res, r.status, r.body, HTML);
   };
   // For the tests: how many public reads were computed (not served from the cache).

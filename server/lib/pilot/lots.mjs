@@ -550,6 +550,7 @@ function createIssueLot(pilot, entry) {
       issuer_pubkey: entry.issuer_pubkey,
       created_seq: entry.seq,
       face: entry.delta,
+      ...(d.counter_snapshot ? {counter_snapshot: structuredClone(d.counter_snapshot)} : {}),
       slices: [{holder_id: payeeId, holder_pubkey: entry.recipient_pubkey, units: entry.delta}],
       cover: {},
     };
@@ -716,6 +717,10 @@ function consumeTransferLots(pilot, {issuerPubkey, fromPubkey, toPubkey, amount,
       if (t.forced) shrinkClaims(pilot, lot, fromId, t.slice.holder_pubkey, t.units);
     }
     const target = addSliceUnits(lot, toId, toPubkey, moved);
+    // Wave 33 (a bill's lifecycle, lib/pilot/bills.mjs): the first time units of the lot passed to a third participant,
+    // neither its original creditor nor its issuer. Kept on the lot (its slices are as before).
+    if (moved > 0 && toId && toId !== lot.original_creditor_id && toId !== lot.issuer_id && !lot.second_hand)
+      lot.second_hand = {holder_id: toId, units: moved, transfer_id: ref ?? null, seq: seq ?? null};
     for (const [gid, n] of carried) {
       const holders = (lot.cover ??= {})[gid] ??= {};
       holders[fromId] = coverIn(holders[fromId]) - n;
@@ -806,7 +811,9 @@ function consumeSubrogationLots(pilot, tr, {issuerPubkey, fromPubkey, toPubkey, 
 
 // Retire `amount` from `holderId` (`holderPubkey`) on `issuerPubkey` in FIFO order (set-off or redemption).
 // Retired covered units are EXTINGUISHED permanently (never refilled onto remaining or future units).
-export function retireHolderLots(pilot, {issuerPubkey, holderPubkey, amount}) {
+// `kind`: 'setoff' counts what it retired of each lot (lot.retired_by_setoff: a loop set-off or the two-party set-off of a
+// bilateral discharge; Wave 33, a bill's lifecycle); a redemption or anything else counts nothing there.
+export function retireHolderLots(pilot, {issuerPubkey, holderPubkey, amount, kind = null}) {
   const holderId = participantIdForKey(pilot, holderPubkey, null);
   if (!holderId || !(amount > 0)) return 0;
   const plan = planTake(holderLots(pilot, issuerPubkey, holderId, holderPubkey), amount, {force: true});
@@ -820,6 +827,7 @@ export function retireHolderLots(pilot, {issuerPubkey, holderPubkey, amount}) {
       bump(retiredFrom, t.slice, t.units);
       if (t.forced) shrinkClaims(pilot, lot, holderId, t.slice.holder_pubkey, t.units);
     }
+    if (kind === 'setoff' && retired > 0) lot.retired_by_setoff = (lot.retired_by_setoff ?? 0) + retired;
     // As much of the holder's cover as was retired is extinguished (rule 4): off the slices the units left first.
     for (const [gid, holders] of Object.entries(lot.cover || {})) {
       const n = Math.min(retired, holders[holderId] ?? 0);
@@ -958,8 +966,8 @@ export function applyJournalEntriesToLots(pilot, entries) {
   if (!entries?.length) return;
   ensureOriginLots(pilot.s);
   const meta = pilot.s.origin_lots_meta;
-  const retire = (issuerPubkey, holderPubkey, amount, what) => applyEvent(pilot, issuerPubkey, what, () => {
-    const short = amount - retireHolderLots(pilot, {issuerPubkey, holderPubkey, amount});
+  const retire = (issuerPubkey, holderPubkey, amount, what, kind = null) => applyEvent(pilot, issuerPubkey, what, () => {
+    const short = amount - retireHolderLots(pilot, {issuerPubkey, holderPubkey, amount, kind});
     if (short > 0) alarm(pilot, `${what} retired ${short} more than the ledger holds for ${holderPubkey} on ${issuerPubkey}`);
   });
   const transfer = (issuerPubkey, fromPubkey, toPubkey, amount, ref, seq) => applyEvent(pilot, issuerPubkey, `transfer ${ref}`, () => {
@@ -1015,7 +1023,7 @@ export function applyJournalEntriesToLots(pilot, entries) {
       applyEvent(pilot, e.issuer_pubkey, `transfer_in ${e.ref}`, () => createIssueLot(pilot, {...e, ref: e.ref ? `tin_${e.seq}` : null}));
       meta.last_seq = e.seq;
     } else if (e.kind === 'setoff') {
-      retire(e.issuer_pubkey, e.recipient_pubkey, -e.delta, `set-off ${e.ref}`);
+      retire(e.issuer_pubkey, e.recipient_pubkey, -e.delta, `set-off ${e.ref}`, 'setoff');
       meta.last_seq = e.seq;
     } else {
       meta.last_seq = e.seq;
@@ -1171,6 +1179,7 @@ export function seedPortableGuarantee(pilot, g, {nowIso = null} = {}) {
     lot = {
       lot_id: dealId, origin_deal_id: dealId, issuer_id: d.payer, original_creditor_id: d.payee,
       issuer_pubkey: ik, created_seq: d.journal_seq ?? 0, face,
+      ...(d.counter_snapshot ? {counter_snapshot: structuredClone(d.counter_snapshot)} : {}),
       slices: [{holder_id: d.payee, holder_pubkey: rk, units: face}], cover: {},
     };
     pilot.s.origin_lots[dealId] = lot;

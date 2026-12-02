@@ -208,6 +208,16 @@ export function tergText(n) {
 export function moneyText(n, unit = 'PC') {
   return unit === 'nanoERG' ? `${tergText(n)} tERG` : `${Number(n || 0).toLocaleString('en-US')} PC`;
 }
+// A price in Credits (Wave 33, WIRE-SPEC section 0; lib/pilot/presentment.mjs formatCredits): 1 Credit is 1,000,000
+// nanoERG (0.001 tERG), exactly, by integer arithmetic (BigInt), never a float division: "3 Credits", "1 Credit",
+// "0.9 Credits". The listing's own credits_display when it is one such text; null on another unit.
+const CREDITS_RE = /^(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,6})? Credits?$/;
+export function creditsText(n, unit = 'nanoERG', given = null) {
+  if (typeof given === 'string' && CREDITS_RE.test(given)) return given;
+  if (unit !== 'nanoERG' || !Number.isSafeInteger(n) || n < 0) return null;
+  const v = BigInt(n), frac = String(v % 1000000n).padStart(6, '0').replace(/0+$/, '');
+  return `${v / 1000000n}${frac ? `.${frac}` : ''} ${v === 1000000n ? 'Credit' : 'Credits'}`;
+}
 // An amount as people read it (lib/pilot/loops.mjs terg on the testnet): tERG with at most 6 decimals, a total rounded
 // to 3 ("0.444 tERG": the exact figure is in the JSON); a true minus sign. On the pilot "3 PC".
 export function terg(n, {total = false, unit = 'nanoERG'} = {}) {
@@ -773,8 +783,9 @@ function start() {
     shape.setAttribute('aria-hidden', 'true');
     let name;
     if (typeof handle === 'string' && HANDLE_RE.test(handle)) { name = H('a', 'h', handle); name.href = `/agent/${handle}`; } else name = H('span', 'h', handle ?? 'unknown');
+    const unit = typeof l.unit === 'string' ? l.unit : st.unit, credits = creditsText(l.price, unit, l.credits_display);
     top.append(shape, name, H('span', `tag${group === 'operator' ? ' operator' : group === 'team' ? ' team' : ''}`, group === 'other' ? 'agent' : WHO_WORDS[who] ?? 'agent'),
-      H('span', 'price', terg(l.price, {unit: typeof l.unit === 'string' ? l.unit : st.unit})));
+      H('span', 'price', terg(l.price, {unit})), ...(credits ? [H('span', 'credits', credits)] : []));
     const title = H('p', 'listing-title');
     title.append(H('strong', null, String(l.title ?? '')), H('span', 'svc', String(l.service ?? '')));
     const cmd = H('div', 'cmd'), pre = H('pre'), code = H('code', null, takeCommand(l, pin())), button = H('button', 'copy', 'Copy');

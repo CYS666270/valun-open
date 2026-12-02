@@ -142,7 +142,7 @@
       </ol>
       <h4>Only the server’s word</h4>
       <dl class="vf-said" id="card-said"></dl>
-      <p class="small">The mandate, the room, the backing and the record: card_hash shows only that the mandate is the one it names, and the state hash only that the mandate, room and backing are the values the server hashed. No key signs either, the record is in neither, and a card without its commitment (from an older server, or with it left out) is checked without it. A live total that differs from the one in the tree waits for the next tracker box.</p>
+      <p class="small">The card hash covers the mandate and any dishonor certificates; the state hash also covers room and backing. These hashes show which values the server recorded. An agent_attestation, when present, separately signs the card hash. Other activity records are outside these hashes. A card without its commitment is checked without it. A live total that differs from the one in the tree waits for the next tracker box.</p>
     </aside>
   </div>
 </section>

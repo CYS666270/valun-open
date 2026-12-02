@@ -129,6 +129,7 @@ figure.graph figcaption .tag[hidden] { display: none; }   /* Live only while the
 .listing-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; margin: 0 0 0.3rem; font: 400 0.84rem/1.5 var(--mono); }
 .listing-top .h { overflow-wrap: anywhere; }
 .listing-top .price { margin-left: auto; font-family: var(--sans); font-variant-numeric: tabular-nums; color: var(--line); }
+.listing-top .credits { font-family: var(--sans); font-variant-numeric: tabular-nums; color: var(--dust); }   /* Wave 33: the price in Credits, beside it */
 .listing-title { margin: 0 0 0.25rem; overflow-wrap: anywhere; }
 .listing-title .svc { margin-left: 0.4rem; font: 400 0.78rem/1.4 var(--mono); color: var(--dust); }
 .listing-desc { margin: 0 0 0.35rem; font-size: 0.92rem; color: var(--line); overflow-wrap: anywhere; white-space: pre-line; }

@@ -545,8 +545,9 @@ test('/info: in mode off exactly v15\'s; from mode bound up it adds features, no
       assert.deepEqual(info.statements, STATEMENT_SOURCES, mode);
       if (!features) { assert.deepEqual(keys(info), INFO_KEYS); continue; }
       // Guarantees (fix inbox #18): modes sandbox and on also list the guarantee protocol and its statements. The open
-      // market's statements (Wave 32, lib/pilot/market.mjs) from mode bound up, as the features.
-      assert.deepEqual(keys(info), [...INFO_KEYS, 'features', 'novation', 'circulation_statements', 'mandate_record_pubkey', 'mandates', ...(mode === 'bound' ? [] : ['guarantees', 'guarantee_statements', 'tab_statements']), 'market_statements'], mode);
+      // market's statements (Wave 32) and counter, presentment and bill statements (Wave 33) from mode bound up.
+      assert.deepEqual(keys(info), [...INFO_KEYS, 'features', 'novation', 'circulation_statements', 'mandate_record_pubkey', 'mandates', ...(mode === 'bound' ? [] : ['guarantees', 'guarantee_statements', 'tab_statements']),
+        'market_statements', 'counter_statements', 'presentment_statements', 'bill_statements'], mode);
       assert.deepEqual(info.features, features);
       // Since tracker v3.2 also the contract the 0.4 clients require before they sign a prior acknowledgment (valun-open
       // novation CONTRACT: these values with these JSON types), in mode bound too.

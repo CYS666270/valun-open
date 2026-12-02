@@ -10,6 +10,10 @@ import {ordinaryTimestamp, BasisError} from '../basis.mjs';
 import {effectiveMode, featuresFor, validateCaps, BOUND_NOTE_MS, TRANSFER_MS, SETOFF_MS, SETOFF_TTL_MS, PRIOR_ACK, NOVATION_MAX_AGE_MS,
   SETOFF_MAX_SLOTS, SETOFF_SLOT_USABLE_MS, SETOFF_SLOT_TAIL_MS, SETOFF_PHASE1_TTL_MS, SETOFF_TWO_PHASE, setoffSlotSchedule} from './caps.mjs';
 import {assertListingTakeable, listingDeals} from './market.mjs';
+// Wave 33 (lib/pilot/presentment.mjs, which imports this module and uses what it imports only inside functions, as
+// market.mjs does): an issuer's presentment record on its directory record, and an acceptance of a presentment's deal
+// refused for the holder's side.
+import {presentmentFields, noteAcceptRefusal, issuanceCounterSnapshot} from './presentment.mjs';
 import {TRACKER_SHA256_PINS} from './pins.mjs';
 import {ensureJournal, appendEntries, backfillJournal, flushEdgeLog, repairEdgeLog, journalFor, edgeEntries, firstEdgeEntryAfter, edgeKey, EDGE_LOG_FILE,
   compactJournal, journalCheckpoint, readCheckpoint, JOURNAL_HORIZON_MS, JOURNAL_COMPACT_EVERY_MS, JOURNAL_COMPACT_MIN_BYTES} from './journal.mjs';
@@ -1610,9 +1614,11 @@ export class Pilot {
   // and a participant the operator unlisted (a test or demo agent that is not running; setListed) carries unlisted:
   // true. Deal views keep publicParticipant as it was.
   // `now`: one time for a whole listing, so every agent the server runs has the same agent_last_seen in it.
+  // Wave 33: an issuer that published a Redemption Counter, or was presented at one, also carries its presentment record
+  // (honored_presentments, dishonored_presentments; lib/pilot/presentment.mjs presentmentFields); others are as before.
   directoryRecord(p, now = this.now()) {
     return {...this.publicParticipant(p), ...(this.serverRun(p) || this.sandboxIds?.has(p.id) ? {agent_last_seen: iso(now)} : {}),
-      ...(p.unlisted ? {unlisted: true} : {})};
+      ...(p.unlisted ? {unlisted: true} : {}), ...presentmentFields(this, p)};
   }
   // The operator lists or unlists a participant (the admin route PUT /admin/participants/{vp}/listing): an unlisted
   // one stays a participant in every way (its deals, notes and loops are unchanged, and it can still act); it is only
@@ -2626,8 +2632,12 @@ export class Pilot {
   // market_listing_id (optional; Wave 32, lib/pilot/market.mjs): the listing this deal takes, beside the signed terms
   // (unsigned: it changes nothing the terms say). It is checked (assertListingTakeable: active, the roles and the price
   // the listing gives, a claim left), kept on the deal and counted by the listing.
-  propose(p, {terms, terms_hash: claimed, signature, market_listing_id: listing = null}) {
-    return this.serial(async () => {
+  propose(p, body) { return this.serial(() => this.proposeLocked(p, body)); }
+  // propose's work, with the lock held (Wave 33: a presentment proposes its deal inside its own locked request,
+  // lib/pilot/presentment.mjs). `beforeStore({terms, terms_hash, mandateCheck})`: called once every check has passed and
+  // before anything is stored or the mandate book holds room; what it throws refuses the deal, with nothing stored.
+  async proposeLocked(p, {terms, terms_hash: claimed, signature, market_listing_id: listing = null}, {beforeStore = null} = {}) {
+    {
       const t = this.validateTerms(terms, p);
       if (t.version !== 1 || t.prior_terms_hash !== null) throw new PilotError('invalid_terms', 'a new deal starts at version 1 with prior_terms_hash null');
       const h = termsHash(t);
@@ -2649,6 +2659,7 @@ export class Pilot {
       await this.assertNamedIssuerHeld(t, {excludeDealId: t.deal_id});
       if (isRollover(t)) await assertRolloverTarget(this, t, {excludeDealId: t.deal_id});
       if (isDischarge(t)) await assertDischargeTarget(this, t, {excludeDealId: t.deal_id, proposing: true});
+      if (beforeStore) await beforeStore({terms: t, terms_hash: h, mandateCheck: chk});
       // valun-mandate/1 (fix inbox #54): a payer with a recorded mandate commits only under it; the last check, after
       // which nothing can refuse the offer (the book holds its room from here).
       await mandateOfferStep(this, p, t, h);
@@ -2661,7 +2672,7 @@ export class Pilot {
       this.event(d, p.id, 'proposed', {version: 1, terms_hash: h, awaiting_owner: chk.needsOwner}, chk.needsOwner ? p.id : null);
       this.save(); this.store.audit({type: 'deal.proposed', deal: d.id, by: p.id, terms_hash: h});
       return this.dealView(d, p);
-    });
+    }
   }
 
   counter(p, id, {terms, terms_hash: claimed, signature}) {
@@ -2712,7 +2723,16 @@ export class Pilot {
   accept(p, id, {terms_hash, signature, settlement_mode, min_cover: minCover}) {
     return this.serial(async () => {
       if (minCover !== undefined && minCover !== null && !isInt(minCover, 0, Number.MAX_SAFE_INTEGER)) throw new PilotError('invalid_field', 'min_cover must be a whole number of at least 0');
-      const d = this.sweep(this.partyDeal(id, p)), cur = this.current(d);
+      const d = this.sweep(this.partyDeal(id, p));
+      // Wave 33: an issuer's acceptance of a presentment's deal refused for a reason on the holder's side is kept on the
+      // presentment, which then cannot be protested (lib/pilot/presentment.mjs noteAcceptRefusal); nothing else changes.
+      try { return await this.acceptLocked(p, d, {terms_hash, signature, settlement_mode, minCover}); }
+      catch (e) { noteAcceptRefusal(this, d, p, e); throw e; }
+    });
+  }
+  async acceptLocked(p, d, {terms_hash, signature, settlement_mode, minCover}) {
+    {
+      const cur = this.current(d);
       this.assertOpenToAccept(d, cur, p);
       if (cur.by === p.id) throw new PilotError('own_offer', 'you cannot accept your own offer', 409);
       if (terms_hash !== cur.terms_hash) throw new PilotError('stale_terms', `terms_hash does not match the current open version ${cur.v} (${cur.terms_hash})`, 409);
@@ -2748,7 +2768,7 @@ export class Pilot {
       this.settleAcceptance(d, cur, pchk);              // agreed now, or held for the acceptor's and/or the proposer's owner
       this.save(); this.store.audit({type: 'deal.accepted', deal: d.id, by: p.id, terms_hash: cur.terms_hash});
       return this.dealView(d, p);
-    });
+    }
   }
 
   form(d) {
@@ -3419,6 +3439,18 @@ export class Pilot {
     // MIG-1: nothing is sent while pilot writes are refused; the deal stays issuing_note for recovery, which finishes it
     // once the tracker is v3.2 again (the write paths refuse before they get here: this only backs them up).
     if (before?.signature !== n.signature && this.writeRefusal()) return d;
+    // Preserve the counter promised when this exact note is submitted, including an explicit null. Recovery of an
+    // already-applied signature keeps it; a read proving that attempt unapplied gets today's snapshot before POST.
+    // Write ahead so recovery cannot substitute a withdrawn/replaced counter after the tracker accepted.
+    const prior = d.note_prior;
+    const unapplied = recovering && prior && (before
+      ? before.signature === prior.signature && Number(before.amount_collected) === prior.total && before.timestamp === prior.timestamp
+      : prior.total === 0 && prior.timestamp === null && prior.signature === null);
+    // A later or unfamiliar edge is ambiguous: it may have superseded an applied note. It cannot refresh this promise.
+    if (!Object.hasOwn(d.credit_note, 'counter_snapshot') || unapplied) {
+      d.credit_note.counter_snapshot = !recovering || unapplied ? issuanceCounterSnapshot(this, d.payer) : null;
+      this.save();
+    }
     if (before?.signature !== n.signature) r = await this.basis.api('POST', '/notes', {issuer_pubkey: issuer, recipient_pubkey: recipient,
       amount: n.total, timestamp: n.timestamp, signature: n.signature, tracker_nft_id: this.basis.nft, denomination: this.basis.denomination,
       ...(n.prior_signature ? {prior_signature: n.prior_signature, prior_total: d.credit_note.prior_total, ...priorTs} : {})});
@@ -3451,6 +3483,7 @@ export class Pilot {
       const verified = await this.basis.verify(issuer, n.message_hex, rb.signature)
         .catch(e => { if (e?.code === 'signer_unavailable') { reverifySkipped = true; return true; } throw e; });
       d.status = 'note_issued';
+      d.counter_snapshot = structuredClone(d.credit_note.counter_snapshot);
       d.credit_note = {...d.credit_note, issuer_pubkey: issuer, recipient_pubkey: recipient, state: 'recorded', outstanding: true, settled: false, tracker_status: r ? r.status : 'already held (recovered)', recovered: recovering || undefined, recorded_at: iso(this.now()),
         tracker_note: {amount_collected: Number(rb.amount_collected), amount_redeemed: Number(rb.amount_redeemed), timestamp: rb.timestamp, signature: rb.signature, confirmation: rb.confirmation?.status},
         verified_by_valun: verified, ...(reverifySkipped ? {reverify_skipped: 'signer unavailable; the tracker holds exactly the signature Valun verified at completion'} : {}),
@@ -6804,6 +6837,7 @@ export class Pilot {
       delivery: d.delivery && {...d.delivery},
       completion: d.completion ?? null, dispute: d.dispute ?? null,
       credit_note: this.noteView(d, p),
+      ...(d.counter_snapshot ? {counter_snapshot: structuredClone(d.counter_snapshot)} : {}),
       ...(circulating ? {payment: this.paymentView(d)} : {}),
       cancellation: d.cancellation ?? null,
       approvals: Object.values(this.s.approvals).filter(a => a.deal_id === d.id && a.participant === p.id),
@@ -7025,6 +7059,7 @@ export class Pilot {
     const notShown = 'You are not one of its parties: what was bought, the delivery and the signed records are not shown';
     return {id: d.id, visibility: 'non_party_summary', exists: true, status: d.status, your_role: 'none', payer, payee,
       price: {amount: price.amount, unit: price.unit}, current: null,
+      ...(d.counter_snapshot ? {counter_snapshot: structuredClone(d.counter_snapshot)} : {}),
       credit_note: {state: cn?.state ?? null, amount: cn?.amount ?? null, confirmation: live ?? cn?.tracker_note?.confirmation ?? null},
       ...(gone ? {...gone, what_happened: dischargedElsewhereWords(this, {...d, ...gone})} : {}),
       portable_guarantees: portable,
@@ -7304,6 +7339,12 @@ export class Pilot {
       // signed note, so the signature itself must not leave Valun before the payer side has released it.
       const {approval_id, note, completion, ...rest} = n;
       out = {...rest, note: note && {total: note.total, timestamp: note.timestamp, signature: null}, signature_withheld: 'shown once the Basis tracker records the note'};
+    }
+    // The submission snapshot (including explicit null) is recovery bookkeeping, not part of the note wire object.
+    // Confirmed counter rights are exposed separately on the deal, preserving legacy credit-note response keys.
+    if (out && Object.hasOwn(out, 'counter_snapshot')) {
+      const {counter_snapshot, ...shown} = out;
+      out = shown;
     }
     // Circulating credit (spec 16.1): what later transfers and set-offs did to the claim on this note's pair, and whether
     // key rotation froze novations on it (#216, #230).

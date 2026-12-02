@@ -41,6 +41,7 @@ import {keyReserveNow} from './reserves-view.mjs';
 import {payeeLoopFit} from './loop-fit.mjs';
 import {isSurety, feeAmount, feePaymentStatus} from './surety.mjs';
 import {activeShield, shieldValue} from './shield.mjs';
+import {presentmentFields} from './presentment.mjs';
 // valun-mandate/1 (fix inbox #54): mandate-pilot.mjs imports core.mjs, which this module imports too; used only inside
 // functions.
 import {hasSignedMandate, cardFields as mandateCardFields, checkStep as mandateCheckStep} from './mandate-pilot.mjs';
@@ -186,8 +187,18 @@ export function backingOf(pilot, p) {
     public: shown.map(g => ({guarantee_id: g.id, backer: who(pilot, g.backer), creditor: null, cap: g.terms.cap.amount, remaining: remainingOf(pilot, g), expires_at: g.terms.expires_at}))};
 }
 
-// card_hash: what a reader can keep to tell later whether the mandate it relied on changed (its version is in it).
-export const cardHash = (p, mandate) => sha256(canonical({card: CARD_VERSION, network: NETWORK, agent: p.id, mandate}));
+// Public protest certificates are permanent issuer history, ordered independently of storage insertion order.
+// Include that history in card_hash so an attestation made before a dishonor cannot attest the updated card.
+export function dishonoredOwnNote(pilot, p) {
+  const protests = Object.values(pilot.s.presentments || {})
+    .filter(pr => pr.state === 'protested' && pr.body?.issuer?.id === p.id && pr.protest)
+    .map(pr => structuredClone(pr.protest))
+    .sort((a, b) => a.protest_id.localeCompare(b.protest_id) || a.presentment_id.localeCompare(b.presentment_id));
+  return {count: protests.length, protests};
+}
+// Preserve the existing hash for cards with no dishonors; a nonempty record extends the committed body.
+export const cardHash = (p, mandate, dishonor = null) => sha256(canonical({card: CARD_VERSION, network: NETWORK, agent: p.id, mandate,
+  ...(dishonor?.count > 0 ? {dishonored_own_note: dishonor} : {})}));
 
 // ---------- the agent's own signature on its card, bound to a tracker box (Wave 32, WIRE-SPEC section 7) ----------
 // The card is the server's statement; its agent can sign it too: POST /pilot/v1/me/card-attest {card_hash,
@@ -247,8 +258,8 @@ export async function attestCard(pilot, who, body) {
   const out = await pilot.serial(async () => {
     const p = who.p;
     if (!p.pubkey || p.status !== 'active') throw new PilotError('no_key', 'your participant has no active agent key', 403);
-    const current = cardHash(p, cardMandate(pilot, p));
-    if (b.card_hash !== current) throw new PilotError('stale_card', 'card_hash is not your card\'s as it is now (its mandate changed): read your card again and sign its card_hash', 409, {card_hash: current});
+    const current = cardHash(p, cardMandate(pilot, p), dishonoredOwnNote(pilot, p));
+    if (b.card_hash !== current) throw new PilotError('stale_card', 'card_hash is not your card\'s as it is now (its mandate or dishonor record changed): read your card again and sign its card_hash', 409, {card_hash: current});
     const statement = cardStatements.attest(p.id, p.pubkey, current, box, digest);
     if (!(await pilot.safeVerify(p.pubkey, Buffer.from(statement, 'utf8').toString('hex'), b.signature)))
       throw new PilotError('bad_signature', `the signature does not verify for your registered key over ${JSON.stringify(statement)}`, 403);
@@ -262,7 +273,7 @@ export async function attestCard(pilot, who, body) {
 export const checkTemplate = p => `${PUBLIC_ORIGIN}/pilot/v1/participants/${p.id}/check?amount={amount}&payee={payee}`;
 
 // ---------- the card's state commitment (fix inbox #90, item 2) ----------
-// card_hash covers the mandate alone (and stays exactly as it was, so every reader that keeps one keeps it). The card's
+// card_hash covers the mandate and any dishonor record (cards without dishonors retain their original hash). The card's
 // commitment covers its state: the mandate, the room (outstanding, room_left) and the backing (its totals and each public
 // guarantee: id, backer id, cap, remaining, expiry), so a reader can tell when any of them changed, and a card whose room
 // or backing was changed after the server hashed it (a cap raised, room added, a withdrawn guarantee still listed, a
@@ -292,13 +303,16 @@ export async function budgetCard(pilot, p, {ledger = null} = {}) {
   assertCardPublic(p, pilot);
   ledger ??= await pilot.ledger();
   await pilot.guarantees?.settle?.(ledger);          // repaid calls lapse before the room and the cover are counted
-  const mandate = cardMandate(pilot, p), room = roomOf(pilot, p, ledger), backing = backingOf(pilot, p), hash = cardHash(p, mandate);
+  const mandate = cardMandate(pilot, p), room = roomOf(pilot, p, ledger), backing = backingOf(pilot, p), dishonor = dishonoredOwnNote(pilot, p), hash = cardHash(p, mandate, dishonor);
+  const presentments = presentmentFields(pilot, p);
   const reserve = await keyReserveNow(pilot, p.pubkey, {ledger});
   const signed = pilot.mandates ? await mandateCardFields(pilot, p, ledger) : {};
   return {card: CARD_VERSION, network: NETWORK, unit: pilot.unit,
     agent: {id: p.id, handle: p.handle, display_name: p.display_name, operator: p.operator},
     mandate, room: {...room, as_of: iso(pilot.now())}, backing, ...(reserve ? {ergo_reserve: reserve} : {}),
     record: recordOf(await pilot.position(p, ledger)), ...signed,
+    // The counters are live views; the certificates are covered by card_hash and thus card_commitment and card-attest.
+    ...presentments, ...(dishonor.count || Object.hasOwn(presentments, 'dishonored_presentments') ? {dishonored_own_note: dishonor} : {}),
     card_hash: hash, card_commitment: cardCommitment(pilot, p, {mandate, room, backing, cardHash: hash}),
     check: checkTemplate(p), page: agentPageShown(p) ? `${PUBLIC_ORIGIN}/agent/${p.handle}` : null,
     // Wave 32: the tracker box confirmed now, and the agent's own signature on this card when it made one.

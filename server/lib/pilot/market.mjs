@@ -17,6 +17,7 @@
 import {PilotError, NETWORK, canonical, sha256, hasUnsafeText, PRICE_CAP, dealStatusAt} from './core.mjs';
 import {whoRuns} from './loops.mjs';
 import {statusClass} from './status.mjs';
+import {creditsText, issuerRecord} from './presentment.mjs';
 
 export const MARKET_PROTOCOL = 'valun-market/1';
 export const LISTING_ID_RE = /^vm_[0-9a-f]{16}$/;
@@ -154,11 +155,15 @@ export function claimsUsed(pilot, l, index = null, now = typeof pilot?.now === '
 // which these fields give back), and the command that takes it. RT32-08: the view names the signed protocol and
 // network itself, so the domain the signature covers is in the listing (a verifier compares it with the network it
 // expects, never fills it in from the place it read the listing).
+// Wave 33 (WIRE-SPEC sections 0 and 2): the price in Credits for people (credits_display, presentment.mjs creditsText;
+// price stays the signed whole number of the unit), and the author's presentment record as an issuer at its Redemption
+// Counter (author_dishonors: protests of presentments it left unanswered; author_honored_presentments), beside the
+// signed fields.
 export function listingView(pilot, l, now, {client = undefined, index = null} = {}) {
   const b = l.body, p = pilot.s.participants[b.author.id] ?? null;
-  const rec = p && typeof pilot.directoryRecord === 'function' ? pilot.directoryRecord(p, now) : null;
+  const rec = p && typeof pilot.directoryRecord === 'function' ? pilot.directoryRecord(p, now) : null, record = issuerRecord(pilot, b.author.id);
   return {protocol: b.protocol, network: b.network, id: b.listing_id, kind: b.kind, service: b.service, title: b.title, description: b.description, deliverable: b.deliverable,
-    price: b.price, unit: b.unit,
+    price: b.price, unit: b.unit, credits_display: creditsText(b.price), author_dishonors: record.dishonored_presentments, author_honored_presentments: record.honored_presentments,
     author: {id: b.author.id, handle: p?.handle ?? null, pubkey: b.author.pubkey, who_runs: authorWhoRuns(pilot, p), last_seen_agent: rec?.agent_last_seen ?? p?.last_seen_agent ?? null},
     accept_notes_from: Array.isArray(b.accept_notes_from) ? [...b.accept_notes_from] : b.accept_notes_from, min_cover_pct: b.min_cover_pct, payment_mode: b.payment_mode,
     guarantee_id: b.guarantee_id, claims_used: claimsUsed(pilot, l, index, now), max_claims: b.max_claims, created_at: b.created_at, expires_at: b.expires_at,

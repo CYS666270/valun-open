@@ -29,6 +29,9 @@ import {edgeKey} from './journal.mjs';
 import {ensureHonorCallLot, holderLotMovable, lotClaims, previewHolderLots, reconciledPair, syncOriginLotRedemptions} from './lots.mjs';
 import {statusClass} from './status.mjs';
 import {amt} from './units.mjs';
+// Wave 33: a presentment whose deal waits for the issuer holds its pair (presentment.mjs imports core.mjs and uses what
+// it imports only inside functions, so the cycle is safe).
+import {presentmentHoldsPair} from './presentment.mjs';
 
 export const SETTLEMENT_MODES = Object.freeze(['additional', 'rollover', 'bilateral_discharge', 'discharge']);
 const DEAL_RE = /^vd_[0-9a-f]{16}$/;
@@ -307,6 +310,12 @@ export function dischargeBlock(pilot, t, {excludeDealId = null} = {}) {
   const I = s.participants[t.payee.id], H = s.participants[t.payer.id], {issuer, recipient} = claimKeysOf(pilot, prior, H.id);
   if (I.status !== 'active' || H.status !== 'active' || I.pubkey !== issuer || H.pubkey !== recipient)
     return block('frozen_key', 'its note is between keys one of the two no longer uses (a key was rotated or revoked)');
+  // Wave 33: a presentment at a Redemption Counter between the two, whose deal still waits for the issuer, holds the pair
+  // (lib/pilot/presentment.mjs): no other discharge between them is agreed meanwhile, so nothing the holder agrees
+  // elsewhere keeps the issuer from accepting it.
+  const presented = presentmentHoldsPair(pilot, I.id, H.id, excludeDealId);
+  if (presented) return block('presentment_open', `a presentment between ${H.handle} and ${I.handle} at a Redemption Counter waits for the issuer's answer (${presented.body.presentment_id}); it must be answered or end first`,
+    {presentment_id: presented.body.presentment_id});
   // One discharge between the two at a time, whichever way it runs (both use both edges), one of the deal at a time
   // whoever holds its note (QUEUE 420), and none beside a rollover of it. A deal of other parties is not named.
   for (const d of Object.values(s.deals)) {

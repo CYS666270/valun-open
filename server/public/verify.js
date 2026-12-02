@@ -718,8 +718,17 @@ export function debtKeyHex(issuer, recipient, denomination) {
   const token = denomination === 'erg' ? new Uint8Array(0) : /^token:[0-9a-f]{64}$/.test(String(denomination)) ? fromHex(denomination.slice(6)) : null;
   return token ? toHex(blake2b(concat(fromHex(issuer), fromHex(recipient), token), 32)) : null;
 }
-// card_hash (lib/pilot/card.mjs cardHash): SHA-256 of the canonical JSON of {card, network, agent: its id, mandate}.
-export const cardHashOf = card => sha256Hex(canonical({card: card.card, network: card.network, agent: card.agent?.id, mandate: card.mandate}));
+// card_hash: the mandate and any nonempty dishonor record. Cards without dishonors keep their original hash.
+export const cardHashOf = card => {
+  const d = card.dishonored_own_note;
+  if (d !== undefined && (!isObj(d) || !Number.isSafeInteger(d.count) || d.count < 0 || !Array.isArray(d.protests)
+    || d.count !== d.protests.length || d.protests.some(p => !isObj(p) || p.protocol !== 'valun-protest/1'
+      || p.network !== card.network || p.issuer?.id !== card.agent?.id || !/^vpst_[0-9a-f]{16}$/.test(p.protest_id)
+      || !/^vpr_[0-9a-f]{16}$/.test(p.presentment_id))
+    || new Set(d.protests.map(p => p.presentment_id)).size !== d.count)) throw new Error('malformed dishonored_own_note');
+  return sha256Hex(canonical({card: card.card, network: card.network, agent: card.agent?.id, mandate: card.mandate,
+    ...(d?.count > 0 ? {dishonored_own_note: d} : {})}));
+};
 // card_commitment.state_hash (lib/pilot/card.mjs cardCommitment, fix inbox #90 item 2): SHA-256 of the canonical JSON of
 // {protocol, card, network, unit, agent_id, card_hash, mandate, room: {outstanding, room_left}, backing: {active,
 // total_cap, remaining, public_guarantees: [{guarantee_id, backer_id, cap, remaining, expires_at}]}}. Every value is read
@@ -1020,12 +1029,12 @@ export async function verifyCardProof(input, {anchor = ''} = {}) {
       : yes(`Card, mandate and hash; the tracker, its denomination and the tree; ${edges.length} note${edges.length === 1 ? '' : 's'}, each with its proof.`);
   });
 
-  check('card_hash', 'hash', 'hash', 'The mandate hashes to card_hash', () => {
+  check('card_hash', 'hash', 'hash', 'The mandate and dishonor record hash to card_hash', () => {
     if (computedHash.error) return no(computedHash.error);
     const same = computedHash.hash === c.card_hash;
     const values = [['stated', String(c.card_hash)], ['computed', computedHash.hash, !same]];
-    return same ? yes('SHA-256 of the canonical JSON of {card, network, agent, mandate}: the mandate shown is the one this hash names. No key signs it, so it shows only that: keep it to tell later whether the mandate changed.', values)
-      : no('The card’s card, network, agent or mandate hash to another digest than card_hash: something in them changed after the server hashed them.', values);
+    return same ? yes('SHA-256 of the canonical JSON of {card, network, agent, mandate}, plus dishonored_own_note when nonempty: the mandate and dishonor record shown are the ones this hash names. Check agent_attestation separately for the agent’s signature.', values)
+      : no('The card’s version, network, agent, mandate or dishonor record hash to another digest than card_hash: something in them changed after the server hashed them.', values);
   });
   if (stated) check('card_state', 'hash', 'hash', 'The mandate, room and backing hash to state_hash', () => {
     if (!isObj(commitment)) return no('The anchor proof names a card state (card_state_hash), but the card carries no card_commitment to check it with: it was left out, or the proof comes from another read.');
