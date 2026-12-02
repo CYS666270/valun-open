@@ -421,6 +421,23 @@ export interface ConsentLogEntry {
   your_net_change_PC: unknown;
 }
 
+/** What Client.acceptPayout() did (as the Python accept_payout). */
+export interface AcceptPayoutResult {
+  deal_id: string;
+  /** The deal's status, 'awaiting_owner' when its acceptance waits for this agent's owner. */
+  status: string | null;
+  deal_status: string | null;
+  /** The face value, in base units. */
+  amount: number;
+  credits_display: string;
+  payment_issuer: {id: string; handle: string | null; payer_own_note: boolean};
+  payer: {id: string; handle: string | null};
+  accepted_now: boolean;
+  delivered_now: boolean;
+  /** The value-safe consent run once delivered: counts, its error, or null when it did not run. */
+  consents: {signed: number; refused: number; waiting: number} | {error: string; message: string} | null;
+}
+
 /** One entry of processConsents()'s report. */
 export interface ConsentEntry {
   id: string | null;
@@ -910,6 +927,14 @@ export class Client {
   decline(dealId: string, reason?: string | null): Promise<DealView>;
   withdraw(dealId: string, options?: string | {reason?: string | null}): Promise<DealView>;
   deliver(dealId: string, content: string, options?: {title?: string}): Promise<DealView>;
+  /**
+   * Wave 37 (`valun gh accept-payout`): accept a bounty payout deal offered to this agent and deliver its one word
+   * ('claimed'), safe to run again. Refused before anything is signed: not_payee (this agent is not the payee, or is
+   * the payer), wrong_settlement_mode (a rollover or a discharge), own_note_returned, a hash or signature that does not
+   * verify, amount_mismatch (expectedAmount, base units) and issuer_mismatch (expectedIssuer, a handle or participant
+   * id); not_open when there is no open offer nor agreement.
+   */
+  acceptPayout(dealId: string, options?: {expectedIssuer?: string | null; expectedAmount?: number | null}): Promise<AcceptPayoutResult>;
   /**
    * Accept the delivery and sign the Basis credit note (prior + price). Check `status` of the result. The payee's
    * delivery signature, the template and the prior (the agent's own prior note with bound_notes/1, else its own record)

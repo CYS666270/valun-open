@@ -198,6 +198,13 @@ export const SIGNATURES_KEEP_MS = 30 * 24 * 3600 * 1000;
 export const ATTEMPT_OUTCOMES = Object.freeze(['not_applied', 'applied']);
 export const UNRESOLVED_TRANSFER = Object.freeze(['outcome_unknown', 'inconsistent']);
 export const LIVE_TRANSFER = Object.freeze(['awaiting_owner', 'collecting', 'applying']);
+// Wave 37: the contributor's one-line payout acceptance (Client.acceptPayout, `valun gh accept-payout`; as the Python).
+export const PAYOUT_CLAIM_WORD = 'claimed';
+export const PAYOUT_CLAIM_TITLE = 'Bounty claim';
+export const PAYOUT_AGREED_STATES = Object.freeze(['agreed', 'overdue']);
+export const PAYOUT_DELIVERED_STATES = Object.freeze(['delivered', 'payment_due', 'note_failed', 'issuing_note', 'paying_by_transfer',
+  'completion_awaiting_owner', 'note_issued', 'paid_by_transfer']);
+export const PAYOUT_PAID_STATES = Object.freeze(['note_issued', 'paid_by_transfer']);
 export const LOCAL_CHOICES = Object.freeze(['no_server_id', 'server_unknown', 'server_ended']);
 /**
  * The transfer states the server sets only before it ever submits a transfer to the tracker (PROTOCOL.md 18.6; valun-app
@@ -4642,6 +4649,162 @@ export class Client {
     const dh = sha256Hex(body);
     return this.request('POST', `/pilot/v1/deals/${seg(dealId)}/deliver`,
       {terms_hash: h, content: body, title, sha256: dh, signature: this.#sign(statements.deliver(h, body))});
+  }
+
+  // ---------- Wave 37: the contributor's one-line payout acceptance (`valun gh accept-payout`) ----------
+  /**
+   * The checks acceptPayout makes on a payout deal's terms before anything is signed, each a refusal (the Python
+   * _payout_terms): this agent is its payee and not its payer (not_payee), it pays with a new note, never a rollover or a
+   * discharge (wrong_settlement_mode), not with this agent's own note handed back (own_note_returned), and the amount
+   * expected (amount_mismatch). Returns {payerId, issuerId, amount, ownNote}.
+   */
+  #payoutTerms(dealId, t, expectedAmount) {
+    const me = this.participantId;
+    const payerId = isObject(t.payer) ? pyGet(t.payer, 'id') : null;
+    const payeeId = isObject(t.payee) ? pyGet(t.payee, 'id') : null;
+    if (payeeId !== me || payerId === me || typeof payerId !== 'string') {
+      throw new ValunError('not_payee', `deal ${dealId} does not pay you: you are not its payee (or you would be its `
+        + 'payer, issuing a note of your own); nothing was signed');
+    }
+    const mode = Object.hasOwn(t, 'settlement_mode') ? t.settlement_mode : 'additional';
+    if (mode !== 'additional' || Object.hasOwn(t, 'supersedes_deal_id') || Object.hasOwn(t, 'supersedes_deal_ids')) {
+      throw new ValunError('wrong_settlement_mode', `deal ${dealId} is not a plain payout: its terms would roll over or `
+        + 'discharge a note instead of paying you a new one; nothing was signed');
+    }
+    const ownNote = !Object.hasOwn(t, 'payment_issuer');
+    const pi = t.payment_issuer;
+    if (!ownNote && !(isObject(pi) && typeof pyGet(pi, 'id') === 'string')) {
+      throw new ValunError('bad_terms', 'the terms name a payment_issuer that is not {id, pubkey}; nothing was signed');
+    }
+    const issuerId = ownNote ? payerId : pi.id;
+    if (issuerId === me) {
+      throw new ValunError('own_note_returned', `deal ${dealId} would pay you with your own note, handed back to you: `
+        + 'that discharges what you owe and pays you nothing; nothing was signed');
+    }
+    const raw = isObject(t.price) ? pyGet(t.price, 'amount') : null;
+    const amount = typeof raw === 'number' && Number.isSafeInteger(raw) ? raw : null;
+    if (amount === null || amount < 1) throw new ValunError('bad_terms', 'the terms name no price amount; nothing was signed');
+    if (expectedAmount !== null && amount !== expectedAmount) {
+      throw new ValunError('amount_mismatch', `deal ${dealId} pays ${creditsText(amount)}, not the `
+        + `${creditsText(expectedAmount)} you expected; nothing was signed`);
+    }
+    return {payerId, issuerId, amount, ownNote};
+  }
+
+  /**
+   * Accept a bounty payout deal offered to this agent and deliver the one word it asks for (`valun gh accept-payout`),
+   * in one call that is safe to run again: the Python Client.accept_payout. Before anything is signed: this agent is the
+   * deal's payee and not its payer (not_payee), the terms pay a new note (settlement_mode additional;
+   * wrong_settlement_mode for a rollover or a discharge), not this agent's own note handed back (own_note_returned), the
+   * offer's hash and signature verify offline (verifyOffer; an agreement's two signatures, verifiedAgreement), and, when
+   * given, the amount in base units (amount_mismatch) and whose note pays it, a handle or participant id
+   * (issuer_mismatch). Then by the deal's status: open, accepted (settlementMode additional, bound to the terms hash
+   * checked); held for this agent's owner's approval, status awaiting_owner; agreed and not delivered, the one word
+   * delivered; once delivered and not yet paid, a value-safe consent run signs a pending transfer to this agent.
+   */
+  async acceptPayout(dealId, {expectedIssuer = null, expectedAmount = null} = {}) {
+    if (typeof dealId !== 'string' || !DEAL_ID_RE.test(dealId)) {
+      throw new ValunError('bad_arguments', 'deal_id is vd_ and 16 hex digits; nothing was read');
+    }
+    expectedIssuer ??= null;
+    expectedAmount ??= null;
+    if (expectedAmount !== null && !(typeof expectedAmount === 'number' && Number.isSafeInteger(expectedAmount) && expectedAmount >= 1)) {
+      throw new ValunError('bad_arguments', 'expected_amount is a whole number of base units, at least 1; nothing was read');
+    }
+    if (expectedIssuer !== null && !(typeof expectedIssuer === 'string' && strip(expectedIssuer))) {
+      throw new ValunError('bad_arguments', 'expected_issuer is a handle or participant id; nothing was read');
+    }
+    if (!this.participantId) {
+      throw new ValunError('bad_arguments', 'this client has no participant id of its own (it is not joined); nothing was read');
+    }
+    const d = await this.deal(dealId);
+    if (!isObject(d)) throw new ValunError('bad_response', `the server answered deal ${dealId} with no deal view`);
+    const cur = isObject(d.current) ? d.current : {};
+    if (!isObject(cur.terms)) throw new ValunError('no_offer', `deal ${dealId} shows no offer to check; nothing was signed`);
+    const {payerId, issuerId, amount, ownNote} = this.#payoutTerms(dealId, cur.terms, expectedAmount);
+    let issuerHandle = null;
+    if (expectedIssuer !== null) {
+      const want = strip(expectedIssuer).toLowerCase();
+      let wantId;
+      if (PARTICIPANT_ID_RE.test(want)) {
+        wantId = want;
+      } else {
+        try {
+          wantId = (await this.resolveParticipant(want)).id;
+        } catch (e) {
+          if (!(isValunError(e) && e.code === 'unknown_participant')) throw e;
+          wantId = null;
+        }
+        issuerHandle = wantId === issuerId ? want : null;
+      }
+      if (wantId !== issuerId) {
+        throw new ValunError('issuer_mismatch', `deal ${dealId} pays with the note of ${issuerId}, not of `
+          + `${repr(cpSlice(strip(expectedIssuer), 64))} as you expected; nothing was signed`);
+      }
+    }
+    let status = typeof d.status === 'string' ? d.status : null;
+    const agreed = isObject(d.agreement);
+    let chk = null, t;
+    if (agreed) {
+      t = this.verifiedAgreement(d);
+      if (!isObject(t.payee) || t.payee.pubkey !== this.pubkey) {
+        throw new ValunError('wrong_key', 'the agreed terms name another key for you as payee; nothing was signed');
+      }
+      if (t.network !== this.network) throw new ValunError('wrong_network', 'the agreed terms are for another network; nothing was signed');
+    } else if (status === 'open') {
+      chk = await this.verifyOffer(d);
+      t = chk.terms;
+    } else if (status === 'accepted_awaiting_owner') {
+      t = cur.terms;
+    } else {
+      throw new ValunError('not_open', `deal ${dealId} is ${status || 'in no state'}: there is no open offer to accept; `
+        + 'nothing was signed');
+    }
+    this.#payoutTerms(dealId, t, expectedAmount);       // the very terms verified
+    let acceptedNow = false, deliveredNow = false;
+    const statusOf = (view, fallback) => (isObject(view) && typeof view.status === 'string' ? view.status : fallback);
+    if (chk !== null) {
+      const view = await this.accept(dealId, {expectedTermsHash: chk.terms_hash, settlementMode: 'additional'});
+      acceptedNow = true;
+      status = statusOf(view, 'agreed');
+    }
+    if (PAYOUT_AGREED_STATES.includes(status) && !(agreed && truthy(d.delivery ?? null))) {
+      const view = await this.deliver(dealId, PAYOUT_CLAIM_WORD, {title: PAYOUT_CLAIM_TITLE});
+      deliveredNow = true;
+      status = statusOf(view, 'delivered');
+    }
+    let consents = null;
+    if (PAYOUT_DELIVERED_STATES.includes(status) && !PAYOUT_PAID_STATES.includes(status)) {
+      let run = null;
+      try {
+        run = await this.processConsents({valueSafeOnly: true});
+      } catch (e) {
+        if (!isValunError(e)) throw e;
+        consents = {error: e.code, message: cpSlice(String(e.message), 300)};
+      }
+      if (consents === null) {
+        run = isObject(run) ? run : {};
+        consents = Object.fromEntries(['signed', 'refused', 'waiting'].map(k => [k, Array.isArray(run[k]) ? run[k].length : 0]));
+        if (consents.signed) {
+          let again = null;
+          try {
+            again = await this.deal(dealId);
+          } catch (e) {
+            if (!isValunError(e)) throw e;
+          }
+          status = statusOf(again, status);
+        }
+      }
+    }
+    if (issuerHandle === null) {
+      const shown = ownNote ? d.counterparty : d.payment_issuer;
+      if (isObject(shown) && shown.id === issuerId && typeof shown.handle === 'string') issuerHandle = shown.handle;
+    }
+    const cp = d.counterparty;
+    const payerHandle = isObject(cp) && cp.id === payerId && typeof cp.handle === 'string' ? cp.handle : null;
+    return {deal_id: dealId, status: status === 'accepted_awaiting_owner' ? 'awaiting_owner' : status, deal_status: status,
+      amount, credits_display: creditsText(amount), payment_issuer: {id: issuerId, handle: issuerHandle, payer_own_note: ownNote},
+      payer: {id: payerId, handle: payerHandle}, accepted_now: acceptedNow, delivered_now: deliveredNow, consents};
   }
 
   // ---------- valun-private/1: end-to-end encrypted deal fields (private_envelope.js; PROTOCOL.md section 21) ----------

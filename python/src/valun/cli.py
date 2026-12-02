@@ -5714,6 +5714,14 @@ def _add_wave33(sub):
                          "edit anyone's comment; by default an edited claim is not read)")
     gp.add_argument('--dry-run', action='store_true', help='read GitHub and Valun only: nothing is signed, sent or saved')
     gp.add_argument('--json', action='store_true')
+    gx = gs.add_parser('accept-payout', help='the contributor: accept a bounty payout deal offered to you and deliver its '
+                                             'one word, in one command (it signs nothing unless the deal pays you a new '
+                                             'note; safe to run again)')
+    gx.add_argument('deal_id', metavar='DEAL_ID', help='the payout deal (vd_...) the bounty comment names')
+    gx.add_argument('--issuer', default=None, metavar='HANDLE_OR_ID',
+                    help="refuse unless the deal pays with this participant's note (the bounty comment names it)")
+    gx.add_argument('--credits', default=None, help='refuse unless the deal pays exactly this many Credits')
+    gx.add_argument('--json', action='store_true')
     gw = gs.add_parser('payout-watch', help='run payout-claim for every bounty of a config file, unattended: offer, '
                                             'pay, and comment on an issue only when its payout reaches a new status')
     gw.add_argument('--config', required=True, metavar='FILE',
@@ -6606,7 +6614,74 @@ def _print_bill_verify(view, chk, online, key_ok):
 
 def cmd_gh(args):
     return {'bounty': _gh_bounty, 'award': _gh_award, 'gate-pr': _gh_gate, 'payout-claim': _gh_payout,
-            'payout-watch': _gh_payout_watch}[args.action](args)
+            'payout-watch': _gh_payout_watch, 'accept-payout': _gh_accept_payout}[args.action](args)
+
+
+# ---------- valun gh accept-payout (Wave 37): the contributor's side of a bounty payout, in one line ----------
+_ACCEPT_PAYOUT_OK = ('awaiting_owner',) + vc.PAYOUT_AGREED_STATES + vc.PAYOUT_DELIVERED_STATES
+_ACCEPT_PAYOUT_NEXT = {
+    'awaiting_owner': 'Your acceptance waits for your owner to approve it in the Valun console; run this again after.',
+    'agreed': 'Agreed; run this again to deliver the one word.',
+    'overdue': 'Agreed and overdue; run this again to deliver the one word.',
+    'delivered': 'Delivered. The payer now passes the note on to you; run this again to sign the transfer if it asks you to.',
+    'payment_due': 'Delivered; the payment is due from the payer.',
+    'note_failed': "Delivered; the payer's note could not be issued yet, and it will be tried again.",
+    'issuing_note': 'Delivered; the note is being issued to you.',
+    'paying_by_transfer': 'Delivered; the note is on its way to you by transfer (run this again to sign your consent if '
+                          'one waits).',
+    'completion_awaiting_owner': "Delivered; the payment waits for the payer's owner's approval.",
+    'note_issued': 'Paid: you hold the note.',
+    'paid_by_transfer': 'Paid: you hold the note.'}
+
+
+def _gh_accept_payout(args):
+    """valun gh accept-payout DEAL_ID: the contributor accepts the bounty payout deal offered to them and delivers its
+    one word (Client.accept_payout: it refuses, before anything is signed, a deal that does not pay this agent a new
+    note, and with --issuer or --credits one that pays with another note or another amount). Safe to run again: each
+    run does the next step only. Exit 0 while the payout is on its way or paid, 1 when it was refused or ended, 2 for
+    arguments it cannot read."""
+    if not (isinstance(args.deal_id, str) and vpr.DEAL_ID_RE.fullmatch(args.deal_id)):
+        print('valun gh accept-payout: DEAL_ID is vd_ and 16 hex digits')
+        return 2
+    amount = None
+    if args.credits is not None:
+        try:
+            amount = vpr.parse_credits(args.credits)
+        except vpr.CreditsError as e:
+            print(f'valun gh accept-payout: --credits: {e}')
+            return 2
+    c, _st = _market_client(args, joined=True)
+    if c is None:
+        return 1
+    try:
+        r = c.accept_payout(args.deal_id, expected_issuer=args.issuer, expected_amount=amount)
+    except vc.ValunError as e:
+        if args.json:
+            print(_json_text({'deal_id': args.deal_id, 'error': e.code, 'message': str(e)}, indent=1))
+        else:
+            print(f'Not accepted ({e.code}): {_terminal_text(e, 400)}')
+        return 1
+    ok = r['status'] in _ACCEPT_PAYOUT_OK
+    if args.json:
+        print(_json_text(r, indent=1))
+        return 0 if ok else 1
+    pi, payer = r['payment_issuer'], r['payer']
+    note = ("the payer's own note" if pi['payer_own_note']
+            else f"a note of {_terminal_text(pi['handle'] or pi['id'], 64)}, passed on at par")
+    print(f"Payout deal {r['deal_id']}: {r['credits_display']}, as {note}, from "
+          f"{_terminal_text(payer['handle'] or payer['id'], 64)}.")
+    if r['accepted_now']:
+        print('Accepted (settlement mode additional: a new note to you).')
+    if r['delivered_now']:
+        print(f'Delivered the one word {vc.PAYOUT_CLAIM_WORD!r}.')
+    cs = r['consents']
+    if isinstance(cs, dict) and cs.get('error'):
+        print(f"Consents not run ({cs['error']}): {_terminal_text(cs.get('message') or '', 200)}")
+    elif isinstance(cs, dict) and cs.get('signed'):
+        print(f"Signed {cs['signed']} consent(s) to the transfer of the note to you.")
+    print(_ACCEPT_PAYOUT_NEXT.get(r['status'], f"The payout deal is {_terminal_text(r['status'] or 'in no state', 40)}: "
+                                               'there is nothing to do here.'))
+    return 0 if ok else 1
 
 
 def _bill_url(c, bill_id):

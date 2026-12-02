@@ -8,7 +8,8 @@ alike, case by case (python/tests/test_gh_payout.py; js/test/gh-payout.test.js):
              the description's updated_at never counts), the author's numeric user id (user.id, a whole number from 1,
              else null), pagination (100 a page, 3 pages at most) and the arguments refused before anything is sent
   markdown   render_claim_payout_markdown / renderClaimPayoutMarkdown, byte for byte, over every status and hostile
-             fields (each leads with whose claim counts and ends with the honesty footnote)
+             fields (each leads with whose claim counts and ends with the honesty footnote; an offered payout with a
+             valid deal id gives the claimant the one-line `valun gh accept-payout <deal_id>` command, Wave 37)
 
 A page is {"pad": N, "items": [...]}: N filler comments (a third party's claim lines) and then the items, so that full
 pages stay small here. Run from the repository root: python spec/vectors/generate_gh_payout.py (--check: exit 1 when
@@ -198,11 +199,14 @@ def markdown_cases():
         ('issue_float_and_bad_amount', dict(base, status='would_offer', issue=7.0, amount=True)),
         ('issue_out_of_range', dict(base, status='would_pay', issue=0, repo='a b', amount=-5)),
         ('amount_fraction', dict(base, status='offered', amount=2_750_000)),
+        ('offered_bad_deal_id', dict(base, status='offered', deal_id='vd_2222`; rm -rf /')),
+        ('offered_no_deal_id', dict(base, status='offered', deal_id=None)),
         ('empty_report', {}),
         ('not_object', ['offered']),
     ]
     out = [{'name': n, 'report': r} for n, r in cases]
     out.append({'name': 'custom_pin', 'report': dict(base, status='waiting_for_claim'), 'client_pin': 'valun==0.8.22'})
+    out.append({'name': 'offered_custom_pin', 'report': dict(base, status='offered'), 'client_pin': 'valun[mcp]==0.8.22'})
     return out
 
 
