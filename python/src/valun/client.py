@@ -744,6 +744,16 @@ def _bundle_slices(group, price):
     return (slices, got) if need == 0 else (None, got)
 
 
+def _credits_text(units):
+    """Base units as Credits for a person ('5 Credits', presentment.format_credits); '<units> base units' when the
+    amount is not a whole number of them."""
+    from . import presentment as vpr
+    try:
+        return vpr.format_credits(units)
+    except TypeError:
+        return f'{units} base units'
+
+
 def _units_free(row):
     """A presentable-origins row's units available (unreserved) now; 0 when none or unreadable."""
     a = js_safe_int(row.get('available'))
@@ -3751,9 +3761,9 @@ class Client:
             slices, got = _bundle_slices(picked, price)
             if slices is None:
                 raise ValunError('insufficient_issuer_notes',
-                                 f"you hold {got} {self.unit} of {issuer}'s notes on origins "
-                                 f"{', '.join(origin_deal_ids)}, less than {picked[0][4].get('price')}; nothing was signed",
-                                 409)
+                                 f"You have {_credits_text(got)} of {issuer}'s notes available on origins "
+                                 f"{', '.join(origin_deal_ids)}; {service} requires "
+                                 f"{_credits_text(picked[0][4].get('price'))}. Nothing was signed.", 409)
             for i, s in enumerate(slices):
                 if held[i]['origin_id'] != s['origin_id']:
                     raise _older_claim_first(issuer, held[i], f"origin_deal_ids skips it for {s['origin_id']}", held, price)
@@ -3798,11 +3808,13 @@ class Client:
                 return _bundle_result(group, slices)
             if len(group) == 1:
                 raise ValunError('insufficient_issuer_notes',
-                                 f"you hold {_units_free(held[0])} {self.unit} of {issuer}'s notes on origin "
-                                 f"{held[0]['origin_id']}, less than {first[4].get('price')}; nothing was signed", 409)
+                                 f"You have {_credits_text(_units_free(held[0]))} of {issuer}'s notes available on origin "
+                                 f"{held[0]['origin_id']}; {service} requires {_credits_text(first[4].get('price'))}. "
+                                 'Nothing was signed.', 409)
             raise ValunError('insufficient_issuer_notes',
-                             f"you hold {got} {self.unit} of {issuer}'s notes on your oldest {len(group)} origin lots (at "
-                             f"most {MAX_DISCHARGE_SLICES}), less than {first[4].get('price')}; nothing was signed", 409)
+                             f"You have {_credits_text(got)} of {issuer}'s notes available on your oldest {len(group)} "
+                             f"origin lots (at most {MAX_DISCHARGE_SLICES}); {service} requires "
+                             f"{_credits_text(first[4].get('price'))}. Nothing was signed.", 409)
         # Fallback when talking to a mock without GET /me/presentable-origins: scan first-hand issued deals.
         deals_resp = self.deals()
         deal_rows = deals_resp.get('deals') if isinstance(deals_resp, dict) else deals_resp
