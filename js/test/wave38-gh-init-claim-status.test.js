@@ -436,7 +436,7 @@ test('claimStatus: an open payout deal is payout_offered with the accept-payout 
     payment_issuer_id: ISS_ID, verified_offline: true});
 });
 
-test('claimStatus: an accepted payout deal is payout_accepted_awaiting_transfer with no command', async () => {
+test('claimStatus: an accepted payout deal is payout_accepted_awaiting_transfer with the accept-payout --wait command', async () => {
   for (const st of ['agreed', 'delivered', 'payment_due', 'issuing_note']) {
     const fake = new FakeValun({bills: [billView()], deals: [dealView({status: st})]});
     const r = await status(fake, ghReader());

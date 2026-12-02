@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {Client, MemoryStore, basis, bytesToHex, utf8, presentment} from '../src/index.js';
+import {Client, MemoryStore, basis, bytesToHex, utf8, presentment, sha256Hex} from '../src/index.js';
 import {runCli} from '../src/cli.js';
 
 const secret = Buffer.alloc(32, 33), otherSecret = Buffer.alloc(32, 11);
@@ -13,12 +13,13 @@ const now = Date.parse('2026-12-01T21:00:00Z');
 const counter = presentment.buildCounter({issuerId: issuer, issuerPubkey: otherPk, services: [{service: 'review', title: 'Review', deliverable: 'Report', price: 5000000}], responseSlaHours: 24, maxConcurrentPresentments: 5, ttlDays: 30, now});
 const body = presentment.buildPresentment({counter, holderId: holder, holderPubkey: pk, service: 'review', dealId, dealTermsHash: 'bb'.repeat(32), now});
 const signature = bytesToHex(basis.sign(utf8(presentment.presentmentOpenStatement(presentment.bodyHash(body))), secret, pk));
+const reportHash = sha256Hex('report');
 function setup(state = 'delivered_on_time', own = holder) {
   const c = new Client({store: new MemoryStore({state: {participant_id: own, pubkey: pk, network: 'valun-testnet-1'}, secret: bytesToHex(secret), token: 'token'})});
   let reads = 0, runs = 0;
   c.presentmentGet = async () => ({...body, signature, state: ++reads > 1 && state === 'delivered_on_time' ? 'honored' : state});
-  c.deal = async () => ({status: 'delivered', delivery: {content: 'report'}});
-  c.verifiedAgreement = () => ({settlement_mode: 'bilateral_discharge', payer: {id: holder}, payee: {id: issuer}, price: {amount: body.amount}});
+  c.deal = async () => ({status: 'delivered', delivery: {content: 'report', sha256: reportHash}});
+  c.verifiedAgreement = () => ({settlement_mode: 'bilateral_discharge', deal_id: dealId, network: 'valun-testnet-1', payer: {id: holder, pubkey: pk}, payee: {id: issuer}, price: {amount: body.amount}});
   c.decryptDealView = () => null;
   c.complete = async () => ({status: 'payment_due'});
   c.processConsents = async opts => { assert.equal(opts.valueSafeOnly, true); runs++; return {signed: [{}], refused: [], waiting: []}; };
@@ -54,6 +55,16 @@ test('acceptance refuses forged records and stops for owner approval', async () 
   const forged = setup().c;
   forged.presentmentGet = async () => ({...body, signature: '00'.repeat(64), state: 'delivered_on_time'});
   await assert.rejects(forged.acceptPresentment(body.presentment_id), {code: 'bad_presentment'});
+  // Red-team P1-1: valid signature on a DIFFERENT presentment_id of the same holder must be refused.
+  await assert.rejects(setup().c.acceptPresentment('vpr_ffffffffffffffff'), {code: 'bad_presentment'});
+  // Red-team P1-2: tampered delivery content on an already-honored presentment must raise hash_mismatch.
+  const tampered = setup('honored').c;
+  tampered.deal = async () => ({status: 'note_issued', delivery: {content: 'tampered!', sha256: reportHash}});
+  await assert.rejects(tampered.acceptPresentment(body.presentment_id), {code: 'hash_mismatch'});
+  // Wrong key check:
+  const wrongKey = setup().c;
+  wrongKey.verifiedAgreement = () => ({settlement_mode: 'bilateral_discharge', deal_id: dealId, network: 'valun-testnet-1', payer: {id: holder, pubkey: otherPk}, payee: {id: issuer}, price: {amount: body.amount}});
+  await assert.rejects(wrongKey.acceptPresentment(body.presentment_id), {code: 'wrong_key'});
   const held = setup().c;
   held.complete = async () => ({status: 'completion_awaiting_owner'});
   held.processConsents = async () => { throw Error('must not sign'); };

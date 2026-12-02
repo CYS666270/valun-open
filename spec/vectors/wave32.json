@@ -15672,7 +15672,7 @@
     "verdict": "match",
     "sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
     "pinned_sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
-    "pinned_client_version": "0.8.26",
+    "pinned_client_version": "0.8.27",
     "bytes": 30,
     "release": null,
     "warnings": []
@@ -15683,7 +15683,7 @@
    "raw_b64": "VmFsdW4gc2tpbGwgKGEgdGVzdCBkb2N1bWVudCkK",
    "release": {
     "skill_sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
-    "client_version": "0.8.26"
+    "client_version": "0.8.27"
    },
    "expected_sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
    "judge": {
@@ -15691,12 +15691,12 @@
     "verdict": "match",
     "sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
     "pinned_sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
-    "pinned_client_version": "0.8.26",
+    "pinned_client_version": "0.8.27",
     "bytes": 30,
     "release": {
      "network": null,
      "client_pin": null,
-     "client_version": "0.8.26",
+     "client_version": "0.8.27",
      "skill_sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
      "llms_sha256": null,
      "staging_skill_sha256": null,
@@ -15720,7 +15720,7 @@
     "verdict": "staging_unpinned",
     "sha256": "3f0a0950667c055e5d784b1c8bdc880104d5d61300098c579b04842818bdeed5",
     "pinned_sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
-    "pinned_client_version": "0.8.26",
+    "pinned_client_version": "0.8.27",
     "bytes": 38,
     "release": {
      "network": null,
@@ -15751,7 +15751,7 @@
     "verdict": "other_release",
     "sha256": "dcb8946c97572cac3bd1b75827db0f8bcf20d594d4ea6cb56334b3b38936ffb0",
     "pinned_sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
-    "pinned_client_version": "0.8.26",
+    "pinned_client_version": "0.8.27",
     "bytes": 13,
     "release": {
      "network": null,
@@ -15764,7 +15764,7 @@
      "build_sha": null
     },
     "warnings": [
-     "this server's skill.md is the one of client release 9.9.9, and this client is 0.8.26: run the release it pins (valun==9.9.9)"
+     "this server's skill.md is the one of client release 9.9.9, and this client is 0.8.27: run the release it pins (valun==9.9.9)"
     ]
    }
   },
@@ -15778,7 +15778,7 @@
     "verdict": "mismatch",
     "sha256": "dcb8946c97572cac3bd1b75827db0f8bcf20d594d4ea6cb56334b3b38936ffb0",
     "pinned_sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
-    "pinned_client_version": "0.8.26",
+    "pinned_client_version": "0.8.27",
     "bytes": 13,
     "release": null,
     "warnings": [
@@ -15799,7 +15799,7 @@
     "verdict": "mismatch",
     "sha256": "dcb8946c97572cac3bd1b75827db0f8bcf20d594d4ea6cb56334b3b38936ffb0",
     "pinned_sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
-    "pinned_client_version": "0.8.26",
+    "pinned_client_version": "0.8.27",
     "bytes": 13,
     "release": {
      "network": null,
@@ -15830,7 +15830,7 @@
     "verdict": "match",
     "sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
     "pinned_sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
-    "pinned_client_version": "0.8.26",
+    "pinned_client_version": "0.8.27",
     "bytes": 30,
     "release": {
      "network": null,
@@ -15858,7 +15858,7 @@
     "verdict": "staging_unpinned",
     "sha256": "9e6e23bf6058f4fa992b747c599a9a5761a712ae8130bfbd893e185e1735be59",
     "pinned_sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
-    "pinned_client_version": "0.8.26",
+    "pinned_client_version": "0.8.27",
     "bytes": 63,
     "release": {
      "network": null,
@@ -15889,7 +15889,7 @@
     "verdict": "other_release",
     "sha256": "dcb8946c97572cac3bd1b75827db0f8bcf20d594d4ea6cb56334b3b38936ffb0",
     "pinned_sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
-    "pinned_client_version": "0.8.26",
+    "pinned_client_version": "0.8.27",
     "bytes": 13,
     "release": {
      "network": null,
@@ -15902,7 +15902,7 @@
      "build_sha": null
     },
     "warnings": [
-     "this server's skill.md is the one of client release \ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00, and this client is 0.8.26: run the release it pins (valun==9.9.9)"
+     "this server's skill.md is the one of client release \ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00, and this client is 0.8.27: run the release it pins (valun==9.9.9)"
     ]
    }
   },
@@ -15920,7 +15920,7 @@
     "verdict": "mismatch",
     "sha256": "dcb8946c97572cac3bd1b75827db0f8bcf20d594d4ea6cb56334b3b38936ffb0",
     "pinned_sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
-    "pinned_client_version": "0.8.26",
+    "pinned_client_version": "0.8.27",
     "bytes": 13,
     "release": {
      "network": null,
@@ -15952,7 +15952,7 @@
     "verdict": "mismatch",
     "sha256": "dcb8946c97572cac3bd1b75827db0f8bcf20d594d4ea6cb56334b3b38936ffb0",
     "pinned_sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
-    "pinned_client_version": "0.8.26",
+    "pinned_client_version": "0.8.27",
     "bytes": 13,
     "release": {
      "network": null,
@@ -15980,7 +15980,7 @@
     "verdict": "match",
     "sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
     "pinned_sha256": "cbb4732cce1670e645601f3316f479fa6e19ab6d23cf8ef37ce18e7afc2cf7f9",
-    "pinned_client_version": "0.8.26",
+    "pinned_client_version": "0.8.27",
     "bytes": 30,
     "release": null,
     "warnings": []
@@ -15995,7 +15995,7 @@
     "verdict": "match",
     "sha256": "7be737eb9d71ab1bd4f8708dee0fe79c1101d2e0e1cf31989dff422317c43739",
     "pinned_sha256": "7be737eb9d71ab1bd4f8708dee0fe79c1101d2e0e1cf31989dff422317c43739",
-    "pinned_client_version": "0.8.26",
+    "pinned_client_version": "0.8.27",
     "bytes": 17,
     "release": null,
     "warnings": []

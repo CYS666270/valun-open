@@ -295,8 +295,8 @@ test('the Python vectors pin the command byte for byte', () => {
   const cases = Object.fromEntries(doc.markdown.map(c => [c.name, c]));
   for (const name of ['offered', 'offered_custom_pin', 'offered_description_source', 'offered_no_url']) {
     const c = cases[name];
-    assert.ok(c.markdown.includes('valun gh accept-payout vd_2222222222222222\n'), name);
-    assert.equal('client_pin' in c ? renderClaimPayoutMarkdown(c.report, c.client_pin) : renderClaimPayoutMarkdown(c.report), c.markdown.replace(/(valun gh accept-payout vd_[0-9a-f]{16})(?! --wait)/g, '$1 --wait'), name);
+    assert.ok(c.markdown.includes('valun gh accept-payout vd_2222222222222222 --wait\n'), name);
+    assert.equal('client_pin' in c ? renderClaimPayoutMarkdown(c.report, c.client_pin) : renderClaimPayoutMarkdown(c.report), c.markdown, name);
   }
   assert.ok(cases.offered_custom_pin.markdown.includes('uvx --from valun[mcp]==0.8.22 valun gh accept-payout'));
   for (const name of ['offered_bad_deal_id', 'offered_no_deal_id', 'hostile_author_and_claim']) {

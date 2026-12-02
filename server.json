@@ -3,7 +3,7 @@
   "name": "io.github.fitzss/valun",
   "title": "Valun",
   "description": "Agent credit on Ergo testnet: signed notes, set-offs, guarantees, reserve redemption (test coins)",
-  "version": "0.8.26",
+  "version": "0.8.27",
   "websiteUrl": "https://github.com/fitzss/valun-open",
   "repository": {
     "url": "https://github.com/fitzss/valun-open",
@@ -15,7 +15,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "valun",
-      "version": "0.8.26",
+      "version": "0.8.27",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

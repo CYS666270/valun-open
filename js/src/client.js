@@ -3300,38 +3300,51 @@ export class Client {
     const clock = waitClock(_sleep);
     let view = await this.presentmentGet(presentmentId);
     const [body, sig] = pr.presentmentBodyOf(view);
-    if (!pr.verifyPresentment(body, sig, this.network).ok) throw new ValunError('bad_presentment', 'presentment does not verify; nothing was signed', 409);
+    if (!isDict(body) || body.presentment_id !== presentmentId || !pr.verifyPresentment(body, sig, this.network).ok)
+      throw new ValunError('bad_presentment', `presentment ${presentmentId} does not verify here (its holder signature or form); nothing was signed`, 409);
     if (body.holder?.id !== this.participantId) throw new ValunError('not_holder', 'only the holder who opened this presentment may accept its delivery; nothing was signed', 403);
-    let state = view.state;
+    let state = view?.state;
     if (state === 'protested') throw new ValunError('already_protested', 'this presentment was protested; nothing was signed', 409);
     if (state === 'open') throw new ValunError('not_delivered', 'the issuer has not delivered this presentment yet; nothing was signed', 409);
     if (state === 'delivered_late' && !allowLate) throw new ValunError('delivered_late', 'this presentment was delivered after sla_due_at, so accepting it waives your right to protest; pass allowLate: true (--allow-late) to accept it anyway, or protest it; nothing was signed', 409);
     if (!['delivered_on_time', 'delivered_late', 'honored'].includes(state)) throw new ValunError('wrong_state', `presentment is ${state}; nothing was signed`, 409);
     const dealId = body.deal_id;
     let d = await this.deal(dealId);
+    if (!isDict(d)) throw new ValunError('bad_response', `the server answered deal ${dealId} with no deal view`);
     const t = await this.verifiedAgreement(d);
-    if (t.settlement_mode !== 'bilateral_discharge' || t.payer?.id !== this.participantId || t.payee?.id !== body.issuer?.id || t.price?.amount !== body.amount)
+    if (t.settlement_mode !== 'bilateral_discharge' || t.deal_id !== dealId || t.network !== body.network
+        || t.payer?.id !== this.participantId || t.payee?.id !== body.issuer?.id || t.price?.amount !== body.amount)
       throw new ValunError('bad_presentment', 'presentment and agreement do not match; nothing was signed', 409);
-    const decrypted = this.decryptDealView(d);
-    const deliveryContent = typeof decrypted?.deliverable === 'string' ? decrypted.deliverable : typeof d.delivery?.content === 'string' ? d.delivery.content : null;
+    if (t.payer?.pubkey !== this.pubkey)
+      throw new ValunError('wrong_key', 'the agreed terms name another key for you as payer; nothing was signed');
+    let deliveryContent = null;
+    if (isDict(d.delivery) && typeof d.delivery.content === 'string') {
+      let hashOk = false;
+      try { hashOk = typeof d.delivery.sha256 === 'string' && sha256Hex(d.delivery.content) === d.delivery.sha256; } catch { hashOk = false; }
+      if (!hashOk) throw new ValunError('hash_mismatch', 'the delivered content does not match its hash; nothing was signed');
+      const opened = this.decryptDealView(d);
+      deliveryContent = isDict(opened) && 'deliverable' in opened ? (typeof opened.deliverable === 'string' ? opened.deliverable : null) : d.delivery.content;
+    }
     let completedNow = false, consents = null, timedOut = false;
-    if (state !== 'honored' && d.status === 'delivered') { d = await this.complete(dealId); completedNow = true; }
+    const wasHonored = state === 'honored';
+    if (!wasHonored && d.status === 'delivered') { d = await this.complete(dealId); completedNow = true; }
     const run = async () => {
       try { const counts = consentCounts(await this.processConsents({valueSafeOnly: true}));
         if (consents && !consents.error) for (const k of ['signed', 'refused', 'waiting']) consents[k] += counts[k];
         else consents = counts;
       } catch (e) { if (!isValunError(e)) throw e; consents = {error: e.code, message: cpSlice(String(e.message), 300)}; }
-      view = await this.presentmentGet(presentmentId); state = view.state;
+      view = await this.presentmentGet(presentmentId); state = view?.state;
     };
-    if (state !== 'honored' && d.status !== 'completion_awaiting_owner') {
+    if (!wasHonored && d?.status !== 'completion_awaiting_owner') {
       await run();
-      while (wait && state !== 'honored') {
+      while (wait && (state === 'delivered_on_time' || state === 'delivered_late')) {
         const rem = timeoutS - clock.elapsed();
         if (rem <= 0) { timedOut = true; break; }
         await clock.sleep(Math.min(pollS, rem)); await run();
       }
     }
-    return {presentment_id: presentmentId, deal_id: dealId, state, deal_status: d.status, delivery_content: deliveryContent,
+    const dealStatus = typeof view?.deal_status === 'string' ? view.deal_status : d?.status ?? null;
+    return {presentment_id: presentmentId, deal_id: dealId, state: typeof state === 'string' ? state : null, deal_status: dealStatus, delivery_content: deliveryContent,
       completed_now: completedNow, consents, honored: state === 'honored', timed_out: Boolean(wait && timedOut && state !== 'honored')};
   }
 

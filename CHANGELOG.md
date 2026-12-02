@@ -3,6 +3,15 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.27 (2026-12-02)
+
+### Added
+- **Two-command `--wait` contributor redemption (`Client.accept_payout` / `acceptPayout`, `Client.accept_presentment` / `acceptPresentment`, `Client.present_note` / `presentNote`; `valun gh accept-payout --wait`, `valun present --wait [-o FILE]`, `valun accept-presentment`, `valun bill withdraw`):** `accept-payout --wait` polls value-safe consents until the incoming 3-party transfer lands (`paid_by_transfer` / `note_issued`), stopping immediately if held for owner approval. `accept_presentment` verifies the holder's presentment, bilateral-discharge agreement, signing key, and delivery SHA-256 hash offline, refuses `delivered_late` unless `--allow-late` is given (preserving the holder's protest right), completes the deal, and polls value-safe set-off consents until `honored`. `present --wait` opens the presentment, waits for timely delivery, prints or writes (`-o FILE`) the delivered content, and honors the bilateral set-off in one command. `claim_status` / `claimStatus`, `render_claim_payout_markdown` / `renderClaimPayoutMarkdown`, and `build_repo_init_files` / `buildRepoInitFiles` now include `--wait` in their copy-paste commands (`spec/vectors/gh-payout.json` and `spec/vectors/wave38-gh-init.json` updated).
+- **Dual-stack RFC 8305 Happy Eyeballs (`client.happy_eyeballs_connect`):** races alternating `AF_INET6` and `AF_INET` addresses (`250 ms` stagger, bounded pending sockets, full loser cleanup) across `Client` and `GitHubClient` on dual-stack hosts so broken ISP IPv6 routes fall back to IPv4 in `<300 ms` instead of stalling `84 s` on Windows, while still delegating immediately when `socket.create_connection` is replaced (`scripts/gh_action_runner.py` `install_socket_guard`).
+
+### Fixed
+- **Server snapshot & docs (`valun-app` `f4a7144`):** `clearingSnapshot` pre-indexes active guarantee and mandate hold issuers (`O(participants + notes)` instead of `O(participants * notes)`, `~4 ms` vs `~130 ms` on 1,000+ edges), `dealView` shares one clearing snapshot across `loop_fit` checks, `fly.testnet.toml` sets `1024 MB` / `512 MB` V8 heap, and `server/` + `SKILL.md` (`skill_pin` `eff2f41e3aae`) are synced.
+
 ## 0.8.26 (2026-12-02)
 
 ### Added
