@@ -261,7 +261,7 @@ class McpStdio(CleanEnvironment):
                 if compact:
                     self.assertLessEqual(len(json.dumps(reduced[:17])), 8400)
                     self.assertLessEqual(len(json.dumps(reduced[17:24])), 2000)       # the .forum tools
-                    self.assertLessEqual(len(json.dumps(reduced[24:])), 3300)         # the Wave 34 tools (35's counter list, 36's counter status)
+                    self.assertLessEqual(len(json.dumps(reduced[24:])), 3700)         # the Wave 34 tools (35..37's counter list, status, verify bundle)
 
     def test_brief_flag_and_env_default_all_three_reads_over_stdio(self):
         calls = [(name, dict(args, **override)) for name, args in READS.items()

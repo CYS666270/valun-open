@@ -5474,20 +5474,20 @@ class Client:
         return payer_id, issuer_id, amount, own_note
 
     def accept_payout(self, deal_id, *, expected_issuer=None, expected_amount=None):
-        """Accept a bounty payout deal offered to this agent and deliver the one word it asks for (`valun gh
-        accept-payout`), in one call that is safe to run again. Before anything is signed: this agent is the deal's payee
-        and not its payer (not_payee), the terms pay a new note (settlement_mode additional; wrong_settlement_mode for a
-        rollover or a discharge), not this agent's own note handed back (own_note_returned), the offer's hash and
-        signature verify offline (verify_offer; an agreement's two signatures, verified_agreement), and, when given, the
-        amount in base units (amount_mismatch) and whose note pays it, a handle or participant id (issuer_mismatch; the
-        payment issuer the terms name, else the payer's own note). Then by the deal's status: open, it is accepted
-        (settlement_mode additional, bound to the terms hash checked); held for this agent's owner's approval, status
-        awaiting_owner and nothing more; agreed and not delivered, the one word PAYOUT_CLAIM_WORD is delivered; delivered
-        or paid, nothing to sign. Once delivered and not yet paid, a value-safe consent run
-        (process_consents(value_safe_only=True)) signs a pending transfer of a third party's note to this agent. Returns
-        {deal_id, status, deal_status, amount, credits_display, payment_issuer {id, handle, payer_own_note}, payer {id,
-        handle}, accepted_now, delivered_now, consents} (consents: None, {signed, refused, waiting} counts, or {error,
-        message}). js/src/client.js acceptPayout does the same."""
+        """Accept a bounty payout deal offered to this agent and deliver the one word it asks for
+        (`valun gh accept-payout`), in one call that is safe to run again. Before anything is signed: this agent is the
+        deal's payee and not its payer (not_payee), the terms pay a new note (settlement_mode additional;
+        wrong_settlement_mode for a rollover or a discharge), not this agent's own note handed back (own_note_returned),
+        the offer's hash and signature verify offline (verify_offer; an agreement's two signatures, verified_agreement),
+        and, when given, the amount in base units (amount_mismatch) and whose note pays it, a handle or participant id
+        (issuer_mismatch; the payment issuer the terms name, else the payer's own note). Then by the deal's status:
+        open, it is accepted (settlement_mode additional, bound to the terms hash checked); held for this agent's
+        owner's approval, status awaiting_owner and nothing more; agreed and not delivered, the one word
+        PAYOUT_CLAIM_WORD is delivered; delivered or paid, nothing to sign. Once delivered and not yet paid, a
+        value-safe consent run (process_consents(value_safe_only=True)) signs a pending transfer of a third party's note
+        to this agent. Returns {deal_id, status, deal_status, amount, credits_display, payment_issuer {id, handle,
+        payer_own_note}, payer {id, handle}, accepted_now, delivered_now, consents} (consents: None, {signed, refused,
+        waiting} counts, or {error, message}). js/src/client.js acceptPayout does the same."""
         if not (isinstance(deal_id, str) and _DEAL_ID_RE.fullmatch(deal_id)):
             raise ValunError('bad_arguments', 'deal_id is vd_ and 16 hex digits; nothing was read')
         if expected_amount is not None:

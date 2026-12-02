@@ -3,10 +3,14 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
-## Unreleased
+## 0.8.25 (2026-12-02)
 
 ### Added
+- **One-line payout acceptance for the contributor (`Client.accept_payout` / `acceptPayout`, `valun gh accept-payout DEAL_ID [--issuer HANDLE_OR_ID] [--credits N] [--json]`):** before anything is signed it refuses a deal that does not pay this agent a new note (`not_payee`, `wrong_settlement_mode` for a rollover or discharge, `own_note_returned`), an offer or agreement that does not verify offline, and, when pinned, another amount (`amount_mismatch`) or another issuer's note (`issuer_mismatch`). Then by the deal's status it accepts (`settlement_mode` `additional`, bound to the checked terms hash), delivers the one word `claimed`, and runs a value-safe consent pass for a transfer of a third party's note; safe to run again, each run does the next step only. `client.py` keeps the delivery word as its own constant, so the plugin's `valun_core` still vendors no `gh` module. The `offered` payout comment (`render_claim_payout_markdown` / `renderClaimPayoutMarkdown`) now names the command; `spec/vectors/gh-payout.json` is regenerated.
 - **One offline check for any portable file (`presentment.verify_bundle` / `verifyBundle`, `valun_verify_bundle` MCP / `valun call` tool):** dispatches by `protocol` to `verify_bill_bundle` (`valun-bill-bundle/1`), `verify_counter_bundle` (`valun-counter-bundle/1`) or `records.verify_note_receipt` (`valun-note-receipt/1`, normalized to `{ok, code, field, protocol, network, offline, problem, result}`); anything else is `unknown_bundle_protocol`. The tool is read-only and offline (`openWorldHint: false`): it takes the bundle as a JSON object or its JSON text, needs no join and reads no network. `valunTools()` is 28 tools and `valun tools` 35; the shared credit tool set (`schemas.ALL`, 17 tools) is unchanged. Python and JS give the same verdicts over `spec/vectors/wave37-verify-bundle.json`.
+
+### Fixed
+- **Docs:** `server/` synced to `valun-app` `9a99bf7`.
 
 ## 0.8.24 (2026-12-02)
 
