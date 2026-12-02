@@ -118,6 +118,10 @@ def fixtures(python):
     r = subprocess.run([python, '-B', 'js/test/fixtures/generate_python_fixtures.py'], cwd=ROOT)
     if r.returncode != 0:
         sys.exit('the fixtures generator failed')
+    if (ROOT / 'spec/vectors/generate_wave32.py').is_file():
+        r2 = subprocess.run([python, '-B', 'spec/vectors/generate_wave32.py'], cwd=ROOT)
+        if r2.returncode != 0:
+            sys.exit('the wave32 vectors generator failed')
 
 
 def vendor_plugin(plugin_dir, plugin_version=None, root=ROOT):
