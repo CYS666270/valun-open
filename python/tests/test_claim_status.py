@@ -320,7 +320,7 @@ class Stages(Wave38):
         self.server.deals = [deal_view('open')]
         self.gh['comments'] = [comment('alice-gh', 'Valun-Claim: alice')]
         r = self.status()
-        self.assertEqual((r['stage'], r['next_command']), ('payout_offered', f'uvx --from {PIN} valun gh accept-payout {PAYOUT}'))
+        self.assertEqual((r['stage'], r['next_command']), ('payout_offered', f'uvx --from {PIN} valun gh accept-payout {PAYOUT} --wait'))
         self.assertEqual(r['payout_deal'], {'deal_id': PAYOUT, 'status': 'open', 'amount': FACE, 'credits_display': '5 Credits',
                                             'payer_id': BOB_ID, 'payment_issuer_id': ISS_ID, 'verified_offline': True})
         self.assertIn(('GET', '/pilot/v1/deals', True), self.server.calls)
@@ -331,7 +331,8 @@ class Stages(Wave38):
             with self.subTest(status):
                 self.server.deals = [deal_view(status, agreed=status != 'accepted_awaiting_owner')]
                 r = self.status()
-                self.assertEqual((r['stage'], r['next_command']), ('payout_accepted_awaiting_transfer', None))
+                self.assertEqual((r['stage'], r['next_command']),
+                                 ('payout_accepted_awaiting_transfer', f'uvx --from {PIN} valun gh accept-payout {PAYOUT} --wait'))
                 self.assertIs(r['payout_deal']['verified_offline'], True)
 
     def test_paid_ready_to_present_by_the_deal(self):
@@ -340,7 +341,7 @@ class Stages(Wave38):
         r = self.status()
         self.assertEqual(r['stage'], 'paid_ready_to_present')
         self.assertEqual(r['next_command'], f'uvx --from {PIN} valun present acme --service repro-check '
-                                            f'--description "Redeem the bounty note for {REPO}#{ISSUE}"')
+                                            f'--description "Redeem the bounty note for {REPO}#{ISSUE}" --wait')
 
     def test_paid_ready_to_present_by_the_award_with_no_covering_service(self):
         self.server.bills = [awarded_bill()]
@@ -785,11 +786,11 @@ class Surfaces(Wave38):
         rc, out, _err = self.cli('gh', 'claim-status', '--repo', REPO, '--issue', str(ISSUE), '--json')
         self.assertEqual(rc, 0)
         r = json.loads(out)
-        self.assertEqual((r['stage'], r['next_command']), ('payout_offered', f'uvx --from {PIN} valun gh accept-payout {PAYOUT}'))
+        self.assertEqual((r['stage'], r['next_command']), ('payout_offered', f'uvx --from {PIN} valun gh accept-payout {PAYOUT} --wait'))
         rc, out, _err = self.cli('gh', 'claim-status', '--repo', REPO, '--issue', str(ISSUE))
         self.assertEqual(rc, 0)
         self.assertIn(f'Bounty claim on {REPO}#{ISSUE}: a payout deal is offered to you', out)
-        self.assertIn(f'  Next: uvx --from {PIN} valun gh accept-payout {PAYOUT}', out)
+        self.assertIn(f'  Next: uvx --from {PIN} valun gh accept-payout {PAYOUT} --wait\n', out)
         self.assertIn('no real-money value', out)
 
     def test_cli_claim_line_and_refusals(self):

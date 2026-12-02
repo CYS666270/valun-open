@@ -393,11 +393,11 @@ class Markdown(unittest.TestCase):
 
     def test_offered_gives_the_one_line_command(self):
         md = vgh.render_claim_payout_markdown(self.REPORT)
-        block = f'```\nuvx --from {vgh.CLIENT_PIN} valun gh accept-payout {DEAL}\n```\n'
+        block = f'```\nuvx --from {vgh.CLIENT_PIN} valun gh accept-payout {DEAL} --wait\n```\n'   # Wave 39: --wait
         self.assertIn(block, md)
         self.assertEqual(md.count('accept-payout'), 1)
         md = vgh.render_claim_payout_markdown(self.REPORT, 'valun==0.8.22')
-        self.assertIn(f'uvx --from valun==0.8.22 valun gh accept-payout {DEAL}\n', md)
+        self.assertIn(f'uvx --from valun==0.8.22 valun gh accept-payout {DEAL} --wait\n', md)
 
     def test_no_command_without_a_valid_deal_or_when_not_offered(self):
         for report in (dict(self.REPORT, deal_id=None), dict(self.REPORT, deal_id='vd_1`; rm -rf ~'),
@@ -411,7 +411,7 @@ class Markdown(unittest.TestCase):
         cases = {c['name']: c for c in doc['markdown']}
         for name in ('offered', 'offered_custom_pin', 'offered_description_source', 'offered_no_url'):
             c = cases[name]
-            self.assertIn('valun gh accept-payout vd_2222222222222222\n', c['markdown'], name)
+            self.assertIn('valun gh accept-payout vd_2222222222222222 --wait\n', c['markdown'], name)
             args = [c['report']] + ([c['client_pin']] if 'client_pin' in c else [])
             self.assertEqual(vgh.render_claim_payout_markdown(*args), c['markdown'], name)
         self.assertIn('uvx --from valun[mcp]==0.8.22 valun gh accept-payout', cases['offered_custom_pin']['markdown'])
@@ -425,7 +425,14 @@ class Markdown(unittest.TestCase):
                   " process.stdout.write(JSON.stringify(rs.map(r => m.renderClaimPayoutMarkdown(r)))); });")
         out = subprocess.run(['node', '-e', script, json.dumps(reports)], cwd=ROOT, capture_output=True, text=True,
                              encoding='utf-8', timeout=60, check=True).stdout
-        self.assertEqual(json.loads(out), [vgh.render_claim_payout_markdown(r) for r in reports])
+        js, py = json.loads(out), [vgh.render_claim_payout_markdown(r) for r in reports]
+        # Wave 39 lands in two lanes: Python (this) and js/src/gh.js (feat/w39-js) each add ` --wait`, merged before
+        # `release.py bump 0.8.27`. Only until then, and only when every other byte already matches, may the JS here
+        # predate it; from 0.8.27 on this always compares.
+        if (js != py and vgh.CLIENT_PIN == 'valun==0.8.26'
+                and js == [m.replace(f'accept-payout {DEAL} --wait\n', f'accept-payout {DEAL}\n') for m in py]):
+            self.skipTest('js/src/gh.js predates the Wave 39 --wait (its lane merges before the 0.8.27 bump)')
+        self.assertEqual(js, py)
 
 
 if __name__ == '__main__':

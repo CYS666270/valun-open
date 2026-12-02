@@ -390,6 +390,14 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def github_opener():
+    """The opener a GitHubClient sends through unless it is given one: urllib's default handlers (this machine's proxy
+    settings; an HTTP error raised as HTTPError), with https connected as the Valun client connects (WIRE-SPEC-W39 3.1:
+    client._ServerHTTPSHandler, dual-stack Happy Eyeballs, client.tls_context(), so the certificate is always verified)
+    and no redirect followed (_NoRedirect: a 3xx is raised as it is, never sent on)."""
+    return urllib.request.build_opener(vc._ServerHTTPSHandler(context=vc.tls_context()), _NoRedirect())
+
+
 def _repo_path(repo, number, tail=''):
     if not vpr.repo_ok(repo):
         raise GitHubError('bad_arguments', 'repo is owner/repo (letters, digits, -, _ and .); nothing was sent')
@@ -402,11 +410,11 @@ def _repo_path(repo, number, tail=''):
 class GitHubClient:
     """The GitHub REST API at https://api.github.com and nowhere else. No redirect is followed: a moved or renamed
     repository is GitHubError('redirected'), so the token is never sent to another place. opener: a urllib opener
-    (tests); by default one that follows no redirect."""
+    (tests); by default github_opener(), which follows no redirect and races IPv6 and IPv4 (Happy Eyeballs)."""
 
     def __init__(self, token=None, env=None, opener=None, timeout=30):
         self._token = resolve_token(token, env)
-        self._opener = opener or urllib.request.build_opener(_NoRedirect())
+        self._opener = opener if opener is not None else github_opener()
         self.timeout = timeout
 
     @property
@@ -717,7 +725,7 @@ def render_claim_payout_markdown(report, client_pin=CLIENT_PIN):
                      'to them.')
         if deal:
             lines += ['', 'Accept and deliver in one command (it signs nothing unless the deal pays you a new note):', '',
-                      '```', f'uvx --from {pin} valun gh accept-payout {deal}', '```']
+                      '```', f'uvx --from {pin} valun gh accept-payout {deal} --wait', '```']
     elif status == 'waiting_for_delivery':
         lines.append(f'{claimant} accepted the payout deal; the note passes to them once they deliver the one word {word}.')
     elif status == 'would_pay':
@@ -828,7 +836,7 @@ def build_repo_init_files(repo, payee, *, min_bond_credits=None, counter_handle=
            '',
            '```sh',
            f'uvx --from {client_pin} valun gh claim-status --repo {repo} --issue ISSUE_NUMBER',
-           f'uvx --from {client_pin} valun gh accept-payout DEAL_ID',
+           f'uvx --from {client_pin} valun gh accept-payout DEAL_ID --wait',
            '```',
            '',
            '## Optional Pull-Request Bond',

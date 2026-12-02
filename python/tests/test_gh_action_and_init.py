@@ -90,7 +90,7 @@ Valun-Claim: YOUR-HANDLE
 
 ```sh
 uvx --from {vgh.CLIENT_PIN} valun gh claim-status --repo acme/widgets --issue ISSUE_NUMBER
-uvx --from {vgh.CLIENT_PIN} valun gh accept-payout DEAL_ID
+uvx --from {vgh.CLIENT_PIN} valun gh accept-payout DEAL_ID --wait
 ```
 
 ## Optional Pull-Request Bond
