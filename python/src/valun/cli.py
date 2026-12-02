@@ -58,6 +58,7 @@ from . import audit as vaudit
 from . import card_verify as vcard
 from . import basis as vb
 from . import client as vc
+from . import counter_daemon as vcd
 from . import forum as vforum
 from . import gh as vgh
 from . import harness as vharness
@@ -5571,6 +5572,31 @@ def _add_wave33(sub):
     cs.add_argument('--json', action='store_true')
     cw = cos.add_parser('withdraw', help='withdraw your active counter')
     cw.add_argument('--json', action='store_true')
+    csv = cos.add_parser('serve', help='keep your counter unattended: verify each open presentment offline, do the job, '
+                                       'accept and deliver it within the SLA, and sign the set-offs that honor it')
+    csv.add_argument('--runner', choices=vcd.RUNNERS, default=vcd.DEFAULT_RUNNER,
+                     help='who does each job: sandbox-harness (the default: the valun-harness-job/1 bundle in the '
+                          'description, run in the sandboxed harness), claude-cli, codex-cli, openai-compat, amazon-ergo, '
+                          "or command (--command-template); the holder's text reaches a model only fenced as untrusted data")
+    csv.add_argument('--analysis-runner', choices=vcd.ANALYSIS_RUNNERS, default='',
+                     help='with --runner sandbox-harness: a model that reviews each run (default: none)')
+    csv.add_argument('--harness-backend', choices=vcd.HARNESS_BACKENDS, default='auto',
+                     help='auto (Docker when it answers), docker, or isolated-subprocess (needs --allow-local-sandbox)')
+    csv.add_argument('--allow-local-sandbox', action='store_true',
+                     help='let harness jobs run as this user when Docker is not there (NOT isolated: trusted holders only)')
+    csv.add_argument('--interval', type=int, default=vcd.INTERVAL_DEFAULT,
+                     help=f'seconds between cycles ({vcd.INTERVAL_MIN}-{vcd.INTERVAL_MAX}, default {vcd.INTERVAL_DEFAULT})')
+    csv.add_argument('--max-per-holder-per-day', type=int, default=vcd.CAP_DEFAULT,
+                     help=f'jobs started for one holder per UTC day ({vcd.CAP_MIN}-{vcd.CAP_MAX}, default {vcd.CAP_DEFAULT})')
+    csv.add_argument('--model', default=None, help='the model of an openai-compat or amazon-ergo runner')
+    csv.add_argument('--base-url', default=None, metavar='URL', help='openai-compat and amazon-ergo: the server')
+    csv.add_argument('--command-template', default=None, help='--runner command: your verifier, with its arguments')
+    csv.add_argument('--process-all-consents', action='store_true',
+                     help='also run the full consent pass (every role your policy allows, refusals too) at most once '
+                          'per 60 s; by default each cycle signs only set-offs (value-safe), which is what honors a '
+                          'presentment')
+    csv.add_argument('--once', action='store_true', help='run one poll / fulfill / consent cycle and exit')
+    csv.add_argument('--json', action='store_true', help='one JSON summary line per cycle')
     pz = sub.add_parser('present', help="present an issuer's notes you hold at its Standing Redemption Counter")
     pz.add_argument('issuer', metavar='ISSUER', help='its handle or participant id')
     pz.add_argument('--service', required=True, help='one of the services its counter lists')
@@ -5697,6 +5723,8 @@ def cmd_counter(args):
     c, store = _market_client(args, joined=args.action != 'show' or not args.who)
     if c is None:
         return 1
+    if args.action == 'serve':
+        return _counter_serve(args, c)
     try:
         if args.action == 'publish':
             r = c.counter_publish(_counter_services(args.service), response_sla_hours=args.sla_hours,
@@ -5726,6 +5754,33 @@ def cmd_counter(args):
     else:
         print('Withdrawn: your Standing Redemption Counter (presentments already open keep theirs).')
     return 0
+
+
+def _counter_serve(args, c):
+    """`valun counter serve` (WIRE-SPEC-W34 section 3: valun.counter_daemon)."""
+    try:
+        vcd.check_options(args.runner, args.analysis_runner, args.harness_backend, args.interval,
+                          args.max_per_holder_per_day)
+        vcd.check_setoff_consent(c)
+        jobs = vcd.make_jobs(args.runner, args.analysis_runner, args.harness_backend, args.allow_local_sandbox,
+                             args.model, args.command_template, args.base_url,
+                             c.store.state.get('handle') or c.participant_id)
+    except vcd.CounterDaemonError as e:
+        print(f'Not started ({e.code}): {e}. Nothing was signed.')
+        return 2
+    if not args.json:
+        print(f'Serving your Standing Redemption Counter with --runner {args.runner}'
+              + (f' (reviewed by {args.analysis_runner})' if args.analysis_runner else '')
+              + ('' if args.once else f', every {args.interval} s; Ctrl-C stops it') + '.', flush=True)
+    try:
+        return vcd.serve_counter(c, interval=args.interval, once=args.once, json_out=args.json, jobs=jobs,
+                                 runner=args.runner, analysis_runner=args.analysis_runner,
+                                 harness_backend=args.harness_backend, allow_local_sandbox=args.allow_local_sandbox,
+                                 max_per_holder_per_day=args.max_per_holder_per_day,
+                                 process_all_consents=args.process_all_consents)
+    except vcd.CounterDaemonError as e:
+        print(f'Stopped ({e.code}): {e}')
+        return 1
 
 
 def _print_counter(view, body, chk):
