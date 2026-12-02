@@ -40,7 +40,7 @@ export const ISSUE_NUMBER_MAX = 10_000_000, TITLE_MAX = 140, DELIVERABLE_MAX = 5
 export const MAX_LIFETIME_MS = 90 * 864e5, MAX_OPEN_PER_PARTICIPANT = 50, BILLS_MAX_RECORDS = 5000, BILLS_LISTED = 200;
 // Ended bills that were never awarded (withdrawn, expired) are dropped this long after they ended; an awarded bill is
 // kept: it is the record.
-export const ENDED_KEEP_MS = 7 * 864e5;
+export const ENDED_KEEP_MS = 7 * 864e5, MAX_ENDED_BILLS_PER_ISSUER = 20;
 export const billStatements = {
   post: h => `valun-pilot/bill-post/1\n${h}`,
   award: (id, dealId, mergeSha) => `valun-pilot/bill-award/1\n${id}\n${dealId}\n${mergeSha ?? 'none'}`,
@@ -220,12 +220,22 @@ export function billList(pilot, {repo = null, state = null, includeOperator = fa
     total: shown.length, excluded_operator_or_team: views.length - shown.length, bills: shown.slice(0, BILLS_LISTED)};
 }
 
-// Ended bills never awarded, past ENDED_KEEP_MS, are dropped (with the lock held).
+// Ended bills never awarded, past ENDED_KEEP_MS, are dropped (with the lock held); and of those still kept, at most
+// MAX_ENDED_BILLS_PER_ISSUER per issuer (its oldest dropped first), so one participant posting and withdrawing over and
+// over never fills BILLS_MAX_RECORDS for everyone (red-team W34 F-05). An awarded bill is never dropped.
 function prune(pilot, now) {
-  const all = billsOf(pilot);
+  const all = billsOf(pilot), kept = new Map();
   for (const [id, b] of Object.entries(all)) {
     const st = billState(b, now), ended = st === 'withdrawn' ? Date.parse(b.withdrawn_at) : st === 'expired' ? Date.parse(b.body.expires_at) : NaN;
-    if (Number.isFinite(ended) && now - ended > ENDED_KEEP_MS) delete all[id];
+    if (!Number.isFinite(ended)) continue;
+    if (now - ended > ENDED_KEEP_MS) { delete all[id]; continue; }
+    const issuer = b.body.issuer.id, list = kept.get(issuer) ?? kept.set(issuer, []).get(issuer);
+    list.push({id, ended, posted: Date.parse(b.posted_at)});
+  }
+  for (const list of kept.values()) {
+    if (list.length <= MAX_ENDED_BILLS_PER_ISSUER) continue;
+    list.sort((a, b) => a.ended - b.ended || (a.posted || 0) - (b.posted || 0) || (a.id < b.id ? -1 : 1));
+    for (const x of list.slice(0, list.length - MAX_ENDED_BILLS_PER_ISSUER)) delete all[x.id];
   }
 }
 

@@ -33,6 +33,8 @@ import {counterStatements, presentmentStatements, counterPublish, counterWithdra
   parsePresentmentQuery, PRESENTMENT_ID_RE} from './presentment.mjs';
 import {billStatements, billPost, billAward, billWithdraw, billGet, billList, billView, parseBillQuery, renderBillPage, renderBillNotFound, BILL_ID_RE} from './bills.mjs';
 import {renderCounterPage, renderCounterNotFound, billBadge, counterBadge, notFoundBadge, BADGE_TYPE, BADGE_HEADERS} from './badges.mjs';
+// Wave 35: the discovery indexes, GET /counters (JSON) and the pages GET /bills and GET /counters.
+import {parseCounterListQuery, counterList, renderBillsIndexPage, renderCountersIndexPage, renderIndexQueryError} from './discovery.mjs';
 
 // The source text of each statement template, as /info publishes it (OQ-18).
 const sources = o => Object.fromEntries(Object.entries(o).map(([k, f]) => [k, f.toString().replace(/\s+/g, ' ')]));
@@ -713,6 +715,12 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
       const q = parseBillQuery(url.searchParams);
       return sendCached(res, send, `bills:${q.repo?.toLowerCase() ?? ''}:${q.state ?? ''}:${q.includeOperator ? 1 : 0}`, () => billList(pilot, q, pilot.now(), {client: CLIENT}));
     }
+    // Wave 35 (lib/pilot/discovery.mjs): GET /counters (state=, service=, include_operator=), the published counters of
+    // every participant with an agent page; by default only those of issuers no one on the team runs.
+    if (R && p === '/counters') {
+      const q = parseCounterListQuery(url.searchParams);
+      return sendCached(res, send, `counters:${q.state}:${q.service ?? ''}:${q.includeOperator ? 1 : 0}`, () => counterList(pilot, q, pilot.now()));
+    }
     if (R && (m = /^\/bills\/([^/]+)$/.exec(p))) {
       if (!BILL_ID_RE.test(m[1])) throw new PilotError('not_found', 'unknown bill: a bill id is vb_ and 16 hex digits', 404);
       return sendCached(res, send, `bill:${m[1]}`, () => billGet(pilot, m[1], pilot.now(), {client: CLIENT}));
@@ -1234,6 +1242,31 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     if (!r?.counter) return send(res, 404, renderCounterNotFound(), HTML);
     const page = await cachedRead(`counter-page:${x.id}`, async () => ({status: 200, body: renderCounterPage(counterRead(pilot, x.id, pilot.now()), {client: CLIENT})}));
     return send(res, page.status, page.body, HTML);
+  };
+  // The discovery pages (GET /bills and GET /counters, lib/http.mjs; lib/pilot/discovery.mjs, Wave 35): the lists GET
+  // /pilot/v1/bills and GET /pilot/v1/counters answer, as HTML, with the same parameters; cached as the public reads are
+  // and counted against the same per-address read budget. A query those reads refuse is a 400 HTML page (not cached).
+  const indexQuery = (parse, url, kind) => {
+    try { return {q: parse(url.searchParams)}; } catch (e) {
+      if (e instanceof PilotError) return {error: renderIndexQueryError(kind, e.message)};
+      throw e;
+    }
+  };
+  handle.billsIndexPage = async (req, res, url, send, clientIp) => {
+    readBudget(req, clientIp);
+    const {q, error} = indexQuery(parseBillQuery, url, 'bills');
+    if (error) return send(res, 400, error, HTML);
+    const r = await cachedRead(`bills-page:${q.repo ?? ''}:${q.state ?? ''}:${q.includeOperator ? 1 : 0}`, async () => ({status: 200,
+      body: renderBillsIndexPage(billList(pilot, q, pilot.now(), {client: CLIENT}), {query: q, pages: pageHandles(pilot.s.participants)})}));
+    return send(res, r.status, r.body, HTML);
+  };
+  handle.countersIndexPage = async (req, res, url, send, clientIp) => {
+    readBudget(req, clientIp);
+    const {q, error} = indexQuery(parseCounterListQuery, url, 'counters');
+    if (error) return send(res, 400, error, HTML);
+    const r = await cachedRead(`counters-page:${q.state}:${q.service ?? ''}:${q.includeOperator ? 1 : 0}`, async () => ({status: 200,
+      body: renderCountersIndexPage(counterList(pilot, q, pilot.now()), {query: q, client: CLIENT})}));
+    return send(res, r.status, r.body, HTML);
   };
   // The badges (GET /badge/bill/<id>.svg and GET /badge/counter/<handle>.svg, lib/http.mjs; lib/pilot/badges.mjs): SVG
   // read from the record (cached as the public reads are), under their own CSP (BADGE_HEADERS). A cached badge is served

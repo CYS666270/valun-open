@@ -198,8 +198,10 @@ export function mandateBodyProblem(b, {maxAmount = Number.MAX_SAFE_INTEGER} = {}
   const from = Date.parse(b.valid_from), until = Date.parse(b.expires_at);
   if (!(until > from)) return 'expires_at must be after valid_from';
   if (until - from > MANDATE_LIMITS.max_validity_days * DAY) return `a mandate is valid at most ${MANDATE_LIMITS.max_validity_days} days`;
-  if (b.backing !== null) {
-    if (!keysAre(b.backing, ['owner_cover'])) return 'backing must be null or {owner_cover}';
+  // {owner_cover: null} (what valun prepare_mandate builds without --cover-cap, W35-MUSE-02) is no cover, as null is.
+  // The body is kept as signed: the mandate hash is over these exact bytes, so it is never rewritten to null.
+  if (b.backing !== null && !(keysAre(b.backing, ['owner_cover']) && b.backing.owner_cover === null)) {
+    if (!keysAre(b.backing, ['owner_cover'])) return 'backing must be null, {owner_cover: null} or {owner_cover}';
     const oc = b.backing.owner_cover;
     if (!keysAre(oc, OWNER_COVER_FIELDS)) return `backing.owner_cover must be {${OWNER_COVER_FIELDS.join(', ')}}`;
     const [aLo, aHi] = MANDATE_LIMITS.call_after_hours, [hLo, hHi] = MANDATE_LIMITS.honor_within_hours;

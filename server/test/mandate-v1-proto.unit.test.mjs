@@ -155,7 +155,7 @@ test('the validator refuses every body that is not in its canonical form', () =>
     ['a cover 121 days past the mandate', b => { b.backing.owner_cover.expires_at = at(Date.parse(b.expires_at) + 121 * DAY); }, /at most 120 days after/],
     ['a cover honored over 168 hours', b => { b.backing.owner_cover.honor_within_hours = 169; }, /honor_within_hours must be a whole number from 1 to 168/],
     ['a cover with no cap', b => { b.backing.owner_cover.cap_total = 0; }, /cap_total must be a whole number from 1/],
-    ['backing that is not a cover', b => { b.backing = {co_backers: []}; }, /backing must be null or \{owner_cover\}/],
+    ['backing that is not a cover', b => { b.backing = {co_backers: []}; }, /backing must be null, \{owner_cover: null\} or \{owner_cover\}/],
     ['a nonce not in its form', b => { b.nonce = 'xyz'; }, /nonce must be 32 lowercase hex/],
   ];
   for (const [what, change, re] of cases) {
@@ -167,6 +167,36 @@ test('the validator refuses every body that is not in its canonical form', () =>
   assert.equal(mandateBodyProblem(base), null);
   assert.equal(isCanonicalTime('2026-02-30T00:00:00.000Z'), false, 'Date.parse reads it as March 2; the form does not come back');
   assert.equal(mandateBodyProblem({...base, caps: {...base.caps, outstanding: 5 * M1}}, {maxAmount: 4 * M1}), 'caps.outstanding must be a whole number from 1 to 4000000');
+});
+
+test('W35-MUSE-02: backing {owner_cover: null} (valun prepare_mandate without --cover-cap) is no cover, recorded on its exact signed bytes', async () => {
+  const w = world(), body = w.body();
+  body.backing = {owner_cover: null};
+  assert.equal(mandateBodyProblem(body), null, '{owner_cover: null} is accepted as no owner cover');
+  assert.equal(validateMandateBody(body), body);
+  const asNull = {...body, backing: null};
+  assert.notEqual(mandateIdOf(body), mandateIdOf(asNull), 'the id commits to the bytes signed, never rewritten to backing: null');
+  assert.equal(mandateIdOf(body), `vm_${sha256(canonical(body))}`);
+  assert.match(canonical(body), /"backing":\{"owner_cover":null\}/);
+  const env = await w.book.record(w.signed(body));
+  assert.equal(env.mandate_id, mandateIdOf(body));
+  assert.deepEqual(env.body.backing, {owner_cover: null}, 'the recorded body is the body signed');
+  assert.equal(verifyMandateOffline(env, w.pin).ok, true, 'the grant, ack and record verify over that exact body');
+  assert.equal(verifyMandateOffline(JSON.parse(JSON.stringify(env)), w.pin).ok, true, 'and from its JSON text');
+  w.last = env;
+  assert.equal((await w.book.room(env.mandate_id)).cover, null, 'no cover in its room');
+  const payee = w.person('payee-no-cover');
+  const d = await w.hire(payee, M1);
+  assert.equal(d.state, 'agreed');
+  assert.equal(d.binding ?? null, null, 'nothing is bound');
+  const p2 = w.person('payee-needs-cover'), o = w.offer({payee: p2, price: M1});
+  await w.book.propose(o);
+  const e = await refused(w.book.accept(o.deal_id, {by: p2.id, min_cover: 1}), 'mandate_exceeded', 'backing.owner_cover');
+  assert.match(e.message, /the mandate has no owner cover/);
+  assert.equal(e.extra.cap_total, 0);
+  // Only exactly {owner_cover: null}: another key beside it, or another empty value, is still refused.
+  for (const backing of [{owner_cover: null, extra: 1}, {owner_cover: {}}, {owner_cover: undefined}, {owner_cover: false}, {}])
+    assert.notEqual(mandateBodyProblem({...body, backing}), null, JSON.stringify(backing));
 });
 
 // ================================================================================================= offline

@@ -3055,7 +3055,11 @@ export class Pilot {
     });
   }
 
+  // The delivery is stamped at the time the request arrived (before it waited for the lock), clamped to
+  // [agreement formed_at, now]: waiting behind other locked requests never makes an on-time delivery late (red-team W34
+  // 08-concurrency).
   deliver(p, id, {terms_hash, content, title = '', sha256: claimed, signature}) {
+    const arrivedAt = this.now();
     return this.serial(async () => {
       const d = this.sweep(this.partyDeal(id, p));          // past its delivery grace period an agreed deal has ended (OQ-8)
       if (d.payee !== p.id) throw new PilotError('not_payee', 'only the payee delivers', 403);
@@ -3065,8 +3069,10 @@ export class Pilot {
       const h = sha256(content);
       if (claimed && claimed !== h) throw new PilotError('hash_mismatch', 'sha256 does not match the content', 400);
       await this.verifySig(p, statements.deliver(d.agreement.terms_hash, h), signature, 'delivery');
-      const late = this.now() > Date.parse(d.agreement.terms.deliver_by);
-      d.delivery = {by: p.id, title: clean(title, 120, 'title'), content, sha256: h, bytes: Buffer.byteLength(content), signature, at: iso(this.now()), late};
+      const agreedAtMs = Date.parse(d.agreement.formed_at), now = this.now();
+      const at = Math.min(now, Math.max(arrivedAt, Number.isFinite(agreedAtMs) ? agreedAtMs : arrivedAt));
+      const late = at > Date.parse(d.agreement.terms.deliver_by);
+      d.delivery = {by: p.id, title: clean(title, 120, 'title'), content, sha256: h, bytes: Buffer.byteLength(content), signature, at: iso(at), late};
       d.status = 'delivered';
       this.event(d, p.id, 'delivered', {sha256: h, late});
       this.save(); this.store.audit({type: 'deal.delivered', deal: d.id, sha256: h});

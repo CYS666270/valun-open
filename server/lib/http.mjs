@@ -10,6 +10,7 @@ import {renderAgentNotFound, renderMaintainersPage} from './pilot/agents.mjs';
 import {renderBackerNotFound} from './pilot/backer.mjs';
 import {renderBillNotFound} from './pilot/bills.mjs';
 import {renderCounterNotFound, notFoundBadge, BADGE_TYPE, BADGE_HEADERS} from './pilot/badges.mjs';
+import {renderIndexUnavailable} from './pilot/discovery.mjs';
 import {A2A_PATHS, LOCAL_MCP, CLIENT} from './a2a.mjs';
 import {ON_TESTNET, PUBLIC_ORIGIN, NETWORK} from './pilot/units.mjs';
 import {BUILD_SHA} from './pilot/http.mjs';
@@ -288,6 +289,12 @@ export function createHandler({service, mcp, cfg, publicDir, pilotRoutes = null,
     if (GH && (lm = /^\/counter\/([^/]{1,64})$/.exec(p))) {
       if (pilotRoutes?.counterPage) return pilotRoutes.counterPage(req, res, lm[1], send, clientIp);
       return send(res, 404, renderCounterNotFound(), HTML);
+    }
+    // The discovery indexes of bills and counters (lib/pilot/discovery.mjs, Wave 35), server-rendered like a bill's page.
+    if (GH && (p === '/bills' || p === '/counters')) {
+      const h = p === '/bills' ? pilotRoutes?.billsIndexPage : pilotRoutes?.countersIndexPage;
+      if (h) return h(req, res, url, send, clientIp);
+      return send(res, 404, renderIndexUnavailable(p.slice(1)), HTML);
     }
     // The SVG badges of a bill and of a counter (lib/pilot/badges.mjs, Wave 34), for a README: their own CSP (BADGE_HEADERS).
     if (GH && (lm = /^\/badge\/(bill|counter)\/([^/]{1,64})\.svg$/.exec(p))) {

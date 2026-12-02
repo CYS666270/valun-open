@@ -50,3 +50,32 @@
 .counter .honesty { border-top: 1px solid var(--rule); padding-top: 1rem; margin-top: 1.2rem; color: var(--dust); font-size: 0.88rem; }
 .counter .provenance { color: var(--dust); font-size: 0.85rem; margin: 0; }
 .counter .provenance a { color: var(--dust); }
+
+/* the index of counters (GET /counters, lib/pilot/discovery.mjs; Wave 35): one card, a list of counters; a filter row;
+   who runs each issuer as site.css's .tag */
+.counter-card.index-card { max-width: 60rem; }
+.index .notice { color: var(--line); border-left: 2px solid var(--rule-strong); padding: 0.2rem 0 0.2rem 0.9rem; margin: 1rem 0 0.8rem; }
+.index .notice .toggle { white-space: nowrap; }
+.index .filters ul { list-style: none; margin: 0.4rem 0 0.6rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; font-size: 0.9rem; }
+.index .filters a { color: var(--dust); display: inline-block; padding: 0.35rem 0; }
+.index .filters a[aria-current="page"] { color: var(--line); text-decoration-color: var(--dust); }
+.index .summary { color: var(--dust); font-size: 0.9rem; margin: 0; }
+.index .empty { color: var(--dust); border-top: 1px solid var(--rule); padding-top: 1rem; }
+.index-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.index-item { padding: 1.1rem 0; border-bottom: 1px dashed var(--rule); }
+.index-item:last-child { border-bottom: 0; }
+.index-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; margin: 0 0 0.5rem; }
+.counter-card .index-title { font: 400 1.15rem/1.35 var(--sans); letter-spacing: 0; text-transform: none; color: var(--line); margin: 0 0 0.4rem; overflow-wrap: anywhere; }
+.index-title a { color: var(--line); }
+.index-services { list-style: none; margin: 0 0 0.6rem; padding: 0; font-size: 0.94rem; }
+.index-services li { padding: 0.2rem 0; overflow-wrap: anywhere; }
+.index-services .price { font-variant-numeric: tabular-nums; white-space: nowrap; margin: 0 0.5em; }
+.index-services .svc-title { color: var(--dust); }
+.index-stats { display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; margin: 0 0 0.7rem; }
+.index-stats div { display: flex; gap: 0.5em; align-items: baseline; }
+.index-stats dt { font: 400 0.72rem/1.4 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--dust); margin: 0; }
+.index-stats dd { margin: 0; font-variant-numeric: tabular-nums; }
+.index-stats .honored { color: var(--live); }
+.index-stats .dishonored { color: var(--caution); }
+.index .counter-cmd { margin-bottom: 0.4rem; }
+.index-id { margin: 0; font-size: 0.8rem; color: var(--dust); overflow-wrap: anywhere; }

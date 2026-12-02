@@ -283,8 +283,12 @@ export function counterView(pilot, rec, now = nowOf(pilot)) {
     ...(rec.state === 'withdrawn' ? {withdrawn_at: rec.withdrawn_at} : {}), ...(rec.state === 'replaced' ? {replaced_at: rec.replaced_at, replaced_by: rec.replaced_by} : {})};
 }
 
-// Ended counters past COUNTER_ENDED_KEEP_MS that are not their issuer's latest are dropped (with the lock held).
-function pruneCounters(pilot, now) {
+// Ended counters past COUNTER_ENDED_KEEP_MS that are not their issuer's latest are dropped (with the lock held); and of
+// those still kept, at most MAX_ENDED_COUNTERS_PER_ISSUER per issuer (its oldest dropped first), so one participant
+// republishing over and over never fills COUNTERS_MAX_RECORDS for everyone (red-team W34 F-04). A counter a note, a
+// pending issuance, a presentment or a bill names is never dropped.
+export const MAX_ENDED_COUNTERS_PER_ISSUER = 10;
+export function pruneCounters(pilot, now) {
   const all = countersById(pilot), latest = new Set(Object.values(latestCounterIds(pilot)));
   // Keep the signed certificate while an issued lot or an unresolved submission binds it. Withdrawal only closes
   // issuance to new notes; later holders can still verify the original counter's signature.
@@ -292,11 +296,20 @@ function pruneCounters(pilot, now) {
   for (const d of Object.values(pilot.s.deals || {})) if (d.status === 'issuing_note' && d.credit_note?.counter_snapshot) latest.add(d.credit_note.counter_snapshot.counter_id);
   for (const pr of Object.values(pilot.s.presentments || {})) latest.add(pr.body.counter_id);
   for (const bill of Object.values(pilot.s.bills || {})) if (bill.body?.counter_id) latest.add(bill.body.counter_id);
+  const kept = new Map();
   for (const [id, rec] of Object.entries(all)) {
     if (latest.has(id)) continue;
     const st = counterState(pilot, rec, now);
     const ended = st === 'withdrawn' ? Date.parse(rec.withdrawn_at) : st === 'replaced' ? Date.parse(rec.replaced_at) : st === 'expired' ? Date.parse(rec.body.expires_at) : NaN;
-    if (Number.isFinite(ended) && now - ended > COUNTER_ENDED_KEEP_MS) delete all[id];
+    if (!Number.isFinite(ended)) continue;
+    if (now - ended > COUNTER_ENDED_KEEP_MS) { delete all[id]; continue; }
+    const issuer = rec.body.issuer.id, list = kept.get(issuer) ?? kept.set(issuer, []).get(issuer);
+    list.push({id, ended, published: Date.parse(rec.published_at)});
+  }
+  for (const list of kept.values()) {
+    if (list.length <= MAX_ENDED_COUNTERS_PER_ISSUER) continue;
+    list.sort((a, b) => a.ended - b.ended || (a.published || 0) - (b.published || 0) || (a.id < b.id ? -1 : 1));
+    for (const x of list.slice(0, list.length - MAX_ENDED_COUNTERS_PER_ISSUER)) delete all[x.id];
   }
 }
 
@@ -366,6 +379,9 @@ export const PROTEST_FIELDS = Object.freeze(['protocol', 'network', 'protest_id'
   'sla_due_at', 'protested_at', 'holder_signature']);
 export const PRESENTMENT_STATES = Object.freeze(['open', 'delivered_on_time', 'honored', 'delivered_late', 'void_by_holder', 'protested']);
 export const PRESENTMENTS_MAX_RECORDS = 20000, PRESENTMENTS_LISTED = 200, ACCEPT_REFUSALS_KEPT = 20;
+// A holder has at most MAX_OPEN_PRESENTMENTS_PER_HOLDER presentments in issuers' queues at once, across the network (409
+// too_many_open_presentments); a void_by_holder presentment is kept VOID_KEEP_MS after it was presented (red-team W34 F-06).
+export const MAX_OPEN_PRESENTMENTS_PER_HOLDER = 20, VOID_KEEP_MS = 30 * 864e5;
 export const presentmentStatements = {
   open: h => `valun-pilot/presentment-open/1\n${h}`,
   protest: (id, protestId) => `valun-pilot/presentment-protest/1\n${id}\n${protestId}`,
@@ -448,6 +464,11 @@ function statsIndex(pilot) {
     if (pr.state === 'protested') row.dishonored += 1;
     else if (presentmentState(pilot, pr, now).state === 'honored') row.honored += 1;
   }
+  // Void presentments prunePresentments dropped still count in their issuer's total.
+  for (const [id, n] of Object.entries(pilot.s.presentment_void_pruned || {})) {
+    if (!Number.isSafeInteger(n) || n <= 0) continue;
+    (by.get(id) ?? by.set(id, {honored: 0, dishonored: 0, total: 0}).get(id)).total += n;
+  }
   STATS.set(pilot, {gen, size, all, by});
   return by;
 }
@@ -465,9 +486,11 @@ function presentmentHoldsClaim(pilot, pr, now) {
   const s = presentmentState(pilot, pr, now);
   return s.state === 'open' || (s.state === 'delivered_late' && !s.completed);
 }
-// GET /participants/<x>/counter `stats`.
-export function counterStats(pilot, issuerId, now = nowOf(pilot)) {
-  const rec = activeCounter(pilot, issuerId, now), open = queueOf(pilot, issuerId, now).length, r = issuerRecord(pilot, issuerId);
+// GET /participants/<x>/counter `stats`. `open`: the issuer's queue length when the caller counted it already (GET
+// /counters counts every issuer's queue in one pass over the presentments).
+export function counterStats(pilot, issuerId, now = nowOf(pilot), {open = undefined} = {}) {
+  const rec = activeCounter(pilot, issuerId, now), r = issuerRecord(pilot, issuerId);
+  open ??= queueOf(pilot, issuerId, now).length;
   const max = rec ? rec.body.max_concurrent_presentments : 0;
   return {open_presentments: open, capacity_available: Math.max(0, max - open), max_concurrent_presentments: max,
     honored_presentments: r.honored_presentments, dishonored_presentments: r.dishonored_presentments};
@@ -752,6 +775,31 @@ export function presentmentList(pilot, {issuer = null, holder = null, state = nu
   return {network: NETWORK, unit: pilot.unit, total: rows.length, presentments: rows.slice(0, PRESENTMENTS_LISTED)};
 }
 
+// Drop void presentments (with the lock held): void_by_holder ones presented more than VOID_KEEP_MS ago, and while the
+// records are at PRESENTMENTS_MAX_RECORDS the oldest void_by_holder ones until there is room for one more. Only a
+// presentment that can no longer change goes: void, and its deal ended (or gone). Honored and protested presentments
+// are never dropped (they are their issuer's permanent record); each one dropped is counted in
+// s.presentment_void_pruned[issuer], so issuerRecord's `presentments` stays exact. Returns how many were dropped.
+export function prunePresentments(pilot, now = nowOf(pilot)) {
+  const all = presentmentsOf(pilot), voids = [];
+  for (const [id, pr] of Object.entries(all)) {
+    if (pr.state === 'protested' || presentmentState(pilot, pr, now).state !== 'void_by_holder') continue;
+    const d = pilot.s.deals?.[pr.deal_id] ?? null;
+    if (pr.state !== 'void_by_holder' && d && !statusClass(dealStatusAt(d, now))?.terminal) continue;
+    const at = Date.parse(pr.presented_at ?? pr.body?.created_at);
+    voids.push({id, issuer: pr.body.issuer.id, at: Number.isFinite(at) ? at : 0});
+  }
+  voids.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  let size = Object.keys(all).length, i = 0;
+  const drop = [];
+  for (; i < voids.length && now - voids[i].at > VOID_KEEP_MS; i++) { drop.push(voids[i]); size -= 1; }
+  for (; i < voids.length && size >= PRESENTMENTS_MAX_RECORDS; i++) { drop.push(voids[i]); size -= 1; }
+  if (!drop.length) return 0;
+  const pruned = (pilot.s.presentment_void_pruned ??= {});
+  for (const x of drop) { delete all[x.id]; pruned[x.issuer] = (pruned[x.issuer] ?? 0) + 1; }
+  return drop.length;
+}
+
 // POST /presentments {presentment, signature, deal: {terms, terms_hash, signature}} by the holder's agent, with the lock
 // held throughout: the presentment checked and its signature (valun-pilot/presentment-open/1\n<presentment_hash>); the
 // issuer's bound counter with that hash (or its active counter for unbound origins), the service on it at that price;
@@ -773,7 +821,12 @@ export function presentmentOpen(pilot, who, input) {
       if (prev.presentment_hash === h && prev.body.holder.id === C.id) return presentmentView(pilot, prev, now);
       throw new PilotError('presentment_exists', `presentment ${body.presentment_id} exists already with other terms: choose a new presentment_id`, 409);
     }
+    if (prunePresentments(pilot, now) > 0) pilot.save();
     if (Object.keys(all).length >= PRESENTMENTS_MAX_RECORDS) throw new PilotError('presentments_full', 'this server holds as many presentments as it keeps; try again later', 503, {retry_after_ms: 3600e3});
+    const mine = Object.values(all).filter(pr => pr.body.holder.id === C.id && presentmentState(pilot, pr, now).in_queue).length;
+    if (mine >= MAX_OPEN_PRESENTMENTS_PER_HOLDER)
+      throw new PilotError('too_many_open_presentments', `you have ${mine} presentments waiting in issuers' queues, the most one holder may have at a time (${MAX_OPEN_PRESENTMENTS_PER_HOLDER}): wait for one to be answered or withdraw one`, 409,
+        {open_presentments: mine, max_open_presentments: MAX_OPEN_PRESENTMENTS_PER_HOLDER, retry_after_ms: 600e3});
     const A = pilot.s.participants[body.issuer.id];
     const rec = countersById(pilot)[body.counter_id];
     if (!A || (rec && rec.body.issuer.id !== A.id)) throw new PilotError('not_found', `${body.issuer.id} has no counter ${body.counter_id}`, 404);

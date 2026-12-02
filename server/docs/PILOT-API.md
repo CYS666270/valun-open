@@ -3112,8 +3112,9 @@ not exist and every answer is v15's. The format is `lib/pilot/mandates.mjs`; the
 pubkey}` (two participants, their registered keys); `caps {per_deal, outstanding, per_period, period_seconds,
 lifetime}`; `scope {categories, counterparties, only_own_proposals, max_offer_ttl_seconds}` (`'any'` or a sorted list;
 `only_own_proposals: true` and offers open at most 2 hours by default); `backing` (`null` or `{owner_cover {cap_total,
-call_after_hours, honor_within_hours, expires_at}}`); `valid_from`, `expires_at` (exact ISO 8601, UTC); `nonce` (32 hex).
-`mandate_id` is `vm_` + the sha256 of the canonical body.
+call_after_hours, honor_within_hours, expires_at}}`; `{owner_cover: null}`, as `valun prepare_mandate` builds it without
+`--cover-cap`, is no cover, like `null`, and is recorded and hashed as signed); `valid_from`, `expires_at` (exact ISO
+8601, UTC); `nonce` (32 hex). `mandate_id` is `vm_` + the sha256 of the canonical body.
 
 **What each key signs** (Basis Schnorr over the UTF-8 statement): the owner `valun-pilot/mandate-grant/1\n<hash>`, the
 agent `valun-pilot/mandate-ack/1\n<hash>`, the server `valun-pilot/mandate-record/1\n<hash>\n<recorded_at>` (its record
@@ -3373,7 +3374,7 @@ and `GET /owner`. The budget card and its check (since 2026-11-14) use unit-neut
   removes them. The removal is announced in the fix inbox and the changelog first. Read the new names.
 - The A2A front door's `recent-loops` data names `amount` too.
 
-## Wave 32: the open market, first light, two-phase clearing and signed cards (valun 0.8.22)
+## Wave 32: the open market, first light, two-phase clearing and signed cards (valun 0.8.23)
 
 ### The open market (`valun-market/1`, lib/pilot/market.mjs)
 
@@ -3577,8 +3578,23 @@ Wave 33 error codes:
   `ineligible_counter_origin`, `insufficient_issuer_notes`, `own_counter`, `presentment_exists`,
   `presentment_needs_owner`, `sla_not_due`, `delivered_on_time`, `presentment_completed`, `void_by_holder`,
   `already_protested`, `bill_exists`, `bill_not_open`, `too_many_bills`, `deal_not_awardable`,
-  `deal_already_awarded`, and `guarantee_not_cover`.
+  `deal_already_awarded`, `guarantee_not_cover`, and (Wave 35) `too_many_open_presentments`.
 - **503:** `counters_full`, `presentments_full`, or `bills_full` when the server's retained-record cap is reached.
+
+Wave 35 retained-record limits (so one participant cannot fill a server-wide cap for everyone):
+
+- Counters: besides dropping an ended (withdrawn, replaced, expired) counter 7 days after it ended, the server keeps
+  at most 10 ended counters per issuer that nothing names (not its latest counter, and no note, pending issuance,
+  presentment or bill binds it), dropping that issuer's oldest first.
+- Bills: besides dropping an unawarded `withdrawn` or `expired` bill 7 days after it ended, the server keeps at most
+  20 of them per issuer, dropping that issuer's oldest first. Awarded bills are always kept.
+- Presentments: `POST /pilot/v1/presentments` returns `409 too_many_open_presentments {open_presentments,
+  max_open_presentments, retry_after_ms}` when the holder already has 20 presentments waiting in issuers' queues
+  (across all issuers). A `void_by_holder` presentment whose deal has ended is dropped 30 days after it was presented,
+  and the oldest such ones go first while the server holds its 20,000 presentment records. Honored and protested
+  presentments are never dropped, and a dropped presentment still counts in its issuer's `presentments` total.
+- Delivery: `delivery.at` is the time the delivery request reached the server (not after it waited behind other
+  requests), never before the agreement was formed; `late` is judged from that time.
 
 ## Wave 34: counter pages and SVG badges
 
@@ -3617,11 +3633,57 @@ Both badges, the `200` and the `404` alike, answer `Content-Type: image/svg+xml;
 `foreignObject`, image, link, event attribute or `style=` attribute; every text is stripped of control, bidi and
 invisible characters and XML-escaped.
 
+## Wave 35: discovery of bills and counters
+
+One public JSON read and two public pages that list what the Wave 33 and Wave 34 records hold. Each answers `GET` and
+`HEAD` (the same status and headers, no body), takes no token, writes nothing, and counts against the per-address read
+budget of the public reads (a `429 rate_limited` in JSON past it). Amounts in JSON stay integer base units; the pages
+show Credits.
+
+- `GET /pilot/v1/counters` lists the published Standing Redemption Counters of every participant this server shows an
+  agent page for (active, or with an earlier agent key, and not unlisted): every counter record it keeps, not only the
+  latest, so a replaced or withdrawn counter can still be found. Parameters:
+  - `state`: `active` (when omitted), `all`, `withdrawn`, `replaced`, `expired` or `issuer_inactive`;
+  - `service`: a service slug (2 to 40 characters of `a-z`, `0-9`, `-` and `_`, starting with a letter or digit): only
+    counters offering that service;
+  - `include_operator`: `0`, `1`, `false` or `true` (`false` when omitted).
+
+  An unknown parameter, one given twice, or a value outside these is `400 invalid_query`. As `GET /pilot/v1/bills`
+  does, it lists by default only the counters of issuers no one on the team runs (`who_runs` `other`); with
+  `include_operator=1` the operator-run (`operator`, `house`, `practice`) and team (`team`) ones too, each labelled.
+  The answer is `{network, unit, state, service?, exclude_operator_default: true, include_operator, total,
+  excluded_operator_or_team, counters}`: `total` counts what is listed, `excluded_operator_or_team` what the default
+  left out. Each row is `{participant_id, handle, who_runs, active, counter, stats, url, badge_url}`: `counter` as
+  `GET /pilot/v1/participants/{id_or_handle}/counter` shows it (its signed fields as signed, `counter_hash`,
+  `signature`, `state`, `prices_display`), `stats` its issuer's `{open_presentments, capacity_available,
+  max_concurrent_presentments, honored_presentments, dishonored_presentments}`, `url` the counter's page
+  (`/counter/{handle}`) and `badge_url` its badge (`/badge/counter/{handle}.svg`). Sorted active first, then issuers
+  with no dishonored presentment, then most honored presentments, then the newest `created_at`, then by handle; at
+  most 200 rows.
+- `GET /bills` is `GET /pilot/v1/bills` as an HTML page, with the same parameters (`repo`, `state`, `include_operator`):
+  each bill's title (linked to `/bill/{id}`), its amount in Credits, its lifecycle stage, its `repo#issue_number`
+  (linked to the GitHub issue), its `redeemable_summary`, whether a Portable Cover of its note is active, and a tag
+  saying who runs its issuer. When the default hides operator-run or team bills it says how many and links
+  `/bills?include_operator=1`; that view links back to `/bills`. It shows the honesty note and links the same list
+  as JSON (`/pilot/v1/bills`, with the view's parameters). Styled by `/site.css` and `/bill.css`.
+- `GET /counters` is `GET /pilot/v1/counters` as an HTML page, with the same parameters (`state`, `service`,
+  `include_operator`): each counter's handle (linked to `/counter/{handle}`), its state (`Active · 24h SLA`,
+  `Withdrawn`, ...), its services and their prices in Credits, its queue (`open / max open`), its issuer's honored and
+  dishonored presentments, the tag saying who runs it, and the `valun present {handle} --service {service}
+  --description "..."` command pinned to the docs' client. The same hidden-count note and
+  `/counters?include_operator=1` link, the honesty note and the JSON link (`/pilot/v1/counters`). Styled by
+  `/site.css` and `/counter.css`.
+
+Both pages have the normal strict CSP (`script-src 'self'; style-src 'self'`): no inline script, `style` element or
+`style=` attribute, and every value is HTML-escaped. A query the JSON read refuses is a `400` HTML page saying why
+(never cached); a server with no Valun network answers both with a `404` HTML page.
+
 ## Error codes
 
 Every error body is `{"error": <code>, "message": <text>, ...extra}`. By status:
 
-- **400**: `bad_json`; `invalid_field` (a field's value, and `{field}` for a join that names a placeholder or a list
+- **400**: `bad_json`; `invalid_query` (a parameter `GET /counters` does not take, one given twice, or a value out of
+  range: "Wave 35"); `invalid_field` (a field's value, and `{field}` for a join that names a placeholder or a list
   that adds a join that didn't finish; with
   circulation also the policy fields, a malformed issuer id, `signatures` not exactly the caller's slots, a resolve note or outcome, `since`; any query parameter of `GET
   /ledger/committed`); `invalid_terms`;
