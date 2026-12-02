@@ -89,3 +89,65 @@ test('verify: a tampered result is refused', () => {
   r.verdict = 'flagged';
   assert.equal(h.verifyHarnessResult(r, c.job).ok, false);
 });
+
+// Wave 36: the five root causes of the 100k differential fuzz (python/tests/test_patch_audit.py Wave36Parity holds the
+// same cases and runs them through both clients).
+const J = h.HARNESS_JOB_PROTOCOL, PA = h.JOB_PATCH_AUDIT;
+const modify = (path = 'README.md', neu = 'hello, world') => [`diff --git a/${path} b/${path}`, 'index 1111111..2222222 100644',
+  `--- a/${path}`, `+++ b/${path}`, '@@ -1 +1 @@', '-hello', `+${neu}`, ''].join('\n');
+const BENIGN = {protocol: J, job_type: PA, patch: modify()};
+const ref = (code, field) => ({refused: {code, field}});
+function jobText(depth, smuggle = false) {
+  const head = JSON.stringify({protocol: J, job_type: PA, patch: modify('.github/workflows/ci.yml', 'run: x')}).slice(0, -1);
+  return `${head},"${smuggle ? 'files' : 'x'}":${'['.repeat(depth - 1)}${']'.repeat(depth - 1)}${smuggle ? ',"files":{}}' : '}'}`;
+}
+
+test('wave 36 A: an audit option given as null is checked, never read as left out', () => {
+  const pa = modify();
+  assert.deepEqual(outcome(() => h.auditUnifiedPatch(pa, {forbid_paths: null})), ref('bad_forbid_paths', 'forbid_paths'));
+  assert.deepEqual(outcome(() => h.auditUnifiedPatch(pa, {require_tests: null})), ref('bad_require_tests', 'require_tests'));
+  assert.deepEqual(outcome(() => h.auditUnifiedPatch(pa, {forbidPaths: null})), ref('bad_forbid_paths', 'forbid_paths'));
+  assert.deepEqual(outcome(() => h.auditUnifiedPatch(pa, {requireTests: 'yes'})), ref('bad_require_tests', 'require_tests'));
+  assert.equal(h.auditUnifiedPatch(pa, {forbid_paths: undefined, require_tests: undefined}).clean, true);
+});
+
+test('wave 36 B: checkPatchApplies takes an object of text, checked before the patch is read', () => {
+  const pa = modify();
+  for (const files of [null, undefined, ['README.md'], 'hello\n', 5]) {
+    assert.deepEqual(outcome(() => h.checkPatchApplies(pa, files)), ref('bad_files', 'files'), String(files));
+  }
+  assert.deepEqual(outcome(() => h.checkPatchApplies(pa, {'README.md': 5})), ref('bad_content', 'README.md'));
+  assert.deepEqual(outcome(() => h.checkPatchApplies(pa, {b: 1.5, a: {}})), ref('bad_content', 'a'));
+  assert.deepEqual(outcome(() => h.checkPatchApplies('not a diff\n', {'README.md': null})), ref('bad_content', 'README.md'));
+  assert.deepEqual(h.checkPatchApplies(pa, {}), {applies_cleanly: false, apply_problems: ['missing_file: README.md']});
+});
+
+test('wave 36 C: a job text nesting deeper than JOB_JSON_DEPTH_MAX is not a job, whatever JSON.parse could read', () => {
+  assert.equal(h.JOB_JSON_DEPTH_MAX, 32);
+  assert.deepEqual(outcome(() => h.parseJobSpec(jobText(32))), ref('unknown_field', 'x'));
+  assert.deepEqual(outcome(() => h.parseJobSpec(jobText(33))), ref('no_job', null));
+  assert.deepEqual(outcome(() => h.parseJobSpec(`${jobText(30000)}\n`)), ref('no_job', null));
+  for (const depth of [40, 30000]) {      // the deep first `files` a second one replaces: still counted in the text
+    assert.deepEqual(h.parseJobSpec(`${jobText(depth, true)}\n${JSON.stringify(BENIGN)}\n`), h.parseJobSpec(BENIGN));
+  }
+});
+
+test('wave 36 D: unsafe text is pinned to Unicode 16.0, not to the runtime\'s tables', () => {
+  assert.equal(h.UNSAFE_RANGES_UNICODE, '16.0.0');
+  const entry = q => ({protocol: J, service: 'repro-check', entry: 'a.py', files: [{path: 'a.py', content: 'x'}], question: q});
+  for (const q of ['q ౜', '\u{1fa54}', 'a​b', '\ud800', '\u{e0001}']) {   // U+0C5C, U+1FA54: Unicode 17
+    assert.deepEqual(outcome(() => h.validateHarnessJob(entry(q))), ref('bad_question', 'question'), q);
+  }
+  assert.equal(h.validateHarnessJob(entry('café \u{1f600}?\ttab\r\n')).question, 'café \u{1f600}?\ttab\r\n');
+});
+
+test('wave 36 E: a lone surrogate in a result is an audit_mismatch, never an exception', () => {
+  const r = h.runPatchAudit(BENIGN);
+  const want = field => ({ok: false, code: 'audit_mismatch', field, job_sha256: r.job_sha256, verdict: 'clean'});
+  const paths = structuredClone(r);
+  paths.patch_audit.paths = ['\ud800'];
+  assert.deepEqual(h.verifyHarnessResult(paths, BENIGN), want('patch_audit.paths'));
+  const lim = structuredClone(r);
+  lim.limitations = ['\udfff'];
+  assert.deepEqual(h.verifyHarnessResult(lim, BENIGN), want('limitations'));
+});
