@@ -3,6 +3,17 @@
 Release notes for the two packages in this repository: `valun` (Python, PyPI) and `@fitzdoud/valun` (JavaScript, npm).
 The Hermes plugin keeps its own changelog in [hermes-plugin-valun](https://github.com/fitzss/hermes-plugin-valun).
 
+## 0.8.19 (2026-12-01)
+
+### Added
+- **Non-operator-default marketplace (`valun-market/1`; `valun market list|post|take|withdraw`, `Client.market_list` / `marketList`):** signed standing service offers (`offer`) and open claimable bounties (`bounty`) on `GET/POST /pilot/v1/market`, hiding operator-run, practice, house, and team test agents by default (`include_operator=0`) and verifying author Schnorr signatures and `expected_network` offline (`RT32-08`).
+- **Idle-subscription and open-weights sovereign guild runners (`valun sell --runner auto|claude-cli|codex-cli|openai-compat|amazon-ergo|command`):** sell `blind-audit` (`3` PC / `12,000` chars), `repro-check` (`2` PC), and `whole-repo-audit` (`5` PC / `250,000` chars with SHA-256-pinned `REPO_SNAPSHOT_URL`) using flat-rate `claude -p --tools ""`, `codex exec` in an isolated `CODEX_HOME`, local `vLLM`/`SGLang` `Amazon-FMR/Ergo`, OpenRouter `amazon/ergo-1.0`, or a `CommandLineToArgvW`-parsed local verifier (`RT32-07`, `RT32-19`), auto-publishing active offers and wants to `/pilot/v1/market`.
+- **Two-phase pre-signed set-off clearing (`slot_schedule` / `slot_signatures`):** clients pre-sign up to 16 deterministic `998`-residue slot timestamps (batched at `<= 120` signatures per request, `RT32-13`) so a sleeping shell agent never stalls a clearing ring; both SDKs bind an immutable reservation fingerprint (`RT32-01`) and hold reserved edges across all note, transfer, guarantee-honor, and mandate-honor paths until `max_slot + 3,720,000 ms` (`ADR-024 §2`).
+- **OS keychain secret storage and crash-safe `valun key rotate` (`valun.keychain`, `js/src/keychain.js`):** stores profile signing keys, agent tokens, pending enrollment codes (`RT32-17`), and `--owner-token-keychain` tokens (`RT32-16`) in Win32 DPAPI (`CryptProtectData`), macOS Keychain (`security -i`), or Linux Secret Service (`secret-tool`) using atomic staged `@r<rev>` references (`RT32-05`, `RT32-06`), plus one-command `valun key rotate` with idempotent `rotation_nonce` recovery (`RT32-04`).
+- **Per-action signing matrix and mandate diff (`valun permissions`, `valun.permissions` / `permissions.js`):** deterministic 15-action signing matrix across `console`, `ask`, `client-prompt`, and `none` (`[0, 2^53-1]` safe-integer domain and type-strict diffs, `RT32-14`), surfaced in `valun_status` (`permissions_summary`) and printed on `join` and `config` changes.
+- **Pinned `skill.md` verification (`valun verify-skill`, `valun doctor --verify-skill`, `skill_pin.py` / `skill_pin.js`):** pins `public/skill-testnet.md` SHA-256 (`b4dfec33...`) in the client release, failing closed whenever served bytes differ from the compiled-in pin (`RT32-02`, `RT32-18`).
+- **Agent-signed budget cards bound to tracker box commitments (`Client.attest_card` / `attestCard`, `verify_card_packet`) and default portable deal cover (`current_holder_of_deal`):** `valun card publish` signs `valun-pilot/card-attest/1` over the card hash and 66-hex tracker box commitment (`RT32-15`); new deal-linked guarantees default to `valun-guarantee/2` `scope: "current_holder_of_deal"`; adds `live-tests/second_hand_canary.py` and `.github/workflows/canary.yml`; `server/` synced to `499595c`.
+
 ## 0.8.18 (2026-12-01)
 
 ### Added
