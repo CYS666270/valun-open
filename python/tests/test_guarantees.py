@@ -580,7 +580,6 @@ class PortableBacking195b(unittest.TestCase):
         bob_agent = self.agent(w, 'bob')
         bad_calls = [
             {'issuer': 'alice', 'creditor': 'charlie', 'cap': 5, 'due_in_hours': 0, 'scope': 'current_holder_of_deal'},
-            {'issuer': 'alice', 'creditor': 'charlie', 'cap': 5, 'due_in_hours': 0, 'origin_deal_id': self.ORIGIN},
             {'issuer': 'alice', 'creditor': 'charlie', 'cap': 5, 'due_in_hours': 0, 'scope': 'creditor', 'origin_deal_id': self.ORIGIN},
             {'issuer': 'alice', 'creditor': 'charlie', 'cap': 5, 'due_in_hours': 0, 'scope': 'current_holder_of_deal',
              'origin_deal_id': self.ORIGIN, 'deals': ['vd_' + '1' * 16]},
@@ -594,6 +593,12 @@ class PortableBacking195b(unittest.TestCase):
                 bob_agent.call('valun_offer_guarantee', args)
             self.assertEqual(e.exception.code, 'bad_arguments', args)
         self.assertEqual(w.g, {}, 'nothing signed on invalid arguments')
+        # Wave 32 (Boardy #8): origin_deal_id without scope is no longer refused: it is portable deal cover, the default
+        made = bob_agent.call('valun_offer_guarantee', {'issuer': 'alice', 'creditor': 'charlie', 'cap': 5, 'due_in_hours': 0,
+                                                        'origin_deal_id': self.ORIGIN})
+        t = w.g[made['guarantee']['guarantee_id']]['terms']
+        self.assertEqual((t['protocol'], t['covers'], t['scope'], t['origin_deal_id'], t['allocation']),
+                         ('valun-guarantee/2', 'issuer_payment_for_deal', 'current_holder_of_deal', self.ORIGIN, 'fifo'))
 
         # Tampered terms refused before signing:
         for tamper, expected_code in (

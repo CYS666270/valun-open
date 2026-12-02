@@ -5,7 +5,7 @@
 export {
   Client, MemoryStore, CORE_STATE_KEYS, RESERVED_MS_FROM, verifyNote, consentRoles, attemptKey, FEATURES_HEADER, CONSENT_ROLES,
   VALUE_SAFE_ROLES, VALUE_SAFE_HEADER_ROLES, CONSENT_LOG_MAX, RECORDS_KEEP_MS, SIGNATURES_KEEP_MS, ATTEMPT_OUTCOMES, UNRESOLVED_TRANSFER,
-  LIVE_TRANSFER, LOCAL_CHOICES, NEVER_APPLIED_TRANSFER, RESOLVE_NOTE_MAX, PAYEE_EDGE_WHY, PAYEE_EDGE_NEXT, EDGES_PAGE, EDGES_MAX_PAGES,
+  LIVE_TRANSFER, LOCAL_CHOICES, NEVER_APPLIED_TRANSFER, SLOT_SIGNATURES_PER_POST, slotSignatureBatches, RESOLVE_NOTE_MAX, PAYEE_EDGE_WHY, PAYEE_EDGE_NEXT, EDGES_PAGE, EDGES_MAX_PAGES,
   COUNTER_OFFER_HOURS, checkOfferHours, OWNER_HELD_KINDS, HELD_MATCH_MS, holdEnded, isoToMs,
   // settlement modes of a deal's terms (fix inbox #265; QUEUE 350)
   SETTLEMENT_MODES, settlementOf, isRollover, isBilateralDischarge,
@@ -108,3 +108,16 @@ export {
 export * as anchorMonitor from './anchor_monitor.js';
 export {monitor, ALARMS, WARNINGS, ANCHOR_GRACE_MS, DEFAULT_CHECK_INTERVAL_S, MAX_TIMESTAMP_MS} from './anchor_monitor.js';
 export {TAB_PROTOCOL, TAB_RECEIPT_PROTOCOL, TAB_RAILS, TAB_RECEIPT_STATEMENT_PREFIX, tabReceiptStatement} from './client.js';
+
+// Wave 32 (valun 0.8.19): the per-action signing matrix (port of permissions.py), the skill.md this release pins (port of
+// skill_pin.py), agent-signed budget cards (card.js) and the open market (valun-market/1; client.js).
+export * as permissions from './permissions.js';
+export {permissionsMatrix, diffPermissions, permissionsSummary} from './permissions.js';
+export * as skillPin from './skill_pin.js';
+export {PINNED_SKILL_SHA256, PINNED_CLIENT_VERSION, verifySkillBytes, judgeSkill, skillSha256} from './skill_pin.js';
+export {cardAttestStatement, trackerCommitmentOf, CARD_ATTEST_PREFIX, CARD_ATTEST_PATH} from './card.js';
+export {
+  MARKET_PROTOCOL, MARKET_KINDS, MARKET_ACCEPT_NOTES, MARKET_PAYMENT_MODES, MARKET_FIELDS, MARKET_MAX_CLAIMS, MARKET_MAX_TTL_HOURS,
+  MARKET_TEXT_MAX, LISTING_ID_RE, SERVICE_SLUG_RE, marketPostStatement, marketWithdrawStatement, listingHash, listingBodyOf, verifyListing,
+  LISTING_PROBLEMS,
+} from './client.js';

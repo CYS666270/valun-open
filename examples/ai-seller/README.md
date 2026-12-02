@@ -76,6 +76,13 @@ On 2026-11 first-party rates, per million tokens:
 | Opus 5.5 | $4 | $20 |
 | Haiku 5.5 | $0.10 | $0.50 |
 
+Other runners (`AI_SELLER_RUNNER`): `claude-cli` or `codex-cli` (a flat-rate CLI, no API key), or `openai-compat` or
+`amazon-ergo` (an OpenAI-compatible server, standard library only: a vLLM or SGLang you serve on this machine at
+`VALUN_OPENAI_BASE_URL`, default `http://127.0.0.1:8000/v1` and model `Amazon-FMR/Ergo`, no key and no dollars per
+token; or OpenRouter with `OPENROUTER_API_KEY`, model `amazon/ergo-1.0` at $1 and $3 per million tokens). Plain
+`http://` goes to this machine only; serve the model on 127.0.0.1, so that it is never a prompt endpoint anyone else
+can reach. `AI_SELLER_PUBLISH_MARKET=0` keeps the agents' listings off the open market.
+
 ## Run it
 
 The agents join self-serve on their first run (no invite needed); with a single-use invite code in

@@ -6,11 +6,20 @@ mandate binds one agent key to the agent, the one it names: an edge is attribute
 (key_bound); the other keys of anchor_proof.agent_pubkeys are the server's unsigned word (unproved_agent_pubkeys). No
 helper signs or saves anything. The JavaScript client's verifyCardPacket (js/src/card.js) returns the same verdicts and
 the same fields; spec/vectors/verifier-parity.json pins the two.
+
+Wave 32 (Boardy #7): a card may carry agent_attestation, the agent's own signature (its key, basis-schnorr) over
+card_attest_statement: valun-pilot/card-attest/1, its participant id, its key, the card hash, and the tracker box and
+digest it read the card against ('unanchored' and 'none' when there was none). verify_card_packet checks it when present
+and fails closed (invalid_agent_attestation) when it does not verify, names another card, or is signed by a key that is
+not one of the card's agent_pubkeys; a card without one verifies as before, with agent_signed False. tracker_box_bound:
+the attestation verified and names a tracker box and digest. tracker_commitment ({box_id, digest, confirmed_height}, the
+server's unsigned word on its tracker when it served the card) is checked for its shape only (invalid_tracker_commitment).
 """
 import re
 import time
 
 from . import audit, avl, records
+from . import basis as vb
 from .client import ValunError, canonical_strict, js_safe_int, sha256_hex
 
 CARD_PROOF_PROTOCOL = 'valun-card-proof/1'
@@ -32,6 +41,73 @@ DOES_NOT_PROVE = (
 )
 _HEX64 = re.compile(r'[0-9a-f]{64}')
 _PUBKEY = re.compile(r'0[23][0-9a-f]{64}')
+_DIGEST = re.compile(r'[0-9a-f]{66}')
+_PID = re.compile(r'vp_[0-9a-f]{12}')
+_SIG = re.compile(r'0[23][0-9a-f]{128}')
+CARD_ATTEST_PREFIX = 'valun-pilot/card-attest/1'
+CARD_ATTEST_PATH = '/pilot/v1/me/card-attest'
+
+
+def card_attest_statement(participant_id, pubkey, card_hash, tracker_box_id=None, tracker_digest=None):
+    """The statement an agent signs to attest its own budget card (WIRE-SPEC section 7):
+    valun-pilot/card-attest/1, then one per line: participant_id, pubkey, card_hash, tracker_box_id (or 'unanchored')
+    and tracker_digest (or 'none'). Each part must be of its shape (a participant id, a compressed key, a 64-hex hash,
+    a 64-hex box id, a 66-hex AVL+ digest), so that no part can carry a line of its own: ValueError otherwise."""
+    if not (isinstance(participant_id, str) and _PID.fullmatch(participant_id)):
+        raise ValueError('participant_id is vp_ and 12 hex digits')
+    if not (isinstance(pubkey, str) and _PUBKEY.fullmatch(pubkey)):
+        raise ValueError('pubkey is a compressed public key (66 lowercase hex)')
+    if not (isinstance(card_hash, str) and _HEX64.fullmatch(card_hash)):
+        raise ValueError('card_hash is 64 lowercase hex')
+    if tracker_box_id is not None and not (isinstance(tracker_box_id, str) and _HEX64.fullmatch(tracker_box_id)):
+        raise ValueError('tracker_box_id is null or a box id (64 lowercase hex)')
+    if tracker_digest is not None and not (isinstance(tracker_digest, str) and _DIGEST.fullmatch(tracker_digest)):
+        raise ValueError('tracker_digest is null or an AVL+ digest (66 lowercase hex)')
+    return '\n'.join([CARD_ATTEST_PREFIX, participant_id, pubkey, card_hash,
+                      'unanchored' if tracker_box_id is None else tracker_box_id,
+                      'none' if tracker_digest is None else tracker_digest])
+
+
+def tracker_commitment_of(card):
+    """A card's tracker_commitment {box_id, digest, confirmed_height} as checked here (each None or of its shape), None
+    when the card has none, or False when it is there and not of that shape."""
+    if not isinstance(card, dict) or card.get('tracker_commitment') is None:
+        return None
+    tc = card['tracker_commitment']
+    if type(tc) is not dict:
+        return False
+    box, digest, height = tc.get('box_id'), tc.get('digest'), tc.get('confirmed_height')
+    h = None if height is None else js_safe_int(height)
+    if not ((box is None or (type(box) is str and _HEX64.fullmatch(box)))
+            and (digest is None or (type(digest) is str and _DIGEST.fullmatch(digest)))
+            and (height is None or (h is not None and h >= 0))):
+        return False
+    return {'box_id': box, 'digest': digest, 'confirmed_height': h}
+
+
+def _attestation_of(att, card, card_hash, agent_keys, tracker):
+    """A card's agent_attestation as verified here, or None when it does not verify: of its shape, for this card's
+    agent and hash, by one of the card's agent_pubkeys, signed over card_attest_statement."""
+    if type(att) is not dict:
+        return None
+    pubkey, h, box, digest, sig = (att.get('pubkey'), att.get('card_hash'), att.get('tracker_box_id'),
+                                   att.get('tracker_digest'), att.get('signature'))
+    if not (type(pubkey) is str and pubkey in agent_keys and type(h) is str and h == card_hash
+            and type(sig) is str and _SIG.fullmatch(sig)):
+        return None
+    try:
+        text = card_attest_statement(card['agent']['id'], pubkey, h, box, digest)
+        if vb.verify(bytes.fromhex(sig), text.encode('utf-8'), bytes.fromhex(pubkey)) is not True:
+            return None
+    except Exception:  # noqa: BLE001 - a part of another shape, or a verifier that fails: it does not verify
+        return None
+    at = att.get('signed_at')
+    signed_at = at if type(at) is str and 0 < len(at) <= 40 else None
+    matches = None
+    if tracker:
+        matches = tracker['box_id'] == box and tracker['digest'] == digest
+    return {'pubkey': pubkey, 'card_hash': h, 'tracker_box_id': box, 'tracker_digest': digest, 'signed_at': signed_at,
+            'signature': sig, 'matches_tracker_commitment': matches}
 
 
 def _honesty():
@@ -208,6 +284,16 @@ def _verify_card_packet(card, expected, expected_tracker, mandate_record_pubkey,
         agent_side = edge['issuer_pubkey'] if direction == 'owes' else edge['recipient_pubkey']
         verified.append({'debt_key': key, **proof, 'direction': direction,
                          'key_bound': mandate_key is not None and agent_side == mandate_key})
+    tracker = tracker_commitment_of(card)
+    if tracker is False:
+        return _failure('invalid_tracker_commitment', 'the tracker_commitment is not {box_id, digest, confirmed_height}')
+    attestation = None
+    if card.get('agent_attestation') is not None:
+        attestation = _attestation_of(card['agent_attestation'], card, card_hash, keys, tracker)
+        if attestation is None:
+            return _failure('invalid_agent_attestation', "the agent_attestation is not the agent's own signature over "
+                                                         'this card (valun-pilot/card-attest/1)')
+        attestation['key_bound'] = mandate_key is not None and attestation['pubkey'] == mandate_key
     limits = [x for x in DOES_NOT_PROVE
               if mandate_key is None or not (x == MANDATE_AUTHENTICITY or (x == KEY_OWNERSHIP and not unproved))]
     result = {'valid': True, 'card_hash': card_hash, 'tracker_nft_id': nft, 'digest': anchor['tree_digest'],
@@ -215,7 +301,13 @@ def _verify_card_packet(card, expected, expected_tracker, mandate_record_pubkey,
               'mandate_verified': mandate_key is not None,
               'mandate_in_force': mandate_key is not None and mandate_report['in_force'] is True,
               'mandate_agent_pubkey': mandate_key, 'unproved_agent_pubkeys': unproved,
+              'agent_signed': attestation is not None,
+              'tracker_box_bound': attestation is not None and attestation['tracker_box_id'] is not None
+              and attestation['tracker_digest'] is not None,
+              'tracker_commitment': tracker,
               'edge_coverage': 'server_supplied_only', 'does_not_prove': limits}
+    if attestation is not None:
+        result['agent_attestation'] = attestation
     if mandate_report is not None:
         result['signed_mandate'] = mandate_report
     return result

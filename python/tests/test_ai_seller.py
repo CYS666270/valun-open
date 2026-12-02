@@ -370,7 +370,12 @@ class Cli(unittest.TestCase):
             rc, out = self.run_cli('sell', '--services', 'haiku')
             self.assertEqual(rc, 2)
             self.assertIn('comma-separated list of', out)
-            rc, out = self.run_cli('sell', '--services', 'summary')
+            # Wave 32: the API runner needs the key (--runner auto takes a CLI instead where one is installed)
+            rc, out = self.run_cli('sell', '--services', 'summary', '--runner', 'anthropic-api')
+            self.assertEqual(rc, 2)
+            self.assertIn('Set ANTHROPIC_API_KEY', out)
+            with mock.patch.object(A.shutil, 'which', lambda name: None):     # no CLI either: auto says what to do
+                rc, out = self.run_cli('sell', '--services', 'summary')
             self.assertEqual(rc, 2)
             self.assertIn('Set ANTHROPIC_API_KEY', out)
 

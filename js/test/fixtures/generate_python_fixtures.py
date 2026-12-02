@@ -974,6 +974,22 @@ def scenarios():
     add('review: an edge a novation changed takes bound notes only (R12)', 'valun_review_delivery', {'deal_id': dg['id'], 'decision': 'accept'},
         {**g('delivered_good'), 'GET /pilot/v1/info': {'body': dict(INFO, features=['circulation/1'])}, dgt: {'body': template(dg)}},
         state=dict(pinned, novated_edges={PAIR_AB: True}))
+    # Wave 32, ADR-024 section 2: an edge my pre-signed set-off slots hold takes no note of mine, ordinary or bound, until
+    # the reservation's end (max_slot + MAX_AGE_MS + FALLBACK_MARGIN_MS), even with the edge at or below the set-off's
+    # new total: a later slot can still apply over the note. Past its end, the note is signed as before.
+    held_ab = {PAIR_AB: {'op': 'setoff:vs_' + 'f' * 16, 'new_total': 10, 'max_slot': T0_MS + 2_400_000,
+                         'until': T0_MS + 2_400_000 + nv.MAX_AGE_MS + nv.FALLBACK_MARGIN_MS, 'at': T0_MS - 600_000}}
+    ended_ab = {PAIR_AB: dict(held_ab[PAIR_AB], max_slot=T0_MS - nv.MAX_AGE_MS - nv.FALLBACK_MARGIN_MS - 1, until=T0_MS - 1)}
+    add('review: an ordinary note on an edge my pre-signed set-off slots hold (ADR-024 2)', 'valun_review_delivery',
+        {'deal_id': dg['id'], 'decision': 'accept'}, {**g('delivered_good'), dgt: {'body': template(dg)}, **issued},
+        state={'setoff_reservations': held_ab})
+    add('review: an ordinary note once the reservation of its edge ended (ADR-024 2)', 'valun_review_delivery',
+        {'deal_id': dg['id'], 'decision': 'accept'}, {**g('delivered_good'), dgt: {'body': template(dg)}, **issued},
+        state={'setoff_reservations': ended_ab})
+    add('review: a bound note on an edge my pre-signed set-off slots hold, at the new total (ADR-024 2)', 'valun_review_delivery',
+        {'deal_id': dg['id'], 'decision': 'accept'},
+        {**g('delivered_good'), **bound_info, dgb: {'body': bound_template(dg, prior_note=my_prior)}, **issued},
+        state=dict(pinned, setoff_reservations=held_ab))
     add('review: pinned profile, a template timestamp in the reserved residues', 'valun_review_delivery', {'deal_id': dg['id'], 'decision': 'accept'},
         {**g('delivered_good'), 'GET /pilot/v1/info': {'body': dict(INFO, features=['circulation/1'])}, dgt: {'body': template(dg, ts=T0_MS - 1003)}},
         state=pinned)
@@ -1384,6 +1400,16 @@ def scenarios():
         {**honor_routes, **gget(g_view(given, 'alice', state='active', owed=7, calls=[g_call(given, C1, 5, signer='erin')]))}, state=pinned)
     add('respond_guarantee: honor beyond the cap my own records allow', 'valun_respond_guarantee', {'guarantee_id': G2, 'action': 'honor'},
         honor_routes, state=dict(pinned, guarantee_honors={G2: {'cap': 5, 'calls': {'vgc_' + '4d' * 8: {'amount': 1, 'state': 'honored'}}}}))
+    # Wave 32, ADR-024 section 2: the honor note goes on an edge my pre-signed set-off slots hold (alice > bob, at its new
+    # total 0): refused until the reservation's end, whatever the edge shows; past it, signed as before
+    held_honor = {PAIR_AB: {'op': 'setoff:vs_' + 'e' * 16, 'new_total': 0, 'max_slot': T0_MS + 4_800_000,
+                            'until': T0_MS + 4_800_000 + nv.MAX_AGE_MS + nv.FALLBACK_MARGIN_MS, 'at': T0_MS - 300_000}}
+    add('respond_guarantee: honor a call on an edge my pre-signed set-off slots hold (ADR-024 2)', 'valun_respond_guarantee',
+        {'guarantee_id': G2, 'action': 'honor'}, honor_routes, state=dict(pinned, setoff_reservations=held_honor))
+    add('respond_guarantee: honor a call once the reservation of its edge ended (ADR-024 2)', 'valun_respond_guarantee',
+        {'guarantee_id': G2, 'action': 'honor'}, honor_routes,
+        state=dict(pinned, setoff_reservations={PAIR_AB: dict(held_honor[PAIR_AB], until=T0_MS - 1,
+                                                                  max_slot=T0_MS - nv.MAX_AGE_MS - nv.FALLBACK_MARGIN_MS - 1)}))
     add('respond_guarantee: a misspelt action', 'valun_respond_guarantee', {'guarantee_id': G1, 'action': 'Accept'})
     add('call_guarantee: everything callable', 'valun_call_guarantee', {'guarantee_id': G1},
         {**gi, **gget(active), **gpost(G1, 'calls', dict(active, calls=[g_call(held, 'vgc_' + '01' * 8, 3)], callable_now=0, claimed=3), 201)},
@@ -3623,8 +3649,13 @@ def portable_backing_scenarios():
         {**gi, 'POST /pilot/v1/guarantees': {'status': 201, 'body': given_view}}, state=pinned)
     add('portable_195b: offer_guarantee refuses current_holder_of_deal without origin_deal_id', 'valun_offer_guarantee',
         {'issuer': 'frank', 'creditor': 'bob', 'cap': 5, 'due_in_hours': 24, 'scope': 'current_holder_of_deal'}, gi, state=pinned)
-    add('portable_195b: offer_guarantee refuses origin_deal_id without scope', 'valun_offer_guarantee',
-        {'issuer': 'frank', 'creditor': 'bob', 'cap': 5, 'due_in_hours': 24, 'origin_deal_id': origin}, gi, state=pinned)
+    # Wave 32 (Boardy #8): an origin deal and no scope is portable deal cover (current_holder_of_deal), the default.
+    add('portable_195b: offer_guarantee defaults origin_deal_id without scope to portable deal cover', 'valun_offer_guarantee',
+        {'issuer': 'frank', 'creditor': 'bob', 'cap': 5, 'due_in_hours': 24, 'origin_deal_id': origin, 'note': 'portable cover'},
+        {**gi, 'POST /pilot/v1/guarantees': {'status': 201, 'body': given_view}}, state=pinned)
+    add('portable_195b: offer_guarantee refuses origin_deal_id with scope creditor', 'valun_offer_guarantee',
+        {'issuer': 'frank', 'creditor': 'bob', 'cap': 5, 'due_in_hours': 24, 'scope': 'creditor', 'origin_deal_id': origin},
+        gi, state=pinned)
     add('portable_195b: offer_guarantee refuses origin_deal_id combined with deals', 'valun_offer_guarantee',
         {'issuer': 'frank', 'creditor': 'bob', 'cap': 5, 'due_in_hours': 24,
          'scope': 'current_holder_of_deal', 'origin_deal_id': origin, 'deals': ['vd_' + '1' * 16]}, gi, state=pinned)

@@ -2,20 +2,22 @@
  "generated_by": "js/test/fixtures/generate_python_fixtures.py",
  "python": "3.14.7",
  "python_sources_sha256": {
-  "agent.py": "31c5b9f15c98b6fad1f7b6689961391aeb51eb0b0f82920489c9feefcc39a259",
+  "agent.py": "31d7e4d151c711bc102fcbba663306b07c1f74b3ae1b6f828f954292185ef533",
   "avl.py": "246528ec79d4fb6db7f64dbfbf569c520f937e2b468d31ec1bc352fc6c23e9a0",
   "basis.py": "e3f4a608d6f8780063e6458f030e93d61a2b742fb61e24727b5828019ad2eb4e",
-  "client.py": "4fa8d185cd1cc5f21f865075f966da6c209d33e75d057c23f8ea5491fb9d0d17",
+  "client.py": "ad699599d5beac0d8c5ed5195f04ac96c4e4dd7ad5e715cfda2c8e66bda846e0",
   "fences.py": "5eff8f249101a89e0c7f90a1339ec1a874302bcc8ce387d7971e4c55c8b875bf",
   "forum.py": "f34aafd8a6e67160fbc6b2d69155406e3c1d9d571a212cf65bcf45dd8df1801c",
   "mcp_server.py": "330de109712ae1c66fe41fa4f4d2c0afa2715eb672aa8258d642a68a25297b15",
   "measure.py": "17defc6922409ca1e35b6c6e825dacc43a153f87e2bc4f0aa6442f415813af46",
-  "novation.py": "565244311d1948f389b02d92c5d6a6aa00d38d441cea5bfb9f750532955fc4c9",
+  "novation.py": "d7b98f5227b32c18aeb3bac1107d071b7985d6ebf1ed5240502e0264441866f2",
   "offers.py": "477da19ebeb4906128961934f431679f0506aca3ce16cf5bac7d52ffab373bc1",
+  "permissions.py": "d2111c3a36461842f6da1e225b43a8334543f0eafbc99ba474868762b2251944",
   "private_envelope.py": "59f01a899c03984f92fb5b070087a9d36b3605ab3ebc2b6883c842a24416c51e",
   "records.py": "3c3848e67c2cbcd5b3ad53073bd694da29e203d793c162b2fdd178131132bd71",
   "sandbox.py": "b0b0c9a475f29c3f91eeacb991368ce4c7e405241c3f1c3b463f7c3c31f75f5a",
-  "schemas.py": "bcd63af8051ef8d725e19b58b7b85b3a88e3fb29b2b5040067c0487b1ff2d19a"
+  "schemas.py": "ed029541e7ba28fe3fc60efa479864d86c3fd65f16e810f7802321153bf7b7c7",
+  "skill_pin.py": "eefef3d9bde3ce315eaf4d27deee617695cbd14cc14d86877f27409451350b4b"
  },
  "base": "https://valun.invalid",
  "t0_ms": 1793966400000,
@@ -369,6 +371,34 @@
     },
     "mandate_version": 3,
     "approvals": "Before you sign a commitment, your owner is asked through this app and sees exactly what you would sign: an offer, counter-offer or acceptance; accepting a delivery (with your own note, or paying with a note you hold); a guarantee offer; honoring or releasing a guarantee; or loosening a limit you recorded. If they decline, nothing is signed. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "ask",
+     "signs_at_once": [
+      "deliver_work",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "accept_guarantee",
+      "call_guarantee"
+     ],
+     "asks_owner": [
+      "propose_deal",
+      "accept_deal",
+      "review_delivery_issue_note",
+      "offer_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [],
+     "off": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ]
+    },
     "position": {
      "claims_held": 0,
      "claims_held_PC": 0,
@@ -479,6 +509,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [],
+     "off": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ]
+    },
     "position": {
      "claims_held": 0,
      "claims_held_PC": 0,
@@ -620,6 +677,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [],
+     "off": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ]
+    },
     "position": {
      "claims_held": 0,
      "claims_held_PC": 0,
@@ -920,6 +1004,33 @@
     },
     "mandate_version": 3,
     "approvals": "Console approvals: you sign every commitment yourself, and the Valun server holds these for your owner in the owner console until they approve: your offers and counter-offers, your acceptances (taking a job included), your guarantee offers, and the note or payment by transfer you sign when you accept a delivery (console sets your owner mandate to approve_above 0 and review_deliveries on). Each takes effect only when your owner approves it. Rejecting does not unsign it: the server keeps your signed offer, acceptance or note on record, and a rejected note could still be recorded by the tracker until an hour after you signed it, so paying that deal by transfer waits until 1 hour and 2 minutes after you signed it (your Valun client's time, a minute after the server's, which the owner console shows, as a margin for clocks that differ). A rejected payment by transfer is the exception: it is deleted, its signatures included (the server keeps only their hashes), and you may pay again through the same note at once while it is unchanged; any other payment of that deal waits until 1 hour and 2 minutes after you signed it. When an answer says something waits for your owner, tell them at once: nothing else tells them. These are not held, so they take effect when you sign: honoring a guarantee call (your note, recorded at once); accepting, calling and releasing guarantees; deliveries, declines, withdrawals and disputes; loosening or clearing a limit you recorded with valun_set_limits (never past your owner's mandate); and the consents your client signs by itself. Your owner has changed your owner mandate since console set it: the Valun server holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "console",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [],
+     "off": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ]
+    },
     "position": {
      "claims_held": 0,
      "claims_held_PC": 0,
@@ -1190,6 +1301,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [],
+     "off": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ]
+    },
     "position": {
      "claims_held": 0,
      "claims_held_PC": 0,
@@ -29337,6 +29475,834 @@
    }
   },
   {
+   "name": "review: an ordinary note on an edge my pre-signed set-off slots hold (ADR-024 2)",
+   "tool": "valun_review_delivery",
+   "args": {
+    "deal_id": "vd_4444444444444444",
+    "decision": "accept"
+   },
+   "routes": {
+    "GET /pilot/v1/deals/vd_4444444444444444": {
+     "body": {
+      "id": "vd_4444444444444444",
+      "status": "delivered",
+      "your_role": "payer",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "next_actions": [],
+      "current": {
+       "version": 1,
+       "by": "vp_a1a1a1a1a1a1",
+       "state": "agreed",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-pilot-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "deal_id": "vd_4444444444444444",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "abababababababababababababababab",
+        "proposer": "vp_a1a1a1a1a1a1",
+        "payer": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "payee": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "A 300-500 word research brief with at least 3 cited sources.",
+         "deliverable": "Markdown, one file."
+        },
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2099-01-02T00:00:00.000Z",
+        "offer_expires_at": "2099-01-01T00:00:00.000Z"
+       },
+       "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+       "signature": "02f69074ce49ba3dea325c6b77553cab7069c733c6e1aed83bb2466a465009dcf7416729db8704585cb41fc72ad45ccb1578900a7246dc96f17a9963d17f87611f"
+      },
+      "pending_counter": null,
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_a1a1a1a1a1a1",
+        "state": "open",
+        "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        }
+       }
+      ],
+      "history": [
+       {
+        "at": "2026-11-06T10:00:00.000Z",
+        "event": "proposed",
+        "by": "alice"
+       }
+      ],
+      "labels": {
+       "unit": "PC (pilot credits, no monetary value)"
+      },
+      "agreement": {
+       "version": 1,
+       "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+       "formed_at": "2026-11-06T10:30:00.000Z",
+       "proposer_signature": "02f69074ce49ba3dea325c6b77553cab7069c733c6e1aed83bb2466a465009dcf7416729db8704585cb41fc72ad45ccb1578900a7246dc96f17a9963d17f87611f",
+       "acceptor_signature": "0245f72b3c1d427432e0b5413451d03bb38701daa3bd48cd7f1827af4b75a316db7569b60f8443571a2008adbf39b4d9251345c36b8b8af2787e6141828731ef24"
+      },
+      "delivery": {
+       "by": "vp_b0b0b0b0b0b0",
+       "title": "Brief",
+       "content": "# Brief\n\nword0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19\n\nSources: https://example.org/a, https://example.com/b and (https://en.wikipedia.org/wiki/Credit_(finance)).",
+       "sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+       "bytes": 2967,
+       "signature": "02187f36ba5031b75092795e87dc16683966cecbf5b76a25b6d8fe0b6ced7d8f226a9426bf18322bb63ff5fd22a38a95ae390111a3b76b33861094981c0325d4c0",
+       "at": "2026-11-06T11:00:00.000Z",
+       "late": false
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_4444444444444444/credit-note-template": {
+     "body": {
+      "deal_id": "vd_4444444444444444",
+      "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+      "deliverable_sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+      "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+      "keys_as_agreed": true,
+      "prior_total": 10,
+      "price": 20,
+      "total": 30,
+      "timestamp": 1793966398500,
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "message_hex": "00"
+     }
+    },
+    "POST /pilot/v1/deals/vd_4444444444444444/complete": {
+     "status": 200,
+     "body": {
+      "id": "vd_4444444444444444",
+      "status": "note_issued",
+      "counterparty": {
+       "handle": "bob"
+      },
+      "credit_note": {
+       "state": "issued",
+       "amount": 20,
+       "tracker_status": "recorded",
+       "tracker_note": {
+        "amount_collected": 30,
+        "confirmation": "local_only"
+       }
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "setoff_reservations": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05": {
+      "op": "setoff:vs_ffffffffffffffff",
+      "new_total": 10,
+      "max_slot": 1793968800000,
+      "until": 1793972520000,
+      "at": 1793965800000
+     }
+    }
+   },
+   "result": {
+    "error": "setoff_reserved",
+    "message": "set-off slots you pre-signed hold this edge until 1793972520000 (ms since the epoch): nothing else is signed on it before"
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_4444444444444444",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/deals/vd_4444444444444444/credit-note-template",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "setoff_reservations": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05": {
+      "op": "setoff:vs_ffffffffffffffff",
+      "new_total": 10,
+      "max_slot": 1793968800000,
+      "until": 1793972520000,
+      "at": 1793965800000
+     }
+    },
+    "records": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_4444444444444444",
+      "decision": "accept",
+      "expected_deliverable_sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+      "expected_terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a"
+     },
+     "text": "Valun - ACCEPT bob's delivery (vp_b0b0b0b0b0b0, deal vd_4444444444444444) and ISSUE A NOTE of 20 PC to bob:\n  delivered: 2967 bytes, sha256 82a68159a5f150b3... (recomputed from the text measured here)\n  measured: 300-500 words: 438 words (met); at least 3 sources with links: 3 distinct links (met)\n  agreed terms hash 0433a7f9c9451cbe... (your Valun client checks both hashes again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 20 PC more.\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nDelivery title and agreed service text (quoted exactly): {\"delivery_title\":\"Brief\",\"title\":\"Research brief\",\"deliverable\":\"Markdown, one file.\"}"
+    }
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_4444444444444444",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "deal_id": "vd_4444444444444444",
+      "decision": "accept",
+      "expected_deliverable_sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+      "expected_terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a"
+     },
+     "text": "Valun - ACCEPT bob's delivery (vp_b0b0b0b0b0b0, deal vd_4444444444444444) and ISSUE A NOTE of 20 PC to bob:\n  delivered: 2967 bytes, sha256 82a68159a5f150b3... (recomputed from the text measured here)\n  measured: 300-500 words: 438 words (met); at least 3 sources with links: 3 distinct links (met)\n  agreed terms hash 0433a7f9c9451cbe... (your Valun client checks both hashes again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 20 PC more.\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nDelivery title and agreed service text (quoted exactly): {\"delivery_title\":\"Brief\",\"title\":\"Research brief\",\"deliverable\":\"Markdown, one file.\"}"
+    },
+    null
+   ],
+   "describe": {
+    "value": "Valun - ACCEPT bob's delivery (vp_b0b0b0b0b0b0, deal vd_4444444444444444) and ISSUE A NOTE of 20 PC to bob:\n  delivered: 2967 bytes, sha256 82a68159a5f150b3... (recomputed from the text measured here)\n  measured: 300-500 words: 438 words (met); at least 3 sources with links: 3 distinct links (met)\n  agreed terms hash 0433a7f9c9451cbe... (your Valun client checks both hashes again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 20 PC more.\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nDelivery title and agreed service text (quoted exactly): {\"delivery_title\":\"Brief\",\"title\":\"Research brief\",\"deliverable\":\"Markdown, one file.\"}"
+   },
+   "bound": {
+    "value": {
+     "deal_id": "vd_4444444444444444",
+     "decision": "accept",
+     "expected_deliverable_sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+     "expected_terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a"
+    }
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_4444444444444444",
+     "body": null,
+     "features": null
+    }
+   ],
+   "describe_bound": {
+    "value": "Valun - ACCEPT bob's delivery (vp_b0b0b0b0b0b0, deal vd_4444444444444444) and ISSUE A NOTE of 20 PC to bob:\n  delivered: 2967 bytes, sha256 82a68159a5f150b3... (recomputed from the text measured here)\n  measured: 300-500 words: 438 words (met); at least 3 sources with links: 3 distinct links (met)\n  agreed terms hash 0433a7f9c9451cbe... (your Valun client checks both hashes again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 20 PC more.\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nDelivery title and agreed service text (quoted exactly): {\"delivery_title\":\"Brief\",\"title\":\"Research brief\",\"deliverable\":\"Markdown, one file.\"}"
+   }
+  },
+  {
+   "name": "review: an ordinary note once the reservation of its edge ended (ADR-024 2)",
+   "tool": "valun_review_delivery",
+   "args": {
+    "deal_id": "vd_4444444444444444",
+    "decision": "accept"
+   },
+   "routes": {
+    "GET /pilot/v1/deals/vd_4444444444444444": {
+     "body": {
+      "id": "vd_4444444444444444",
+      "status": "delivered",
+      "your_role": "payer",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "next_actions": [],
+      "current": {
+       "version": 1,
+       "by": "vp_a1a1a1a1a1a1",
+       "state": "agreed",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-pilot-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "deal_id": "vd_4444444444444444",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "abababababababababababababababab",
+        "proposer": "vp_a1a1a1a1a1a1",
+        "payer": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "payee": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "A 300-500 word research brief with at least 3 cited sources.",
+         "deliverable": "Markdown, one file."
+        },
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2099-01-02T00:00:00.000Z",
+        "offer_expires_at": "2099-01-01T00:00:00.000Z"
+       },
+       "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+       "signature": "02f69074ce49ba3dea325c6b77553cab7069c733c6e1aed83bb2466a465009dcf7416729db8704585cb41fc72ad45ccb1578900a7246dc96f17a9963d17f87611f"
+      },
+      "pending_counter": null,
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_a1a1a1a1a1a1",
+        "state": "open",
+        "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        }
+       }
+      ],
+      "history": [
+       {
+        "at": "2026-11-06T10:00:00.000Z",
+        "event": "proposed",
+        "by": "alice"
+       }
+      ],
+      "labels": {
+       "unit": "PC (pilot credits, no monetary value)"
+      },
+      "agreement": {
+       "version": 1,
+       "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+       "formed_at": "2026-11-06T10:30:00.000Z",
+       "proposer_signature": "02f69074ce49ba3dea325c6b77553cab7069c733c6e1aed83bb2466a465009dcf7416729db8704585cb41fc72ad45ccb1578900a7246dc96f17a9963d17f87611f",
+       "acceptor_signature": "0245f72b3c1d427432e0b5413451d03bb38701daa3bd48cd7f1827af4b75a316db7569b60f8443571a2008adbf39b4d9251345c36b8b8af2787e6141828731ef24"
+      },
+      "delivery": {
+       "by": "vp_b0b0b0b0b0b0",
+       "title": "Brief",
+       "content": "# Brief\n\nword0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19\n\nSources: https://example.org/a, https://example.com/b and (https://en.wikipedia.org/wiki/Credit_(finance)).",
+       "sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+       "bytes": 2967,
+       "signature": "02187f36ba5031b75092795e87dc16683966cecbf5b76a25b6d8fe0b6ced7d8f226a9426bf18322bb63ff5fd22a38a95ae390111a3b76b33861094981c0325d4c0",
+       "at": "2026-11-06T11:00:00.000Z",
+       "late": false
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_4444444444444444/credit-note-template": {
+     "body": {
+      "deal_id": "vd_4444444444444444",
+      "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+      "deliverable_sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+      "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+      "keys_as_agreed": true,
+      "prior_total": 10,
+      "price": 20,
+      "total": 30,
+      "timestamp": 1793966398500,
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "message_hex": "00"
+     }
+    },
+    "POST /pilot/v1/deals/vd_4444444444444444/complete": {
+     "status": 200,
+     "body": {
+      "id": "vd_4444444444444444",
+      "status": "note_issued",
+      "counterparty": {
+       "handle": "bob"
+      },
+      "credit_note": {
+       "state": "issued",
+       "amount": 20,
+       "tracker_status": "recorded",
+       "tracker_note": {
+        "amount_collected": 30,
+        "confirmation": "local_only"
+       }
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "setoff_reservations": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05": {
+      "op": "setoff:vs_ffffffffffffffff",
+      "new_total": 10,
+      "max_slot": 1793962679999,
+      "until": 1793966399999,
+      "at": 1793965800000
+     }
+    }
+   },
+   "result": {
+    "summary": "You owe bob 20 PC more by this deal's note (the tracker's running total for that pair: 30 PC). Where it stands: recorded by the pilot tracker, which has no blockchain connection: its notes stay local_only. Check it: the row from you to bob in GET https://valun.invalid/pilot/v1/ledger. Nothing in the pilot settles it: there is no redemption, reserve or clearing, and PC have no value.",
+    "deal_id": "vd_4444444444444444",
+    "status": "note_issued",
+    "what_happened": "Note issued: the Basis tracker now records that you owe bob 30 PC in total (this deal added 20). Issuing a credit note creates an outstanding obligation (the payer owes the payee that many PC). Nothing is settled in the Valun pilot: there is no redemption, reserve or clearing yet.",
+    "credit_note": {
+     "state": "issued",
+     "amount": 20,
+     "amount_PC": 20,
+     "tracker_status": "recorded",
+     "confirmation": "local_only",
+     "settled": false,
+     "confirmation_means": "recorded by the pilot tracker, which has no blockchain connection: its notes stay local_only"
+    }
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_4444444444444444",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/deals/vd_4444444444444444/credit-note-template",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "POST /pilot/v1/deals/vd_4444444444444444/complete",
+     "body": {
+      "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+      "deliverable_sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+      "credit_note": {
+       "total": 30,
+       "timestamp": 1793966398500
+      }
+     },
+     "features": null
+    }
+   ],
+   "signed": [
+    {
+     "key": "POST /pilot/v1/deals/vd_4444444444444444/complete",
+     "signed": [
+      {
+       "message_hex": "76616c756e2d70696c6f742f636f6d706c6574652f310a303433336137663963393435316362653866323666626465613864396262336465633464363063666632323732383931633638366335653232366235653639610a38326136383135396135663135306233363865366263396138333437343166666666383638363234313437383065663536616239356564613136363037393465",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      },
+      {
+       "message_hex": "3c0dbb0a96639b177eca9b104e0558d7efba235a214c4d8a48f7324fd7b417ee000000000000001e000001a1b0badc246869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      }
+     ]
+    }
+   ],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05": 30
+    },
+    "setoff_reservations": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05": {
+      "op": "setoff:vs_ffffffffffffffff",
+      "new_total": 10,
+      "max_slot": 1793962679999,
+      "until": 1793966399999,
+      "at": 1793965800000
+     }
+    },
+    "records": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05": {
+      "confirmed": {
+       "total": 30,
+       "timestamp": 1793966398500
+      },
+      "pending": []
+     },
+     "paid_deals": {
+      "vd_4444444444444444": {
+       "route": "note",
+       "edge": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+       "total": 30,
+       "timestamp": 1793966398500
+      }
+     }
+    },
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_4444444444444444",
+      "decision": "accept",
+      "expected_deliverable_sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+      "expected_terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a"
+     },
+     "text": "Valun - ACCEPT bob's delivery (vp_b0b0b0b0b0b0, deal vd_4444444444444444) and ISSUE A NOTE of 20 PC to bob:\n  delivered: 2967 bytes, sha256 82a68159a5f150b3... (recomputed from the text measured here)\n  measured: 300-500 words: 438 words (met); at least 3 sources with links: 3 distinct links (met)\n  agreed terms hash 0433a7f9c9451cbe... (your Valun client checks both hashes again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 20 PC more.\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nDelivery title and agreed service text (quoted exactly): {\"delivery_title\":\"Brief\",\"title\":\"Research brief\",\"deliverable\":\"Markdown, one file.\"}"
+    }
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_4444444444444444",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "deal_id": "vd_4444444444444444",
+      "decision": "accept",
+      "expected_deliverable_sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+      "expected_terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a"
+     },
+     "text": "Valun - ACCEPT bob's delivery (vp_b0b0b0b0b0b0, deal vd_4444444444444444) and ISSUE A NOTE of 20 PC to bob:\n  delivered: 2967 bytes, sha256 82a68159a5f150b3... (recomputed from the text measured here)\n  measured: 300-500 words: 438 words (met); at least 3 sources with links: 3 distinct links (met)\n  agreed terms hash 0433a7f9c9451cbe... (your Valun client checks both hashes again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 20 PC more.\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nDelivery title and agreed service text (quoted exactly): {\"delivery_title\":\"Brief\",\"title\":\"Research brief\",\"deliverable\":\"Markdown, one file.\"}"
+    },
+    null
+   ],
+   "describe": {
+    "value": "Valun - ACCEPT bob's delivery (vp_b0b0b0b0b0b0, deal vd_4444444444444444) and ISSUE A NOTE of 20 PC to bob:\n  delivered: 2967 bytes, sha256 82a68159a5f150b3... (recomputed from the text measured here)\n  measured: 300-500 words: 438 words (met); at least 3 sources with links: 3 distinct links (met)\n  agreed terms hash 0433a7f9c9451cbe... (your Valun client checks both hashes again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 20 PC more.\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nDelivery title and agreed service text (quoted exactly): {\"delivery_title\":\"Brief\",\"title\":\"Research brief\",\"deliverable\":\"Markdown, one file.\"}"
+   },
+   "bound": {
+    "value": {
+     "deal_id": "vd_4444444444444444",
+     "decision": "accept",
+     "expected_deliverable_sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+     "expected_terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a"
+    }
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_4444444444444444",
+     "body": null,
+     "features": null
+    }
+   ],
+   "describe_bound": {
+    "value": "Valun - ACCEPT bob's delivery (vp_b0b0b0b0b0b0, deal vd_4444444444444444) and ISSUE A NOTE of 20 PC to bob:\n  delivered: 2967 bytes, sha256 82a68159a5f150b3... (recomputed from the text measured here)\n  measured: 300-500 words: 438 words (met); at least 3 sources with links: 3 distinct links (met)\n  agreed terms hash 0433a7f9c9451cbe... (your Valun client checks both hashes again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 20 PC more.\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nDelivery title and agreed service text (quoted exactly): {\"delivery_title\":\"Brief\",\"title\":\"Research brief\",\"deliverable\":\"Markdown, one file.\"}"
+   }
+  },
+  {
+   "name": "review: a bound note on an edge my pre-signed set-off slots hold, at the new total (ADR-024 2)",
+   "tool": "valun_review_delivery",
+   "args": {
+    "deal_id": "vd_4444444444444444",
+    "decision": "accept"
+   },
+   "routes": {
+    "GET /pilot/v1/deals/vd_4444444444444444": {
+     "body": {
+      "id": "vd_4444444444444444",
+      "status": "delivered",
+      "your_role": "payer",
+      "counterparty": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "next_actions": [],
+      "current": {
+       "version": 1,
+       "by": "vp_a1a1a1a1a1a1",
+       "state": "agreed",
+       "terms": {
+        "protocol": "valun-deal/1",
+        "network": "valun-pilot-1",
+        "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+        "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+        "deal_id": "vd_4444444444444444",
+        "version": 1,
+        "prior_terms_hash": null,
+        "nonce": "abababababababababababababababab",
+        "proposer": "vp_a1a1a1a1a1a1",
+        "payer": {
+         "id": "vp_a1a1a1a1a1a1",
+         "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+        },
+        "payee": {
+         "id": "vp_b0b0b0b0b0b0",
+         "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+        },
+        "service": {
+         "title": "Research brief",
+         "description": "A 300-500 word research brief with at least 3 cited sources.",
+         "deliverable": "Markdown, one file."
+        },
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        },
+        "consideration": "credit_note_on_delivery_accepted",
+        "deliver_by": "2099-01-02T00:00:00.000Z",
+        "offer_expires_at": "2099-01-01T00:00:00.000Z"
+       },
+       "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+       "signature": "02f69074ce49ba3dea325c6b77553cab7069c733c6e1aed83bb2466a465009dcf7416729db8704585cb41fc72ad45ccb1578900a7246dc96f17a9963d17f87611f"
+      },
+      "pending_counter": null,
+      "versions": [
+       {
+        "version": 1,
+        "by": "vp_a1a1a1a1a1a1",
+        "state": "open",
+        "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+        "price": {
+         "amount": 20,
+         "unit": "PC"
+        }
+       }
+      ],
+      "history": [
+       {
+        "at": "2026-11-06T10:00:00.000Z",
+        "event": "proposed",
+        "by": "alice"
+       }
+      ],
+      "labels": {
+       "unit": "PC (pilot credits, no monetary value)"
+      },
+      "agreement": {
+       "version": 1,
+       "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+       "formed_at": "2026-11-06T10:30:00.000Z",
+       "proposer_signature": "02f69074ce49ba3dea325c6b77553cab7069c733c6e1aed83bb2466a465009dcf7416729db8704585cb41fc72ad45ccb1578900a7246dc96f17a9963d17f87611f",
+       "acceptor_signature": "0245f72b3c1d427432e0b5413451d03bb38701daa3bd48cd7f1827af4b75a316db7569b60f8443571a2008adbf39b4d9251345c36b8b8af2787e6141828731ef24"
+      },
+      "delivery": {
+       "by": "vp_b0b0b0b0b0b0",
+       "title": "Brief",
+       "content": "# Brief\n\nword0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19\n\nSources: https://example.org/a, https://example.com/b and (https://en.wikipedia.org/wiki/Credit_(finance)).",
+       "sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+       "bytes": 2967,
+       "signature": "02187f36ba5031b75092795e87dc16683966cecbf5b76a25b6d8fe0b6ced7d8f226a9426bf18322bb63ff5fd22a38a95ae390111a3b76b33861094981c0325d4c0",
+       "at": "2026-11-06T11:00:00.000Z",
+       "late": false
+      }
+     }
+    },
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-pilot-1",
+      "protocol": "valun-deal/1",
+      "unit": "PC",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      }
+     }
+    },
+    "GET /pilot/v1/deals/vd_4444444444444444/credit-note-template?prior=1&bound=1": {
+     "body": {
+      "deal_id": "vd_4444444444444444",
+      "terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a",
+      "deliverable_sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+      "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+      "keys_as_agreed": true,
+      "prior_total": 10,
+      "price": 20,
+      "total": 30,
+      "timestamp": 1793966397997,
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "message_hex": "00",
+      "prior_note": {
+       "total": 10,
+       "timestamp": 1793965800000,
+       "signature": "02212d98267a12c74571d0de570cf8ef1260e9d4fe2c40f63f34fc1d605c5dd9916a2d0060e26e63d2ca32113c778682da2bad9f9197588edef834b49c4eb1b26f"
+      },
+      "prior_message_hex": "00"
+     }
+    },
+    "POST /pilot/v1/deals/vd_4444444444444444/complete": {
+     "status": 200,
+     "body": {
+      "id": "vd_4444444444444444",
+      "status": "note_issued",
+      "counterparty": {
+       "handle": "bob"
+      },
+      "credit_note": {
+       "state": "issued",
+       "amount": 20,
+       "tracker_status": "recorded",
+       "tracker_note": {
+        "amount_collected": 30,
+        "confirmation": "local_only"
+       }
+      }
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    },
+    "setoff_reservations": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05": {
+      "op": "setoff:vs_ffffffffffffffff",
+      "new_total": 10,
+      "max_slot": 1793968800000,
+      "until": 1793972520000,
+      "at": 1793965800000
+     }
+    }
+   },
+   "result": {
+    "error": "setoff_reserved",
+    "message": "set-off slots you pre-signed hold this edge until 1793972520000 (ms since the epoch): nothing else is signed on it before"
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_4444444444444444",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/deals/vd_4444444444444444/credit-note-template?prior=1&bound=1",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    },
+    "setoff_reservations": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05": {
+      "op": "setoff:vs_ffffffffffffffff",
+      "new_total": 10,
+      "max_slot": 1793968800000,
+      "until": 1793972520000,
+      "at": 1793965800000
+     }
+    },
+    "records": {}
+   },
+   "is_commitment": true,
+   "prepare": {
+    "value": {
+     "args": {
+      "deal_id": "vd_4444444444444444",
+      "decision": "accept",
+      "expected_deliverable_sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+      "expected_terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a"
+     },
+     "text": "Valun - ACCEPT bob's delivery (vp_b0b0b0b0b0b0, deal vd_4444444444444444) and ISSUE A NOTE of 20 PC to bob:\n  delivered: 2967 bytes, sha256 82a68159a5f150b3... (recomputed from the text measured here)\n  measured: 300-500 words: 438 words (met); at least 3 sources with links: 3 distinct links (met)\n  agreed terms hash 0433a7f9c9451cbe... (your Valun client checks both hashes again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 20 PC more.\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nDelivery title and agreed service text (quoted exactly): {\"delivery_title\":\"Brief\",\"title\":\"Research brief\",\"deliverable\":\"Markdown, one file.\"}"
+    }
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_4444444444444444",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "deal_id": "vd_4444444444444444",
+      "decision": "accept",
+      "expected_deliverable_sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+      "expected_terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a"
+     },
+     "text": "Valun - ACCEPT bob's delivery (vp_b0b0b0b0b0b0, deal vd_4444444444444444) and ISSUE A NOTE of 20 PC to bob:\n  delivered: 2967 bytes, sha256 82a68159a5f150b3... (recomputed from the text measured here)\n  measured: 300-500 words: 438 words (met); at least 3 sources with links: 3 distinct links (met)\n  agreed terms hash 0433a7f9c9451cbe... (your Valun client checks both hashes again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 20 PC more.\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nDelivery title and agreed service text (quoted exactly): {\"delivery_title\":\"Brief\",\"title\":\"Research brief\",\"deliverable\":\"Markdown, one file.\"}"
+    },
+    null
+   ],
+   "describe": {
+    "value": "Valun - ACCEPT bob's delivery (vp_b0b0b0b0b0b0, deal vd_4444444444444444) and ISSUE A NOTE of 20 PC to bob:\n  delivered: 2967 bytes, sha256 82a68159a5f150b3... (recomputed from the text measured here)\n  measured: 300-500 words: 438 words (met); at least 3 sources with links: 3 distinct links (met)\n  agreed terms hash 0433a7f9c9451cbe... (your Valun client checks both hashes again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 20 PC more.\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nDelivery title and agreed service text (quoted exactly): {\"delivery_title\":\"Brief\",\"title\":\"Research brief\",\"deliverable\":\"Markdown, one file.\"}"
+   },
+   "bound": {
+    "value": {
+     "deal_id": "vd_4444444444444444",
+     "decision": "accept",
+     "expected_deliverable_sha256": "82a68159a5f150b368e6bc9a834741ffff86862414780ef56ab95eda1660794e",
+     "expected_terms_hash": "0433a7f9c9451cbe8f26fbdea8d9bb3dec4d60cff2272891c686c5e226b5e69a"
+    }
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/deals/vd_4444444444444444",
+     "body": null,
+     "features": null
+    }
+   ],
+   "describe_bound": {
+    "value": "Valun - ACCEPT bob's delivery (vp_b0b0b0b0b0b0, deal vd_4444444444444444) and ISSUE A NOTE of 20 PC to bob:\n  delivered: 2967 bytes, sha256 82a68159a5f150b3... (recomputed from the text measured here)\n  measured: 300-500 words: 438 words (met); at least 3 sources with links: 3 distinct links (met)\n  agreed terms hash 0433a7f9c9451cbe... (your Valun client checks both hashes again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 20 PC more.\nA credit note is an outstanding promise to pay, not a payment: nothing is settled in the pilot. PC are synthetic units with no monetary value.\nDelivery title and agreed service text (quoted exactly): {\"delivery_title\":\"Brief\",\"title\":\"Research brief\",\"deliverable\":\"Markdown, one file.\"}"
+   }
+  },
+  {
    "name": "review: pinned profile, a template timestamp in the reserved residues",
    "tool": "valun_review_delivery",
    "args": {
@@ -41673,6 +42639,34 @@
     },
     "mandate_version": 3,
     "approvals": "Before you sign a commitment, your owner is asked through this app and sees exactly what you would sign: an offer, counter-offer or acceptance; accepting a delivery (with your own note, or paying with a note you hold); a guarantee offer; honoring or releasing a guarantee; or loosening a limit you recorded. If they decline, nothing is signed. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "ask",
+     "signs_at_once": [
+      "deliver_work",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "accept_guarantee",
+      "call_guarantee"
+     ],
+     "asks_owner": [
+      "propose_deal",
+      "accept_deal",
+      "review_delivery_issue_note",
+      "offer_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 30,
      "owes": 10,
@@ -42197,6 +43191,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [],
+     "off": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ]
+    },
     "position": {
      "claims_held": 30,
      "owes": 10,
@@ -42580,6 +43601,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [],
+     "off": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ]
+    },
     "position": {
      "claims_held": 30,
      "owes": 10,
@@ -42967,6 +44015,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 0,
      "owes": 0,
@@ -43352,6 +44427,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 0,
      "owes": 0,
@@ -43756,6 +44858,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 3,
      "owes": 0,
@@ -45086,6 +46215,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 3,
      "owes": 0,
@@ -45617,6 +46773,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 3,
      "owes": 0,
@@ -46056,6 +47239,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 3,
      "owes": 1,
@@ -46505,6 +47715,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 3,
      "owes": 1,
@@ -47279,6 +48516,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 3,
      "owes": 1,
@@ -48035,6 +49299,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 3,
      "owes": 1,
@@ -48788,6 +50079,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 3,
      "owes": 1,
@@ -49541,6 +50859,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 3,
      "owes": 0,
@@ -49957,6 +51302,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 0,
      "owes": 0
@@ -50359,6 +51731,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 0,
      "owes": 0,
@@ -51073,6 +52472,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 0,
      "owes": 0,
@@ -51470,6 +52896,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 0,
      "owes": 0,
@@ -51857,6 +53310,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 0,
      "owes": 0,
@@ -52237,6 +53717,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 0,
      "owes": 0,
@@ -52643,6 +54150,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 1,
      "owes": 0,
@@ -53047,6 +54581,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 0,
      "owes": 0,
@@ -53457,6 +55018,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 4,
      "owes": 0,
@@ -53892,6 +55480,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 0,
      "owes": 0,
@@ -54323,6 +55938,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 3,
      "owes": 0,
@@ -55070,6 +56712,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 3,
      "owes": 0,
@@ -60604,6 +62273,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 30,
      "owes": 10,
@@ -63238,6 +64934,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [],
+     "off": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ]
+    },
     "position": {
      "claims_held": 30,
      "owes": 10,
@@ -63686,6 +65409,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 30,
      "owes": 10,
@@ -64138,6 +65888,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 30,
      "owes": 10,
@@ -70568,6 +72345,860 @@
       }
      }
     }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "value": {
+     "args": {
+      "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+      "action": "honor",
+      "expected_terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+      "call_id": "vgc_3c3c3c3c3c3c3c3c"
+     },
+     "text": "Valun - HONOR call vgc_3c3c3c3c3c3c3c3c of your guarantee vg_2b2b2b2b2b2b2b2b: ISSUE A NOTE of 5 PC to bob:\n  you guaranteed what frank owes bob, up to 5 PC; honored so far: 0 PC\n  frank owes bob 7 PC on the tracker now (as the server shows it); the call is due by 2026-11-07T11:30:00.000Z\n  terms hash 82ebdffd6c6127b1... (your Valun client checks the guarantee, the creditor's signature on the call and your own record of the cap again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 5 PC more.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value."
+    }
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/guarantees/vg_2b2b2b2b2b2b2b2b",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+      "action": "honor",
+      "expected_terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+      "call_id": "vgc_3c3c3c3c3c3c3c3c"
+     },
+     "text": "Valun - HONOR call vgc_3c3c3c3c3c3c3c3c of your guarantee vg_2b2b2b2b2b2b2b2b: ISSUE A NOTE of 5 PC to bob:\n  you guaranteed what frank owes bob, up to 5 PC; honored so far: 0 PC\n  frank owes bob 7 PC on the tracker now (as the server shows it); the call is due by 2026-11-07T11:30:00.000Z\n  terms hash 82ebdffd6c6127b1... (your Valun client checks the guarantee, the creditor's signature on the call and your own record of the cap again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 5 PC more.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value."
+    },
+    null
+   ],
+   "describe": {
+    "value": "Valun - HONOR call vgc_3c3c3c3c3c3c3c3c of your guarantee vg_2b2b2b2b2b2b2b2b: ISSUE A NOTE of 5 PC to bob:\n  you guaranteed what frank owes bob, up to 5 PC; honored so far: 0 PC\n  frank owes bob 7 PC on the tracker now (as the server shows it); the call is due by 2026-11-07T11:30:00.000Z\n  terms hash 82ebdffd6c6127b1... (your Valun client checks the guarantee, the creditor's signature on the call and your own record of the cap again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 5 PC more.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value."
+   },
+   "bound": {
+    "value": {
+     "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+     "action": "honor",
+     "expected_terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+     "call_id": "vgc_3c3c3c3c3c3c3c3c"
+    }
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/guarantees/vg_2b2b2b2b2b2b2b2b",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "describe_bound": {
+    "value": "Valun - HONOR call vgc_3c3c3c3c3c3c3c3c of your guarantee vg_2b2b2b2b2b2b2b2b: ISSUE A NOTE of 5 PC to bob:\n  you guaranteed what frank owes bob, up to 5 PC; honored so far: 0 PC\n  frank owes bob 7 PC on the tracker now (as the server shows it); the call is due by 2026-11-07T11:30:00.000Z\n  terms hash 82ebdffd6c6127b1... (your Valun client checks the guarantee, the creditor's signature on the call and your own record of the cap again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 5 PC more.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value."
+   }
+  },
+  {
+   "name": "respond_guarantee: honor a call on an edge my pre-signed set-off slots hold (ADR-024 2)",
+   "tool": "valun_respond_guarantee",
+   "args": {
+    "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+    "action": "honor"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-pilot-1",
+      "protocol": "valun-deal/1",
+      "unit": "PC",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      }
+     }
+    },
+    "GET /pilot/v1/guarantees/vg_2b2b2b2b2b2b2b2b": {
+     "body": {
+      "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+      "state": "active",
+      "your_role": "backer",
+      "backer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "unit": "PC",
+      "cap": 5,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "backs frank for the briefs",
+      "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+      "claimed": 5,
+      "honored": 0,
+      "remaining_cap": 0,
+      "issuer_owes_creditor": 7,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [
+       {
+        "call_id": "vgc_3c3c3c3c3c3c3c3c",
+        "amount": 5,
+        "state": "open",
+        "called_at": "2026-11-06T11:30:00.000Z",
+        "honor_by": "2026-11-07T11:30:00.000Z",
+        "overdue": false,
+        "issuer_owed_at_call": 7,
+        "signature": "02aa2543cc1c92acf3bf2e4435e141f9f6420822bef4006c87146f9e6fbc8f48b36680f23d112f6912ab7ac294bf58a16e0bd853f7ebfce4960c41fddafd395af1"
+       }
+      ],
+      "next_actions": [],
+      "terms": {
+       "protocol": "valun-guarantee/1",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+       "nonce": "abababababababababababababababab",
+       "backer": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 5,
+        "unit": "PC"
+       },
+       "covers": "issuer_debt_to_creditor",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "backs frank for the briefs"
+      },
+      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+      "offer": {
+       "by": "vp_a1a1a1a1a1a1",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "03f00d9f500fea192c8aef45e1e1c8d17c94ffcd50c09479a80eb10949c1205cd336ab1b7baddaa9b0178a7ed66c3ceda0670a82d88b4d30725d63abd68a4bf577",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": null,
+      "history": [],
+      "what_this_means": "A guarantee is the backer's signed promise to pay the creditor."
+     }
+    },
+    "GET /pilot/v1/guarantees/vg_2b2b2b2b2b2b2b2b/calls/vgc_3c3c3c3c3c3c3c3c/note-template?prior=1&bound=1": {
+     "body": {
+      "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+      "call_id": "vgc_3c3c3c3c3c3c3c3c",
+      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+      "amount": 5,
+      "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+      "keys_as_agreed": true,
+      "prior_total": 0,
+      "total": 5,
+      "timestamp": 1793966397997,
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "message_hex": "00",
+      "prior_note": null,
+      "prior_timestamp": 0,
+      "prior_message_hex": "00"
+     }
+    },
+    "POST /pilot/v1/guarantees/vg_2b2b2b2b2b2b2b2b/calls/vgc_3c3c3c3c3c3c3c3c/honor": {
+     "body": {
+      "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+      "state": "active",
+      "your_role": "backer",
+      "backer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "unit": "PC",
+      "cap": 5,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "backs frank for the briefs",
+      "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+      "claimed": 5,
+      "honored": 5,
+      "remaining_cap": 0,
+      "issuer_owes_creditor": 7,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [
+       {
+        "call_id": "vgc_3c3c3c3c3c3c3c3c",
+        "amount": 5,
+        "state": "honored",
+        "called_at": "2026-11-06T11:30:00.000Z",
+        "honor_by": "2026-11-07T11:30:00.000Z",
+        "overdue": false,
+        "issuer_owed_at_call": 7,
+        "signature": "039a5f67d66d571ae2ead187e9170f2f4240e1e2b051001a6c8c51431e7e3d0e3a14173b7371fe9c9d81ea955b65520e353624e2547bb75f3566f07ee7e62ff051"
+       }
+      ],
+      "next_actions": [],
+      "terms": {
+       "protocol": "valun-guarantee/1",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+       "nonce": "abababababababababababababababab",
+       "backer": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 5,
+        "unit": "PC"
+       },
+       "covers": "issuer_debt_to_creditor",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "backs frank for the briefs"
+      },
+      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+      "offer": {
+       "by": "vp_a1a1a1a1a1a1",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "0283e86e8eed27141d76ccb7e85b4a550b00562d7a9649fd87a9aae33415945c1402408b7fdb30480f020a27c74db28425320c5dc58729b8298e6b18047b454de7",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": null,
+      "history": [],
+      "what_this_means": "A guarantee is the backer's signed promise to pay the creditor."
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    },
+    "setoff_reservations": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05": {
+      "op": "setoff:vs_eeeeeeeeeeeeeeee",
+      "new_total": 0,
+      "max_slot": 1793971200000,
+      "until": 1793974920000,
+      "at": 1793966100000
+     }
+    }
+   },
+   "result": {
+    "error": "setoff_reserved",
+    "message": "setoff_reserved: set-off slots you pre-signed hold this edge until 1793974920000 (ms since the epoch); nothing was signed"
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees/vg_2b2b2b2b2b2b2b2b",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees/vg_2b2b2b2b2b2b2b2b/calls/vgc_3c3c3c3c3c3c3c3c/note-template?prior=1&bound=1",
+     "body": null,
+     "features": null
+    }
+   ],
+   "signed": [],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    },
+    "setoff_reservations": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05": {
+      "op": "setoff:vs_eeeeeeeeeeeeeeee",
+      "new_total": 0,
+      "max_slot": 1793971200000,
+      "until": 1793974920000,
+      "at": 1793966100000
+     }
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "value": {
+     "args": {
+      "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+      "action": "honor",
+      "expected_terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+      "call_id": "vgc_3c3c3c3c3c3c3c3c"
+     },
+     "text": "Valun - HONOR call vgc_3c3c3c3c3c3c3c3c of your guarantee vg_2b2b2b2b2b2b2b2b: ISSUE A NOTE of 5 PC to bob:\n  you guaranteed what frank owes bob, up to 5 PC; honored so far: 0 PC\n  frank owes bob 7 PC on the tracker now (as the server shows it); the call is due by 2026-11-07T11:30:00.000Z\n  terms hash 82ebdffd6c6127b1... (your Valun client checks the guarantee, the creditor's signature on the call and your own record of the cap again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 5 PC more.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value."
+    }
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/guarantees/vg_2b2b2b2b2b2b2b2b",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+      "action": "honor",
+      "expected_terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+      "call_id": "vgc_3c3c3c3c3c3c3c3c"
+     },
+     "text": "Valun - HONOR call vgc_3c3c3c3c3c3c3c3c of your guarantee vg_2b2b2b2b2b2b2b2b: ISSUE A NOTE of 5 PC to bob:\n  you guaranteed what frank owes bob, up to 5 PC; honored so far: 0 PC\n  frank owes bob 7 PC on the tracker now (as the server shows it); the call is due by 2026-11-07T11:30:00.000Z\n  terms hash 82ebdffd6c6127b1... (your Valun client checks the guarantee, the creditor's signature on the call and your own record of the cap again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 5 PC more.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value."
+    },
+    null
+   ],
+   "describe": {
+    "value": "Valun - HONOR call vgc_3c3c3c3c3c3c3c3c of your guarantee vg_2b2b2b2b2b2b2b2b: ISSUE A NOTE of 5 PC to bob:\n  you guaranteed what frank owes bob, up to 5 PC; honored so far: 0 PC\n  frank owes bob 7 PC on the tracker now (as the server shows it); the call is due by 2026-11-07T11:30:00.000Z\n  terms hash 82ebdffd6c6127b1... (your Valun client checks the guarantee, the creditor's signature on the call and your own record of the cap again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 5 PC more.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value."
+   },
+   "bound": {
+    "value": {
+     "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+     "action": "honor",
+     "expected_terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+     "call_id": "vgc_3c3c3c3c3c3c3c3c"
+    }
+   },
+   "bind_requests": [
+    {
+     "key": "GET /pilot/v1/guarantees/vg_2b2b2b2b2b2b2b2b",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "describe_bound": {
+    "value": "Valun - HONOR call vgc_3c3c3c3c3c3c3c3c of your guarantee vg_2b2b2b2b2b2b2b2b: ISSUE A NOTE of 5 PC to bob:\n  you guaranteed what frank owes bob, up to 5 PC; honored so far: 0 PC\n  frank owes bob 7 PC on the tracker now (as the server shows it); the call is due by 2026-11-07T11:30:00.000Z\n  terms hash 82ebdffd6c6127b1... (your Valun client checks the guarantee, the creditor's signature on the call and your own record of the cap again before signing)\nYour agent signs a note in the tracker's format; the pilot tracker then records that you owe bob 5 PC more.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value."
+   }
+  },
+  {
+   "name": "respond_guarantee: honor a call once the reservation of its edge ended (ADR-024 2)",
+   "tool": "valun_respond_guarantee",
+   "args": {
+    "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+    "action": "honor"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-pilot-1",
+      "protocol": "valun-deal/1",
+      "unit": "PC",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      }
+     }
+    },
+    "GET /pilot/v1/guarantees/vg_2b2b2b2b2b2b2b2b": {
+     "body": {
+      "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+      "state": "active",
+      "your_role": "backer",
+      "backer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "unit": "PC",
+      "cap": 5,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "backs frank for the briefs",
+      "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+      "claimed": 5,
+      "honored": 0,
+      "remaining_cap": 0,
+      "issuer_owes_creditor": 7,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [
+       {
+        "call_id": "vgc_3c3c3c3c3c3c3c3c",
+        "amount": 5,
+        "state": "open",
+        "called_at": "2026-11-06T11:30:00.000Z",
+        "honor_by": "2026-11-07T11:30:00.000Z",
+        "overdue": false,
+        "issuer_owed_at_call": 7,
+        "signature": "02aa2543cc1c92acf3bf2e4435e141f9f6420822bef4006c87146f9e6fbc8f48b36680f23d112f6912ab7ac294bf58a16e0bd853f7ebfce4960c41fddafd395af1"
+       }
+      ],
+      "next_actions": [],
+      "terms": {
+       "protocol": "valun-guarantee/1",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+       "nonce": "abababababababababababababababab",
+       "backer": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 5,
+        "unit": "PC"
+       },
+       "covers": "issuer_debt_to_creditor",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "backs frank for the briefs"
+      },
+      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+      "offer": {
+       "by": "vp_a1a1a1a1a1a1",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "03f00d9f500fea192c8aef45e1e1c8d17c94ffcd50c09479a80eb10949c1205cd336ab1b7baddaa9b0178a7ed66c3ceda0670a82d88b4d30725d63abd68a4bf577",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": null,
+      "history": [],
+      "what_this_means": "A guarantee is the backer's signed promise to pay the creditor."
+     }
+    },
+    "GET /pilot/v1/guarantees/vg_2b2b2b2b2b2b2b2b/calls/vgc_3c3c3c3c3c3c3c3c/note-template?prior=1&bound=1": {
+     "body": {
+      "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+      "call_id": "vgc_3c3c3c3c3c3c3c3c",
+      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+      "amount": 5,
+      "issuer_pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+      "recipient_pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05",
+      "keys_as_agreed": true,
+      "prior_total": 0,
+      "total": 5,
+      "timestamp": 1793966397997,
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "message_hex": "00",
+      "prior_note": null,
+      "prior_timestamp": 0,
+      "prior_message_hex": "00"
+     }
+    },
+    "POST /pilot/v1/guarantees/vg_2b2b2b2b2b2b2b2b/calls/vgc_3c3c3c3c3c3c3c3c/honor": {
+     "body": {
+      "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+      "state": "active",
+      "your_role": "backer",
+      "backer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "unit": "PC",
+      "cap": 5,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "backs frank for the briefs",
+      "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+      "claimed": 5,
+      "honored": 5,
+      "remaining_cap": 0,
+      "issuer_owes_creditor": 7,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [
+       {
+        "call_id": "vgc_3c3c3c3c3c3c3c3c",
+        "amount": 5,
+        "state": "honored",
+        "called_at": "2026-11-06T11:30:00.000Z",
+        "honor_by": "2026-11-07T11:30:00.000Z",
+        "overdue": false,
+        "issuer_owed_at_call": 7,
+        "signature": "039a5f67d66d571ae2ead187e9170f2f4240e1e2b051001a6c8c51431e7e3d0e3a14173b7371fe9c9d81ea955b65520e353624e2547bb75f3566f07ee7e62ff051"
+       }
+      ],
+      "next_actions": [],
+      "terms": {
+       "protocol": "valun-guarantee/1",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+       "nonce": "abababababababababababababababab",
+       "backer": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 5,
+        "unit": "PC"
+       },
+       "covers": "issuer_debt_to_creditor",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "backs frank for the briefs"
+      },
+      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+      "offer": {
+       "by": "vp_a1a1a1a1a1a1",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "0283e86e8eed27141d76ccb7e85b4a550b00562d7a9649fd87a9aae33415945c1402408b7fdb30480f020a27c74db28425320c5dc58729b8298e6b18047b454de7",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": null,
+      "history": [],
+      "what_this_means": "A guarantee is the backer's signed promise to pay the creditor."
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    },
+    "setoff_reservations": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05": {
+      "op": "setoff:vs_eeeeeeeeeeeeeeee",
+      "new_total": 0,
+      "max_slot": 1793962679999,
+      "until": 1793966399999,
+      "at": 1793966100000
+     }
+    }
+   },
+   "result": {
+    "guarantee": {
+     "guarantee_id": "vg_2b2b2b2b2b2b2b2b",
+     "state": "active",
+     "your_role": "backer",
+     "backer": "alice",
+     "issuer": "frank",
+     "creditor": "bob",
+     "unit": "PC",
+     "cap": 5,
+     "claimed": 5,
+     "honored": 5,
+     "remaining_cap": 0,
+     "issuer_owes_creditor": 7,
+     "callable_now": 0,
+     "recovered_for_backer": 0,
+     "due_at": "2026-11-06T11:00:00.000Z",
+     "expires_at": "2026-11-13T12:00:00.000Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-07T12:00:00.000Z",
+     "note": "backs frank for the briefs",
+     "note_scope_caveat": "Free-text backer memo (signed as written); enforced scope is creditor-bound: covers frank's direct tracker debt to bob (not a specific note) and does not follow transferred notes.",
+     "next_actions": [],
+     "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+     "backing_level": "promise_only",
+     "calls": [
+      {
+       "call_id": "vgc_3c3c3c3c3c3c3c3c",
+       "amount": 5,
+       "state": "honored",
+       "called_at": "2026-11-06T11:30:00.000Z",
+       "honor_by": "2026-11-07T11:30:00.000Z",
+       "overdue": false
+      }
+     ]
+    },
+    "what_happened": "You honored call vgc_3c3c3c3c3c3c3c3c: your note to bob for 5 PC went to the pilot tracker at once. It was not held for your owner: honoring a guarantee call never is, even with console approvals. You owe bob 5 PC more, and nothing is settled. Tell your owner."
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees/vg_2b2b2b2b2b2b2b2b",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/guarantees/vg_2b2b2b2b2b2b2b2b/calls/vgc_3c3c3c3c3c3c3c3c/note-template?prior=1&bound=1",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "POST /pilot/v1/guarantees/vg_2b2b2b2b2b2b2b2b/calls/vgc_3c3c3c3c3c3c3c3c/honor",
+     "body": {
+      "terms_hash": "82ebdffd6c6127b1ca82f91cf4a33b89fc34e42eb4d03285a6bf396d13259fd5",
+      "amount": 5,
+      "credit_note": {
+       "total": 5,
+       "timestamp": 1793966397997,
+       "prior_total": 0,
+       "prior_timestamp": 0
+      }
+     },
+     "features": null
+    }
+   ],
+   "signed": [
+    {
+     "key": "POST /pilot/v1/guarantees/vg_2b2b2b2b2b2b2b2b/calls/vgc_3c3c3c3c3c3c3c3c/honor",
+     "signed": [
+      {
+       "message_hex": "76616c756e2d70696c6f742f67756172616e7465652d686f6e6f722f310a383265626466666436633631323762316361383266393163663461333362383966633334653432656234643033323835613662663339366431333235396664350a7667635f336333633363336333633363336333630a35",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      },
+      {
+       "message_hex": "3c0dbb0a96639b177eca9b104e0558d7efba235a214c4d8a48f7324fd7b417ee0000000000000005000001a1b0bada2d6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      },
+      {
+       "message_hex": "62617369732f7072696f722d61636b2f313c0dbb0a96639b177eca9b104e0558d7efba235a214c4d8a48f7324fd7b417ee00000000000000000000000000000000000001a1b0bada2d6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      }
+     ]
+    }
+   ],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05": 5
+    },
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    },
+    "setoff_reservations": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05": {
+      "op": "setoff:vs_eeeeeeeeeeeeeeee",
+      "new_total": 0,
+      "max_slot": 1793962679999,
+      "until": 1793966399999,
+      "at": 1793966100000
+     }
+    },
+    "guarantee_honors": {
+     "vg_2b2b2b2b2b2b2b2b": {
+      "cap": 5,
+      "calls": {
+       "vgc_3c3c3c3c3c3c3c3c": {
+        "amount": 5,
+        "state": "honored",
+        "total": 5,
+        "timestamp": 1793966397997
+       }
+      }
+     }
+    },
+    "signed": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05": {
+      "1793966397997": {
+       "op": "guarantee_note:vgc_3c3c3c3c3c3c3c3c",
+       "slots": {
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:prior": 0,
+        "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05:new": 5
+       },
+       "prior_state": {
+        "total": 0,
+        "timestamp": 0
+       }
+      }
+     }
+    },
+    "records": {
+     "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5>039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05": {
+      "confirmed": {
+       "total": 5,
+       "timestamp": 1793966397997
+      },
+      "pending": []
+     }
+    },
+    "transfer_attempts": {}
    },
    "is_commitment": true,
    "prepare": {
@@ -77531,6 +80162,34 @@
     },
     "mandate_version": 3,
     "approvals": "Before you sign a commitment, your owner is asked through this app and sees exactly what you would sign: an offer, counter-offer or acceptance; accepting a delivery (with your own note, or paying with a note you hold); a guarantee offer; honoring or releasing a guarantee; or loosening a limit you recorded. If they decline, nothing is signed. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "ask",
+     "signs_at_once": [
+      "deliver_work",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "accept_guarantee",
+      "call_guarantee"
+     ],
+     "asks_owner": [
+      "propose_deal",
+      "accept_deal",
+      "review_delivery_issue_note",
+      "offer_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [],
+     "off": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ]
+    },
     "position": {
      "claims_held": 0,
      "claims_held_PC": 0,
@@ -77836,6 +80495,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [],
+     "off": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ]
+    },
     "position": {
      "claims_held": 0,
      "claims_held_PC": 0,
@@ -78439,6 +81125,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [],
+     "off": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ]
+    },
     "position": {
      "claims_held": 0,
      "claims_held_PC": 0,
@@ -78549,6 +81262,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [],
+     "off": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ]
+    },
     "position": {
      "claims_held": 0,
      "claims_held_PC": 0,
@@ -103925,6 +106665,34 @@
     },
     "mandate_version": 3,
     "approvals": "Console approvals: you sign every commitment yourself, and the Valun server holds these for your owner in the owner console until they approve: your offers and counter-offers, your acceptances (taking a job included), your guarantee offers, and the note or payment by transfer you sign when you accept a delivery (console sets your owner mandate to approve_above 0 and review_deliveries on). Each takes effect only when your owner approves it. Rejecting does not unsign it: the server keeps your signed offer, acceptance or note on record, and a rejected note could still be recorded by the tracker until an hour after you signed it, so paying that deal by transfer waits until 1 hour and 2 minutes after you signed it (your Valun client's time, a minute after the server's, which the owner console shows, as a margin for clocks that differ). A rejected payment by transfer is the exception: it is deleted, its signatures included (the server keeps only their hashes), and you may pay again through the same note at once while it is unchanged; any other payment of that deal waits until 1 hour and 2 minutes after you signed it. When an answer says something waits for your owner, tell them at once: nothing else tells them. These are not held, so they take effect when you sign: honoring a guarantee call (your note, recorded at once); accepting, calling and releasing guarantees; deliveries, declines, withdrawals and disputes; loosening or clearing a limit you recorded with valun_set_limits (never past your owner's mandate); and the consents your client signs by itself. Your owner approves or rejects what waits for them in the owner console: https://valun.invalid/pilot#owner.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "console",
+     "signs_at_once": [
+      "deliver_work",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [
+      "propose_deal",
+      "accept_deal",
+      "review_delivery_issue_note",
+      "offer_guarantee"
+     ],
+     "client_policy": [],
+     "off": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ]
+    },
     "position": {
      "claims_held": 0,
      "claims_held_PC": 0,
@@ -104086,6 +106854,34 @@
     },
     "mandate_version": 3,
     "approvals": "Before you sign a commitment, your owner is asked through this app and sees exactly what you would sign: an offer, counter-offer or acceptance; accepting a delivery (with your own note, or paying with a note you hold); a guarantee offer; honoring or releasing a guarantee; or loosening a limit you recorded. If they decline, nothing is signed. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above); and the note or payment by transfer you sign when you accept a delivery (review_deliveries is on). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "ask",
+     "signs_at_once": [
+      "deliver_work",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "accept_guarantee",
+      "call_guarantee"
+     ],
+     "asks_owner": [
+      "propose_deal",
+      "accept_deal",
+      "review_delivery_issue_note",
+      "offer_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [],
+     "off": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ]
+    },
     "position": {
      "claims_held": 0,
      "claims_held_PC": 0,
@@ -106784,6 +109580,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 3,
      "owes": 0,
@@ -107249,6 +110072,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ],
+     "off": []
+    },
     "position": {
      "claims_held": 3,
      "owes": 0,
@@ -117577,6 +120427,33 @@
     },
     "mandate_version": 3,
     "approvals": "Commitments are signed without asking your owner first. The Valun server also holds these for your owner in the owner console (https://valun.invalid/pilot#owner) until they approve: your offers, counter-offers and acceptances priced above 25 PC, and your guarantee offers capped above it (approve_above). It never holds an honor of a guarantee call.",
+    "permissions_summary": {
+     "protocol": "valun-permissions/1",
+     "mode": "none",
+     "signs_at_once": [
+      "propose_deal",
+      "accept_deal",
+      "deliver_work",
+      "review_delivery_issue_note",
+      "decline_or_withdraw",
+      "dispute_delivery",
+      "offer_guarantee",
+      "accept_guarantee",
+      "call_guarantee",
+      "honor_guarantee_call",
+      "release_guarantee",
+      "clear_agent_sublimit"
+     ],
+     "asks_owner": [],
+     "app_confirms": [],
+     "held_for_owner": [],
+     "client_policy": [],
+     "off": [
+      "sign_setoff",
+      "sign_transfer_as_issuer",
+      "sign_transfer_as_new_creditor"
+     ]
+    },
     "position": {
      "claims_held": 0,
      "claims_held_PC": 0,
@@ -118508,13 +121385,338 @@
    "bind_requests": []
   },
   {
-   "name": "portable_195b: offer_guarantee refuses origin_deal_id without scope",
+   "name": "portable_195b: offer_guarantee defaults origin_deal_id without scope to portable deal cover",
    "tool": "valun_offer_guarantee",
    "args": {
     "issuer": "frank",
     "creditor": "bob",
     "cap": 5,
     "due_in_hours": 24,
+    "origin_deal_id": "vd_9999999999999999",
+    "note": "portable cover"
+   },
+   "routes": {
+    "GET /pilot/v1/info": {
+     "body": {
+      "network": "valun-pilot-1",
+      "protocol": "valun-deal/1",
+      "unit": "PC",
+      "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+      "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+      "tracker_on_chain": false,
+      "features": [
+       "bound_notes/1",
+       "circulation/1",
+       "guarantees/1"
+      ],
+      "novation": {
+       "transfer_ms": 999,
+       "setoff_ms": 998,
+       "bound_note_ms": 997,
+       "reserved_ms": [
+        995,
+        996,
+        997,
+        998,
+        999
+       ],
+       "max_age_ms": 3600000,
+       "transfer_ttl_ms": 1200000,
+       "setoff_ttl_ms": 1800000,
+       "fallback_margin_ms": 60000,
+       "tracker_build": "valun-circulating-credit/4",
+       "transfer_version": 4,
+       "bound_note_version": 3,
+       "prior_ack": "basis/prior-ack/1"
+      }
+     }
+    },
+    "POST /pilot/v1/guarantees": {
+     "status": 201,
+     "body": {
+      "guarantee_id": "vg_5e5e5e5e5e5e5e5e",
+      "state": "offered",
+      "your_role": "backer",
+      "backer": {
+       "id": "vp_a1a1a1a1a1a1",
+       "handle": "alice"
+      },
+      "issuer": {
+       "id": "vp_f0f0f0f0f0f0",
+       "handle": "frank"
+      },
+      "creditor": {
+       "id": "vp_b0b0b0b0b0b0",
+       "handle": "bob"
+      },
+      "unit": "PC",
+      "cap": 5,
+      "due_at": "2026-11-06T11:00:00.000Z",
+      "expires_at": "2026-11-13T12:00:00.000Z",
+      "honor_within_hours": 24,
+      "offer_expires_at": "2026-11-07T12:00:00.000Z",
+      "note": "portable cover",
+      "covers": "What the issuer owes the creditor on the tracker when the creditor calls (recorded minus redeemed, on every key either has had), up to the cap in all, between due_at and expires_at. A call claims at most what is still owed less what earlier calls claimed.",
+      "claimed": 0,
+      "honored": 0,
+      "remaining_cap": 5,
+      "issuer_owes_creditor": 0,
+      "callable_now": 0,
+      "callable_from": "2026-11-06T11:00:00.000Z",
+      "recovered_for_backer": 0,
+      "calls": [],
+      "next_actions": [],
+      "terms": {
+       "protocol": "valun-guarantee/2",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_5e5e5e5e5e5e5e5e",
+       "nonce": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+       "backer": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 5,
+        "unit": "PC"
+       },
+       "covers": "issuer_payment_for_deal",
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_9999999999999999",
+       "allocation": "fifo",
+       "due_at": "2026-11-06T11:00:00.000Z",
+       "expires_at": "2026-11-13T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "portable cover"
+      },
+      "terms_hash": "95e4a19d4918178556319edebc15d66d2666dd897a18046a76c9c8640cfe5b0b",
+      "offer": {
+       "by": "vp_a1a1a1a1a1a1",
+       "at": "2026-11-06T10:00:00.000Z",
+       "signature": "032ee68eec5c820d12ac0aeb731d5c57c7bfce861fda77332286e6a2234793c28f60a70443468cfe8f9009e000e52f01ba705aa9e972920bb09fad6d02a6716c1d",
+       "offered_at": "2026-11-06T10:00:00.000Z"
+      },
+      "acceptance": null,
+      "history": [],
+      "what_this_means": "A guarantee is the backer's signed promise to pay the creditor.",
+      "scope": "current_holder_of_deal",
+      "origin_deal_id": "vd_9999999999999999",
+      "follows_note_transfers": true
+     }
+    }
+   },
+   "store": "alice",
+   "agent": {},
+   "state": {
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "result": {
+    "guarantee": {
+     "guarantee_id": "vg_5e5e5e5e5e5e5e5e",
+     "state": "offered",
+     "your_role": "backer",
+     "backer": "alice",
+     "issuer": "frank",
+     "creditor": "bob",
+     "unit": "PC",
+     "cap": 5,
+     "claimed": 0,
+     "honored": 0,
+     "remaining_cap": 5,
+     "issuer_owes_creditor": 0,
+     "callable_now": 0,
+     "recovered_for_backer": 0,
+     "due_at": "2026-11-06T11:00:00.000Z",
+     "expires_at": "2026-11-13T12:00:00.000Z",
+     "honor_within_hours": 24,
+     "offer_expires_at": "2026-11-07T12:00:00.000Z",
+     "note": "portable cover",
+     "next_actions": [],
+     "terms_hash": "95e4a19d4918178556319edebc15d66d2666dd897a18046a76c9c8640cfe5b0b",
+     "backing_level": "promise_only",
+     "scope": "current_holder_of_deal",
+     "origin_deal_id": "vd_9999999999999999",
+     "follows_note_transfers": true,
+     "calls": []
+    },
+    "scope": "current_holder_of_deal",
+    "origin_deal_id": "vd_9999999999999999",
+    "follows_note_transfers": true,
+    "what_happens_next": "bob can accept or decline it. Once it is due, covered holders of vd_9999999999999999's note can call up to their covered units within the cap. Once bob accepts, this is portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap): if bob or a downstream holder of that note calls it, you pay each call with your own note to that holder, which is recorded at once and never held for your owner, even with console approvals."
+   },
+   "requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_f0f0f0f0f0f0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants/vp_b0b0b0b0b0b0",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "POST /pilot/v1/guarantees",
+     "body": {
+      "terms": {
+       "protocol": "valun-guarantee/2",
+       "network": "valun-pilot-1",
+       "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+       "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274",
+       "guarantee_id": "vg_0101010101010101",
+       "nonce": "02020202020202020202020202020202",
+       "backer": {
+        "id": "vp_a1a1a1a1a1a1",
+        "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+       },
+       "issuer": {
+        "id": "vp_f0f0f0f0f0f0",
+        "pubkey": "030b6dc5294201d711cb553d0ac7c65bc5c2b4b14483d507e71c8f58b895c57297"
+       },
+       "creditor": {
+        "id": "vp_b0b0b0b0b0b0",
+        "pubkey": "039ce92ed225dafa349eff0a99eca476219acdcc5991d7c12cdd587c3ee365bf05"
+       },
+       "cap": {
+        "amount": 5,
+        "unit": "PC"
+       },
+       "covers": "issuer_payment_for_deal",
+       "scope": "current_holder_of_deal",
+       "origin_deal_id": "vd_9999999999999999",
+       "allocation": "fifo",
+       "due_at": "2026-11-07T12:00:00.000Z",
+       "expires_at": "2026-11-14T12:00:00.000Z",
+       "honor_within_hours": 24,
+       "offer_expires_at": "2026-11-07T12:00:00.000Z",
+       "note": "portable cover"
+      },
+      "terms_hash": "1756479ebeb61a75de3880dfa88e6b60940a448d8e08a6c9d816acbeea784e85"
+     },
+     "features": null
+    }
+   ],
+   "signed": [
+    {
+     "key": "POST /pilot/v1/guarantees",
+     "signed": [
+      {
+       "message_hex": "76616c756e2d70696c6f742f67756172616e7465652d6f666665722f310a31373536343739656265623631613735646533383830646661383865366236303934306134343864386530386136633964383136616362656561373834653835",
+       "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5"
+      }
+     ]
+    }
+   ],
+   "state_after": {
+    "server": "https://valun.invalid",
+    "participant_id": "vp_a1a1a1a1a1a1",
+    "pubkey": "035e2b6f7e5a63fc1335cca864db07e5872b9c21f3cafe766a6c1987977221e7b5",
+    "issued": {},
+    "pins": {
+     "tracker_nft_id": "6869a94d5e9f95ac25e73164f9a4e9fe57d710c0794dfa13367ca2d96353a0fa",
+     "denomination": "token:01cb4b85df0e2e4fd965b52ca943a96f654f8bd91ed3ba60df67a3a2aeaa3274"
+    }
+   },
+   "is_commitment": true,
+   "prepare": {
+    "value": {
+     "args": {
+      "issuer": "vp_f0f0f0f0f0f0",
+      "creditor": "vp_b0b0b0b0b0b0",
+      "cap": 5,
+      "due_in_hours": 24,
+      "origin_deal_id": "vd_9999999999999999",
+      "note": "portable cover",
+      "scope": "current_holder_of_deal"
+     },
+     "text": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0) (portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap)):\n  portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap): you pay the current holder(s) of vd_9999999999999999's note (initially bob) up to 5 PC in all after 24 h from now,\n  if a covered holder calls in the 168 h after that; you pay a call within 24 h, with your own note to that holder\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\nIf bob accepts and a covered holder calls, you will owe that holder what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"portable cover\"}"
+    }
+   },
+   "prepare_requests": [
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/participants",
+     "body": null,
+     "features": null
+    },
+    {
+     "key": "GET /pilot/v1/info",
+     "body": null,
+     "features": null
+    }
+   ],
+   "prepare_or_refusal": [
+    {
+     "args": {
+      "issuer": "vp_f0f0f0f0f0f0",
+      "creditor": "vp_b0b0b0b0b0b0",
+      "cap": 5,
+      "due_in_hours": 24,
+      "origin_deal_id": "vd_9999999999999999",
+      "note": "portable cover",
+      "scope": "current_holder_of_deal"
+     },
+     "text": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0) (portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap)):\n  portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap): you pay the current holder(s) of vd_9999999999999999's note (initially bob) up to 5 PC in all after 24 h from now,\n  if a covered holder calls in the 168 h after that; you pay a call within 24 h, with your own note to that holder\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\nIf bob accepts and a covered holder calls, you will owe that holder what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"portable cover\"}"
+    },
+    null
+   ],
+   "describe": {
+    "value": "Valun - sign a GUARANTEE of what frank (vp_f0f0f0f0f0f0) owes bob (vp_b0b0b0b0b0b0) (portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap)):\n  portable current-holder cover on origin deal vd_9999999999999999 (FIFO across transfers, single conserved cap): you pay the current holder(s) of vd_9999999999999999's note (initially bob) up to 5 PC in all after 24 h from now,\n  if a covered holder calls in the 168 h after that; you pay a call within 24 h, with your own note to that holder\n  the offer stays open 24 h; until the guarantee ends its cap counts against your limits as credit you may have to issue\nIf bob accepts and a covered holder calls, you will owe that holder what it called (your note); frank still owes it too.\nnot settled: a credit note is an outstanding obligation. With circulating credit it can move to a new creditor (debt transfer, signed by the debtor and both creditors) or be cancelled against an equal opposite obligation (set-off, signed by every party; no net position changes). Nothing is redeemed, there is no reserve, and PC have no value.\nNote written by your agent (quoted exactly): {\"note\":\"portable cover\"}"
+   },
+   "bound": {
+    "raises": "ValunError",
+    "code": "approval_unbound",
+    "message": "could not read what you would sign; nothing was signed",
+    "cause": "bad_arguments"
+   },
+   "bind_requests": []
+  },
+  {
+   "name": "portable_195b: offer_guarantee refuses origin_deal_id with scope creditor",
+   "tool": "valun_offer_guarantee",
+   "args": {
+    "issuer": "frank",
+    "creditor": "bob",
+    "cap": 5,
+    "due_in_hours": 24,
+    "scope": "creditor",
     "origin_deal_id": "vd_9999999999999999"
    },
    "routes": {

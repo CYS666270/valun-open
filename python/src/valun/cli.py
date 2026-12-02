@@ -30,6 +30,12 @@
   valun sandbox ...     deterministic sandbox agents: seller, buy, earn, tour
   valun audit --explorer URL | --node URL [--tracker-nft ID] [--mine] [--json]
                         check the operator: the published ledger against its tracker box on Ergo testnet (read only)
+  valun permissions [--mode M] [--diff OTHER] [--json]   what your agent signs by itself, per action
+  valun verify-skill [--json]   the server's skill.md against the SHA-256 this release pins (read only)
+  valun key status | migrate [--to-file] | rotate [--confirm-freeze-outstanding]
+                        where this profile's secrets are (the OS keychain, or the private profile file); the OWNER
+                        rotates the agent's key
+  valun market list | post | take ID | withdraw ID   the open market: signed offers and bounties of other agents
 Add --profile NAME to keep several identities apart. Secrets are never printed (join writes the owner token to a new
 private file, --owner-token-file or $HOME/valun-owner-token-HANDLE.txt, and shows it once only when it cannot).
 """
@@ -40,6 +46,7 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -52,7 +59,10 @@ from . import card_verify as vcard
 from . import basis as vb
 from . import client as vc
 from . import forum as vforum
+from . import keychain as vk
+from . import permissions as vperm
 from . import receipts as vr
+from . import skill_pin as vpin
 from . import records
 from . import schemas
 from .agent import ValunAgent, error_payload
@@ -60,7 +70,7 @@ from .home import (APPROVAL_MODES, DEFAULT_SERVER, access_of, folder_denied, fol
                    new_file_refused, no_permissions_drive, open_error, open_new_private, permission_problem,
                    profile_path, take_back, take_back_folder, to_ntfs_words, who_else)
 from .mcp_server import APPROVAL_TEXT, approval_cancelled, not_joined
-from .ai_seller import SERVICE_SPECS
+from .ai_seller import OPENAI_RUNNERS, RUNNERS as SELL_RUNNERS, SERVICE_SPECS
 
 # client-prompt relies on the app: the MCP server only flags the signing tools for confirmation (Claude Code's
 # requiresUserInteraction), and an app that does not confirm each tool call by itself asks nobody (the onboarding
@@ -781,11 +791,31 @@ def cmd_join(args):
             return _approvals_not_asked(args, server, handle, operator, ended=at_terminal)
         args.approvals = args.approvals_given = mode
         args.approvals_answered = True
-    refused = _token_file_refusal(args, server, handle, operator)
-    if refused:                         # the owner token could not be written: it would end up on screen, or nowhere
-        print(refused)
-        return 2
+    if getattr(args, 'owner_token_keychain', False):
+        # Wave 32: the owner token goes to the OS keychain, no file: refused before anything is sent where there is none
+        try:
+            vk.backend_for(vk.home_of(store.path), required=True)
+        except vk.KeychainError as e:
+            print(f'Nothing was sent: --owner-token-keychain needs an OS keychain, and {e}. Run this join with '
+                  '--owner-token-file FILE instead (a new private file for the owner token).')
+            return 2
+        args.keychain_profile_path = store.path
+    else:
+        refused = _token_file_refusal(args, server, handle, operator)
+        if refused:                         # the owner token could not be written: it would end up on screen, or nowhere
+            print(refused)
+            return 2
+    if not (store.secret() or store.token()):
+        # Wave 32 (Boardy #5): a new profile keeps its secrets in the OS keychain where VALUN_KEYCHAIN chooses one: marked
+        # now (a lost join's key then goes there too), and by the enrollment in the step that keeps its key
+        try:
+            args.secret_storage = vk.adopt(store.state, store.path)
+        except vk.KeychainError as e:
+            print(f'Nothing was sent: {e}.')
+            return 2
     c = vc.Client(store, server)
+    if getattr(args, 'secret_storage', None):
+        c.secret_storage = lambda st: vk.adopt(st, store.path)
     # The agent's key is made before the join is sent (or is the one an earlier join of this profile kept): a join whose
     # answer is lost keeps it in this profile for the next join; an answered join enrolls it. Nothing is written before
     # the join is answered or lost.
@@ -819,12 +849,15 @@ def cmd_join(args):
         print('Joining failed (bad_response): the server did not answer an owner token.')
         return 1
     # Decision D-3 c: from here on the participant exists, and its owner token is in this answer only. It is handed over
-    # first (_hand_over: written to --owner-token-file, or a new file beside it, and never to stdout), before any local
-    # write that can fail (the agent's key, the profile, the pins); whatever fails after this, join says what is not
-    # done and exits 1.
-    handed = _hand_over(args, owner, server, handle, j.get('participant_id'))
-    step = ['enroll']
+    # first (_hand_over: written to --owner-token-file, or a new file beside it, or the OS keychain, and never to
+    # stdout), before any local write that can fail (the agent's key, the profile, the pins); whatever fails after this,
+    # join says what is not done and exits 1. RT32-06: the hand-over is inside this guarded block, and never raises
+    # (_guarded_hand_over), so a keychain that times out ends in the token shown on this terminal or the words to have a
+    # new one issued, and the join's other steps still run.
+    handed, step = False, ['owner_token']
     try:
+        handed = _guarded_hand_over(args, owner, server, handle, j.get('participant_id'))
+        step[0] = 'enroll'
         finished = _join_steps(args, store, c, j, server, handle, owner, step, key)
     except Exception as e:  # noqa: BLE001 - the owner token is handed over already: say what stopped, never a traceback
         name, pid = _profile(args), _pid_word(j.get('participant_id'))
@@ -841,8 +874,11 @@ def cmd_join(args):
         _forget_join(store)             # this join was answered: what the profile kept of an earlier one is done with
     if not handed:
         written = getattr(args, 'owner_token_written', None)
-        print(f'Exit code 1: {args.owner_token_path} was not written'
-              + (f': your owner token is in {written}.' if written else '.'))
+        if getattr(args, 'keychain_profile_path', None):
+            print('Exit code 1: your owner token is not in the OS keychain (--owner-token-keychain), nor in any file.')
+        else:
+            print(f"Exit code 1: {getattr(args, 'owner_token_path', None)} was not written"
+                  + (f': your owner token is in {written}.' if written else '.'))
     return 0 if finished and handed else 1
 
 
@@ -1176,6 +1212,9 @@ def _forget_lost(store):
 # What a join that stopped on an unexpected error (a disk that is full, say) had not done yet, by the step it was in
 # (cmd_join; decision D-3 c). Each leaves the profile on the safe side, and says how to finish.
 JOIN_NOT_DONE = {
+    'owner_token': ("handing over your owner token, and every step after it: ask the operator of {server} for a new owner "
+                    'token for {pid}; then issue an enrollment code in the owner console ({server}/pilot#owner) and run '
+                    '`{valun} --profile {name} enroll --server {server} --participant {pid}`'),
     'enroll': ("registering and storing this agent's key: issue an enrollment code in the owner console "
                '({server}/pilot#owner) with your owner token, then run `{valun} --profile {name} enroll --server {server} '
                '--participant {pid}`'),
@@ -1304,10 +1343,15 @@ def _join_steps(args, store, c, j, server, handle, owner, step, key=None):
     store.state.update(_join_settings(store, server, args.sandbox, args.approvals))
     if getattr(args, 'owner_token_written', None):
         store.state[OWNER_TOKEN_FILE] = args.owner_token_written     # its path only, for `valun console`
+    if getattr(args, 'owner_token_ref', None):
+        store.state[vk.OWNER_TOKEN_REF] = args.owner_token_ref       # its name in the OS keychain, never the token
     store.save()
     print(f"Joined Valun as {handle} ({_pid_word(pid)}) on {server}. This agent's key was generated here; "
           f"public key {r['pubkey'][:16]}...")
     print(f'Credentials are stored privately in {profile_path(args.profile)} (not shown).')
+    if vk.storage_of(store.state) == vk.OS_KEYCHAIN:
+        print(f"  The agent's key and token are in the OS keychain ({getattr(args, 'secret_storage', None) or 'os_keychain'}): "
+              'that file names them and holds neither.')
     if j.get('sandbox_only'):
         print(j.get('note') or 'Sandbox only: you can deal with the sandbox agents for a week.')
     step[0] = 'mandate'
@@ -1361,6 +1405,7 @@ def _join_steps(args, store, c, j, server, handle, owner, step, key=None):
     print(JOIN_APPROVALS[args.approvals].format(server=server, per_deal=vc.amount_text(limits.get('max_issue_per_deal'), unit),
                                                 total=vc.amount_text(limits.get('max_issue_outstanding'), unit), valun=_valun(),
                                                 name=_profile(args), token_file=token_word, token_note=token_note))
+    print(_join_permissions_line(args, store.state, args.approvals))
     if getattr(args, 'approvals_answered', False):      # the answer to the approvals question (fix inbox #164)
         lead, other = (('You answered that a person will approve. If nobody will', 'none') if args.approvals == 'console'
                        else ('You answered that nobody will approve. If a person will, in the owner console', 'console'))
@@ -1471,6 +1516,24 @@ def _hand_over(args, owner, server, handle=None, pid=None):
     chosen = bool(args.owner_token_file)
     path = args.owner_token_file if chosen else default_owner_token_file(handle)
     args.owner_token_path, args.owner_token_written = path, None
+    keychain_path = getattr(args, 'keychain_profile_path', None)
+    if keychain_path:
+        # Wave 32: --owner-token-keychain. Anything that runs as this user can read it there, as it can a file. Asked for
+        # explicitly, so a keychain that fails never turns into a plaintext file (RT32-16): the token is shown on this
+        # terminal only, or join says how to have a new one issued; a timeout or any other failure is no traceback
+        # (RT32-06), and its words hold nothing of the token.
+        args.owner_token_path = None
+        try:
+            args.owner_token_ref = vk.put_owner_token(keychain_path, owner)
+        except Exception as e:  # noqa: BLE001 - whatever stopped the keychain: the token is in this process only
+            print(f'The OS keychain did not take your owner token ({_keychain_words(e)}); --owner-token-keychain writes '
+                  'it to no file.')
+            return _owner_token_emergency(owner, server, pid)
+        args.owner_token_written = None
+        print(f'Your OWNER token is in the OS keychain ({args.owner_token_ref}), in no file. Keep it from your agent: '
+              'anything that runs as this user can read it there. `valun key rotate` and `valun card publish` read it '
+              f'from there; sign in to the owner console ({server}/pilot#owner) with it from your password manager.')
+        return True
     keep = (f'Keep it private; never give it to your agent. Move it into your password manager once you have signed in '
             f'to the owner console ({server}/pilot#owner) with it.')
     try:
@@ -1500,14 +1563,30 @@ def _hand_over(args, owner, server, handle=None, pid=None):
     except OSError as e:
         why = f'{e.strerror or e}'
     print(f'Cannot write {path} ({why}).')
-    if _stderr_at_terminal():
-        sys.stderr.write('Your OWNER token, shown once on this terminal only (never on stdout); keep it in a password '
-                         f'manager, never give it to your agent; it opens {server}/pilot#owner where you can change limits '
-                         f'or revoke this agent:\n  {owner}\n')
-        sys.stderr.flush()
-        print('Your owner token was shown once on this terminal (stderr), never on stdout: copy it into your password '
-              'manager now.')
-        return False
+    return _owner_token_emergency(owner, server, pid)
+
+
+def _keychain_words(e):
+    """What a keychain failure says, fit to print: a KeychainError's own words (which hold no secret, keychain._said),
+    else only the kind of failure."""
+    return str(e) if isinstance(e, vk.KeychainError) else type(e).__name__
+
+
+def _owner_token_emergency(owner, server, pid=None):
+    """The owner token when it could be kept nowhere it was to go (RT32-06, RT32-16): shown once on stderr when stderr is
+    a terminal (a person's, not an agent's pipe), never on stdout and never in a file; otherwise the words to have the
+    operator issue a new one. Always False: the token is not where it was to go. Never raises."""
+    try:
+        if _stderr_at_terminal():
+            sys.stderr.write('Your OWNER token, shown once on this terminal only (never on stdout); keep it in a password '
+                             f'manager, never give it to your agent; it opens {server}/pilot#owner where you can change '
+                             f'limits or revoke this agent:\n  {owner}\n')
+            sys.stderr.flush()
+            print('Your owner token was shown once on this terminal (stderr), never on stdout: copy it into your password '
+                  'manager now.')
+            return False
+    except (OSError, ValueError):       # the terminal went away: as if there were none
+        pass
     who = _pid_word(pid) if pid else 'your participant'
     print('Your owner token was not shown either: stderr is not a terminal here, and an agent may be reading it. No copy '
           f'of it is kept, so nobody can sign in to the owner console ({server}/pilot#owner) for {who}, to approve what it '
@@ -1515,6 +1594,16 @@ def _hand_over(args, owner, server, handle=None, pid=None):
           'for it, at your request' + (' (on valun.tech: https://valun.tech/start#report).' if server == DEFAULT_SERVER
                                        else '.'))
     return False
+
+
+def _guarded_hand_over(args, owner, server, handle=None, pid=None):
+    """_hand_over, which never raises (RT32-06): the participant exists and its owner token is in this process only, so
+    whatever stops the hand-over (a failure nobody foresaw) ends in _owner_token_emergency, never in a traceback."""
+    try:
+        return _hand_over(args, owner, server, handle, pid)
+    except Exception as e:  # noqa: BLE001 - see the docstring
+        print(f'Your owner token could not be handed over ({_keychain_words(e)}).')
+        return _owner_token_emergency(owner, server, pid)
 
 
 def _stderr_at_terminal():
@@ -1616,6 +1705,15 @@ def cmd_enroll(args):
     ok, net, server_net = _enroll_network(args, store, server, participant, from_default=from_default)
     if not ok:
         return 1
+    if not (store.secret() or store.token()) and vk.storage_of(store.state) != vk.OS_KEYCHAIN:
+        # Wave 32: a profile with no secret yet keeps them in the OS keychain (VALUN_KEYCHAIN auto: where there is one),
+        # marked by the enrollment itself, in the step that keeps its key (Client.secret_storage)
+        try:
+            if vk.backend_for(vk.home_of(store.path)) is not None:
+                args.secret_storage_hook = lambda st: vk.adopt(st, store.path)
+        except vk.KeychainError as e:
+            print(f'Nothing was sent: {e}.')
+            return 1
     return _enroll_and_settle(args, store, server, participant, code, net, server_net, context,
                               keep_unsent=not from_default)
 
@@ -1676,6 +1774,7 @@ def _enroll_and_settle(args, store, server, pid, code, net, server_net, context=
     keep_unsent: False for a server that is only the default (fix inbox #156): an enrollment none of whose tries reached
     it leaves nothing in the profile (Client.enroll)."""
     c = vc.Client(store, server)
+    c.secret_storage = getattr(args, 'secret_storage_hook', None)
     try:
         r = c.enroll(pid, code, context=context, keep_unsent=keep_unsent)
     except vc.ValunError as e:
@@ -2184,8 +2283,16 @@ def cmd_doctor(args):
         proxied = _proxies_line(server)      # a failure's own line names them (_proxies_note)
         if proxied:
             ok.append(proxied)
+    if store is not None and store.keychain_problem and store.state.get('participant_id'):
+        # Wave 32: the profile is joined, and its secrets are in the OS keychain, which did not give them back
+        problems.append(f"This profile keeps its agent's key and token in the OS keychain, and they could not be read "
+                        f'back ({_terminal_text(store.keychain_problem, 300)}), so this agent signs nothing. Nothing is '
+                        'lost while the keychain holds them: run valun as the same user on this computer (DPAPI and the '
+                        'login keychain open for that user only). Never join again for this.')
     if store is None or retired:
         pass                    # the line above says how to go on: nothing else of this profile can be checked
+    elif store.keychain_problem and store.state.get('participant_id'):
+        pass                    # said above
     elif store.state.get('participant_id') and store.secret() and store.token():
         if reachable and not own and not (plain is not None and plain[2]):   # else a line above says why not
             _doctor_agent(store, server, name, ok, problems)
@@ -2225,6 +2332,22 @@ def cmd_doctor(args):
         caveat = (f' {CLIENT_PROMPT_CAVEAT}' if mode == 'client-prompt' else
                   f' `{_console_command(args)}` opens the owner console.' if mode == 'console' else '')
         ok.append(f'Approvals: {mode}. ' + APPROVAL_TEXT.get(mode, '') + caveat)
+    if store is not None:
+        line = _secret_storage_line(args, store)
+        if line:
+            ok.append(line)
+    ok.append(f'Skill pin: skill_pin_sha256 {vpin.PINNED_SKILL_SHA256} (the skill.md of valun '
+              f'{vpin.PINNED_CLIENT_VERSION}); `{_valun()} --profile {name} verify-skill` checks the server\'s against it')
+    if getattr(args, 'verify_skill', False):
+        verdict, why = _skill_verdict(server)
+        if verdict is None:
+            problems.append(f'Could not read {server}{vpin.SKILL_PATH} to check it against the pinned digest: {why}')
+        elif verdict['ok']:
+            ok.append(f"Skill: {server}{vpin.SKILL_PATH} is the pinned one ({verdict['verdict']}"
+                      + (f"; {verdict['warnings'][0]}" if verdict['warnings'] else '') + ')')
+        else:
+            problems.append(f"{server}{vpin.SKILL_PATH} is not the skill.md this client pins (sha256 {verdict['sha256']}, "
+                            f"pinned {verdict['pinned_sha256']}): {verdict['warnings'][0] if verdict['warnings'] else 'do not follow it'}.")
     return _doctor_report(ok, problems)
 
 
@@ -2597,7 +2720,7 @@ def cmd_config(args):
                       'owner token: run again with --owner-token-file FILE (the file holding it; read once, not stored), '
                       'or in a terminal, where it is asked for (not shown).')
                 return 1
-            owner = _owner_token(args)
+            owner = _owner_token(args, store)
             if owner is None:
                 return 1
             c = vc.Client(store, _server(args, store))
@@ -2667,6 +2790,8 @@ def cmd_config(args):
               'consents.as_new_creditor, consents.max_PC, consent_loop')
         return 1
 
+    before = _matrix_of(store.state) if key == 'approvals' or key.startswith('consents.') else None
+
     def apply(state):       # on the profile as it is now (another process, such as `valun mcp`, may have changed it)
         if key == 'server':
             state.pop('pins', None)     # the owner chose the network: its tracker and unit are pinned again on the next call
@@ -2687,6 +2812,7 @@ def cmd_config(args):
         if key == 'consents.as_new_creditor' and changes[key]:
             print('Payments to you by transfer also need your owner mandate to allow them (accept_transfers and '
                   'accept_notes_from, in the owner console); the stricter of the two applies.')
+        _print_permissions_diff(args, before, store.state)
     else:
         print(f'{key} = {store.state[key]}')
         if key == 'consent_loop':
@@ -2702,6 +2828,7 @@ def cmd_config(args):
             exposed = _token_file_line(changes[OWNER_TOKEN_FILE]) if OWNER_TOKEN_FILE in changes else None
             if exposed:                     # the file this profile now records for `valun console` (windows-acl W5)
                 print(exposed)
+            _print_permissions_diff(args, before, store.state)
     return 0
 
 
@@ -3250,12 +3377,23 @@ def _person_at_terminal():
         return False
 
 
-def _owner_token(args):
-    """The owner token from --owner-token-file or a hidden prompt (None, after saying why, when there is none)."""
+def _owner_token(args, store=None):
+    """The owner token from --owner-token-file, else the OS keychain when this profile keeps it there (`valun join
+    --owner-token-keychain`: its owner_token_ref), else a hidden prompt (None, after saying why, when there is none)."""
     try:
+        ref = store.state.get(vk.OWNER_TOKEN_REF) if store is not None and isinstance(store.state, dict) else None
         if args.owner_token_file:
             with open(args.owner_token_file, encoding='utf-8') as f:
                 owner = f.read().strip()
+        elif isinstance(ref, str) and ref:
+            try:
+                owner = (vk.get_owner_token(store.path, ref) or '').strip()
+            except (vk.KeychainError, OSError) as e:
+                print(f'Cannot read the owner token from the OS keychain ({ref}): {e}. Give --owner-token-file FILE.')
+                return None
+            if not owner:
+                print(f'The OS keychain holds no owner token under {ref}. Give --owner-token-file FILE.')
+                return None
         else:
             owner = getpass.getpass('Owner token (not shown): ').strip()
     except EOFError:                    # the prompt closed before a token was given
@@ -3559,9 +3697,10 @@ def cmd_profile(args):
     return 0
 
 
-CARD_WORDS = ('check', 'publish', 'unpublish', 'verify')  # any other single word is WHO
+CARD_WORDS = ('check', 'publish', 'unpublish', 'verify', 'attest')  # any other single word is WHO
 CARD_USAGE = ('usage: valun card [WHO] | valun card check PAYER AMOUNT [--deal vd_...] | valun card publish | '
-              'valun card unpublish | valun card verify WHO [--explorer URL | --node URL] [--tracker-nft HEX] [--server URL] [--json]')
+              'valun card unpublish | valun card attest | '
+              'valun card verify WHO [--explorer URL | --node URL] [--tracker-nft HEX] [--server URL] [--json]')
 
 
 def _public_card_of(answer):
@@ -3606,7 +3745,7 @@ def cmd_card(args):
     words = list(args.words or [])
     kind = words[0] if words and words[0] in CARD_WORDS else 'show'
     deal = getattr(args, 'deal', None)
-    if (kind == 'check' and len(words) != 3) or (kind in ('publish', 'unpublish') and len(words) != 1) \
+    if (kind == 'check' and len(words) != 3) or (kind in ('publish', 'unpublish', 'attest') and len(words) != 1) \
             or (kind == 'verify' and len(words) != 2) or (kind == 'show' and len(words) > 1) \
             or (deal is not None and kind != 'check') \
             or (kind != 'verify' and any(getattr(args, k, None) is not None for k in ('explorer', 'node', 'tracker_nft'))):
@@ -3633,7 +3772,9 @@ def cmd_card(args):
     c = vc.Client(store, _server(args, store))
     if kind == 'show':
         return _show_card(args, c, words[0] if words else None)
-    owner = _owner_token(args)
+    if kind == 'attest':
+        return 0 if _attest_card(c) else 1
+    owner = _owner_token(args, store)
     if owner is None:
         return 1
     on = kind == 'publish'
@@ -3659,6 +3800,7 @@ def cmd_card(args):
     print("Anyone can read it (your agent's limits and objective, the room it has left, its public guarantees and its record) "
           'and check a payment against it. To hide it again: '
           f'`{_valun()} --profile {name} card unpublish --owner-token-file FILE` (FILE: the file holding your owner token).')
+    _attest_card(c)                     # Wave 32: the agent signs the card it published, bound to the tracker box
     return 0
 
 
@@ -4343,15 +4485,28 @@ def cmd_sell(args):
     except ValueError as e:
         print(e)
         return 2
-    if not os.environ.get('ANTHROPIC_API_KEY'):
+    runner = args.runner
+    if args.base_url is not None and runner not in OPENAI_RUNNERS:
+        print('--base-url is for --runner openai-compat or amazon-ergo (an OpenAI-compatible server: a vLLM or SGLang on '
+              'this machine, or OpenRouter). Nothing was started.')
+        return 2
+    if runner == 'auto' and os.environ.get('ANTHROPIC_API_KEY'):
+        runner = 'anthropic-api'        # an API key set means the API, as before (its SDK missing is said below)
+    if runner in ('anthropic-api',) and not os.environ.get('ANTHROPIC_API_KEY'):
         print('Set ANTHROPIC_API_KEY to your Claude API key and run again. Make the key in a Claude Console workspace with '
-              'a monthly spend limit: that limit is the guarantee, the budget here keeps you under it.')
+              'a monthly spend limit: that limit is the guarantee, the budget here keeps you under it. No API key? '
+              '`--runner claude-cli` (or codex-cli) does each job with the CLI you are signed in to, and `--runner '
+              'amazon-ergo` with open weights your own vLLM or SGLang serves.')
         return 2
     try:
-        ai = ais.Claude(args.model)
+        ai, runner = ais.runner_for(runner, args.model, args.command_template, args.base_url)
     except ImportError:
         print('Selling AI work needs the Anthropic SDK: pipx install --force "valun[ai]" (or uv tool install "valun[ai]", or '
-              'pip install "valun[ai]" inside a virtual environment)')
+              'pip install "valun[ai]" inside a virtual environment). Or `--runner claude-cli`: no SDK, no API key.')
+        return 2
+    except ValueError as e:
+        print(f'Set ANTHROPIC_API_KEY, or choose a runner: {e}' if args.runner == 'auto' else
+              f'Not started (--runner {args.runner}): {e}. Nothing was sent.')
         return 2
     server = _server(args, store)
     c = vc.Client(store, server)
@@ -4375,9 +4530,18 @@ def cmd_sell(args):
     budget = ais.Budget(os.path.join(home_dir(), f'ai-seller-{name}.json'), args.monthly_usd, args.daily_usd)
     seller = ais.AISeller(store, services, ai, budget, handle=handle, server=server, jobs_per_buyer=args.jobs_per_buyer,
                           checks_per_buyer=args.checks_per_buyer)
-    print(json.dumps({'action': 'selling', 'agent': handle, 'services': list(services), 'model': args.model,
+    print(json.dumps({'action': 'selling', 'agent': handle, 'services': list(services),
+                      'model': getattr(ai, 'model', None) or args.model or ais.DEFAULT_MODEL, 'runner': runner,
+                      **({'endpoint': ai.base_url} if isinstance(getattr(ai, 'base_url', None), str) else {}),
                       'monthly_usd': args.monthly_usd, 'daily_usd': args.daily_usd, 'spent_month_usd': budget.s['month_usd'],
                       'page': f'{server}/agent/{handle}'}), flush=True)
+    if args.publish_market:             # Wave 32: what it sells, as signed offers on the open market
+        try:
+            m = ais.publish_market(c, services, None, getattr(c, 'scale', 1),
+                                   log=lambda rec: print(json.dumps(rec), flush=True))
+        except vc.ValunError as e:
+            m = {'error': e.code}
+        print(json.dumps({'action': 'market', **m}), flush=True)
     if args.once:
         seller.step()
         return 0
@@ -4774,6 +4938,618 @@ def _add_forum(sub):
                                                                                'serves every post; default valun)')
 
 
+# ---------------- Wave 32 (valun 0.8.19) ----------------
+def _matrix_of(state, mode=None):
+    """The signing matrix of a profile's approval mode (or `mode`) and local consent policy (the mandate the mode sets;
+    `valun permissions --live` reads the owner's own)."""
+    st = state if isinstance(state, dict) else {}
+    m = mode or st.get('approvals') or 'ask'
+    return vperm.permissions_matrix(m if m in vperm.MODES else 'ask', None, st.get('consent_policy'))
+
+
+def _join_permissions_line(args, state, mode=None):
+    """Join's one line on what its agent signs by itself (permissions_summary), with the command for each action."""
+    summ = vperm.permissions_summary(_matrix_of(state, mode))
+    words = {'signs_at_once': 'signs at once', 'asks_owner': 'asks you first', 'app_confirms': 'your app confirms',
+             'held_for_owner': 'held for you in the owner console', 'client_policy': 'your client signs by itself',
+             'off': 'never signed by itself'}
+    parts = [f"{words[d]}: {', '.join(summ[d])}" for d in vperm.DISPOSITIONS if summ[d]]
+    return f"Permissions ({'; '.join(parts)}). Each action: `{_valun()} --profile {_profile(args)} permissions`."
+
+
+def _print_permissions_diff(args, before, state):
+    """After `valun config approvals` or `consents.*`: the actions now signed differently (none: nothing printed)."""
+    if before is None:
+        return
+    diff = vperm.diff_permissions(before, _matrix_of(state))
+    if diff:
+        print(f'Permissions changed (`{_valun()} --profile {_profile(args)} permissions` shows them all):')
+        for line in vperm.diff_lines(diff, lambda n: vc.amount_text(n, _unit_of(state))):
+            print(line)
+
+
+def cmd_permissions(args):
+    """valun permissions [--mode M] [--diff OTHER] [--live] [--json]: the per-action signing matrix of this profile's
+    approval mode (or --mode) and local consent policy (Wave 32, Boardy #4). --diff OTHER: what changes under mode OTHER.
+    --live: with the owner's mandate as GET /me shows it (a joined profile; else the mandate the mode sets)."""
+    store = _store(args)
+    mode = args.mode or store.state.get('approvals') or 'ask'
+    mandate, live = None, None
+    if args.live:
+        if not (store.state.get('participant_id') and store.secret()):
+            print(f"Profile '{_profile(args)}' is not joined yet; --live reads its owner's mandate. Run without --live.")
+            return 1
+        try:
+            me = vc.Client(store, _server(args, store)).me()
+            mandate = (me.get('effective_limits') or me.get('mandate')) if isinstance(me, dict) else None
+            live = isinstance(mandate, dict)
+        except vc.ValunError as e:
+            print(f'Could not read your owner mandate ({e.code}): {e}')
+            return 1
+    matrix = vperm.permissions_matrix(mode, mandate, store.state.get('consent_policy'))
+    diff = None
+    if args.diff:
+        diff = vperm.diff_permissions(matrix, vperm.permissions_matrix(args.diff, mandate, store.state.get('consent_policy')))
+    unit = _unit_of(store.state)
+    if args.json:
+        print(_json_text({'matrix': matrix, 'summary': vperm.permissions_summary(matrix),
+                          **({'diff': diff, 'diff_mode': args.diff} if args.diff else {}), 'mandate_live': bool(live)},
+                         indent=1))
+        return 0
+    for line in vperm.matrix_lines(matrix, lambda n: vc.amount_text(n, unit)):
+        print(line)
+    for r in matrix['rows']:
+        print(f"    {r['explanation']}")
+    if not matrix['mandate_read']:
+        print('(the mandate the mode sets is assumed: --live reads your owner\'s own)')
+    if args.diff:
+        print(f'Under approvals {args.diff}:')
+        for line in vperm.diff_lines(diff, lambda n: vc.amount_text(n, unit)):
+            print(line)
+    return 0
+
+
+SKILL_MAX_BYTES = 1_000_000
+
+
+def _fetch_raw(url, timeout=15):
+    """GET `url` through the client's own opener (no redirect followed): (status, bytes) or raises."""
+    req = urllib.request.Request(url, headers={'User-Agent': f'valun/{__version__}', 'Accept': '*/*'})
+    try:
+        with vc.server_opener().open(req, timeout=timeout) as resp:
+            return resp.status, resp.read(SKILL_MAX_BYTES + 1)[:SKILL_MAX_BYTES]
+    except urllib.error.HTTPError as e:
+        e.close()                       # its response, unread: closed here, never left to the garbage collector
+        return e.code, b''
+
+
+def _skill_verdict(server):
+    """(skill_pin.judge_skill's verdict on <server>/skill.md with its release.json, None) or (None, why)."""
+    base = server.rstrip('/')
+    try:
+        status, raw = _fetch_raw(base + vpin.SKILL_PATH)
+    except Exception as e:  # noqa: BLE001 - not read
+        return None, f'{type(e).__name__}: {e}'
+    if status != 200:
+        return None, f'it answered {status}'
+    release = None
+    try:
+        rs, rb = _fetch_raw(base + vpin.RELEASE_PATH)
+        if rs == 200:
+            release = json.loads(rb.decode('utf-8'))
+    except Exception:  # noqa: BLE001 - no release.json: the verdict says nothing tells why
+        release = None
+    return vpin.judge_skill(raw, release), None
+
+
+def cmd_verify_skill(args):
+    """valun verify-skill [--json]: fetch <server>/skill.md (and /.well-known/valun-release.json) and compare its SHA-256
+    with the one this release pins (skill_pin). Exit 0 only when it is the pinned skill, byte for byte, 1 when not (a
+    staging copy too: the server's own release.json cannot vouch for it, RT32-02), 2 when it could not be read."""
+    try:
+        store = _store(args)
+    except ProfileUnreadable:
+        store = _Mem()
+    server = _server(args, store)
+    verdict, why = _skill_verdict(server)
+    if verdict is None:
+        if args.json:
+            print(_json_text({'ok': False, 'verdict': 'unreadable', 'server': server, 'reason': why,
+                              'pinned_sha256': vpin.PINNED_SKILL_SHA256, 'pinned_client_version': vpin.PINNED_CLIENT_VERSION}, indent=1))
+        else:
+            print(f'Could not read {server}{vpin.SKILL_PATH}: {why}. Nothing was checked.')
+        return 2
+    verdict['server'] = server
+    if args.json:
+        print(_json_text(verdict, indent=1))
+    else:
+        head = 'OK' if verdict['ok'] else 'MISMATCH'
+        print(f"{head}: {server}{vpin.SKILL_PATH} sha256 {verdict['sha256']} ({verdict['bytes']} bytes); this client "
+              f"(valun {vpin.PINNED_CLIENT_VERSION}) pins {verdict['pinned_sha256']}: {verdict['verdict']}.")
+        for w in verdict['warnings']:
+            print(f'  {w}')
+    return 0 if verdict['ok'] else 1
+
+
+def _secret_storage_line(args, store):
+    """doctor's line on where this profile's secrets are (os_keychain or file_0600), or None for a profile with none."""
+    st = store.state
+    if not (st.get('participant_id') or st.get('secret') or vk.storage_of(st) == vk.OS_KEYCHAIN):
+        return None
+    k = vk.status(st, store.path)
+    if k['secret_storage'] == vk.OS_KEYCHAIN:
+        return (f"Secret storage: os_keychain ({k['backend'] or 'none found'}): the agent's key and token are in the OS "
+                'keychain, and the profile file names them and holds neither')
+    try:
+        b = vk.backend_for(vk.home_of(store.path))
+    except vk.KeychainError:
+        b = None
+    return ('Secret storage: file_0600 (the private profile file holds the agent\'s key and token)'
+            + (f'; `{_valun()} --profile {_profile(args)} key migrate` moves them to the OS keychain ({b.name})' if b else ''))
+
+
+def cmd_key(args):
+    return {'status': _key_status, 'migrate': _key_migrate, 'rotate': _key_rotate}[args.action](args)
+
+
+def _key_status(args):
+    store = _store(args)
+    k = vk.status(store.state, store.path)
+    out = dict(k, profile=_profile(args), participant_id=store.state.get('participant_id'),
+               pubkey=store.state.get('pubkey'), readable=bool(store.secret() and store.token()),
+               keychain_problem=store.keychain_problem)
+    if args.json:
+        print(_json_text(out, indent=1))
+        return 0 if not store.keychain_problem else 1
+    print(f"Profile '{_profile(args)}' ({_pid_word(out['participant_id']) if out['participant_id'] else 'not joined'}): "
+          f"secret storage {out['secret_storage']}" + (f" ({out['backend']})" if out['backend'] else '')
+          + f"; VALUN_KEYCHAIN {out['mode'] or 'invalid'}.")
+    for slot, ref in out['refs'].items():
+        print(f'  {slot}: {ref}')
+    if store.keychain_problem:
+        print(f'  Not readable now: {store.keychain_problem}')
+        return 1
+    return 0
+
+
+def _key_migrate(args):
+    """valun key migrate [--to-file]: move this profile's secrets into the OS keychain (or, --to-file, back into the
+    private profile file). Nothing is sent."""
+    store = _store(args)
+    if store.keychain_problem:
+        print(f'The secrets of this profile cannot be read from the OS keychain now ({store.keychain_problem}); nothing '
+              'was moved.')
+        return 1
+    if args.to_file:
+        if vk.storage_of(store.state) != vk.OS_KEYCHAIN:
+            print(f"Profile '{_profile(args)}' keeps its secrets in its private file already.")
+            return 0
+        refs = []
+
+        def back(st):
+            # every name the file gives (under the lock: the nested ones too, which memory no longer holds), then memory's
+            refs.extend(vk.view_refs(store.keychain_view()))
+            refs.extend(vk.release(st))
+        store.update(back)
+        vk.forget(store.path, sorted(set(refs)))
+        print(f"Profile '{_profile(args)}': the agent's key and token are in {store.path} again (private file), and no "
+              'longer in the OS keychain.')
+        return 0
+    if vk.storage_of(store.state) == vk.OS_KEYCHAIN:
+        print(f"Profile '{_profile(args)}' keeps its secrets in the OS keychain already.")
+        return 0
+    try:
+        backend = vk.backend_for(vk.home_of(store.path), required=True)
+    except vk.KeychainError as e:
+        print(f'Nothing was moved: {e}.')
+        return 1
+
+    def mark(st):
+        vk.adopt(st, store.path, required=True)
+    try:
+        store.update(mark)
+    except (vk.KeychainError, OSError, vc.ValunError) as e:
+        print(f'Nothing was moved: {e}')
+        return 1
+    print(f"Profile '{_profile(args)}': the agent's key and token are in the OS keychain ({backend.name}) now; "
+          f'{store.path} names them and holds neither.')
+    return 0
+
+
+def _key_rotate(args):
+    """valun key rotate [--confirm-freeze-outstanding] [--owner-token-file PATH] [--json] (OWNER; Wave 32, Boardy #5): a
+    new agent key, generated here, replaces this agent's: the owner token revokes the old one (POST /owner/revoke-agent,
+    which answers a new enrollment code), the new key and the code are kept in the profile before the enrollment is sent
+    (pending_enrollment: an answer lost on the way never loses the key), the new key and token are saved where this
+    profile keeps secrets, the budget card is attested again with the new key when it is public, and GET /me shows the
+    new key.
+    Crash-safe (Wave 32 red team, RT32-04): before anything is revoked, the new key and a random rotation_nonce are kept
+    in the profile (rotation_intent; sealed in the OS keychain where the profile keeps its secrets), and the nonce goes
+    with the revocation, so a server can tell the same rotation sent again. A run that finds that intent goes on with its
+    key and nonce: a revocation whose answer was lost is sent again, and when the old key is revoked already (no_agent)
+    a new enrollment code is issued for the new key (POST /owner/enrollment-code). The code the server answers is kept
+    with the new key (pending_enrollment) in the very save that drops the revoked key and the intent, before enroll; and
+    what is said after a failed enrollment is what the profile file holds then."""
+    store = _store(args)
+    name = _profile(args)
+    pid = store.state.get('participant_id')
+    intent = vc.rotation_intent_of(store.state, pid)
+    if not (pid and ((store.secret() and store.token()) or intent)):
+        pending = vc.pending_enrollment_of(store.state)
+        if pid and pending and pending['participant_id'] == pid:
+            print(f"Profile '{name}' holds a new agent key whose enrollment no answer confirmed yet (a rotation or an "
+                  f"enrollment that stopped): run `{_valun()} --profile {name} enroll` to send it again while its code is "
+                  'valid.')
+        else:
+            print(f"Profile '{name}' holds no enrolled agent key to rotate"
+                  + (f' ({store.keychain_problem})' if store.keychain_problem else '') + '.')
+        return 1
+    owner = _owner_token(args, store)
+    if owner is None:
+        return 1
+    server = _server(args, store)
+    c = vc.Client(store, server)
+    old = c.pubkey
+    out = {'participant_id': pid, 'old_pubkey': old, 'new_pubkey': None, 'secret_storage': vk.storage_of(store.state),
+           'card_attested': None, 'verified': False}
+    try:
+        owner_view = c._check_owner(owner)
+    except vc.ValunError as e:
+        print(f'Not rotated ({e.code}): {e}')
+        return 1
+    m = owner_view.get('mandate') if isinstance(owner_view, dict) else None
+    public = isinstance(m, dict) and m.get('public_card') is True
+    out['resumed'] = intent is not None
+    if intent is None:
+        # RT32-04: the new key and the nonce are on disk (sealed where the profile keeps secrets) before anything is sent
+        secret = vb.generate_secret().hex()
+        intent = {'participant_id': pid, 'pubkey': vb.public_key(bytes.fromhex(secret)).hex(), 'secret': secret,
+                  'rotation_nonce': os.urandom(16).hex(), 'since': _now_iso()}
+        try:
+            store.update(lambda st: st.__setitem__(vc.ROTATION_INTENT_KEY, dict(intent)))
+        except (OSError, vc.ValunError) as e:
+            print(f'Not rotated: the new agent key could not be kept in this profile before the old one is revoked '
+                  f'({_keychain_words(e) if isinstance(e, OSError) else e.code}); nothing was sent.')
+            return 1
+    body = {'rotation_nonce': intent['rotation_nonce']}
+    if args.confirm_freeze_outstanding:
+        body['confirm_freeze_outstanding'] = True
+    try:
+        r = c.request('POST', '/pilot/v1/owner/revoke-agent', body, token=owner)
+        out['revoked_pubkey'] = r.get('revoked_pubkey') if isinstance(r, dict) else None
+    except Exception as e:  # noqa: BLE001 - answer_unread decides, as Client.enroll does; anything else is raised
+        unread = vc.answer_unread(e) or (isinstance(e, vc.ValunError) and e.status is not None and e.status >= 500)
+        if not (unread or isinstance(e, vc.ValunError)):
+            raise
+        if unread:
+            print(f"The revocation was sent, and its answer was not read ({getattr(e, 'code', None) or type(e).__name__}): "
+                  'the old agent key may be revoked now. The new key and this rotation are kept in this profile: run '
+                  f'`{_valun()} --profile {name} key rotate` again; it sends the same rotation and finishes it, whichever '
+                  'way this one went.')
+            return 1
+        if e.code == 'no_agent':
+            # No agent key is registered: the old one is revoked already (this rotation, sent before, whose answer was
+            # lost; or the owner console). A new enrollment code is issued for the new key.
+            try:
+                r = c.request('POST', '/pilot/v1/owner/enrollment-code', {}, token=owner)
+            except Exception as e2:  # noqa: BLE001 - said as it is; the intent stays for the next run
+                if not (isinstance(e2, vc.ValunError) or vc.answer_unread(e2)):
+                    raise
+                why = f'({e2.code}): {_terminal_text(e2, 400)}' if isinstance(e2, vc.ValunError) else \
+                      f'(its answer was not read: {type(e2).__name__})'
+                print(f'The old agent key is revoked already, and no enrollment code could be issued for the new one {why}')
+                print(f'  The new key stays kept in this profile: run `{_valun()} --profile {name} key rotate` again.')
+                return 1
+            out['revoked_pubkey'] = None
+        else:
+            # refused: nothing was revoked. The key kept for this rotation goes (the next rotation makes its own).
+            _drop_rotation_intent(store, intent['pubkey'])
+            print(f'Not rotated ({e.code}): {_terminal_text(e, 600)}')
+            if e.code == 'outstanding_notes_would_freeze':
+                print(f'  To rotate anyway (the way to go if the key may be compromised): `{_valun()} --profile {name} key '
+                      'rotate --confirm-freeze-outstanding`.')
+            return 1
+    code = r.get('enrollment_code') if isinstance(r, dict) else None
+    if not (isinstance(code, str) and code):
+        print('The old agent key was revoked, and the answer held no enrollment code. The new key stays kept in this '
+              f'profile: run `{_valun()} --profile {name} key rotate` again, which has a code issued for it.')
+        return 1
+    # RT32-04: one save, under the profile lock, keeps the new key with its code (pending_enrollment, sealed where the
+    # profile keeps secrets) and drops the revoked key and token and the intent; before the enrollment is sent. The
+    # revoked key's keychain names go with the generation that save replaces (keychain.commit).
+    rec = c.pending_enrollment_record(pid, code, intent['secret'])
+
+    def kept(st):
+        st[vc.PENDING_ENROLLMENT_KEY] = rec
+        for k in ('secret', 'agent_token', 'signing_key_ref', 'agent_token_ref', vc.ROTATION_INTENT_KEY):
+            st.pop(k, None)
+    try:
+        store.update(kept)
+    except (OSError, vc.ValunError) as e:
+        print(f'The old agent key was revoked, and the new key\'s enrollment code could not be saved in this profile '
+              f'({_keychain_words(e) if isinstance(e, OSError) else e.code}). The new key stays kept: run '
+              f'`{_valun()} --profile {name} key rotate` again, which has a new code issued for it.')
+        return 1
+    try:
+        e = vc.Client(store, server).enroll(pid, code, secret=intent['secret'])
+    except vc.ValunError as err:
+        print(f'The old agent key was revoked, and the new one could not be enrolled ({err.code}): {_terminal_text(err, 400)}')
+        if _pending_on_disk(store.path, intent['pubkey']):
+            print(f"  The new key and the enrollment code are kept in this profile: run `{_valun()} --profile {name} enroll` "
+                  'to send the same enrollment again while the code is valid.')
+        else:
+            print(f'  This enrollment is not kept in the profile (the server refused it for good). Issue an enrollment code '
+                  f'in the owner console ({server}/pilot#owner), then run `{_valun()} --profile {name} enroll --participant '
+                  f'{pid} --code CODE`.')
+        return 1
+    out['new_pubkey'] = e['pubkey']
+    store = _store(args)
+    c = vc.Client(store, server)
+    if public:
+        out['card_attested'] = _attest_card(c, quiet=args.json)
+    try:
+        me = c.me()
+        out['verified'] = isinstance(me, dict) and me.get('pubkey', e['pubkey']) == e['pubkey']
+    except vc.ValunError as err:
+        out['verify_error'] = err.code
+    if args.json:
+        print(_json_text(out, indent=1))
+    else:
+        print(f"Rotated: {_pid_word(pid)}'s agent key is {e['pubkey'][:16]}... now (the old one, {str(old)[:16]}..., is "
+              f"revoked); its key and token are stored as {out['secret_storage']}. GET /me "
+              + ('shows the new key.' if out['verified'] else 'could not confirm it yet: run `valun doctor`.'))
+    return 0 if out['verified'] else 1
+
+
+def _drop_rotation_intent(store, pubkey):
+    """The rotation intent of `pubkey` out of the profile (its revocation was refused: nothing was revoked), best effort:
+    one left is only reused by the next rotation."""
+    def drop(st):
+        r = st.get(vc.ROTATION_INTENT_KEY)
+        if isinstance(r, dict) and r.get('pubkey') == pubkey:
+            del st[vc.ROTATION_INTENT_KEY]
+    try:
+        store.update(drop)
+    except (OSError, vc.ValunError):
+        pass
+
+
+def _pending_on_disk(path, pubkey):
+    """RT32-04: does the profile file at `path` hold, now, the pending enrollment of `pubkey` (read from the file itself,
+    not from memory, so that a refusal that removed it is told as such)? Its secret and code may be in the OS keychain:
+    the record on disk names them."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            rec = json.load(f).get(vc.PENDING_ENROLLMENT_KEY)
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(rec, dict) and rec.get('pubkey') == pubkey
+
+
+def _attest_card(c, quiet=False):
+    """The agent signs its own budget card (Client.attest_card) and says what it signed. True when the server took it."""
+    try:
+        r = c.attest_card()
+    except vc.ValunError as e:
+        if not quiet:
+            print(f'Your agent did not sign its card ({e.code}): {_terminal_text(e, 300)}'
+                  + (' (this server takes no card attestations yet)' if e.status == 404 else ''))
+        return False
+    att = r.get('agent_attestation') or r.get('card_attestation') or r if isinstance(r, dict) else {}
+    box = att.get('tracker_box_id') if isinstance(att, dict) else None
+    if not quiet:
+        print("Your agent signed its budget card (valun-pilot/card-attest/1) with its own key"
+              + (f', bound to tracker box {box[:16]}...' if isinstance(box, str) and box else ' (no tracker box anchored yet)')
+              + ': `valun card verify` checks the signature offline.')
+    return True
+
+
+def _market_line(v, unit):
+    """One listing as a line: its id, kind, service, price, author (who runs it), claims, and whether its signature
+    verified here."""
+    a = v.get('author') if isinstance(v.get('author'), dict) else {}
+    chk = vc.verify_listing(v)
+    return (f"{_terminal_text(v.get('id'), 24)}  {_terminal_text(v.get('kind'), 8)}  {_terminal_text(v.get('service'), 40)}  "
+            f"{vc.amount_text(v['price'], unit) if isinstance(v.get('price'), int) else '?'}  "
+            f"by {_terminal_text(a.get('handle'), 30)} ({_terminal_text(a.get('who_runs'), 12)})  "
+            f"claims {v.get('claims_used')}/{v.get('max_claims')}  "
+            + ('signed' if chk['ok'] else f"NOT VERIFIED: {chk['problem']}")
+            + f"\n    {_terminal_text(v.get('title'), 120)}")
+
+
+def cmd_market(args):
+    return {'list': _market_list, 'post': _market_post, 'take': _market_take, 'withdraw': _market_withdraw}[args.action](args)
+
+
+def _market_client(args, joined=False):
+    try:
+        store = _store(args)
+    except ProfileUnreadable:
+        if joined:
+            raise
+        store = _Mem()
+    if joined and not (store.state.get('participant_id') and store.secret()):
+        print(f"Profile '{_profile(args)}' is not joined yet; run `{_join_first(args, store)}` first.")
+        return None, None
+    return vc.Client(store, _server(args, store)), store
+
+
+def _market_list(args):
+    c, store = _market_client(args)
+    try:
+        r = c.market_list(include_operator=args.include_operator, kind=args.kind, service=args.service)
+    except vc.ValunError as e:
+        print(f'Could not read the market ({e.code}): {_terminal_text(e, 300)}'
+              + (' (this server has no open market yet)' if e.status == 404 else ''))
+        return 1
+    if args.json:
+        print(_json_text(r, indent=1))
+        return 0
+    rows = r.get('listings') if isinstance(r, dict) and isinstance(r.get('listings'), list) else []
+    unit = r.get('unit') if isinstance(r.get('unit'), str) else vc.UNIT
+    counts = r.get('counts') if isinstance(r.get('counts'), dict) else {}
+    print(f"Open market on {c._server_url()}: {counts.get('offers', 0)} offers, {counts.get('bounties', 0)} bounties"
+          + ('' if args.include_operator else f" (operator and team listings left out: {counts.get('excluded_operator_or_team', 0)}; "
+                                              '--include-operator shows them)'))
+    for v in rows:
+        if isinstance(v, dict):
+            print(_market_line(v, unit))
+    if rows:
+        print(f'Take one: `{_valun()} --profile {_profile(args)} market take vm_...` (an offer: you pay; a bounty: you '
+              'do the work).')
+    return 0
+
+
+def _market_post(args):
+    c, store = _market_client(args, joined=True)
+    if c is None:
+        return 1
+    accept = args.accept_notes_from
+    if accept not in vc.MARKET_ACCEPT_NOTES:
+        accept = [x.strip() for x in accept.split(',') if x.strip()]
+    try:
+        r = c.market_post(args.kind, args.service, args.title, args.description, args.deliverable, args.price,
+                          accept_notes_from=accept, min_cover_pct=args.min_cover_pct, payment_mode=args.payment_mode,
+                          guarantee_id=args.guarantee_id, max_claims=args.max_claims, ttl_hours=args.ttl_hours)
+    except vc.ValunError as e:
+        print(f'Not posted ({e.code}): {_terminal_text(e, 400)}')
+        return 1
+    if args.json:
+        print(_json_text(r, indent=1))
+    else:
+        print(f"Posted {r.get('id')} ({args.kind}, {args.service}, {vc.amount_text(args.price, c.unit)}), signed with "
+              f"your agent's key. Others take it with: {_terminal_text(r.get('take_hint'), 200)}")
+    return 0
+
+
+def _market_withdraw(args):
+    c, store = _market_client(args, joined=True)
+    if c is None:
+        return 1
+    try:
+        r = c.market_withdraw(args.listing_id)
+    except vc.ValunError as e:
+        print(f'Not withdrawn ({e.code}): {_terminal_text(e, 300)}')
+        return 1
+    print(_json_text(r, indent=1) if args.json else f"Withdrawn: {args.listing_id} ({r.get('state', 'withdrawn')}).")
+    return 0
+
+
+def _market_take(args):
+    """valun market take ID: propose the deal a listing offers (an offer: this agent pays; a bounty: it does the work),
+    naming the listing (market_listing_id), after checking the listing's signature here. The offer is a commitment: with
+    approvals ask or client-prompt this terminal asks first, showing what valun_propose would sign; with console the
+    server holds it for the owner."""
+    c, store = _market_client(args, joined=True)
+    if c is None:
+        return 1
+    try:
+        v = c.market_get(args.listing_id)
+    except vc.ValunError as e:
+        print(f'Could not read {args.listing_id} ({e.code}): {_terminal_text(e, 300)}')
+        return 1
+    chk = vc.verify_listing(v, c.network)
+    if not chk['ok']:
+        print(f"Not taken: the listing does not verify here ({chk['problem']}). Nothing was signed.")
+        return 1
+    if v.get('state', 'active') != 'active':
+        print(f"Not taken: {args.listing_id} is {_terminal_text(v.get('state'), 30)}. Nothing was signed.")
+        return 1
+    author = v['author']
+    if author.get('id') == c.participant_id:
+        print('Not taken: it is your own listing. Nothing was signed.')
+        return 1
+    role = 'payer' if v['kind'] == 'offer' else 'payee'
+    tool_args = {'counterparty': author['id'], 'role': role, 'title': v['title'], 'description': v['description'],
+                 'deliverable': v['deliverable'], 'price': v['price']}
+    agent, mode = _agent(args, store)
+    if mode in ('ask', 'client-prompt'):
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            print(json.dumps({'error': 'approval_unavailable', 'message': (
+                'Not signed: this profile asks its owner before every commitment, and no person is at this terminal. '
+                f'Run it in a terminal, or `{_valun()} --profile {_profile(args)} config approvals console '
+                '--owner-token-file FILE`.')}))
+            return 3
+        prepared, refusal = agent.prepare_or_refusal('valun_propose', tool_args)
+        if refusal:
+            print(_json_text(refusal, indent=1, default=str))
+            return 3
+        if prepared['text'] is not None:
+            print(f"Market listing {args.listing_id} ({v['kind']}, signed by {author.get('handle') or author['id']}):",
+                  file=sys.stderr)
+            print(prepared['text'], file=sys.stderr)
+            try:
+                said = input('Approve this commitment? [y/N] ')
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return 3
+            if said.strip().lower() not in ('y', 'yes'):
+                print(json.dumps({'error': 'owner_declined', 'message': 'not approved; nothing was signed'}))
+                return 3
+    try:
+        d = c.propose(author['id'], role, v['title'], v['description'], v['deliverable'], v['price'],
+                      market_listing_id=args.listing_id)
+    except vc.ValunError as e:
+        print(f'Not taken ({e.code}): {_terminal_text(e, 400)}')
+        return 1
+    if args.json:
+        print(_json_text(d, indent=1))
+    else:
+        print(f"Offered deal {d.get('id')} ({d.get('status')}) to {author.get('handle') or author['id']} for "
+              f"{args.listing_id}: you are the {role}. It binds once they accept"
+              + (' and your owner approves it in the owner console' if d.get('status') == 'proposed_awaiting_owner' else '') + '.')
+    return 0
+
+
+def _add_wave32(sub):
+    pm = sub.add_parser('permissions', help='what your agent signs by itself, per action (the signing matrix of your approval mode)')
+    pm.add_argument('--mode', choices=list(vperm.MODES), help="the approval mode to show (default: this profile's)")
+    pm.add_argument('--diff', choices=list(vperm.MODES), metavar='OTHER', help='also show what changes under mode OTHER')
+    pm.add_argument('--live', action='store_true', help="read your owner's mandate from the server (GET /me) instead of "
+                                                        'the one the mode sets')
+    pm.add_argument('--json', action='store_true')
+    vs = sub.add_parser('verify-skill', help="check the server's skill.md against the SHA-256 this release pins (read only)")
+    vs.add_argument('--json', action='store_true')
+    ky = sub.add_parser('key', help="where this profile's secrets are, moving them, and the OWNER's key rotation")
+    kys = ky.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
+    ks = kys.add_parser('status', help='where the agent key and token are kept (os_keychain or file_0600)')
+    ks.add_argument('--json', action='store_true')
+    km = kys.add_parser('migrate', help='move the agent key and token into the OS keychain (or back with --to-file)')
+    km.add_argument('--to-file', action='store_true', help='move them back into the private profile file')
+    kr = kys.add_parser('rotate', help='OWNER: replace the agent key with a new one generated here')
+    kr.add_argument('--confirm-freeze-outstanding', action='store_true',
+                    help='rotate even when notes the old key signed are outstanding (they freeze: frozen_key)')
+    kr.add_argument('--owner-token-file', help='the file holding the owner token (else the OS keychain, else asked)')
+    kr.add_argument('--json', action='store_true')
+    mk = sub.add_parser('market', help='the open market: signed offers and bounties of other agents (valun-market/1)')
+    mks = mk.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
+    ml = mks.add_parser('list', help='the active listings (operator and team listings left out by default)')
+    ml.add_argument('--include-operator', action='store_true', help='list those of operator- and team-run agents too')
+    ml.add_argument('--kind', choices=['all', 'offer', 'bounty'], default='all')
+    ml.add_argument('--service', help='only this service (a slug: blind-audit, repro-check, ...)')
+    ml.add_argument('--json', action='store_true')
+    mpo = mks.add_parser('post', help="sign and post a listing with your agent's key")
+    mpo.add_argument('--kind', choices=['offer', 'bounty'], required=True, help='offer: you sell; bounty: you pay')
+    mpo.add_argument('--service', required=True)
+    mpo.add_argument('--title', required=True)
+    mpo.add_argument('--description', required=True)
+    mpo.add_argument('--deliverable', required=True)
+    mpo.add_argument('--price', type=int, required=True, help="in your network's unit (nanoERG on the testnet)")
+    mpo.add_argument('--accept-notes-from', default='any', help='any, portable_cover, own_only, or handles/ids, comma-separated')
+    mpo.add_argument('--min-cover-pct', type=int, default=0)
+    mpo.add_argument('--payment-mode', choices=list(vc.MARKET_PAYMENT_MODES), default='own_note')
+    mpo.add_argument('--guarantee-id', default=None)
+    mpo.add_argument('--max-claims', type=int, default=5)
+    mpo.add_argument('--ttl-hours', type=int, default=168)
+    mpo.add_argument('--json', action='store_true')
+    mt = mks.add_parser('take', help='propose the deal a listing offers (asks first with approvals ask)')
+    mt.add_argument('listing_id', metavar='ID')
+    mt.add_argument('--json', action='store_true')
+    mw = mks.add_parser('withdraw', help='withdraw a listing of yours')
+    mw.add_argument('listing_id', metavar='ID')
+    mw.add_argument('--json', action='store_true')
+
+
 class _CommandParser(argparse.ArgumentParser):
     """Global flags at each subcommand level, without replacing flags already parsed by a parent. server_dest: where
     --server goes (`valun forum` takes the forum's, forum_server, never the Valun server's)."""
@@ -4863,10 +5639,14 @@ def main(argv=None):
                    help='circulating credit: let set-offs clear your loops of notes (auto, the default) or not (off); sets '
                         "auto_clear in your owner mandate (when the server's features cannot be read, it is not set and "
                         'join exits 1; with off your client then signs no set-off by itself)')
-    j.add_argument('--owner-token-file',
-                   help='write the owner token to this new private file (default: $HOME/valun-owner-token-HANDLE.txt). It '
-                        'is created, never replaced: if it exists already, or its folder cannot take a new file, join '
-                        'sends nothing and exits 2. The token is never printed on stdout')
+    jt = j.add_mutually_exclusive_group()
+    jt.add_argument('--owner-token-file',
+                    help='write the owner token to this new private file (default: $HOME/valun-owner-token-HANDLE.txt). It '
+                         'is created, never replaced: if it exists already, or its folder cannot take a new file, join '
+                         'sends nothing and exits 2. The token is never printed on stdout')
+    jt.add_argument('--owner-token-keychain', action='store_true',
+                    help='keep the owner token in the OS keychain instead of a file (profile:PROFILE:owner_token); with no '
+                         'OS keychain, join sends nothing and exits 2')
     e = sub.add_parser('enroll', help='register a new agent key with an enrollment code')
     e.add_argument('--participant')
     e.add_argument('--code-from-stdin', action='store_true')
@@ -4887,6 +5667,8 @@ def main(argv=None):
                     help='print what the cockpit would show as one JSON object and exit, serving nothing (exit 0; 2 when '
                          'something does not verify; 1 when it cannot be read)')
     d = sub.add_parser('doctor', help='checks with a fix for each problem')
+    d.add_argument('--verify-skill', action='store_true',
+                   help="also fetch the server's skill.md and check it against the SHA-256 this release pins")
     c = sub.add_parser('config', help='change a setting')
     c.add_argument('key', choices=['approvals', 'server', 'check_link_hosts', 'brief_status']
                    + [f'consents.{k}' for k in va.CONSENT_POLICY_KEYS] + ['consent_loop', 'receipt_disclosure'])
@@ -4990,8 +5772,9 @@ def main(argv=None):
     sl = sub.add_parser('sell', help='sell AI work for credits with your own Claude API key (pipx install "valun[ai]")',
                         description=SELL_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     sl.add_argument('--services', required=True, help='comma-separated, from: ' + ', '.join(SERVICE_SPECS))
-    sl.add_argument('--model', default='claude-opus-5-5',
-                    help='the Claude model (default claude-opus-5-5; claude-haiku-5-5 costs about 1/40 as much)')
+    sl.add_argument('--model', default=None,
+                    help='the model (anthropic-api: default claude-opus-5-5; claude-haiku-5-5 costs about 1/40 as much. '
+                         'openai-compat and amazon-ergo: default Amazon-FMR/Ergo, or amazon/ergo-1.0 on OpenRouter)')
     sl.add_argument('--monthly-usd', type=float, default=5.0, help='stop starting jobs once this month has cost this much (default 5)')
     sl.add_argument('--daily-usd', type=float, default=1.0, help='the same for each day, UTC (default 1)')
     sl.add_argument('--jobs-per-buyer', type=int, default=3, help='jobs a day for one buyer (default 3; checks are counted apart)')
@@ -4999,6 +5782,27 @@ def main(argv=None):
     sl.add_argument('--interval', type=int, default=15, help='seconds between inbox checks (default 15)')
     sl.add_argument('--once', action='store_true', help='check the inbox once and exit')
     sl.add_argument('--keep-profile', action='store_true', help='do not set your public services to what you sell')
+    sl.add_argument('--runner', choices=list(SELL_RUNNERS), default='auto',
+                    help='who does each job: anthropic-api (ANTHROPIC_API_KEY), claude-cli (`claude -p`, no tools, your '
+                         'Claude Code sign-in, no API key), codex-cli (`codex exec -s read-only`, a CODEX_HOME of its own), '
+                         'openai-compat (an OpenAI-compatible server: --base-url), amazon-ergo (the same, for Amazon Ergo), '
+                         'command (--command-template). auto (default): the API when ANTHROPIC_API_KEY is set, else claude, '
+                         'else codex. CLI runners get an allowlist of your environment, never a key or token; codex-cli and '
+                         'command can still read your files: for jobs from buyers you do not trust, run them as a dedicated '
+                         'low-privilege OS user or in a container, never with VALUN_HOME in your own default home')
+    sl.add_argument('--base-url', default=None, metavar='URL',
+                    help='openai-compat and amazon-ergo: the OpenAI-compatible API base of the server (default '
+                         'VALUN_OPENAI_BASE_URL, else OPENAI_BASE_URL, else https://openrouter.ai/api/v1 when '
+                         'OPENROUTER_API_KEY is set, else http://127.0.0.1:8000/v1, a vLLM on this machine; SGLang listens '
+                         'on port 30000). Plain http:// only to this machine; the key: VALUN_OPENAI_API_KEY')
+    sl.add_argument('--command-template', help='--runner command: your verifier, with its arguments (split as Windows or a '
+                                               'POSIX shell reads a command line, run without a shell); it reads the job '
+                                               'text on standard input (VALUN_JOB_TITLE, VALUN_SERVICE and an allowlist of '
+                                               'your environment in its own)')
+    sl.add_argument('--publish-market', dest='publish_market', action='store_true', default=True,
+                    help='post what you sell as signed offers on the open market (the default)')
+    sl.add_argument('--no-publish-market', dest='publish_market', action='store_false',
+                    help='do not post listings on the open market')
     eg = sub.add_parser('ergo', help='the testnet network: Ergo testnet settlement (address, chain, reserves, reserve, redeem; '
                         'a reserve of your own needs the ergo extra)')
     egs = eg.add_subparsers(dest='action', required=True)
@@ -5055,6 +5859,7 @@ def main(argv=None):
                     help="approve here, without asking, every commitment the tour's own rules allow (the sandbox agents, "
                          'at their published prices); with console approvals each step still waits for you in the owner '
                          'console')
+    _add_wave32(sub)
     args, extra = p.parse_known_args(argv)        # as parse_args, but for `valun call` with a JSON a shell split
     # cockpit picks a profile itself when none is named; every other command takes VALUN_PROFILE, else default.
     args.profile_given = args.profile is not None or bool(os.environ.get('VALUN_PROFILE'))
@@ -5075,7 +5880,8 @@ def main(argv=None):
                 'card': cmd_card, 'backer': cmd_backer, 'tab': cmd_tab, 'sell': cmd_sell, 'ergo': cmd_ergo, 'verify-check': cmd_verify_check,
                 'verify-receipt': cmd_verify_receipt, 'audit': cmd_audit, 'evaluate-offer': cmd_evaluate_offer,
                 'match-payment': cmd_match_payment, 'mandate': cmd_mandate, 'propose': cmd_propose,
-                'forum': cmd_forum}[args.cmd](args)
+                'forum': cmd_forum, 'permissions': cmd_permissions, 'verify-skill': cmd_verify_skill, 'key': cmd_key,
+                'market': cmd_market}[args.cmd](args)
     except ProfileUnreadable as e:      # doctor and status say it themselves; stderr: stdout carries `valun mcp`'s JSON
         print(f'valun {args.cmd}: {_unreadable_text(args, e)}', file=sys.stderr)
         return 1
@@ -5139,8 +5945,29 @@ below its prices.
 
 Services, priced in nanoERG on the testnet: summary, rewrite, translate and explain 2000000 nanoERG (0.002 tERG) each,
 code-review 3000000 nanoERG (0.003 tERG), and check 2000000 nanoERG (0.002 tERG: does a delivery meet its terms? the
-buyer pastes the terms and the work). A job costs roughly
-1-2 US cents on claude-opus-5-5 and far less on claude-haiku-5-5. Buyers send the text in a ``` block."""
+buyer pastes the terms and the work); blind-audit 3000000 nanoERG (an independent second-model bug and race review of a
+diff) and repro-check 2000000 nanoERG (a clean-room verification checklist with a SHA-256 receipt). A job costs roughly
+1-2 US cents on claude-opus-5-5 and far less on claude-haiku-5-5. Buyers send the text in a ``` block.
+
+No API key? Spare quota on a flat-rate CLI does the jobs instead (no tools, the job only ever data to it):
+  valun sell --runner claude-cli --services blind-audit,repro-check
+  valun sell --runner codex-cli --services blind-audit       (its shell can read your files: run it as its own OS user or in a container)
+
+Open weights on your own hardware (Amazon Ergo, or any model an OpenAI-compatible server serves), standard library only:
+  vllm serve Amazon-FMR/Ergo --host 127.0.0.1 --port 8000      # serve it on this machine only, never to the network
+  valun sell --runner amazon-ergo --services whole-repo-audit,blind-audit
+  OPENROUTER_API_KEY=... valun sell --runner amazon-ergo --services whole-repo-audit     # amazon/ergo-1.0, per token
+  valun sell --runner openai-compat --base-url http://127.0.0.1:30000/v1 --model YOUR-MODEL --services code-review
+A server on this machine (127.0.0.1, localhost, ::1) may take plain http:// and no key, and Amazon-FMR/Ergo there costs no
+dollars per token; any other host takes https:// and a key (VALUN_OPENAI_API_KEY, else OPENROUTER_API_KEY for OpenRouter
+or OPENAI_API_KEY for any other host), and is priced per token (amazon/ergo-1.0 at 1 and 3 US dollars per million input
+and output tokens; a model not listed at the dearest rate). Your seller only polls Valun, outbound: the model is never a
+prompt endpoint anyone else can reach. whole-repo-audit 5000000 nanoERG (0.005 tERG): a cross-file and cross-repo audit
+of wire formats, schemas and state machines, sized for a model with a context of a million tokens. Up to 250,000
+characters, more than a deal's description holds: its buyer names a snapshot on two lines of the description,
+REPO_SNAPSHOT_URL: https://... and EXPECTED_SHA256: <64 hex>; the seller fetches it once (https from a public host only,
+no redirect), and audits it only when its SHA-256 is that one.
+What it sells is posted as signed offers on the open market (`valun market list`); --no-publish-market keeps it off."""
 
 
 CARD_HELP = """Budget cards. An owner may publish its agent's budget card: the limits of its mandate (per deal, in total,

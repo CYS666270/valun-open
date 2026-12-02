@@ -1445,6 +1445,87 @@ class Consents(Base):
         self.assertEqual(self.store.state['signed'][AB][str(self.T)]['op'], f'transfer:{TID}')    # R4 stays
 
 
+class TwoPhaseBatches(Base):
+    """Wave 32 red team, RT32-13: a valid hub of 14 edges with 15 later slots signs 210 slot signatures, and the server
+    checks at most 128 in one consent; the client sends them in whole-slot batches of at most 120, in order."""
+    CAP = 128
+
+    def setUp(self):
+        super().setUp()
+        self.net.me_id = A_ID
+        others = {f'vp_{i:012x}': key(f'test/circulation/hub-{i}') for i in range(1, 15)}
+        for p in (mock.patch.dict(KEYS, others), mock.patch.dict(HANDLES, {pid: f'hub-{pid[-2:]}' for pid in others})):
+            p.start()
+            self.addCleanup(p.stop)
+        self.T = res(NOW - 1500, 998)
+        ids = list(others)
+        # A, the hub: the issuer of 7 edges and the creditor of 7, each falling by 1 (net neutral)
+        edges = [edge_row(A, KEYS[pid], 5, TS_AB, 4, self.T, 'issuer', ['new'], (A_ID, pid)) for pid in ids[:7]]
+        edges += [edge_row(KEYS[pid], A, 5, TS_EA, 4, self.T, 'creditor', ['new'], (pid, A_ID)) for pid in ids[7:]]
+        self.item = consent_item('setoff', SID, 'member', edges, {},
+                                 slot_schedule=[self.T + k * nv.SLOT_SPACING_MS for k in range(16)])
+        self.net.consent_items = [self.item]
+        self.posts, self.states = [], ['collecting', 'collecting']
+        self.net.consent = self.consent            # the server's intake (core.mjs setoffSignaturesIn), its cap included
+
+    def consent(self, cid, body):
+        me, edges = KEYS[self.net.me_id], {e['edge']: e for e in self.item['edges']}
+        n = sum(len(s['signatures']) for s in body.get('slot_signatures') or [])
+        if n > self.CAP:
+            raise vc.ValunError('invalid_field', f'slot_signatures: at most {self.CAP} signatures in one consent ({n} given)', 400)
+        for slot, sig in (body.get('signatures') or {}).items():
+            e = edges[slot.rpartition(':')[0]]
+            assert signed_by(me, msg(*e['edge'].split('>'), e['new_total'], e['timestamp']), sig), slot
+        for s in body.get('slot_signatures') or []:
+            assert len(s['signatures']) == len(edges), 'a slot signs every edge of mine, all at once'
+            for x in s['signatures']:
+                e = edges[x['edge']]
+                assert (x['new_total'], x['timestamp']) == (e['new_total'], s['slot_timestamp'])
+                assert signed_by(me, msg(*x['edge'].split('>'), e['new_total'], s['slot_timestamp']), x['signature'])
+        self.posts.append(copy.deepcopy(body))
+        state = self.states.pop(0) if self.states else 'collecting'
+        if isinstance(state, Exception):
+            raise state
+        return dict(copy.deepcopy(self.item), state=state, rejected=[])
+
+    def run_consents(self):
+        return self.client(profile(A_ID, consent_policy=dict(POLICY))).process_consents()
+
+    def test_210_slot_signatures_go_in_whole_slot_batches_under_the_servers_cap(self):
+        rep = self.run_consents()
+        self.assertEqual([e['id'] for e in rep['signed']], [SID], rep)
+        first, second = self.posts
+        self.assertEqual(len(first['signatures']), 14)
+        self.assertNotIn('signatures', second, 'the later batches deposit slots alone (no active-slot signatures again)')
+        sizes = [sum(len(s['signatures']) for s in b['slot_signatures']) for b in self.posts]
+        self.assertEqual(sizes, [112, 98])
+        self.assertTrue(all(n <= vc.SLOT_SIGNATURES_PER_POST <= self.CAP for n in sizes))
+        slots = [s['slot_timestamp'] for b in self.posts for s in b['slot_signatures']]
+        self.assertEqual(slots, self.item['slot_schedule'][1:], 'every later slot once, in order')
+        self.assertEqual((rep['signed'][0]['slot_batches'], rep['signed'][0]['slot_batches_error']), ([2, 2], None))
+
+    def test_a_set_off_that_applies_or_ends_meanwhile_needs_no_later_batch(self):
+        self.states = ['applied']
+        rep = self.run_consents()
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual((rep['signed'][0]['state'], rep['signed'][0]['slot_batches']), ('applied', [1, 2]))
+
+    def test_a_later_batch_the_server_refuses_leaves_the_signatures_it_took(self):
+        self.states = ['collecting', vc.ValunError('wrong_state', 'this set-off is superseded', 409)]
+        rep = self.run_consents()
+        self.assertEqual([e['id'] for e in rep['signed']], [SID])
+        self.assertEqual((rep['signed'][0]['slot_batches'], rep['signed'][0]['slot_batches_error']), ([1, 2], 'wrong_state'))
+
+    def test_the_batches(self):
+        slot = lambda t, n: {'slot_timestamp': t, 'signatures': [None] * n}  # noqa: E731
+        self.assertEqual(vc.slot_signature_batches(None), [])
+        self.assertEqual([[s['slot_timestamp'] for s in b] for b in vc.slot_signature_batches([slot(t, 14) for t in range(15)])],
+                         [list(range(8)), list(range(8, 15))])
+        self.assertEqual([len(b) for b in vc.slot_signature_batches([slot(t, 2) for t in range(16)])], [16], 'one request')
+        self.assertEqual([len(b) for b in vc.slot_signature_batches([slot(0, 130), slot(1, 1)])], [1, 1],
+                         'a slot is never split, even one above the limit')
+
+
 class CapabilityHeader(unittest.TestCase):
     """X-Valun-Features: consents/1;roles=... only once /info lists circulation/1 and a consent role is on."""
 

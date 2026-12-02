@@ -19,11 +19,19 @@
 //     '<path>.lock.break' (also O_CREAT|O_EXCL) replaces it, after judging its age again under it; a '.break' older than
 //     LOCK_STALE_MS was left by a waiter that died and is removed.
 // Under the lock, update() reloads the file, applies fn and writes the result atomically.
+//
+// Wave 32: a profile marked "secret_storage": "os_keychain" (the Python client's `valun join` makes one where the OS has a
+// keychain) keeps its secrets in the OS keychain (keychain.js), never in the file: they are read back when the file is
+// read (keychainProblem says why one could not be), and put in the keychain when it is written (a write whose secrets the
+// keychain did not take writes nothing). RT32-05: new secrets go under names of a new generation, read back before the
+// file that names them replaces the old one (keychain.js stage, commit, abandon); a write under the lock (update) deletes
+// the generation the file replaced.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {ValunError} from './errors.js';
+import {abandon, commit, diskView, hydrate, stage, storageOf, OS_KEYCHAIN} from './keychain.js';
 
 const POSIX = process.platform !== 'win32';
 // Windows: a file another process is replacing or deleting right now (or has open without FILE_SHARE_DELETE).
@@ -36,6 +44,11 @@ function sleepSync(ms) {
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** Do two keychain.js diskView() results name the same generation (its revision, names and retired list)? */
+function sameView(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
 
 /** Replace the contents of `target` with those of `source`, keeping the object (callers hold `store.state`). */
 function replaceIn(target, source) {
@@ -55,6 +68,7 @@ export class FileStore {
 
   #secret = null;
   #token = null;
+  #lockDepth = 0;                          // > 0 while update() holds the profile lock: its write may delete old keychain names
   // What this store writes to '<lock>.wait' when it waits: its own mark, which it tells from another waiter's (#signal).
   #waitMark = Buffer.from(`${process.pid} ${crypto.randomBytes(8).toString('hex')}\n`, 'ascii');
 
@@ -63,17 +77,19 @@ export class FileStore {
     if (typeof filePath !== 'string' || !filePath) throw new TypeError('FileStore needs a file path');
     this.path = filePath;
     this.state = {};
+    this.keychainProblem = null;            // Wave 32: why a keychain profile's secret could not be read back, or null
     if (!fs.existsSync(filePath)) return;
-    let parsed;
-    try {
-      parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    } catch {
-      // never echo the parser's message: it quotes the file, which holds the key
-      throw new ValunError('bad_store', `${filePath} is not a valid Valun state file (not JSON)`);
-    }
-    if (!isObject(parsed)) {
-      throw new ValunError('bad_store', `${filePath} is not a valid Valun state file (not a JSON object)`);
-    }
+    const parsed = this.#loadHydrated(() => {
+      let p;
+      try {
+        p = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      } catch {
+        // never echo the parser's message: it quotes the file, which holds the key
+        throw new ValunError('bad_store', `${filePath} is not a valid Valun state file (not JSON)`);
+      }
+      if (!isObject(p)) throw new ValunError('bad_store', `${filePath} is not a valid Valun state file (not a JSON object)`);
+      return p;
+    });
     const {secret = null, agent_token = null, ...state} = parsed;
     this.#secret = secret;
     this.#token = agent_token;
@@ -114,6 +130,7 @@ export class FileStore {
   async update(fn) {
     if (typeof fn !== 'function') throw new TypeError('update(fn) needs a function');
     const release = await this.#lock();
+    this.#lockDepth += 1;
     try {
       const exists = fs.existsSync(this.path);
       const disk = exists ? this.#read() : {state: structuredClone(this.state), secret: this.#secret, token: this.#token};
@@ -127,6 +144,7 @@ export class FileStore {
       this.#token = disk.token;
       return result;
     } finally {
+      this.#lockDepth -= 1;
       release();
     }
   }
@@ -153,30 +171,67 @@ export class FileStore {
   }
 
   #read() {
-    let parsed;
-    try {
-      parsed = JSON.parse(this.#readText());
-    } catch {                                          // never the parser's message: it quotes the file
-      throw new ValunError('records_unreadable', `cannot read the profile ${this.path}; nothing was changed or signed`);
-    }
-    if (!isObject(parsed)) {
-      throw new ValunError('records_unreadable', `the profile ${this.path} is not a JSON object; nothing was changed or signed`);
-    }
+    const parsed = this.#loadHydrated(() => {
+      let p;
+      try {
+        p = JSON.parse(this.#readText());
+      } catch {                                        // never the parser's message: it quotes the file
+        throw new ValunError('records_unreadable', `cannot read the profile ${this.path}; nothing was changed or signed`);
+      }
+      if (!isObject(p)) {
+        throw new ValunError('records_unreadable', `the profile ${this.path} is not a JSON object; nothing was changed or signed`);
+      }
+      return p;
+    });
     const {secret = null, agent_token = null, ...state} = parsed;
     return {state, secret, token: agent_token};
+  }
+
+  /**
+   * The profile's JSON (`load()` reads and checks it) with a keychain profile's secrets read back (hydrate). A secret that
+   * is not in the keychain while the file now names another generation (another process saved it, and its locked save
+   * deleted the one read here: RT32-05) is read again from the new file, up to three times in all (the Python
+   * _load_hydrated).
+   */
+  #loadHydrated(load) {
+    for (let attempt = 0; ; attempt++) {
+      const parsed = load();
+      const view = diskView(parsed);
+      this.keychainProblem = hydrate(parsed, this.path);
+      if (view === null || this.keychainProblem === null || attempt === 2 || sameView(this.#diskView(), view)) return parsed;
+    }
+  }
+
+  /** keychain.js diskView() of the profile file as it is now (read again), or null (none, unreadable, not a keychain profile). */
+  #diskView() {
+    try {
+      return diskView(JSON.parse(this.#readText()));
+    } catch {
+      return null;
+    }
   }
 
   #write(state, secret, token) {
     const dir = path.dirname(path.resolve(this.path));
     fs.mkdirSync(dir, {recursive: true, mode: 0o700});
-    const data = {...state};
-    delete data.secret;
-    delete data.agent_token;
-    if (secret !== null && secret !== undefined) data.secret = secret;
-    if (token !== null && token !== undefined) data.agent_token = token;
+    const full = {...state};
+    delete full.secret;
+    delete full.agent_token;
+    if (secret !== null && secret !== undefined) full.secret = secret;
+    if (token !== null && token !== undefined) full.agent_token = token;
+    // a keychain profile's secrets go to the keychain first, under names no committed file names, and are left out of
+    // the file; the file is replaced only once every secret of a new generation is in the keychain, read back (RT32-05)
+    const keychain = storageOf(full) === OS_KEYCHAIN;
+    const {disk: data, gen} = keychain ? stage(full, this.path, this.#diskView(), this.#lockDepth > 0) : {disk: full, gen: null};
     // one per write: concurrent writers (in this process or another) never share it
     const tmp = `${this.path}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-    const fd = fs.openSync(tmp, 'wx', 0o600);
+    let fd;
+    try {
+      fd = fs.openSync(tmp, 'wx', 0o600);
+    } catch (e) {
+      abandon(gen);
+      throw e;
+    }
     try {
       if (POSIX) fs.fchmodSync(fd, 0o600);
       fs.writeSync(fd, JSON.stringify(data, null, 1));
@@ -184,6 +239,7 @@ export class FileStore {
     } catch (e) {
       fs.closeSync(fd);
       try { fs.unlinkSync(tmp); } catch { /* already gone */ }
+      abandon(gen);                                    // the file still names the generation it had
       throw e;
     }
     fs.closeSync(fd);
@@ -194,11 +250,13 @@ export class FileStore {
       } catch (e) {
         if (!isBusy(e) || attempt === 99) {             // Windows: another process has the profile open right now
           try { fs.unlinkSync(tmp); } catch { /* already gone */ }
+          abandon(gen);
           throw e;
         }
         sleepSync(10);
       }
     }
+    commit(state, gen);                                // only now: the cache, the names in memory, a locked save's garbage
     if (POSIX) {
       try { fs.chmodSync(this.path, 0o600); } catch { /* best effort, as the Python client */ }
     }

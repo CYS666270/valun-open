@@ -232,11 +232,11 @@ export const OFFER_GUARANTEE = deepFreeze({
       },
       scope: {
         type: 'string', enum: ['creditor', 'current_holder_of_deal'],
-        description: "Optional: who can call the guarantee. 'creditor' (default): only the named creditor; cover does not follow note transfers. 'current_holder_of_deal': valun-guarantee/2 portable cover that follows current holders of the note from origin_deal_id across transfers in FIFO order under one conserved cap (requires origin_deal_id)",
+        description: "Optional: who can call the guarantee. 'current_holder_of_deal' (the default when origin_deal_id is given): valun-guarantee/2 portable deal cover that follows current holders of the note from origin_deal_id across transfers in FIFO order under one conserved cap (requires origin_deal_id). 'creditor' (the default without origin_deal_id): only the named creditor; cover does not follow note transfers",
       },
       origin_deal_id: {
         type: 'string',
-        description: "Optional (required when scope='current_holder_of_deal'): the origin deal id (vd_ + 16 hex, in which the issuer pays the creditor with its own note) whose note's current holders this guarantee covers across transfers (FIFO, single conserved cap). Cannot be combined with deals",
+        description: "Optional (required when scope='current_holder_of_deal'; given without scope, it makes this portable deal cover): the origin deal id (vd_ + 16 hex, in which the issuer pays the creditor with its own note) whose note's current holders this guarantee covers across transfers (FIFO, single conserved cap). Cannot be combined with deals",
       },
       backing_level: {
         type: 'string', enum: ['promise_only', 'shared_reserve'],

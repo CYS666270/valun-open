@@ -7,6 +7,7 @@ throwaway keys derived from public labels."""
 import ast
 import copy
 import hashlib
+import json
 import os
 import sys
 import unittest
@@ -175,6 +176,22 @@ def member_item(ts=T998):
     return item('setoff', SID, 'member',
                 [row(A, B, 10, TS_AB, 8, ts, 'creditor', ['new'], (A_ID, B_ID)),
                  row(B, E, 5, TS_BE, 3, ts, 'issuer', ['new'], (B_ID, E_ID))], {})
+
+
+def two_phase_item(ab=(10, 8), be=(5, 3), ts=T998, extra=()):
+    """A two-phase set-off of B's (Wave 32): AB and BE (prior and new totals), and `extra` edges, at four slots from
+    `ts`, under the same set-off id SID (RT32-01 changes one part at a time)."""
+    it = item('setoff', SID, 'member', [row(A, B, ab[0], TS_AB, ab[1], ts, 'creditor', ['new'], (A_ID, B_ID)),
+                                        row(B, E, be[0], TS_BE, be[1], ts, 'issuer', ['new'], (B_ID, E_ID)), *extra], {})
+    it['slot_schedule'] = [ts + k * nv.SLOT_SPACING_MS for k in range(4)]
+    return it
+
+
+def held_by(it, **over):
+    """The reservations (state['setoff_reservations']) an evaluation of `it` makes, each changed by `over`."""
+    r = nv.evaluate_consent(json.loads(json.dumps(it)), member_ctx())
+    assert r['ok'], r['summary']['reason']
+    return {x['edge']: dict({k: v for k, v in x.items() if k != 'edge'}, **over) for x in r['write_ahead']['reservations']}
 
 
 # ---------- contexts ----------
@@ -763,6 +780,95 @@ CASES = [
 
     # --- evaluate_consent, member (a set-off) ---
     ('member: sign', CO, member_item, member_ctx, None),
+    # Wave 32 (Boardy #3): a two-phase set-off. Its later slots are signed too (slot_to_sign) and reserve its edges; a
+    # member that wakes up after its own timestamp went stale signs the live slots; presign_slots off signs as before.
+    ('member: two-phase, the later slots signed too', CO,
+     lambda: edit(member_item(), set_(['slot_schedule'], [T998 + k * nv.SLOT_SPACING_MS for k in range(4)])), member_ctx, None),
+    ('member: two-phase, a member that wakes up late signs the live slots', CO,
+     lambda: edit(member_item(), set_(['slot_schedule'], [T998 + k * nv.SLOT_SPACING_MS for k in range(16)])),
+     lambda: member_ctx(now_ms=NOW + 3 * 3_600_000), None),
+    ('member: two-phase, a stale set-off with no live slot', CO,
+     lambda: edit(member_item(), set_(['slot_schedule'], [T998, T998 + nv.SLOT_SPACING_MS])),
+     lambda: member_ctx(now_ms=NOW + 3 * 3_600_000), 'timestamp_stale'),
+    ('member: two-phase, presign_slots off signs as before', CO,
+     lambda: edit(member_item(), set_(['slot_schedule'], [T998, T998 + nv.SLOT_SPACING_MS])),
+     lambda: member_ctx(consent_policy=dict(POLICY, presign_slots=False)), None),
+    ('member: a slot schedule with a slot that does not end in 998 ms', CO,
+     lambda: edit(member_item(), set_(['slot_schedule'], [T998, T998 + nv.SLOT_SPACING_MS + 1])), member_ctx,
+     'bad_slot_schedule'),
+    ('member: a slot schedule whose slots do not increase', CO,
+     lambda: edit(member_item(), set_(['slot_schedule'], [T998 + nv.SLOT_SPACING_MS, T998])), member_ctx, 'bad_slot_schedule'),
+    ('member: a slot schedule more than 16 hours ahead', CO,
+     lambda: edit(member_item(), set_(['slot_schedule'], [T998, T998 + 17 * 3_600_000])), member_ctx, 'bad_slot_schedule'),
+    ("member: a slot schedule without the set-off's own timestamp", CO,
+     lambda: edit(member_item(), set_(['slot_schedule'], [T998 + nv.SLOT_SPACING_MS])), member_ctx, 'bad_slot_schedule'),
+    ('member: a slot schedule of 17 slots', CO,
+     lambda: edit(member_item(), set_(['slot_schedule'], [T998 + k * nv.SLOT_SPACING_MS for k in range(17)])), member_ctx,
+     'bad_slot_schedule'),
+    ('member: an edge that set-off slots I pre-signed for another set-off hold', CO, member_item,
+     lambda: member_ctx(setoff_reservations={AB: {'op': 'setoff:vs_' + 'f' * 16, 'new_total': 8, 'max_slot': NOW + 3_600_000,
+                                                  'until': NOW + 7_320_000, 'at': NOW - 60_000}}), 'setoff_reserved'),
+    # Wave 32 red team, RT32-01: a reservation holds its own set-off too, unless the proposal is the very one it holds
+    # (its fingerprint and absolute new total): the same set-off id with other totals, another prior state, a shifted
+    # schedule or another edge set is refused, and a reservation without a fingerprint holds against every proposal.
+    ('member: my reservation for this set-off, without a fingerprint, holds it too', CO, member_item,
+     lambda: member_ctx(setoff_reservations={AB: {'op': 'setoff:' + SID, 'new_total': 8, 'max_slot': NOW + 3_600_000,
+                                                  'until': NOW + 7_320_000, 'at': NOW - 60_000}}), 'setoff_reserved'),
+    ('member: two-phase, an exact retry of the set-off my reservations hold', CO, lambda: two_phase_item(),
+     lambda: member_ctx(setoff_reservations=held_by(two_phase_item())), None),
+    ('member: two-phase, the same set-off id with other totals', CO, lambda: two_phase_item(ab=(10, 7), be=(5, 2)),
+     lambda: member_ctx(setoff_reservations=held_by(two_phase_item())), 'setoff_reserved'),
+    ('member: two-phase, the same set-off id over another prior state', CO, lambda: two_phase_item(ab=(12, 10), be=(7, 5)),
+     lambda: member_ctx(setoff_reservations=held_by(two_phase_item())), 'setoff_reserved'),
+    ('member: two-phase, the same set-off id at a shifted schedule', CO, lambda: two_phase_item(ts=T998 + 1000),
+     lambda: member_ctx(setoff_reservations=held_by(two_phase_item())), 'setoff_reserved'),
+    ('member: two-phase, the same set-off id over another edge set', CO,
+     lambda: two_phase_item(be=(5, 4), extra=[row(B, C, 6, TS_BC, 5, T998, 'issuer', ['new'], (B_ID, C_ID))]),
+     lambda: member_ctx(setoff_reservations=held_by(two_phase_item())), 'setoff_reserved'),
+    ('member: two-phase, the same set-off id where my reservation holds another total', CO, lambda: two_phase_item(),
+     lambda: member_ctx(setoff_reservations=held_by(two_phase_item(), new_total=7)), 'setoff_reserved'),
+    ('member: two-phase, the same set-off id where my reservation holds another fingerprint', CO, lambda: two_phase_item(),
+     lambda: member_ctx(setoff_reservations=held_by(two_phase_item(), fingerprint='0' * 64)), 'setoff_reserved'),
+    ('member: a reservation fingerprint that is not 64 hex', CO, member_item,
+     lambda: member_ctx(setoff_reservations={AB: {'op': 'setoff:' + SID, 'new_total': 8, 'fingerprint': 'f' * 63,
+                                                  'max_slot': NOW + 3_600_000, 'until': NOW + 7_320_000,
+                                                  'at': NOW - 60_000}}), 'records_unreadable'),
+    ('member: a reservation past its end holds nothing', CO, member_item,
+     lambda: member_ctx(setoff_reservations={AB: {'op': 'setoff:vs_' + 'f' * 16, 'new_total': 8, 'max_slot': NOW - 7_400_000,
+                                                  'until': NOW - 1, 'at': NOW - 9_000_000}}), None),
+    ('member: a reservation record unreadable', CO, member_item,
+     lambda: member_ctx(setoff_reservations={AB: {'op': 'setoff:x'}}), 'records_unreadable'),
+    ('payee: an edge my pre-signed set-off slots hold', CO, payee_item,
+     lambda: payee_ctx(setoff_reservations={AC: {'op': 'setoff:vs_' + 'f' * 16, 'new_total': 1, 'max_slot': NOW + 3_600_000,
+                                                 'until': NOW + 7_320_000, 'at': NOW - 60_000}}), 'setoff_reserved'),
+    # ADR-024 section 2: nothing ends a reservation early. The set-off applied at its first slot: the template's prior
+    # (the tracker's state) is AT the new total, 6, while a later slot, NOW + 1 h, can still apply until max_slot +
+    # MAX_AGE_MS; a bound note or a transfer on the edge is refused until `until`, inclusive, and signed 1 ms after it.
+    ('bound: the edge at the new total of my pre-signed set-off, a later slot still live (ADR-024 2)', BT, bound_tpl,
+     lambda: payer_ctx(setoff_reservations={BC: {'op': 'setoff:vs_' + 'f' * 16, 'new_total': 6, 'max_slot': NOW + 3_600_000,
+                                                 'until': NOW + 3_600_000 + nv.MAX_AGE_MS + nv.FALLBACK_MARGIN_MS,
+                                                 'at': NOW - 600_000}}), 'setoff_reserved'),
+    ('bound: the edge below the new total of my pre-signed set-off, still held (ADR-024 2)', BT, lambda: bound_tpl(P=4),
+     lambda: payer_ctx(setoff_reservations={BC: {'op': 'setoff:vs_' + 'f' * 16, 'new_total': 6, 'max_slot': NOW - 60_000,
+                                                 'until': NOW - 60_000 + nv.MAX_AGE_MS + nv.FALLBACK_MARGIN_MS,
+                                                 'at': NOW - 600_000}}), 'setoff_reserved'),
+    ('bound: a reservation at its very end still holds (ADR-024 2)', BT, bound_tpl,
+     lambda: payer_ctx(setoff_reservations={BC: {'op': 'setoff:vs_' + 'f' * 16, 'new_total': 6,
+                                                 'max_slot': NOW - nv.MAX_AGE_MS - nv.FALLBACK_MARGIN_MS, 'until': NOW,
+                                                 'at': NOW - 9_000_000}}), 'setoff_reserved'),
+    ('bound: a reservation 1 ms past its end holds nothing (ADR-024 2)', BT, bound_tpl,
+     lambda: payer_ctx(setoff_reservations={BC: {'op': 'setoff:vs_' + 'f' * 16, 'new_total': 6,
+                                                 'max_slot': NOW - nv.MAX_AGE_MS - nv.FALLBACK_MARGIN_MS - 1, 'until': NOW - 1,
+                                                 'at': NOW - 9_000_000}}), None),
+    ('bound: a reservation of another edge holds nothing here', BT, bound_tpl,
+     lambda: payer_ctx(setoff_reservations={BE: {'op': 'setoff:vs_' + 'f' * 16, 'new_total': 6, 'max_slot': NOW + 3_600_000,
+                                                 'until': NOW + 7_320_000, 'at': NOW - 600_000}}), None),
+    ('payer: a transfer from an edge my pre-signed set-off slots hold, at its new total (ADR-024 2)', PT, payer_tpl,
+     lambda: payer_ctx(setoff_reservations={AB: {'op': 'setoff:vs_' + 'f' * 16, 'new_total': 10, 'max_slot': NOW + 2_400_000,
+                                                 'until': NOW + 2_400_000 + nv.MAX_AGE_MS + nv.FALLBACK_MARGIN_MS,
+                                                 'at': NOW - 600_000}}), 'setoff_reserved'),
+    ('payer: a reservation record unreadable', PT, payer_tpl,
+     lambda: payer_ctx(setoff_reservations={AB: {'op': 'setoff:x', 'until': 'later'}}), 'records_unreadable'),
     # a set-off signs 80-byte note messages only (set-off version 3 is unchanged): not gated on the contract
     ('member: sign without a novation contract in GET /info', CO, member_item, lambda: member_ctx(novation=None), None),
     ('member: records not an object', CO, member_item, lambda: member_ctx(records=[]), 'records_unreadable'),
@@ -963,7 +1069,10 @@ class DecisionTable(unittest.TestCase):
                 self.assertEqual({k: v for k, v in ctx.items() if k != 'verify'}, ctx_before)
                 self.assertEqual(r['code'], expected, (name, r['summary']['reason']))
                 self.assertEqual(r['ok'], expected is None)
-                self.assertEqual(set(r), {'ok', 'code', 'to_sign', 'summary', 'write_ahead'})
+                # Wave 32: a two-phase set-off's result adds its later slots (slot_to_sign)
+                self.assertEqual(set(r) - {'slot_to_sign'}, {'ok', 'code', 'to_sign', 'summary', 'write_ahead'})
+                self.assertEqual('slot_to_sign' in r, r['ok'] and isinstance(it.get('slot_schedule'), list)
+                                 and ctx.get('consent_policy', {}).get('presign_slots') is not False)
                 if expected is None:
                     self.assertTrue(r['to_sign'] or r['summary']['edges'])
                     self.assertIsNotNone(r['write_ahead'])

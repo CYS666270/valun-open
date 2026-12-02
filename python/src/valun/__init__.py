@@ -20,3 +20,11 @@ from .records import verify_mandate_answer  # noqa: E402,F401
 from . import forum  # noqa: E402,F401
 from .forum import (canonicalize_body, statement_for, post_id_for, sign_post, verify_post, list_posts,  # noqa: E402,F401
                     get_post, post_entry, list_rings, list_matches, list_bounties)
+
+# Wave 32 (0.8.19): the per-action signing matrix and its diff (`valun permissions`; valun.permissions), the skill.md this
+# release pins (`valun verify-skill`; valun.skill_pin), and the OS keychain that keeps a profile's secrets
+# (valun.keychain). js/src/permissions.js and js/src/skill_pin.js mirror the first two.
+from . import permissions  # noqa: E402,F401
+from .permissions import permissions_matrix, diff_permissions, permissions_summary  # noqa: E402,F401
+from . import skill_pin  # noqa: E402,F401
+from .skill_pin import PINNED_SKILL_SHA256, PINNED_CLIENT_VERSION, verify_skill_bytes, judge_skill  # noqa: E402,F401

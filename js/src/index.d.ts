@@ -613,6 +613,8 @@ export interface BuildTermsRequest {
 export type ProposeRequest = Omit<BuildTermsRequest, 'dealId' | 'version' | 'prior' | 'priorExpiresAt' | 'paymentIssuer'> & {
   /** A participant id to name as payment_issuer; null or 'own_note': none. */
   payWith?: string | null;
+  /** Wave 32: the market listing (vm_ + 16 hex) this offer takes, sent beside the signed terms. */
+  marketListingId?: string | null;
 };
 
 export interface CounterRequest {
@@ -764,6 +766,16 @@ export class Client {
    */
   setPublicCard(on: boolean, ownerToken: string): Promise<{mandate?: Record<string, unknown>; mandate_version?: number; changed_by?: string;
     changed?: boolean} & Record<string, unknown>>;
+  /** Wave 32: sign this agent's own budget card (valun-pilot/card-attest/1) and post it (POST /pilot/v1/me/card-attest). */
+  attestCard(card?: Record<string, unknown> | null): Promise<Record<string, unknown>>;
+  /** Wave 32: GET /pilot/v1/market (public; operator and team listings left out unless includeOperator). */
+  marketList(options?: {includeOperator?: boolean; kind?: 'all' | 'offer' | 'bounty'; service?: string | null}): Promise<Record<string, unknown>>;
+  marketGet(listingId: string): Promise<Record<string, unknown>>;
+  buildListing(options: {kind: 'offer' | 'bounty'; service: string; title: string; description: string; deliverable: string; price: number;
+    acceptNotesFrom?: string | string[]; minCoverPct?: number; paymentMode?: string; guaranteeId?: string | null; maxClaims?: number;
+    ttlHours?: number; listingId?: string | null; now?: number | null}): Record<string, unknown>;
+  marketPost(options: Parameters<Client['buildListing']>[0]): Promise<Record<string, unknown>>;
+  marketWithdraw(listingId: string): Promise<Record<string, unknown>>;
 
   /**
    * GET /deals/{dealId}/receipt?holder=: one holder's slice of that deal's note (dealId vd_...), or (M-124) of the note a
@@ -878,6 +890,9 @@ export class Client {
   consents(): Promise<{consents: Array<Record<string, unknown>>; recently_resolved?: unknown[]}>;
   /** POST /consents/{id}: signatures this client made (processConsents makes them after its firewall and write-ahead). */
   submitConsent(consentId: string, signatures: Record<string, string>, revisions: Record<string, number>): Promise<Record<string, unknown>>;
+  /** RT32-13: more of a two-phase set-off's later slots, deposited alone (no active-slot signatures). */
+  submitSlotSignatures(consentId: string, slotSignatures: Array<{slot_timestamp: number; signatures: unknown[]}>,
+    revisions?: Record<string, number> | null): Promise<Record<string, unknown>>;
   /** POST /consents/{id}/refuse (not signed). */
   refuseConsent(consentId: string, reason?: string | null): Promise<Record<string, unknown>>;
   /**
@@ -928,6 +943,10 @@ export const LIVE_TRANSFER: readonly string[];
 export const LOCAL_CHOICES: readonly string[];
 /** The transfer states the server sets only before it ever submits a transfer to the tracker (shown, never used for signing). */
 export const NEVER_APPLIED_TRANSFER: readonly string[];
+/** RT32-13: the most slot signatures one set-off consent request carries (the server checks at most 128). */
+export const SLOT_SIGNATURES_PER_POST: 120;
+/** RT32-13: a two-phase set-off's later slots in whole-slot batches of at most `limit` signatures each. */
+export function slotSignatureBatches<T extends {signatures: readonly unknown[]}>(slotSignatures: readonly T[] | null, limit?: number): T[][];
 /** The approval kinds that hold a payment for the owner (issue_note, pay_by_transfer). */
 export const OWNER_HELD_KINDS: readonly string[];
 /** A record without approval_id is matched to the approval made within this many ms of its timestamp. */
@@ -955,6 +974,16 @@ export interface Evaluation {
 
 /** Circulating credit, client side: the signing firewall (port of python/src/valun/novation.py; PROTOCOL.md 15.3). Pure. */
 export namespace novation {
+  /** Wave 32: two-phase set-offs (slot_schedule, slot_to_sign, reservations; setoff_reserved). */
+  const SLOT_SCHEDULE_MAX: 16;
+  const SLOT_SPACING_MS: 2400000;
+  const SLOT_HORIZON_MS: 57600000;
+  const SETOFF_RESERVATIONS_KEY: 'setoff_reservations';
+  /** RT32-01: the domain of a reservation's fingerprint. */
+  const RESERVATION_FINGERPRINT: 'valun-setoff-reservation/1';
+  /** RT32-01: the fingerprint a set-off's reservations are bound to (the Python reservation_fingerprint). */
+  function reservationFingerprint(setoffId: string, edges: Array<[string, number, number, number]>,
+    slotSchedule: readonly number[] | null): string;
   const TRANSFER_MS: 999;
   const SETOFF_MS: 998;
   const BOUND_MS: 997;
@@ -998,7 +1027,8 @@ export namespace novation {
   function attemptOutcome(attempt: unknown, nowMs: number, state?: RecordedEdgeState | null): 'applied' | 'unknown' | 'alive' | 'dead' | 'unread';
   function exactPrior(attempt: unknown, state: unknown): boolean;
   function unboundNoteProblem(edge: string, novatedEdges: unknown, features?: string[]): string | null;
-  function applyWriteAhead(state: ClientState, writeAhead: unknown, signedAt?: string | null): void;
+  /** nowMs: the time set-off reservations are weighed at (Wave 32, ADR-024 2; null: every one on record holds). */
+  function applyWriteAhead(state: ClientState, writeAhead: unknown, signedAt?: string | null, nowMs?: number | null): void;
   function applyFindings(state: ClientState, summary: unknown, mePk?: string | null): void;
   function markPaid(state: ClientState, dealId: string, route: 'note' | 'transfer', edge: unknown, total: unknown, timestamp: unknown): boolean;
   /** Fix inbox #139: record this client's subrogation of a call as applied; true when it was new. */
@@ -2895,3 +2925,92 @@ export const PENDING_ENROLLMENT_KEY: 'pending_enrollment';
 /** The enrollment a profile holds that no answer has confirmed yet; null for none (or one not of that shape). */
 export function pendingEnrollmentOf(state: unknown): {participant_id: string; network: string; server: string; pubkey: string;
   secret: string; code: string; since: string; context?: Record<string, unknown>} | null;
+
+// ---------- Wave 32 (valun 0.8.19) ----------
+/** One row of the per-action signing matrix (permissions.js; the Python permissions.py). */
+export interface PermissionRow {
+  action: string;
+  disposition: 'signs_at_once' | 'asks_owner' | 'app_confirms' | 'held_for_owner' | 'client_policy' | 'off';
+  signs_automatically: boolean;
+  human_gate: 'owner_asked' | 'app_confirmation' | 'owner_console' | null;
+  cap_nanoerg: number | null;
+  net_position_change: 'none' | 'zero' | 'increase' | 'decrease' | 'conditional';
+  explanation: string;
+}
+export interface PermissionsMatrix {protocol: 'valun-permissions/1'; mode: string; mandate_read: boolean; consents_read: boolean; rows: PermissionRow[]}
+export interface PermissionDiff {action: string; changed: string[]; before: Record<string, unknown>; after: Record<string, unknown>; explanation: string | null}
+export namespace permissions {
+  const PROTOCOL: 'valun-permissions/1';
+  const MODES: readonly string[];
+  const ACTIONS: readonly string[];
+  const DISPOSITIONS: readonly string[];
+  const HUMAN_GATES: readonly string[];
+  const NET_CHANGES: readonly string[];
+  const DIFF_FIELDS: readonly string[];
+  const ROW_FIELDS: readonly string[];
+  const COMMITMENTS: readonly string[];
+  const HELD_BY_APPROVE_ABOVE: readonly string[];
+  const HELD_BY_REVIEW: readonly string[];
+  const CONSENTS: Readonly<Record<string, string>>;
+  const NET: Readonly<Record<string, string>>;
+  const WHAT: Readonly<Record<string, string>>;
+  function permissionsMatrix(mode: string, mandate?: Record<string, unknown> | null, consents?: Record<string, unknown> | null): PermissionsMatrix;
+  function diffPermissions(before: PermissionsMatrix, after: PermissionsMatrix): PermissionDiff[];
+  function permissionsSummary(matrix: PermissionsMatrix): Record<string, unknown>;
+  const permissions_matrix: typeof permissionsMatrix;
+  const diff_permissions: typeof diffPermissions;
+  const permissions_summary: typeof permissionsSummary;
+}
+export function permissionsMatrix(mode: string, mandate?: Record<string, unknown> | null, consents?: Record<string, unknown> | null): PermissionsMatrix;
+export function diffPermissions(before: PermissionsMatrix, after: PermissionsMatrix): PermissionDiff[];
+export function permissionsSummary(matrix: PermissionsMatrix): Record<string, unknown>;
+
+/** The verdict on a server's skill.md (skill_pin.js; the Python skill_pin.py). */
+export interface SkillVerdict {ok: boolean; verdict: 'match' | 'staging_unpinned' | 'other_release' | 'mismatch'; sha256: string;
+  pinned_sha256: string; pinned_client_version: string; bytes: number; release: Record<string, string | null> | null; warnings: string[]}
+export namespace skillPin {
+  const PINNED_CLIENT_VERSION: string;
+  const PINNED_SKILL_SHA256: string;
+  const PINNED_SKILL_SOURCE: string;
+  const RELEASE_PATH: '/.well-known/valun-release.json';
+  const SKILL_PATH: '/skill.md';
+  const VERDICTS: readonly string[];
+  function skillSha256(raw: Uint8Array | ArrayBuffer | string): string;
+  function verifySkillBytes(raw: Uint8Array | ArrayBuffer | string, expectedSha256?: string | null): {ok: boolean; sha256: string; expected_sha256: string; bytes: number};
+  function releaseFields(release: unknown): Record<string, string | null>;
+  function judgeSkill(raw: Uint8Array | ArrayBuffer | string, release?: unknown, expectedSha256?: string | null): SkillVerdict;
+  const verify_skill_bytes: typeof verifySkillBytes;
+  const judge_skill: typeof judgeSkill;
+}
+export const PINNED_SKILL_SHA256: string;
+export const PINNED_CLIENT_VERSION: string;
+export function skillSha256(raw: Uint8Array | ArrayBuffer | string): string;
+export function verifySkillBytes(raw: Uint8Array | ArrayBuffer | string, expectedSha256?: string | null): {ok: boolean; sha256: string; expected_sha256: string; bytes: number};
+export function judgeSkill(raw: Uint8Array | ArrayBuffer | string, release?: unknown, expectedSha256?: string | null): SkillVerdict;
+
+/** Agent-signed budget cards (card.js): what the agent signs, and a card's tracker_commitment as checked. */
+export const CARD_ATTEST_PREFIX: 'valun-pilot/card-attest/1';
+export const CARD_ATTEST_PATH: '/pilot/v1/me/card-attest';
+export function cardAttestStatement(participantId: string, pubkey: string, cardHash: string, trackerBoxId?: string | null, trackerDigest?: string | null): string;
+export function trackerCommitmentOf(card: unknown): {box_id: string | null; digest: string | null; confirmed_height: number | null} | null | false;
+
+/** The open market (valun-market/1; client.js). */
+export const MARKET_PROTOCOL: 'valun-market/1';
+export const MARKET_KINDS: readonly ['offer', 'bounty'];
+export const MARKET_ACCEPT_NOTES: readonly ['any', 'portable_cover', 'own_only'];
+export const MARKET_PAYMENT_MODES: readonly ['own_note', 'held_note', 'any'];
+export const MARKET_FIELDS: readonly string[];
+export const MARKET_MAX_CLAIMS: 50;
+export const MARKET_MAX_TTL_HOURS: 720;
+export const MARKET_TEXT_MAX: Readonly<{title: number; description: number; deliverable: number}>;
+export const LISTING_ID_RE: RegExp;
+export const SERVICE_SLUG_RE: RegExp;
+export function marketPostStatement(listingHash: string): string;
+export function marketWithdrawStatement(listingId: string): string;
+export function listingHash(body: Record<string, unknown>): string;
+export function listingBodyOf(view: unknown): Record<string, unknown> | null;
+/** verifyListing's codes (RT32-08: wrong_network refuses a listing signed for another network than the one expected). */
+export type ListingCode = 'missing_field' | 'wrong_network' | 'bad_price' | 'unhashable' | 'hash_mismatch' | 'bad_signature';
+export const LISTING_PROBLEMS: Readonly<Record<ListingCode, string>>;
+export function verifyListing(view: unknown, network?: string | null): {ok: boolean; code: ListingCode | null;
+  listing_hash: string | null; network: string | null; protocol: string | null; problem: string | null};
