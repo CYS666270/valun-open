@@ -312,8 +312,8 @@ class Listing(Wave34):
         rc, out, _ = self.cli('tools')
         names = [t['name'] for t in json.loads(out)]
         self.assertEqual((rc, len(names)), (0, 36))
-        self.assertEqual(names[-11:], list(schemas.PRESENTMENT_TOOL_NAMES))
-        self.assertEqual(names[-18:-11], list(schemas.FORUM_TOOL_NAMES))
+        self.assertEqual(names[-12:], list(schemas.PRESENTMENT_TOOL_NAMES))
+        self.assertEqual(names[-19:-12], list(schemas.FORUM_TOOL_NAMES))
 
     def test_classification(self):
         agent = va.ValunAgent(store=None)
@@ -391,20 +391,23 @@ class Reads(Wave34):
         self.assertEqual(agent.call_safe('valun_bill_show', {'bill_id': 'nope'})['error'], 'bad_arguments')
 
     def test_reads_never_ask_and_run_in_every_mode(self):
-        for mode in ('none', 'ask', 'client-prompt', 'console'):
-            with self.subTest(mode):
-                s, out = self.mcp(mode, caps={'elicitation': {}})
-                for i, name in enumerate(READS, 1):
-                    args = ({'bill_id': self.server.bill['bill_id']} if name == 'valun_bill_show' else
-                            {'bundle': '{"protocol": "x/1"}'} if name == 'valun_verify_bundle' else {})
-                    r = self.mcp_call(s, name, args, i)
-                    self.assertFalse(r['isError'], r)
-                    self.assertIn('unknown_bundle_protocol' if name == 'valun_verify_bundle' else 'verified_offline',
-                                  json.dumps(r['structuredContent']))
-                self.assertEqual(self.asked(out), [])
-                rc, text, _ = self.cli('call', 'valun_counter_show', json.dumps({'who': ISS_HANDLE}))
-                self.assertEqual(rc, 0, text)
-                self.assertTrue(json.loads(text)['verified_offline']['ok'])
+        gh_stub = ({'number': self.server.bill['issue_number'], 'user': {'login': 'octo', 'id': 1}}, [], False)
+        with mock.patch.object(vc, '_claim_github_read', return_value=gh_stub):
+            for mode in ('none', 'ask', 'client-prompt', 'console'):
+                with self.subTest(mode):
+                    s, out = self.mcp(mode, caps={'elicitation': {}})
+                    for i, name in enumerate(READS, 1):
+                        args = ({'bill_id': self.server.bill['bill_id']} if name == 'valun_bill_show' else
+                                {'bundle': '{"protocol": "x/1"}'} if name == 'valun_verify_bundle' else
+                                {'repo': self.server.bill['repo'], 'issue': self.server.bill['issue_number']} if name == 'valun_gh_claim_status' else {})
+                        r = self.mcp_call(s, name, args, i)
+                        self.assertFalse(r['isError'], r)
+                        self.assertIn('unknown_bundle_protocol' if name == 'valun_verify_bundle' else 'verified_offline',
+                                      json.dumps(r['structuredContent']))
+                    self.assertEqual(self.asked(out), [])
+                    rc, text, _ = self.cli('call', 'valun_counter_show', json.dumps({'who': ISS_HANDLE}))
+                    self.assertEqual(rc, 0, text)
+                    self.assertTrue(json.loads(text)['verified_offline']['ok'])
         self.assertEqual(self.server.posts(), [])
 
     def test_read_arguments_are_checked(self):

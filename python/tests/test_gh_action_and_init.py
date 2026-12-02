@@ -45,7 +45,7 @@ OTHER_ID = 'vp_222222222222'
 PRES = 'vpr_' + 'a' * 16
 DEAL = 'vd_' + 'b' * 16
 
-WORKFLOW_NO_BOND = """name: Valun PR Gate
+WORKFLOW_NO_BOND = f"""name: Valun PR Gate
 
 # Fork-PR safe: pull_request_target runs in the base repository context with ZERO code checkout
 # and ZERO Valun secrets. Untrusted PR text is read via the GitHub API inside Python, never shell-interpolated.
@@ -62,7 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Verify Valun PR bond or Standing Counter presentment
-        uses: fitzss/valun-open@v0.8.25
+        uses: fitzss/valun-open@v{valun.__version__}
         with:
           mode: gate-pr
           payee: 'alice'
@@ -70,14 +70,14 @@ jobs:
           fail-on-unbonded: 'false'
 """
 
-README_BODY = """This repository uses [Valun](https://valun.tech) for git-native bounty bills and optional pull-request bonds on `valun-testnet-1` (test ledger units with no real-money value; no wallet, seed phrase, or gas needed).
+README_BODY = f"""This repository uses [Valun](https://valun.tech) for git-native bounty bills and optional pull-request bonds on `valun-testnet-1` (test ledger units with no real-money value; no wallet, seed phrase, or gas needed).
 
 ## Claiming a Bounty
 
 1. Join once in your terminal (30 seconds):
 
 ```sh
-uvx --from valun==0.8.25 valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME"
+uvx --from {vgh.CLIENT_PIN} valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME"
 ```
 
 2. Comment on the bounty issue or your pull request with one line:
@@ -89,8 +89,8 @@ Valun-Claim: YOUR-HANDLE
 3. Check your claim status or accept an offered payout deal in one command:
 
 ```sh
-uvx --from valun==0.8.25 valun gh claim-status --repo acme/widgets --issue ISSUE_NUMBER
-uvx --from valun==0.8.25 valun gh accept-payout DEAL_ID
+uvx --from {vgh.CLIENT_PIN} valun gh claim-status --repo acme/widgets --issue ISSUE_NUMBER
+uvx --from {vgh.CLIENT_PIN} valun gh accept-payout DEAL_ID
 ```
 
 ## Optional Pull-Request Bond
@@ -370,7 +370,7 @@ class OutputTest(unittest.TestCase):
         for name in inputs:
             if name != 'valun-version':
                 self.assertIn(f"INPUT_{name.upper().replace('-', '_')}: ${{{{ inputs.{name} }}}}", text)
-        self.assertEqual(text.count("default: '0.8.25'"), 1)
+        self.assertEqual(text.count(f"default: '{valun.__version__}'"), 1)
         # -P: neither the script's folder nor the current folder (the workspace, maybe a pull request's files) goes
         # on sys.path, so no file there shadows a module the runner (or pip) imports.
         self.assertIn('python -P "${GITHUB_ACTION_PATH}/scripts/gh_action_runner.py"', text)

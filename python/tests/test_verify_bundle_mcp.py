@@ -299,7 +299,7 @@ class Tool(unittest.TestCase):
             rc = cli.main(['--profile', 'p', 'tools'])
         names = [t['name'] for t in json.loads(out.getvalue())]
         self.assertEqual((rc, len(names)), (0, 36))
-        self.assertEqual(names[-11:], list(schemas.PRESENTMENT_TOOL_NAMES))
+        self.assertEqual(names[-12:], list(schemas.PRESENTMENT_TOOL_NAMES))
         self.assertIn(NAME, names)
 
     def test_text_longer_than_the_limit_is_refused_before_it_is_read(self):
