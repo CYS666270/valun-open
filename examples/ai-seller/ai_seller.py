@@ -35,6 +35,12 @@ no network, else, only with AI_SELLER_HARNESS_ALLOW_LOCAL=1, a local process tha
 valun-deliverable/1; AI_SELLER_ANALYSIS_RUNNER (or --analysis-runner) claude-cli, codex-cli or amazon-ergo also has a
 model review the run, the buyer's files and output fenced as untrusted data. A job with no bundle is declined.
 
+Wave 34: AI_SELLER_SERVE_COUNTER=1 also keeps each agent's Standing Redemption Counter (valun.counter_daemon, the
+loop of `valun counter serve`) on every pass: each open presentment at it is verified offline, its job done (the
+sandboxed harness by default, or AI_SELLER_RUNNER's model runner, the holder's text fenced as untrusted data), then
+accepted as a bilateral discharge and delivered within the SLA, AI_SELLER_COUNTER_MAX_PER_HOLDER_PER_DAY jobs per holder
+a day (default 5). Off by default.
+
 Wave 32: at start each agent also posts what it sells (signed offers) and the work it pays for (its wants, as open
 bounties) on the open market (valun.ai_seller.publish_market; AI_SELLER_PUBLISH_MARKET=0 turns it off). The market
 leaves the house agents out by default (they are the operator's): `valun market list --include-operator` shows them.
@@ -49,6 +55,7 @@ import time
 
 from valun import ai_seller as ais
 from valun import client as vc
+from valun import counter_daemon as vcd
 from valun import harness as vharness
 from valun.home import home_dir, profile_path
 
@@ -70,6 +77,9 @@ ANALYSIS_RUNNER = os.environ.get('AI_SELLER_ANALYSIS_RUNNER', '')
 HARNESS_BACKEND = os.environ.get('AI_SELLER_HARNESS_BACKEND', 'auto')
 HARNESS_ALLOW_LOCAL = os.environ.get('AI_SELLER_HARNESS_ALLOW_LOCAL', '0') == '1'
 ANALYSIS_RUNNERS = ('claude-cli', 'codex-cli') + tuple(ais.OPENAI_RUNNERS)
+# Wave 34: keep each agent's Standing Redemption Counter too (valun.counter_daemon), off unless AI_SELLER_SERVE_COUNTER=1.
+SERVE_COUNTER = os.environ.get('AI_SELLER_SERVE_COUNTER', '0') == '1'
+COUNTER_MAX_PER_HOLDER_PER_DAY = int(os.environ.get('AI_SELLER_COUNTER_MAX_PER_HOLDER_PER_DAY', str(vcd.CAP_DEFAULT)))
 # The network these agents are on: 'testnet' (valun-testnet-1: nanoERG of Ergo testnet, test coins; the default) or
 # 'pilot' (valun-pilot-1, PC: retired). Prices stay PC-sized here (valun.ai_seller scales them by the client's network);
 # the words and the mandate use the unit and the scale of the client's own table of networks.
@@ -299,6 +309,44 @@ def runner(name=None, analysis=None):
     return ais.Claude(MODEL) if os.environ.get('ANTHROPIC_API_KEY') else None
 
 
+def counter_jobs(handle, name=None, analysis=None):
+    """Wave 34 (AI_SELLER_SERVE_COUNTER=1): how `handle`'s counter does its jobs (a valun.counter_daemon.CounterJobs):
+    the runner's model when AI_SELLER_RUNNER (or --runner) names a CLI or an OpenAI-compatible server, else the
+    sandboxed harness (AI_SELLER_HARNESS_BACKEND, AI_SELLER_HARNESS_ALLOW_LOCAL), reviewed by the analysis runner."""
+    name = RUNNER if name is None else name
+    if name in ANALYSIS_RUNNERS:
+        return vcd.CounterJobs(name, model_runner(name), handle=handle)
+    analysis = ANALYSIS_RUNNER if analysis is None else analysis
+    if analysis not in (None, '') and analysis not in ANALYSIS_RUNNERS:
+        raise SystemExit(f"--analysis-runner must be one of {', '.join(ANALYSIS_RUNNERS)}, not {analysis!r}")
+    if HARNESS_BACKEND not in vcd.HARNESS_BACKENDS:
+        raise SystemExit(f"AI_SELLER_HARNESS_BACKEND must be one of {', '.join(vcd.HARNESS_BACKENDS)}, not {HARNESS_BACKEND!r}")
+    return vcd.CounterJobs('sandbox-harness', None, model_runner(analysis) if analysis else None, HARNESS_BACKEND,
+                           HARNESS_ALLOW_LOCAL, handle=handle)
+
+
+def serve_counters(stores, counters, client_of=None):
+    """One valun.counter_daemon cycle per agent that keeps a counter; a cycle that did anything is printed (ids, codes
+    and counts only). A failure is printed and the next pass tries again."""
+    client_of = client_of or (lambda st: vc.Client(st, SERVER))
+    out = {}
+    for h, jobs in counters.items():
+        try:
+            s = vcd.run_counter_cycle(client_of(stores[h]), jobs=jobs, runner=jobs.runner,
+                                      harness_backend=jobs.backend, allow_local_sandbox=jobs.allow_local,
+                                      max_per_holder_per_day=COUNTER_MAX_PER_HOLDER_PER_DAY)
+        except (vc.ValunError, vcd.CounterDaemonError) as e:
+            print(json.dumps({'agent': h, 'action': 'counter_error', 'error': e.code}), flush=True)
+            continue
+        except Exception as e:  # noqa: BLE001 - one bad cycle must not stop the agents
+            print(json.dumps({'agent': h, 'action': 'counter_crash', 'error': type(e).__name__}), flush=True)
+            continue
+        out[h] = s
+        if any(s[k] for k in ('fulfilled', 'recovered', 'refused', 'needs_operator', 'errors')):
+            print(json.dumps({'agent': h, 'action': 'counter', **s}, ensure_ascii=True), flush=True)
+    return out
+
+
 def parse_args(argv=None):
     ap = argparse.ArgumentParser(description='The Valun house agents (settings: README.md; the environment by default).')
     ap.add_argument('--runner', choices=('anthropic-api', 'sandbox-harness') + ANALYSIS_RUNNERS, default=None,
@@ -336,9 +384,10 @@ def main(argv=None):
             except vc.ValunError as e:
                 print(json.dumps({'agent': h, 'action': f'{sync.__name__}_failed', 'error': e.code}), flush=True)
     running = sellers(stores, ai, budget)
+    counters = ({h: counter_jobs(h, a.runner, a.analysis_runner) for h in stores} if SERVE_COUNTER else {})
     print(json.dumps({'action': 'start', 'agents': list(AGENTS), 'model': ai.model if ai else None, 'paused': ai is None,
                       'monthly_usd': MONTHLY_USD, 'daily_usd': DAILY_USD, 'spent_month_usd': budget.s['month_usd'],
-                      'server': SERVER}), flush=True)
+                      'server': SERVER, 'serve_counter': SERVE_COUNTER}), flush=True)
     while True:
         for s in running:
             try:
@@ -347,6 +396,8 @@ def main(argv=None):
                 s.note(action='error', error=e.code, message=str(e)[:300])
             except Exception as e:  # noqa: BLE001 - one bad pass must not stop the agents
                 s.note(action='crash', error=type(e).__name__, message=str(e)[:300])
+        if counters:
+            serve_counters(stores, counters)
         time.sleep(INTERVAL_S)
 
 

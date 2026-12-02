@@ -237,5 +237,53 @@ class Testnet(unittest.TestCase):
         self.assertTrue(P.wants_text('house-reviewer').startswith('report (2 PC): an onboarding report on Valun'))
 
 
+class ServeCounter(unittest.TestCase):
+    """Wave 34: AI_SELLER_SERVE_COUNTER=1 keeps each agent's Standing Redemption Counter (valun.counter_daemon)."""
+
+    def test_off_by_default_and_on_with_the_variable(self):
+        self.assertFalse(H.SERVE_COUNTER)
+        M = load('house_agents_counter', AI_SELLER_SERVE_COUNTER='1', AI_SELLER_COUNTER_MAX_PER_HOLDER_PER_DAY='2')
+        self.assertTrue(M.SERVE_COUNTER)
+        self.assertEqual(M.COUNTER_MAX_PER_HOLDER_PER_DAY, 2)
+
+    def test_counter_jobs_harness_by_default_or_the_runners_model(self):
+        M = load('house_agents_counter_jobs', AI_SELLER_HARNESS_BACKEND='isolated-subprocess',
+                 AI_SELLER_HARNESS_ALLOW_LOCAL='1')
+        j = M.counter_jobs('house-reviewer', '')
+        self.assertEqual((j.runner, j.backend, j.allow_local, j.analysis), ('sandbox-harness', 'isolated-subprocess', True, None))
+        fake = types.SimpleNamespace(model='fake', run=None, retryable=lambda e: False)
+        with mock.patch.object(M, 'model_runner', return_value=fake) as mr:
+            j2 = M.counter_jobs('house-reviewer', 'claude-cli')
+            j3 = M.counter_jobs('house-reviewer', 'sandbox-harness', 'codex-cli')
+        self.assertEqual((j2.runner, j2.model), ('claude-cli', fake))
+        self.assertEqual((j3.runner, j3.analysis), ('sandbox-harness', fake))
+        self.assertEqual([c.args[0] for c in mr.call_args_list], ['claude-cli', 'codex-cli'])
+        with self.assertRaises(SystemExit):
+            M.counter_jobs('house-reviewer', 'sandbox-harness', 'nope')
+
+    def test_serve_counters_runs_one_cycle_per_agent_and_prints_only_what_happened(self):
+        from valun import counter_daemon as vcd
+        M = load('house_agents_counter_serve', AI_SELLER_SERVE_COUNTER='1')
+        jobs = {h: vcd.CounterJobs('sandbox-harness', None, handle=h) for h in M.AGENTS}
+        quiet = {'fulfilled': [], 'recovered': [], 'refused': [], 'needs_operator': [], 'errors': []}
+        busy = {**quiet, 'fulfilled': [{'presentment_id': 'vpr_' + '1' * 16}]}
+        seen = []
+
+        def cycle(client, **kw):
+            seen.append((client, kw['runner'], kw['max_per_holder_per_day']))
+            if client == 'house-scribe':
+                raise vc.ValunError('server_down', 'x')
+            return busy if client == 'house-reviewer' else quiet
+        buf = io.StringIO()
+        with mock.patch.object(vcd, 'run_counter_cycle', side_effect=cycle), mock.patch('sys.stdout', buf):
+            out = M.serve_counters({h: h for h in M.AGENTS}, jobs, client_of=lambda st: st)
+        self.assertEqual(sorted(c for c, _r, _m in seen), sorted(M.AGENTS))
+        self.assertTrue(all(r == 'sandbox-harness' and m == M.COUNTER_MAX_PER_HOLDER_PER_DAY for _c, r, m in seen))
+        rows = [json.loads(x) for x in buf.getvalue().splitlines()]
+        self.assertIn({'agent': 'house-scribe', 'action': 'counter_error', 'error': 'server_down'}, rows)
+        self.assertEqual([r['agent'] for r in rows if r['action'] == 'counter'], ['house-reviewer'])
+        self.assertEqual(out, {'house-reviewer': busy})
+
+
 if __name__ == '__main__':
     unittest.main()
