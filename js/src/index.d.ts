@@ -3156,6 +3156,25 @@ export type PresentmentCode = 'missing_field' | 'unknown_field' | 'wrong_protoco
 export interface PresentmentVerdict {ok: boolean; code: PresentmentCode | null; field: string | null; network: string | null; protocol: string | null;
   problem: string | null; counter_hash?: string | null; presentment_hash?: string | null; bill_hash?: string | null; protest_id?: string | null;
   presentment_id?: string | null}
+/** Wave 35 (WIRE-SPEC 4.2): a portable valun-bill-bundle/1 (buildBillBundle; the Python build_bill_bundle, key for key). */
+export interface BillBundle {protocol: 'valun-bill-bundle/1'; bill: Record<string, unknown>; signature: string | null;
+  award: {deal_id: unknown; merge_sha: unknown; signature: unknown; claimant_id: unknown; pr_url: unknown; guarantee_id: unknown;
+    awarded_at: unknown} | null;
+  counter: {counter: Record<string, unknown>; signature: string | null} | null; receipt: Record<string, unknown> | null;
+  server_statement: {state: string | null; lifecycle_stage: string | null; issuer_handle: string | null; claimant_handle: string | null} | null}
+export type BillBundleCode = 'not_a_bundle' | 'wrong_protocol' | 'missing_field' | 'unknown_field' | 'bad_field' | 'bad_bill' | 'bad_award'
+  | 'bad_counter' | 'counter_mismatch' | 'bad_receipt' | 'receipt_mismatch';
+export interface BillAwardVerdict {ok: boolean; code: PresentmentCode | null; field: string | null; deal_id: string | null; merge_sha: string | null;
+  problem: string | null}
+export interface BillBundleReceiptVerdict {ok: boolean; code: 'bad_receipt' | 'receipt_mismatch' | null; field: string | null;
+  status: 'verified' | 'incomplete' | 'invalid'; instrument_verified: boolean; failed_checks: string[]; origin_deal_id: string | null;
+  holder_id: string | null; holder_is_claimant: boolean | null; backing_type: string | null; covered_units: number | null;
+  cover_by_signed_dates: string | null; covered_for_you: number; problem: string | null; reason?: 'invalid_clock'}
+/** The verdict of verifyBillBundle (the Python verify_bill_bundle, field for field); offline is always true: nothing is read. */
+export interface BillBundleVerdict {ok: boolean; code: BillBundleCode | null; field: string | null; protocol: string | null; bill_id: string | null;
+  bill_hash: string | null; network: string | null; bill: PresentmentVerdict | null; award: BillAwardVerdict | null;
+  counter: (PresentmentVerdict & {counter_id: string | null}) | null; receipt: BillBundleReceiptVerdict | null; covered_for_you: number | null;
+  offline: true; problem: string | null; limitations: string[]}
 export namespace presentment {
   const CREDIT_SCALE: 1000000;
   const PRICE_CAP: number;
@@ -3217,6 +3236,15 @@ export namespace presentment {
   function presentmentBodyOf(view: unknown): [Record<string, unknown> | null, string | null];
   function billBodyOf(view: unknown): [Record<string, unknown> | null, string | null];
   function protestOf(view: unknown): Record<string, unknown> | null;
+  const BILL_BUNDLE_PROTOCOL: 'valun-bill-bundle/1';
+  const BILL_BUNDLE_FIELDS: readonly string[];
+  const BILL_AWARD_FIELDS: readonly string[];
+  const BUNDLE_COUNTER_FIELDS: readonly string[];
+  const BUNDLE_SERVER_FIELDS: readonly string[];
+  const BUNDLE_PROBLEMS: Readonly<Record<BillBundleCode, string>>;
+  const BILL_BUNDLE_LIMITS: readonly string[];
+  function buildBillBundle(billView: unknown, options?: {counterView?: unknown; receipt?: Record<string, unknown> | null}): BillBundle;
+  function verifyBillBundle(bundle: unknown, expectedNetwork?: string | null, nowMs?: number | null): BillBundleVerdict;
   function counterService(service: string, title: string, deliverable: string, price: number, unit?: string): Record<string, unknown>;
   function buildCounter(options: {issuerId: string; issuerPubkey: string; services: CounterServiceInput[]; responseSlaHours?: number;
     maxConcurrentPresentments?: number; ttlDays?: number; network?: string; counterId?: string | null; now?: number | null;
@@ -3233,6 +3261,8 @@ export namespace presentment {
   const verify_presentment: typeof verifyPresentment;
   const verify_protest: typeof verifyProtest;
   const verify_bill: typeof verifyBill;
+  function build_bill_bundle(billView: unknown, options?: {counter_view?: unknown; receipt?: Record<string, unknown> | null}): BillBundle;
+  const verify_bill_bundle: typeof verifyBillBundle;
 }
 export const CREDIT_SCALE: 1000000;
 export const HONESTY_FOOTNOTE: string;
@@ -3243,6 +3273,9 @@ export function verifyCounter(counter: unknown, signature: unknown, expectedNetw
 export function verifyPresentment(presentment: unknown, signature: unknown, expectedNetwork?: string | null, counter?: unknown): PresentmentVerdict;
 export function verifyProtest(protest: unknown, expectedNetwork?: string | null, presentment?: unknown): PresentmentVerdict;
 export function verifyBill(bill: unknown, signature?: unknown, expectedNetwork?: string | null): PresentmentVerdict;
+export const BILL_BUNDLE_PROTOCOL: 'valun-bill-bundle/1';
+export function buildBillBundle(billView: unknown, options?: {counterView?: unknown; receipt?: Record<string, unknown> | null}): BillBundle;
+export function verifyBillBundle(bundle: unknown, expectedNetwork?: string | null, nowMs?: number | null): BillBundleVerdict;
 
 /** Wave 33 (gh.js): a description's Valun-Claim line, and its Valun-Bond / Valun-Presentment line. */
 export interface ClaimMarker {ok: boolean; code: 'not_found' | 'malformed' | 'ambiguous' | 'not_text' | null; claim: string | null;
