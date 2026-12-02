@@ -5626,6 +5626,24 @@ def _add_wave33(sub):
     gg.add_argument('--post-comment', action='store_true', help='comment the verdict on the pull request (not for '
                                                                 'trusted authors)')
     gg.add_argument('--json', action='store_true')
+    gp = gs.add_parser('payout-claim', help="pay a bounty to the Valun participant its GitHub contributor claimed in "
+                                            'their own comment (safe to run from cron: one payout per funding deal)')
+    gp.add_argument('--repo', required=True, metavar='OWNER/REPO')
+    gp.add_argument('--issue', type=int, required=True, metavar='N', help='the issue or pull request number')
+    gp.add_argument('--github-author', required=True, metavar='LOGIN',
+                    help="the GitHub user the bounty is promised to: only that user's own Valun-Claim line counts")
+    gp.add_argument('--escrow-deal', required=True, metavar='DEAL_ID',
+                    help='the paid deal (vd_...) through which this agent holds the note that funds the bounty')
+    gp.add_argument('--issuer', default=None, metavar='HANDLE_OR_ID',
+                    help="whose note to pass on (default: the note the escrow deal paid this agent with)")
+    gp.add_argument('--credits', default=None, help="the payout in Credits (default: the escrow deal's face value)")
+    gp.add_argument('--post-comment', action='store_true',
+                    help='comment on the issue when the payout is offered, paid or stopped (GITHUB_TOKEN or GH_TOKEN)')
+    gp.add_argument('--accept-edited', action='store_true',
+                    help='act on a claim comment GitHub shows edited after it was posted (repository collaborators can '
+                         "edit anyone's comment; by default an edited claim is not read)")
+    gp.add_argument('--dry-run', action='store_true', help='read GitHub and Valun only: nothing is signed, sent or saved')
+    gp.add_argument('--json', action='store_true')
     hz = sub.add_parser('harness', help='the sandboxed verification harness (valun-harness/1)')
     hzs = hz.add_subparsers(dest='action', required=True, parser_class=_CommandParser)
     hr = hzs.add_parser('run', help='run a valun-harness-job/1 bundle and print its valun-deliverable/1')
@@ -5863,7 +5881,7 @@ def _bill_verify(args):
 
 
 def cmd_gh(args):
-    return {'bounty': _gh_bounty, 'award': _gh_award, 'gate-pr': _gh_gate}[args.action](args)
+    return {'bounty': _gh_bounty, 'award': _gh_award, 'gate-pr': _gh_gate, 'payout-claim': _gh_payout}[args.action](args)
 
 
 def _bill_url(c, bill_id):
@@ -6018,6 +6036,354 @@ def _gh_gate(args):
     if why:
         return 2
     return 1 if args.enforce and not report['pass'] else 0
+
+
+# ---------- valun gh payout-claim (Wave 34; WIRE-SPEC-W34 section 4.2) ----------
+GH_PAYOUTS_FILE = 'gh-payouts.json'
+GH_PAYOUTS_PROTOCOL = 'valun-gh-payouts/1'
+_PAYOUT_LOCK_STALE_S = 900
+_PAID_DEAL_STATES = ('note_issued', 'paid_by_transfer')
+_PAYING_DEAL_STATES = ('issuing_note', 'paying_by_transfer', 'completion_awaiting_owner')
+_DELIVERED_DEAL_STATES = ('delivered', 'payment_due', 'note_failed')
+_AGREED_DEAL_STATES = ('agreed', 'accepted_awaiting_owner')
+_OFFERED_DEAL_STATES = ('offered', 'proposed_awaiting_owner')
+_PAYOUT_COMMENTED = ('offered', 'paid', 'claim_changed', 'offer_ended')
+_PAYOUT_FAILS = ('failed', 'claim_changed', 'offer_ended')
+_PAYOUT_DELIVER_HOURS = 168
+_PAYOUT_OFFER_HOURS = 72
+
+
+class _PayoutBook:
+    """VALUN_HOME/gh-payouts.json (valun-gh-payouts/1): one entry per escrow deal, so a deal's note funds one payout only,
+    and a run from cron that finds the payout offered or paid never offers or pays it again. Saved as a private file,
+    replaced whole; a run that writes holds gh-payouts.json.lock (a lock older than _PAYOUT_LOCK_STALE_S is a dead run's
+    and is taken over)."""
+
+    def __init__(self, path):
+        self.path, self.lock_path, self._locked = path, path + '.lock', False
+        self.state = {'protocol': GH_PAYOUTS_PROTOCOL, 'payouts': {}}
+
+    def load(self):
+        try:
+            with open(self.path, encoding='utf-8') as f:
+                s = json.load(f)
+        except FileNotFoundError:
+            return self
+        except (OSError, ValueError) as e:
+            raise vc.ValunError('payout_state_unreadable', f'{self.path} cannot be read as JSON ({type(e).__name__}); '
+                                                           'nothing was signed') from None
+        if not (isinstance(s, dict) and isinstance(s.get('payouts'), dict)):
+            raise vc.ValunError('payout_state_unreadable', f'{self.path} is not a payout record (valun-gh-payouts/1); '
+                                                           'nothing was signed')
+        self.state = s
+        return self
+
+    def entry(self, escrow_deal):
+        e = self.state['payouts'].get(escrow_deal)
+        return e if isinstance(e, dict) else None
+
+    def lock(self):
+        os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
+        for _ in range(2):
+            try:
+                fd = os.open(self.lock_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            except FileExistsError:
+                try:
+                    age = time.time() - os.path.getmtime(self.lock_path)
+                except OSError:
+                    continue
+                if age < _PAYOUT_LOCK_STALE_S:
+                    raise vc.ValunError('payout_busy', f'another `valun gh payout-claim` run holds {self.lock_path}; '
+                                                       'nothing was signed') from None
+                try:
+                    os.unlink(self.lock_path)
+                except OSError:
+                    pass
+                continue
+            os.write(fd, str(os.getpid()).encode())
+            os.close(fd)
+            self._locked = True
+            return
+        raise vc.ValunError('payout_busy', f'{self.lock_path} could not be taken; nothing was signed')
+
+    def unlock(self):
+        if self._locked:
+            self._locked = False
+            try:
+                os.unlink(self.lock_path)
+            except OSError:
+                pass
+
+    def save(self):
+        tmp = f'{self.path}.{os.getpid()}.tmp'
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        with os.fdopen(open_new_private(tmp), 'w', encoding='utf-8') as f:
+            json.dump(self.state, f, indent=1, sort_keys=True, ensure_ascii=False)
+        os.replace(tmp, self.path)
+
+
+def _now_iso():
+    return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def _payout_funding(c, escrow_id, issuer_arg, amount_arg):
+    """What funds the payout: the escrow deal, agreed (both signatures checked here) and paid to this agent, the issuer
+    whose note is passed on (--issuer, else the payment issuer its terms name, else its payer, whose own note it was), and
+    the amount (--credits, else its face value; never more). issuer_id None: this agent's own note."""
+    d = c.deal(escrow_id)
+    try:
+        t = c.verified_agreement(d)
+    except vc.ValunError as e:
+        raise vc.ValunError('escrow_unverified', f'the escrow deal {escrow_id} does not verify here ({e.code}); nothing '
+                                                 'was signed') from None
+    if t['payee']['id'] != c.participant_id:
+        raise vc.ValunError('escrow_not_ours', f'the escrow deal {escrow_id} does not pay this agent; nothing was signed')
+    status = d.get('status') if isinstance(d.get('status'), str) else None
+    if status not in _PAID_DEAL_STATES:
+        raise vc.ValunError('escrow_unpaid', f"the escrow deal {escrow_id} is {status or 'in no state'}, not paid: this "
+                                             'agent holds no note from it yet; nothing was signed')
+    face = vc.js_safe_int((t.get('price') or {}).get('amount'))
+    named = t.get('payment_issuer')
+    handle = None
+    if issuer_arg:
+        who = c.resolve_participant(issuer_arg)
+        issuer_id, handle = who['id'], who.get('handle')
+    elif isinstance(named, dict) and isinstance(named.get('id'), str):
+        issuer_id = named['id']
+    elif status == 'note_issued':
+        issuer_id = t['payer']['id']
+    else:
+        raise vc.ValunError('bad_arguments', f'the escrow deal {escrow_id} was paid by passing on a note its terms do not '
+                                             "name: say whose note to pass on with --issuer; nothing was signed")
+    amount = amount_arg if amount_arg is not None else face
+    if face is None or amount is None or not 1 <= amount <= face:
+        raise vc.ValunError('bad_arguments', f'the payout ({_credits_of(amount)}) must be at least 1 unit and at most the '
+                                             f'escrow deal\'s face value ({_credits_of(face)}); nothing was signed')
+    if issuer_id == c.participant_id:
+        issuer_id, handle = None, None
+    return {'issuer_id': issuer_id, 'issuer_handle': handle if isinstance(handle, str) else None, 'amount': amount}
+
+
+def _payout_terms_text(repo, issue, login, claim, source_url, escrow):
+    title = f'Bounty payout: {repo}#{issue} ({escrow})'     # the escrow too: _payout_reconcile never adopts another's
+    description = (f'The bounty on https://github.com/{repo}/issues/{issue}, claimed by GitHub user {login} as {claim}'
+                   + (f' ({source_url})' if source_url else '') + f'. Funded by deal {escrow}. Accept this offer, then '
+                   f'deliver the one word "{vgh.CLAIM_DELIVERY_WORD}"; the note passes to you when the delivery is accepted.')
+    return title, description, f'The one word: {vgh.CLAIM_DELIVERY_WORD}'
+
+
+def _payout_reconcile(c, title, claimant_id):
+    """The live payout deal an earlier run offered and could not record (it stopped between sending and saving), found
+    in this agent's deals by its title (which names the escrow deal, so another escrow's payout on the same issue is
+    never adopted) and payee, or None."""
+    try:
+        listed = c.deals()
+    except vc.ValunError:
+        return None
+    rows = listed.get('deals') if isinstance(listed, dict) else listed
+    live = _OFFERED_DEAL_STATES + _AGREED_DEAL_STATES + _DELIVERED_DEAL_STATES
+    for row in rows if isinstance(rows, list) else ():
+        if not isinstance(row, dict) or row.get('status') not in live:
+            continue
+        cur = row.get('current') if isinstance(row.get('current'), dict) else {}
+        t = row.get('terms') if isinstance(row.get('terms'), dict) else cur.get('terms') if isinstance(cur.get('terms'), dict) else {}
+        service = t.get('service') if isinstance(t.get('service'), dict) else {}
+        payee = row.get('payee') if row.get('payee') is not None else t.get('payee')
+        payee_id = payee.get('id') if isinstance(payee, dict) else payee
+        did = row.get('id') or row.get('deal_id')
+        if ((row.get('title') or service.get('title')) == title and payee_id == claimant_id
+                and isinstance(did, str) and vpr.DEAL_ID_RE.fullmatch(did)):
+            return did
+    return None
+
+
+def _payout_advance(c, book, entry, report, dry_run):
+    """Move a recorded payout deal on by what the server shows: pays it (the issuer's note passed on, or this agent's
+    own) once the claimant delivered and the agreed terms are the ones offered; otherwise only reports where it is."""
+    deal_id = entry['deal_id']
+    d = c.deal(deal_id)
+    st = d.get('status') if isinstance(d.get('status'), str) else None
+    report['deal_status'] = st
+    if st in _PAID_DEAL_STATES:
+        status = 'paid'
+    elif st in _PAYING_DEAL_STATES:
+        status = 'payment_pending'
+    elif st in _DELIVERED_DEAL_STATES:
+        t = c.verified_agreement(d)
+        price = vc.js_safe_int((t.get('price') or {}).get('amount'))
+        if t['payee']['id'] != entry.get('claimant_id') or t['payer']['id'] != c.participant_id or price != entry.get('amount'):
+            raise vc.ValunError('payout_terms_changed', f'the agreed terms of payout deal {deal_id} are not the ones offered '
+                                                        '(payee, payer or amount); nothing was signed')
+        if dry_run:
+            report['status'] = 'would_pay'
+            return
+        entry.update(status='paying', updated_at=_now_iso())
+        book.save()
+        view = (c.pay_by_transfer(deal_id, entry['issuer_id']) if entry.get('issuer_id') else c.complete(deal_id))
+        st = view.get('status') if isinstance(view, dict) and isinstance(view.get('status'), str) else None
+        report['deal_status'] = st
+        status = 'paid' if st in _PAID_DEAL_STATES else 'payment_pending'
+    elif st in _AGREED_DEAL_STATES:
+        status = 'waiting_for_delivery'
+    elif st in _OFFERED_DEAL_STATES:
+        status = 'offered'
+    elif st in _DEAD_DEAL_STATES:
+        status = 'offer_ended'
+    else:
+        status = 'failed'
+        report['reason'] = f"payout deal {deal_id} is {st or 'in no state'}: this command does not move it on"
+    report['status'] = status
+    if not dry_run:
+        entry.update(status=status, deal_status=st, updated_at=_now_iso())
+        book.save()
+
+
+def _payout_step(c, book, args, report, found, amount_arg):
+    """One run of the payout for a claim found: offer the payout deal to the claimant (recorded first, so a run that
+    stops never offers twice), or move the recorded one on (_payout_advance). The numeric GitHub user id of the claim's
+    author is recorded with the first offer; a later run whose claim comes from another account under the same login
+    (the old one renamed, the login taken by someone else) is claim_changed and moves nothing."""
+    key = args.escrow_deal
+    entry = book.entry(key)
+    where = {'repo': args.repo.lower(), 'issue': args.issue, 'github_author': args.github_author.lower()}
+    if entry is not None and any(entry.get(k) != v for k, v in where.items()):
+        raise vc.ValunError('escrow_in_use', (f"deal {key} already funds the payout for {entry.get('repo')}#{entry.get('issue')} "
+                                              f"to GitHub user {entry.get('github_author')} ({book.path}); nothing was signed"))
+    report['network'] = c.network
+    if entry is not None and entry.get('deal_id'):
+        report.update(deal_id=entry['deal_id'], amount=entry.get('amount'),
+                      issuer=entry.get('issuer_handle') or entry.get('issuer_id'), claimant_id=entry.get('claimant_id'))
+        if entry.get('status') == 'paid':
+            report.update(status='paid', deal_status=entry.get('deal_status'), claim=entry.get('claim'))
+            return entry
+        if found['github_user_id'] != entry.get('github_user_id'):
+            report.update(status='claim_changed', claim=entry.get('claim'), new_claim=found['claim'], user_changed=True)
+            return entry
+        who = c.resolve_participant(found['claim'])
+        if who['id'] != entry.get('claimant_id'):
+            report.update(status='claim_changed', claim=entry.get('claim'), new_claim=found['claim'])
+            return entry
+        _payout_advance(c, book, entry, report, args.dry_run)
+        return entry
+    if entry is not None and found['github_user_id'] != entry.get('github_user_id'):
+        report.update(status='claim_changed', claim=entry.get('claim'), new_claim=found['claim'], user_changed=True)
+        return entry
+    if found['github_user_id'] is None:
+        raise vc.ValunError('github_user_unknown', "GitHub showed the claim without its author's numeric user id, so it "
+                                                   'cannot be tied to one account; nothing was signed')
+    who = c.resolve_participant(found['claim'])
+    report['claimant_id'] = who['id']
+    if who['id'] == c.participant_id:
+        raise vc.ValunError('self_claim', 'the claim names this agent itself; nothing was signed')
+    funding = _payout_funding(c, key, args.issuer, amount_arg)
+    report.update(amount=funding['amount'], issuer=funding['issuer_handle'] or funding['issuer_id'])
+    if args.dry_run:
+        report['status'] = 'would_offer'
+        return entry
+    title, description, deliverable = _payout_terms_text(args.repo, args.issue, found['github_author'], found['claim'],
+                                                         found['source_url'], key)
+    was_proposing = entry is not None and entry.get('status') == 'proposing'
+    entry = dict(entry or {}, **where, github_user_id=found['github_user_id'], claim=found['claim'], claimant_id=who['id'],
+                 payer_id=c.participant_id,
+                 issuer_id=funding['issuer_id'], issuer_handle=funding['issuer_handle'], amount=funding['amount'],
+                 source_url=found['source_url'], status='proposing', updated_at=_now_iso())
+    entry.setdefault('created_at', entry['updated_at'])
+    book.state['payouts'][key] = entry
+    book.save()
+    deal_id = _payout_reconcile(c, title, who['id']) if was_proposing else None
+    deal_status = None
+    if deal_id is None:
+        view = c.propose(who['id'], 'payer', title, description, deliverable, funding['amount'],
+                         deliver_by_hours=_PAYOUT_DELIVER_HOURS, offer_ttl_hours=_PAYOUT_OFFER_HOURS,
+                         pay_with=funding['issuer_id'])
+        deal_id = view.get('id') if isinstance(view, dict) else None
+        deal_status = view.get('status') if isinstance(view, dict) and isinstance(view.get('status'), str) else None
+        if not (isinstance(deal_id, str) and vpr.DEAL_ID_RE.fullmatch(deal_id)):
+            raise vc.ValunError('bad_response', 'the server answered the payout offer without its deal id')
+    entry.update(deal_id=deal_id, status='offered', deal_status=deal_status, updated_at=_now_iso())
+    book.save()
+    report.update(status='offered', deal_id=deal_id, deal_status=deal_status)
+    return entry
+
+
+def _gh_payout(args):
+    """valun gh payout-claim: pay a bounty to the Valun participant that the GitHub user it was promised to claimed in
+    their own words (gh.find_verified_author_claim: no one else's comment counts). No claim yet: status
+    waiting_for_claim, exit 0, so it can run from cron until there is one. A claim: the payout deal is offered to the
+    claimant (a one-word delivery, paid with the escrow deal's note passed on), then paid once they deliver; each step is
+    recorded in VALUN_HOME/gh-payouts.json, so no run offers or pays a payout twice. A claim comment GitHub shows edited
+    after it was posted is claim_unreadable (code edited: a repository collaborator can edit anyone's comment) unless
+    --accept-edited. --dry-run reads only."""
+    report = {'protocol': vgh.PAYOUT_PROTOCOL, 'status': None, 'repo': args.repo, 'issue': args.issue,
+              'github_author': args.github_author, 'github_user_id': None, 'claim': None, 'claim_code': None,
+              'claim_kind': None, 'source_url': None, 'edited': False, 'user_changed': False, 'claimant_id': None, 'issuer': None, 'amount': None, 'network': None,
+              'escrow_deal': args.escrow_deal, 'deal_id': None, 'deal_status': None, 'new_claim': None, 'reason': None,
+              'dry_run': bool(args.dry_run)}
+    if not (isinstance(args.escrow_deal, str) and vpr.DEAL_ID_RE.fullmatch(args.escrow_deal)):
+        print('valun gh payout-claim: --escrow-deal is vd_ and 16 hex digits')
+        return 2
+    amount_arg = None
+    if args.credits is not None:
+        try:
+            amount_arg = vpr.parse_credits(args.credits)
+        except vpr.CreditsError as e:
+            print(f'valun gh payout-claim: --credits: {e}')
+            return 2
+    try:
+        found = vgh.find_verified_author_claim(vgh.GitHubClient(), args.repo, args.issue, args.github_author)
+    except vgh.GitHubError as e:
+        print(f'valun gh payout-claim: GitHub ({e.code}): {_terminal_text(e, 300)}')
+        return 2
+    report.update(github_author=found['github_author'], github_user_id=found['github_user_id'], claim=found['claim'],
+                  claim_code=found['code'], claim_kind=found['kind'], source_url=found['source_url'], edited=found['edited'])
+    if found['ok'] and found['edited'] is True and not args.accept_edited:
+        found = dict(found, ok=False, code='edited')        # who edited it GitHub's REST API does not say
+        report['claim_code'] = 'edited'
+    book, entry, comment, why = None, None, None, None
+    try:
+        if not found['ok']:
+            report['status'] = 'waiting_for_claim' if found['code'] == 'not_found' else 'claim_unreadable'
+        else:
+            c, _st = _market_client(args, joined=True)
+            if c is None:
+                return 1
+            book = _PayoutBook(os.path.join(home_dir(), GH_PAYOUTS_FILE))
+            try:
+                book.load()
+                if not args.dry_run:
+                    book.lock()         # held until the comment is recorded too
+                entry = _payout_step(c, book, args, report, found, amount_arg)
+            except vc.ValunError as e:
+                report.update(status='failed', reason=f'{e.code}: {e}')
+                entry = book.entry(args.escrow_deal)
+        md = vgh.render_claim_payout_markdown(report)
+        status = report['status']
+        commented = entry.get('commented') if entry is not None and isinstance(entry.get('commented'), list) else []
+        if (args.post_comment and not args.dry_run and entry is not None and status in _PAYOUT_COMMENTED
+                and status not in commented):
+            comment, why = _gh_comment(args.repo, args.issue, md)
+            if why is None:
+                entry['commented'] = commented + [status]
+                book.save()
+    finally:
+        if book is not None:
+            book.unlock()
+    url = comment.get('html_url') if isinstance(comment, dict) else None
+    if args.json:
+        print(_json_text(dict(report, markdown=md, comment_url=url, comment_error=why), indent=1))
+    else:
+        print(md)
+        print(f"Status: {report['status']}" + (f" ({_terminal_text(report['reason'], 300)})" if report['reason'] else ''))
+        if why:
+            print(f'Not commented on GitHub ({_terminal_text(why, 300)}).')
+        elif url:
+            print(f'Commented on {args.repo}#{args.issue}.')
+    if why:
+        return 1
+    return 1 if report['status'] in _PAYOUT_FAILS else 0
 
 
 def cmd_harness(args):

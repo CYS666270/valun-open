@@ -11,6 +11,8 @@
 //   GitHubClient   https://api.github.com only, no redirect followed; the token from the caller, else GITHUB_TOKEN, else
 //       GH_TOKEN.
 //   evaluatePrGate the cold pull-request gate's verdict.
+//   findVerifiedAuthorClaim, renderClaimPayoutMarkdown   (Wave 34) the Valun-Claim line the GitHub user a bounty was
+//       promised to wrote (no one else's comment counts), and the payout comment of `valun gh payout-claim`.
 
 import {
   BILL_ID_RE, DEAL_ID_RE, GUARANTEE_ID_RE, HANDLE_RE, HONESTY_FOOTNOTE, MERGE_SHA_RE, PARTICIPANT_ID_RE, PRESENTMENT_ID_RE,
@@ -40,6 +42,13 @@ const ASSOCIATION_RE = /^[A-Z_]{1,32}$/;
 const STATE_RE = /^[a-z_]{1,32}$/;
 const TOKEN_RE = /^[!-~]{1,512}$/;
 const GH_NUMBER_MAX = 2_147_483_647;
+export const CLAIM_PAGE_SIZE = 100;
+export const CLAIM_PAGES_MAX = 3;
+export const PAYOUT_PROTOCOL = 'valun-gh-payout/1';
+export const PAYOUT_STATUSES = Object.freeze(['waiting_for_claim', 'claim_unreadable', 'would_offer', 'offered', 'waiting_for_delivery',
+  'would_pay', 'payment_pending', 'paid', 'claim_changed', 'offer_ended', 'failed']);
+export const CLAIM_DELIVERY_WORD = 'claimed';
+const ITEM_URL_RE = /^https:\/\/github\.com\/[A-Za-z0-9_.-]{1,39}\/[A-Za-z0-9_.-]{1,100}\/(?:issues|pull)\/[1-9][0-9]{0,9}(?:#issuecomment-[1-9][0-9]{0,19})?$/;
 const ELLIPSIS = '\u{2026}', REPLACEMENT = '\u{FFFD}', DOT = ' \u{00B7} ', ARROW = ' \u{2192} ';
 
 /** A GitHub request that gave no answer to use: its code and HTTP status (the Python GitHubError). Never holds the token. */
@@ -499,6 +508,15 @@ export class GitHubClient {
   /** GET /repos/{owner}/{repo}/issues/{number}. */
   getIssue(repo, number) { return this.request('GET', repoPath(repo, number, 'issues/')); }
 
+  /** GET /repos/{owner}/{repo}/issues/{number}/comments?per_page=&page=: one page, oldest first (the Python list_issue_comments). */
+  listIssueComments(repo, number, page = 1, perPage = CLAIM_PAGE_SIZE) {
+    const p = safeInt(page), pp = safeInt(perPage);
+    if (p === null || p < 1 || p > 100 || pp === null || pp < 1 || pp > 100) {
+      throw new GitHubError('bad_arguments', 'page and per_page are whole numbers from 1 to 100; nothing was sent');
+    }
+    return this.request('GET', `${repoPath(repo, number, 'issues/')}/comments?per_page=${pp}&page=${p}`);
+  }
+
   /** POST /repos/{owner}/{repo}/issues/{number}/comments: `body`, cut to COMMENT_MAX characters; no_token without a token. */
   async postIssueComment(repo, number, body) {
     const path = repoPath(repo, number, 'issues/') + '/comments';
@@ -559,6 +577,158 @@ export async function evaluatePrGate(prData, bondCheckFn = null, allowedAssociat
   return report;
 }
 
+// ---------- the author-verified claim payout (Wave 34; WIRE-SPEC-W34 section 4.2) ----------
+const loginOk = v => matches(LOGIN_RE, v);
+
+/** Whether GitHub shows `item` as written by the login whose ASCII lower case is `authorLower` (the Python _written_by). */
+function writtenBy(item, authorLower, botsOk) {
+  const user = d(get(d(item), 'user'));
+  const login = get(user, 'login');
+  if (!loginOk(login) || asciiLower(login) !== authorLower) return false;
+  return botsOk || get(user, 'type') !== 'Bot';
+}
+
+/** The numeric GitHub user id of the item's user, a whole number from 1, or null (the Python _github_user_id). */
+const githubUserId = item => nat(get(d(get(d(item), 'user')), 'id')) || null;
+
+const itemUrl = v => (matches(ITEM_URL_RE, v) ? v : null);
+
+/** Whether GitHub shows the comment `item` changed after it was made; never for the description (the Python _edited). */
+function editedAfter(source, item) {
+  if (source !== 'comment') return false;
+  const made = get(item, 'created_at'), changed = get(item, 'updated_at');
+  const a = typeof made === 'string' ? isoMs(made) : null, b = typeof changed === 'string' ? isoMs(changed) : null;
+  return a !== null && b !== null && b > a;
+}
+
+/**
+ * The Valun-Claim line that the GitHub user `githubAuthor` wrote on issue or pull request `number` of `repo` (the Python
+ * find_verified_author_claim, key for key): its description and up to CLAIM_PAGES_MAX pages of its comments, read through
+ * ghClient (getIssue, listIssueComments). Only items GitHub shows as written by githubAuthor (user.login, ASCII case
+ * ignored; no 'Bot' account unless githubAuthor ends [bot]) are read, so a third party's comment never front-runs the
+ * contributor's claim; the newest of them with one valid claim wins.
+ */
+export async function findVerifiedAuthorClaim(ghClient, repo, number, githubAuthor) {
+  if (!loginOk(githubAuthor)) throw new GitHubError('bad_arguments', 'github_author is a GitHub login (letters, digits and -, up to 39); nothing was sent');
+  repoPath(repo, number, '');
+  const authorLower = asciiLower(githubAuthor);
+  const botsOk = authorLower.endsWith('[bot]');
+  const issue = await ghClient.getIssue(repo, number);
+  if (!isObject(issue)) throw new GitHubError('bad_response', 'GitHub answered the issue with something that is not an object');
+  const items = [['body', issue]];
+  let truncated = false;
+  for (let page = 1; page <= CLAIM_PAGES_MAX; page++) {
+    const rows = await ghClient.listIssueComments(repo, number, page, CLAIM_PAGE_SIZE);
+    if (!Array.isArray(rows)) throw new GitHubError('bad_response', "GitHub answered an issue's comments with something that is not a list");
+    for (const row of rows) if (isObject(row)) items.push(['comment', row]);
+    if (rows.length < CLAIM_PAGE_SIZE) break;
+    truncated = page === CLAIM_PAGES_MAX;
+  }
+  const out = {ok: false, code: 'not_found', claim: null, kind: null, github_author: githubAuthor, github_user_id: null, source: null,
+    source_url: null, comment_url: null, edited: false, items_read: items.length, truncated};
+  const seen = new Set();
+  for (let i = items.length - 1; i >= 0; i--) {
+    const [source, item] = items[i];
+    if (!writtenBy(item, authorLower, botsOk)) continue;
+    const body = get(item, 'body');
+    const p = parseClaimMarker(typeof body === 'string' ? body : null);
+    if (p.ok) {
+      const url = itemUrl(get(item, 'html_url'));
+      Object.assign(out, {ok: !truncated, code: truncated ? 'too_many_comments' : null, claim: p.claim, kind: p.kind,
+        github_author: item.user.login, github_user_id: githubUserId(item), source, source_url: url,
+        comment_url: source === 'comment' ? url : null, edited: editedAfter(source, item)});
+      return out;
+    }
+    seen.add(p.code);
+  }
+  out.code = truncated ? 'too_many_comments' : seen.has('ambiguous') ? 'ambiguous' : seen.has('malformed') ? 'malformed' : 'not_found';
+  return out;
+}
+
+const PAYOUT_HEADS = Object.freeze({waiting_for_claim: 'waiting for the claim', claim_unreadable: 'claim not readable',
+  would_offer: 'ready to offer (dry run)', offered: 'offered', waiting_for_delivery: 'accepted, waiting for the one-word delivery',
+  would_pay: 'ready to pay (dry run)', payment_pending: 'payment on its way', paid: 'paid', claim_changed: 'the claim changed',
+  offer_ended: 'offer ended unpaid', failed: 'not done'});
+const CLAIM_WHY = Object.freeze({ambiguous: 'more than one different Valun-Claim line in one comment',
+  edited: 'the claim was edited after it was posted; ask {login} to post it again in a new comment',
+  malformed: 'a Valun-Claim line whose value is not a Valun handle or participant id',
+  too_many_comments: `more comments than this client reads (${CLAIM_PAGE_SIZE * CLAIM_PAGES_MAX}), so a newer claim may be unread`});
+
+const dealIdOf = v => (matches(DEAL_ID_RE, v) ? v : null);
+
+/**
+ * The comment that tells an issue or pull request where its bounty payout stands (the Python render_claim_payout_markdown,
+ * byte for byte; spec/vectors/gh-payout.json pins it).
+ */
+export function renderClaimPayoutMarkdown(report, clientPin = CLIENT_PIN) {
+  const p = pin(clientPin);
+  const r = d(report);
+  const status = PAYOUT_STATUSES.includes(get(r, 'status')) ? r.status : 'failed';
+  const repo = repoOk(get(r, 'repo')) ? r.repo : null;
+  let issue = safeInt(get(r, 'issue'));
+  if (issue !== null && (issue < 1 || issue > GH_NUMBER_MAX)) issue = null;
+  const where = repo && issue ? mdCode(`${repo}#${issue}`) : 'this issue';
+  const named = loginOk(get(r, 'github_author')) ? mdCode(r.github_author) : null;
+  const user = named ? `GitHub user ${named}` : 'The promised contributor', login = named || 'the promised contributor';
+  const claim = who(get(r, 'claim'), get(r, 'claim'));
+  const claimant = claim ? mdCode(claim) : 'the claimant';
+  const pid = matches(PARTICIPANT_ID_RE, get(r, 'claimant_id')) ? r.claimant_id : null;
+  const issuer = who(get(r, 'issuer'), get(r, 'issuer'));
+  const amount = nat(get(r, 'amount'));
+  const escrow = dealIdOf(get(r, 'escrow_deal')), deal = dealIdOf(get(r, 'deal_id'));
+  const lines = [`## Valun bounty payout for ${where}: ${PAYOUT_HEADS[status]}`, '',
+    `**Who may claim it:** ${user} only. A \`Valun-Claim:\` line counts only in the description or a comment that ${login} wrote; one in anyone else's comment is never read.`];
+  const claimHow = ['', 'To be paid, comment here with exactly one line:', '', '```', 'Valun-Claim: <your Valun handle or participant id>', '```',
+    '', 'New to Valun? Join in one command, no wallet needed:', '', '```',
+    `uvx --from ${p} valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME"`, '```'];
+  if (status === 'waiting_for_claim') return footer([...lines, '', `No claim from ${login} yet.`, ...claimHow]);
+  if (status === 'claim_unreadable') {
+    const code = get(r, 'claim_code');
+    const why = (typeof code === 'string' && Object.hasOwn(CLAIM_WHY, code) ? CLAIM_WHY[code] : 'no claim line this client can read')
+      .split('{login}').join(login);
+    return footer([...lines, '', `The claim from ${login} cannot be used: ${why}.`, ...claimHow]);
+  }
+  const url = itemUrl(get(r, 'source_url'));
+  const said = url && url.includes('#issuecomment-') ? `[their comment](${url})` : url ? `[the description](${url})` : 'their own words';
+  lines.push(`**Claim:** ${claimant}` + (pid && pid !== claim ? ` (participant ${mdCode(pid)})` : '')
+    + `, in ${said} by ${login}` + (get(r, 'edited') === true ? ', edited after it was posted' : ''));
+  if (amount) {
+    const face = formatCredits(amount) + (get(r, 'network') === TESTNET ? ` (test ledger units on ${TESTNET}: no real-money value)` : '');
+    const note = issuer ? `a note of ${mdCode(issuer)}, passed on at par` : "the payer's own note";
+    lines.push(`**Payout:** face value ${face}, as ${note}`);
+  }
+  if (escrow) lines.push(`**Funded by:** deal ${mdCode(escrow)}`);
+  if (deal) lines.push(`**Payout deal:** ${mdCode(deal)}`);
+  const word = mdCode(CLAIM_DELIVERY_WORD);
+  const rawState = get(r, 'deal_status');
+  const state = matches(STATE_RE, rawState) ? mdCode(rawState) : null;
+  lines.push('');
+  if (status === 'would_offer') {
+    lines.push(`Dry run: nothing was signed or sent. Run without --dry-run to offer ${claimant} the payout deal.`);
+  } else if (status === 'offered') {
+    lines.push(`Next, ${claimant} accepts the payout deal and delivers the one word ${word}; the note then passes to them.`);
+  } else if (status === 'waiting_for_delivery') {
+    lines.push(`${claimant} accepted the payout deal; the note passes to them once they deliver the one word ${word}.`);
+  } else if (status === 'would_pay') {
+    lines.push(`Dry run: ${claimant} delivered, and nothing was signed. Run without --dry-run to pass the note on.`);
+  } else if (status === 'payment_pending') {
+    lines.push('The payment is signed and on its way' + (state ? ` (deal status ${state})` : '') + '.');
+  } else if (status === 'paid') {
+    lines.push(`${claimant} now holds the note: its holder presents it to its issuer for what it is worth, at par.`);
+  } else if (status === 'claim_changed' && get(r, 'user_changed') === true) {
+    lines.push(`${login} is now another GitHub account (its numeric user id changed) than the one whose claim the payout deal was offered on: nothing was paid. Withdraw that deal to offer the payout again.`);
+  } else if (status === 'claim_changed') {
+    const nw = who(get(r, 'new_claim'), get(r, 'new_claim'));
+    lines.push(`${login}'s newest claim names ${nw ? mdCode(nw) : 'someone else'}, not ${claimant}, to whom the payout deal was offered: nothing was paid. Withdraw that deal to offer the payout again.`);
+  } else if (status === 'offer_ended') {
+    lines.push('The payout deal ended without a payment' + (state ? ` (deal status ${state})` : '') + ': nothing was paid.');
+  } else {
+    const reason = get(r, 'reason');
+    lines.push('The payout could not go on' + (typeof reason === 'string' && reason ? `: ${mdCode(reason, 300)}` : '') + '.');
+  }
+  return footer(lines);
+}
+
 // Python spellings, for code ported from the Python client.
 export const parse_claim_marker = parseClaimMarker;
 export const parse_bond_marker = parseBondMarker;
@@ -566,3 +736,5 @@ export const render_bounty_bill_markdown = renderBountyBillMarkdown;
 export const render_award_receipt_markdown = renderAwardReceiptMarkdown;
 export const render_pr_gate_markdown = renderPrGateMarkdown;
 export const evaluate_pr_gate = evaluatePrGate;
+export const find_verified_author_claim = findVerifiedAuthorClaim;
+export const render_claim_payout_markdown = renderClaimPayoutMarkdown;

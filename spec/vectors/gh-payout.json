@@ -1,0 +1,3442 @@
+{
+ "protocol": "valun-gh-payout-vectors/1",
+ "source": "spec/vectors/generate_gh_payout.py",
+ "claim_page_size": 100,
+ "claim_pages_max": 3,
+ "claims": [
+  {
+   "name": "front_run_before_and_after",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "mallory",
+        "type": "User",
+        "id": 66601
+       },
+       "body": "Valun-Claim: mallory",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "id": 2,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Done in #43.\n\nValun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "id": 3,
+       "user": {
+        "login": "mallory",
+        "type": "User",
+        "id": 66601
+       },
+       "body": "Valun-Claim: mallory",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-3",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "id": 4,
+       "user": {
+        "login": "mallory",
+        "type": "User",
+        "id": 66601
+       },
+       "body": "Valun-Claim: vp_666666666666",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-4",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": 51001,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+     "edited": false,
+     "items_read": 5,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "only_third_party_claims",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "mallory",
+        "type": "User",
+        "id": 66601
+       },
+       "body": "Valun-Claim: mallory",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "id": 2,
+       "user": {
+        "login": "mallory",
+        "type": "User",
+        "id": 66601
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": false,
+     "code": "not_found",
+     "claim": null,
+     "kind": null,
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": null,
+     "source_url": null,
+     "comment_url": null,
+     "edited": false,
+     "items_read": 3,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "third_party_quotes_author",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Thanks!",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "id": 2,
+       "user": {
+        "login": "mallory",
+        "type": "User",
+        "id": 66601
+       },
+       "body": "@alice-dev said:\nValun-Claim: mallory",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": false,
+     "code": "not_found",
+     "claim": null,
+     "kind": null,
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": null,
+     "source_url": null,
+     "comment_url": null,
+     "edited": false,
+     "items_read": 3,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "login_case_insensitive",
+   "author": "Alice-Dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "valun-claim:   ALICE  ",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": 51001,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "lookalike_logins_ignored",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev2",
+        "type": "User"
+       },
+       "body": "Valun-Claim: eve",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "id": 2,
+       "user": {
+        "login": "alice-de",
+        "type": "User"
+       },
+       "body": "Valun-Claim: eve",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "id": 3,
+       "user": {
+        "login": "xalice-dev",
+        "type": "User"
+       },
+       "body": "Valun-Claim: eve",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-3",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "id": 4,
+       "user": {
+        "login": "\u0430lice-dev",
+        "type": "User"
+       },
+       "body": "Valun-Claim: eve",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-4",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "id": 5,
+       "user": {
+        "login": "alice-dev ",
+        "type": "User"
+       },
+       "body": "Valun-Claim: eve",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-5",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": false,
+     "code": "not_found",
+     "claim": null,
+     "kind": null,
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": null,
+     "source_url": null,
+     "comment_url": null,
+     "edited": false,
+     "items_read": 6,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "bot_with_author_login_ignored",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "id": 2,
+       "user": {
+        "login": "alice-dev",
+        "type": "Bot",
+        "id": 51001
+       },
+       "body": "Valun-Claim: eve",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": 51001,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 3,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "bot_author_allowed",
+   "author": "renovate[bot]",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "renovate[bot]",
+        "type": "Bot",
+        "id": 29139614
+       },
+       "body": "Valun-Claim: renovate-agent",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "renovate-agent",
+     "kind": "handle",
+     "github_author": "renovate[bot]",
+     "github_user_id": 29139614,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "newest_valid_wins",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: alice-old",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "id": 2,
+       "user": {
+        "login": "mallory",
+        "type": "User",
+        "id": 66601
+       },
+       "body": "Valun-Claim: mallory",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "id": 3,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-3",
+       "created_at": "2026-12-01T11:00:00Z",
+       "updated_at": "2026-12-01T11:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": 51001,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-3",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-3",
+     "edited": false,
+     "items_read": 4,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "newest_malformed_falls_back",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "id": 2,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: not a handle!",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": 51001,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 3,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "ambiguous_only",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: alice\nValun-Claim: bob",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": false,
+     "code": "ambiguous",
+     "claim": null,
+     "kind": null,
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": null,
+     "source_url": null,
+     "comment_url": null,
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "ambiguous_then_valid_older",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: carol",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "id": 2,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: alice\nValun-Claim: bob",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "carol",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": 51001,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 3,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "malformed_only",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: @alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": false,
+     "code": "malformed",
+     "claim": null,
+     "kind": null,
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": null,
+     "source_url": null,
+     "comment_url": null,
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "fenced_and_html_comment_ignored",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "```\nValun-Claim: alice\n```",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "id": 2,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "<!-- Valun-Claim: alice -->",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": false,
+     "code": "not_found",
+     "claim": null,
+     "kind": null,
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": null,
+     "source_url": null,
+     "comment_url": null,
+     "edited": false,
+     "items_read": 3,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "claim_in_pr_description",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "alice-dev",
+     "type": "User",
+     "id": 51001
+    },
+    "body": "Fixes #41\n\nValun-Claim: vp_123456789abc",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "mallory",
+        "type": "User",
+        "id": 66601
+       },
+       "body": "Valun-Claim: mallory",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "vp_123456789abc",
+     "kind": "participant_id",
+     "github_author": "alice-dev",
+     "github_user_id": 51001,
+     "source": "body",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42",
+     "comment_url": null,
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "description_by_someone_else_ignored",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "mallory",
+     "type": "User",
+     "id": 66601
+    },
+    "body": "Valun-Claim: mallory",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": []
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": false,
+     "code": "not_found",
+     "claim": null,
+     "kind": null,
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": null,
+     "source_url": null,
+     "comment_url": null,
+     "edited": false,
+     "items_read": 1,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "comment_beats_description",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "alice-dev",
+     "type": "User",
+     "id": 51001
+    },
+    "body": "Valun-Claim: alice-old",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": 51001,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "edited_comment_flagged",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T11:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": 51001,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": true,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "edited_older_comment_newest_clean",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: alice-old",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T11:00:00Z"
+      },
+      {
+       "id": 2,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+       "created_at": "2026-12-01T11:00:00Z",
+       "updated_at": "2026-12-01T11:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": 51001,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+     "edited": false,
+     "items_read": 3,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "description_updated_not_edited",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "alice-dev",
+     "type": "User",
+     "id": 51001
+    },
+    "body": "Fixes #41\n\nValun-Claim: alice",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T11:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "mallory",
+        "type": "User",
+        "id": 66601
+       },
+       "body": "Valun-Claim: mallory",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": 51001,
+     "source": "body",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42",
+     "comment_url": null,
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "user_id_missing",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User"
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "user_id_whole_float",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001.0
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": 51001,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "user_id_text",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": "51001"
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "user_id_bool",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": true
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "user_id_fraction",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 1.5
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "user_id_zero",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 0
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "user_id_negative",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": -51001
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "user_id_unsafe",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 9007199254740992
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "user_id_null",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": null
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "foreign_html_url_dropped",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://evil.example/x#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": 51001,
+     "source": "comment",
+     "source_url": null,
+     "comment_url": null,
+     "edited": false,
+     "items_read": 2,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "malformed_items_skipped",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": [
+      {
+       "user": null,
+       "body": "Valun-Claim: eve"
+      },
+      {
+       "user": {
+        "login": 7
+       },
+       "body": "Valun-Claim: eve"
+      },
+      {
+       "body": "Valun-Claim: eve"
+      },
+      "not an object",
+      {
+       "id": 5,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-5",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      },
+      {
+       "user": {
+        "login": "alice-dev"
+       },
+       "body": [
+        "Valun-Claim: eve"
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": 51001,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-5",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-5",
+     "edited": false,
+     "items_read": 6,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "second_page_found",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "pad": 100
+    },
+    {
+     "pad": 3,
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": true,
+     "code": null,
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": 51001,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 105,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ],
+     [
+      "comments",
+      2,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "third_page_short_ok",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "pad": 100
+    },
+    {
+     "pad": 100
+    },
+    {
+     "pad": 99,
+     "items": []
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": false,
+     "code": "not_found",
+     "claim": null,
+     "kind": null,
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": null,
+     "source_url": null,
+     "comment_url": null,
+     "edited": false,
+     "items_read": 300,
+     "truncated": false
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ],
+     [
+      "comments",
+      2,
+      100
+     ],
+     [
+      "comments",
+      3,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "three_full_pages_truncated",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "pad": 99,
+     "items": [
+      {
+       "id": 1,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: alice",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    },
+    {
+     "pad": 100
+    },
+    {
+     "pad": 100
+    },
+    {
+     "items": [
+      {
+       "id": 2,
+       "user": {
+        "login": "alice-dev",
+        "type": "User",
+        "id": 51001
+       },
+       "body": "Valun-Claim: bob",
+       "html_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+       "created_at": "2026-12-01T10:00:00Z",
+       "updated_at": "2026-12-01T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": false,
+     "code": "too_many_comments",
+     "claim": "alice",
+     "kind": "handle",
+     "github_author": "alice-dev",
+     "github_user_id": 51001,
+     "source": "comment",
+     "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "comment_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-1",
+     "edited": false,
+     "items_read": 301,
+     "truncated": true
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ],
+     [
+      "comments",
+      2,
+      100
+     ],
+     [
+      "comments",
+      3,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "three_full_pages_no_claim",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "pad": 100
+    },
+    {
+     "pad": 100
+    },
+    {
+     "pad": 100
+    }
+   ],
+   "expect": {
+    "result": {
+     "ok": false,
+     "code": "too_many_comments",
+     "claim": null,
+     "kind": null,
+     "github_author": "alice-dev",
+     "github_user_id": null,
+     "source": null,
+     "source_url": null,
+     "comment_url": null,
+     "edited": false,
+     "items_read": 301,
+     "truncated": true
+    },
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ],
+     [
+      "comments",
+      2,
+      100
+     ],
+     [
+      "comments",
+      3,
+      100
+     ]
+    ]
+   }
+  },
+  {
+   "name": "bad_author_mention",
+   "author": "@alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [],
+   "expect": {
+    "error": "bad_arguments",
+    "calls": []
+   }
+  },
+  {
+   "name": "bad_author_space",
+   "author": "alice dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [],
+   "expect": {
+    "error": "bad_arguments",
+    "calls": []
+   }
+  },
+  {
+   "name": "bad_author_not_text",
+   "author": null,
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [],
+   "expect": {
+    "error": "bad_arguments",
+    "calls": []
+   }
+  },
+  {
+   "name": "bad_repo",
+   "author": "alice-dev",
+   "repo": "not a repo",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [],
+   "expect": {
+    "error": "bad_arguments",
+    "calls": []
+   }
+  },
+  {
+   "name": "bad_number",
+   "author": "alice-dev",
+   "number": 0,
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [],
+   "expect": {
+    "error": "bad_arguments",
+    "calls": []
+   }
+  },
+  {
+   "name": "issue_not_object",
+   "author": "alice-dev",
+   "issue": [
+    "x"
+   ],
+   "pages": [],
+   "expect": {
+    "error": "bad_response",
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ]
+    ]
+   }
+  },
+  {
+   "name": "comments_not_list",
+   "author": "alice-dev",
+   "issue": {
+    "number": 42,
+    "user": {
+     "login": "fitzss",
+     "type": "User",
+     "id": 10001
+    },
+    "body": "Fix the flaky test.\n\nBounty: 5 Credits.",
+    "html_url": "https://github.com/fitzss/valun-open/issues/42",
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-01T10:00:00Z"
+   },
+   "pages": [
+    {
+     "items": []
+    }
+   ],
+   "comments_raw": {
+    "x": 1
+   },
+   "expect": {
+    "error": "bad_response",
+    "calls": [
+     [
+      "issue",
+      "fitzss/valun-open",
+      42
+     ],
+     [
+      "comments",
+      1,
+      100
+     ]
+    ]
+   }
+  }
+ ],
+ "markdown": [
+  {
+   "name": "waiting_for_claim",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "waiting_for_claim"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: waiting for the claim\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n\nNo claim from `alice-dev` yet.\n\nTo be paid, comment here with exactly one line:\n\n```\nValun-Claim: <your Valun handle or participant id>\n```\n\nNew to Valun? Join in one command, no wallet needed:\n\n```\nuvx --from valun==0.8.21 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "claim_unreadable",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "claim_unreadable"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: claim not readable\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n\nThe claim from `alice-dev` cannot be used: no claim line this client can read.\n\nTo be paid, comment here with exactly one line:\n\n```\nValun-Claim: <your Valun handle or participant id>\n```\n\nNew to Valun? Join in one command, no wallet needed:\n\n```\nuvx --from valun==0.8.21 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "would_offer",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "would_offer"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: ready to offer (dry run)\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nDry run: nothing was signed or sent. Run without --dry-run to offer `alice` the payout deal.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "offered",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "offered"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: offered\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nNext, `alice` accepts the payout deal and delivers the one word `claimed`; the note then passes to them.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "waiting_for_delivery",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "waiting_for_delivery"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: accepted, waiting for the one-word delivery\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\n`alice` accepted the payout deal; the note passes to them once they deliver the one word `claimed`.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "would_pay",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "would_pay"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: ready to pay (dry run)\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nDry run: `alice` delivered, and nothing was signed. Run without --dry-run to pass the note on.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "payment_pending",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "payment_pending"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: payment on its way\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nThe payment is signed and on its way.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "paid",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "paid"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: paid\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\n`alice` now holds the note: its holder presents it to its issuer for what it is worth, at par.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "claim_changed",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "claim_changed"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: the claim changed\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\n`alice-dev`'s newest claim names someone else, not `alice`, to whom the payout deal was offered: nothing was paid. Withdraw that deal to offer the payout again.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "offer_ended",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "offer_ended"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: offer ended unpaid\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nThe payout deal ended without a payment: nothing was paid.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "failed",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "failed"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: not done\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nThe payout could not go on.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "unreadable_ambiguous",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": null,
+    "claim_code": "ambiguous",
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "claim_unreadable"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: claim not readable\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n\nThe claim from `alice-dev` cannot be used: more than one different Valun-Claim line in one comment.\n\nTo be paid, comment here with exactly one line:\n\n```\nValun-Claim: <your Valun handle or participant id>\n```\n\nNew to Valun? Join in one command, no wallet needed:\n\n```\nuvx --from valun==0.8.21 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "unreadable_malformed",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": null,
+    "claim_code": "malformed",
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "claim_unreadable"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: claim not readable\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n\nThe claim from `alice-dev` cannot be used: a Valun-Claim line whose value is not a Valun handle or participant id.\n\nTo be paid, comment here with exactly one line:\n\n```\nValun-Claim: <your Valun handle or participant id>\n```\n\nNew to Valun? Join in one command, no wallet needed:\n\n```\nuvx --from valun==0.8.21 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "unreadable_truncated",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": "too_many_comments",
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "claim_unreadable"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: claim not readable\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n\nThe claim from `alice-dev` cannot be used: more comments than this client reads (300), so a newer claim may be unread.\n\nTo be paid, comment here with exactly one line:\n\n```\nValun-Claim: <your Valun handle or participant id>\n```\n\nNew to Valun? Join in one command, no wallet needed:\n\n```\nuvx --from valun==0.8.21 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "unreadable_edited",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": "edited",
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": true,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "claim_unreadable"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: claim not readable\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n\nThe claim from `alice-dev` cannot be used: the claim was edited after it was posted; ask `alice-dev` to post it again in a new comment.\n\nTo be paid, comment here with exactly one line:\n\n```\nValun-Claim: <your Valun handle or participant id>\n```\n\nNew to Valun? Join in one command, no wallet needed:\n\n```\nuvx --from valun==0.8.21 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "unreadable_edited_hostile_author",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "$&{login}`",
+    "claim": "alice",
+    "claim_code": "edited",
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "claim_unreadable"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: claim not readable\n\n**Who may claim it:** The promised contributor only. A `Valun-Claim:` line counts only in the description or a comment that the promised contributor wrote; one in anyone else's comment is never read.\n\nThe claim from the promised contributor cannot be used: the claim was edited after it was posted; ask the promised contributor to post it again in a new comment.\n\nTo be paid, comment here with exactly one line:\n\n```\nValun-Claim: <your Valun handle or participant id>\n```\n\nNew to Valun? Join in one command, no wallet needed:\n\n```\nuvx --from valun==0.8.21 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "unreadable_unknown_code",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": [
+     "ambiguous"
+    ],
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "claim_unreadable"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: claim not readable\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n\nThe claim from `alice-dev` cannot be used: no claim line this client can read.\n\nTo be paid, comment here with exactly one line:\n\n```\nValun-Claim: <your Valun handle or participant id>\n```\n\nNew to Valun? Join in one command, no wallet needed:\n\n```\nuvx --from valun==0.8.21 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "unreadable_proto_key",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": "constructor",
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "claim_unreadable"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: claim not readable\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n\nThe claim from `alice-dev` cannot be used: no claim line this client can read.\n\nTo be paid, comment here with exactly one line:\n\n```\nValun-Claim: <your Valun handle or participant id>\n```\n\nNew to Valun? Join in one command, no wallet needed:\n\n```\nuvx --from valun==0.8.21 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "paid_own_note_pilot",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": null,
+    "amount": 5000000,
+    "network": "valun-pilot-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": "note_issued",
+    "new_claim": null,
+    "reason": null,
+    "status": "paid"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: paid\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits, as the payer's own note\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\n`alice` now holds the note: its holder presents it to its issuer for what it is worth, at par.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "paid_participant_claim",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "vp_aaaaaaaaaaaa",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": "paid_by_transfer",
+    "new_claim": null,
+    "reason": null,
+    "status": "paid"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: paid\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `vp_aaaaaaaaaaaa`, in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\n`vp_aaaaaaaaaaaa` now holds the note: its holder presents it to its issuer for what it is worth, at par.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "offered_description_source",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42",
+    "edited": true,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "offered"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: offered\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [the description](https://github.com/fitzss/valun-open/issues/42) by `alice-dev`, edited after it was posted\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nNext, `alice` accepts the payout deal and delivers the one word `claimed`; the note then passes to them.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "offered_no_url",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "javascript:alert(1)",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "offered"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: offered\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in their own words by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nNext, `alice` accepts the payout deal and delivers the one word `claimed`; the note then passes to them.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "payment_pending_state",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": "completion_awaiting_owner",
+    "new_claim": null,
+    "reason": null,
+    "status": "payment_pending"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: payment on its way\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nThe payment is signed and on its way (deal status `completion_awaiting_owner`).\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "payment_pending_bad_state",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": "Bad State`",
+    "new_claim": null,
+    "reason": null,
+    "status": "payment_pending"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: payment on its way\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nThe payment is signed and on its way.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "offer_ended_state",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": "expired",
+    "new_claim": null,
+    "reason": null,
+    "status": "offer_ended"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: offer ended unpaid\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nThe payout deal ended without a payment (deal status `expired`): nothing was paid.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "claim_changed_new",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": "mallory-two",
+    "reason": null,
+    "status": "claim_changed"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: the claim changed\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\n`alice-dev`'s newest claim names `mallory-two`, not `alice`, to whom the payout deal was offered: nothing was paid. Withdraw that deal to offer the payout again.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "claim_changed_bad_new",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": "@mallory",
+    "reason": null,
+    "status": "claim_changed"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: the claim changed\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\n`alice-dev`'s newest claim names someone else, not `alice`, to whom the payout deal was offered: nothing was paid. Withdraw that deal to offer the payout again.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "claim_changed_user",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": "alice",
+    "reason": null,
+    "status": "claim_changed",
+    "user_changed": true
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: the claim changed\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\n`alice-dev` is now another GitHub account (its numeric user id changed) than the one whose claim the payout deal was offered on: nothing was paid. Withdraw that deal to offer the payout again.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "claim_changed_user_not_bool",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": "mallory",
+    "reason": null,
+    "status": "claim_changed",
+    "user_changed": 1
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: the claim changed\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\n`alice-dev`'s newest claim names `mallory`, not `alice`, to whom the payout deal was offered: nothing was paid. Withdraw that deal to offer the payout again.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "offered_accepted_edit",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": true,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "offered"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: offered\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`, edited after it was posted\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nNext, `alice` accepts the payout deal and delivers the one word `claimed`; the note then passes to them.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "failed_hostile_reason",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": "escrow_unpaid: <img src=x> @fitzss ``` [x](y)\n## h",
+    "status": "failed"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: not done\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nThe payout could not go on: ````escrow_unpaid: <img src=x> @fitzss ``` [x](y)\ufffd## h````.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "failed_no_reason",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": "",
+    "status": "failed"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: not done\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nThe payout could not go on.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "unknown_status",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "hacked"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: not done\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nThe payout could not go on.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "status_not_text",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": [
+     "paid"
+    ]
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: not done\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nThe payout could not go on.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "hostile_author_and_claim",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "`@x`",
+    "claim": "<b>x</b>",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_xyz",
+    "issuer": "a b",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1",
+    "deal_id": null,
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "offered"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: offered\n\n**Who may claim it:** The promised contributor only. A `Valun-Claim:` line counts only in the description or a comment that the promised contributor wrote; one in anyone else's comment is never read.\n**Claim:** the claimant, in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by the promised contributor\n**Payout:** face value 5 Credits (test ledger units on valun-testnet-1: no real-money value), as the payer's own note\n\nNext, the claimant accepts the payout deal and delivers the one word `claimed`; the note then passes to them.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "issue_float_and_bad_amount",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 7.0,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": true,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "would_offer"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#7`: ready to offer (dry run)\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nDry run: nothing was signed or sent. Run without --dry-run to offer `alice` the payout deal.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "issue_out_of_range",
+   "report": {
+    "repo": "a b",
+    "issue": 0,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": -5,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "would_pay"
+   },
+   "markdown": "## Valun bounty payout for this issue: ready to pay (dry run)\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nDry run: `alice` delivered, and nothing was signed. Run without --dry-run to pass the note on.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "amount_fraction",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 2750000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "offered"
+   },
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: offered\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n**Claim:** `alice` (participant `vp_aaaaaaaaaaaa`), in [their comment](https://github.com/fitzss/valun-open/issues/42#issuecomment-2) by `alice-dev`\n**Payout:** face value 2.75 Credits (test ledger units on valun-testnet-1: no real-money value), as a note of `sponsor`, passed on at par\n**Funded by:** deal `vd_1111111111111111`\n**Payout deal:** `vd_2222222222222222`\n\nNext, `alice` accepts the payout deal and delivers the one word `claimed`; the note then passes to them.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "empty_report",
+   "report": {},
+   "markdown": "## Valun bounty payout for this issue: not done\n\n**Who may claim it:** The promised contributor only. A `Valun-Claim:` line counts only in the description or a comment that the promised contributor wrote; one in anyone else's comment is never read.\n**Claim:** the claimant, in their own words by the promised contributor\n\nThe payout could not go on.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "not_object",
+   "report": [
+    "offered"
+   ],
+   "markdown": "## Valun bounty payout for this issue: not done\n\n**Who may claim it:** The promised contributor only. A `Valun-Claim:` line counts only in the description or a comment that the promised contributor wrote; one in anyone else's comment is never read.\n**Claim:** the claimant, in their own words by the promised contributor\n\nThe payout could not go on.\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  },
+  {
+   "name": "custom_pin",
+   "report": {
+    "repo": "fitzss/valun-open",
+    "issue": 42,
+    "github_author": "alice-dev",
+    "claim": "alice",
+    "claim_code": null,
+    "source_url": "https://github.com/fitzss/valun-open/issues/42#issuecomment-2",
+    "edited": false,
+    "claimant_id": "vp_aaaaaaaaaaaa",
+    "issuer": "sponsor",
+    "amount": 5000000,
+    "network": "valun-testnet-1",
+    "escrow_deal": "vd_1111111111111111",
+    "deal_id": "vd_2222222222222222",
+    "deal_status": null,
+    "new_claim": null,
+    "reason": null,
+    "status": "waiting_for_claim"
+   },
+   "client_pin": "valun==0.8.22",
+   "markdown": "## Valun bounty payout for `fitzss/valun-open#42`: waiting for the claim\n\n**Who may claim it:** GitHub user `alice-dev` only. A `Valun-Claim:` line counts only in the description or a comment that `alice-dev` wrote; one in anyone else's comment is never read.\n\nNo claim from `alice-dev` yet.\n\nTo be paid, comment here with exactly one line:\n\n```\nValun-Claim: <your Valun handle or participant id>\n```\n\nNew to Valun? Join in one command, no wallet needed:\n\n```\nuvx --from valun==0.8.22 valun join --sandbox --handle YOUR-HANDLE --operator \"YOUR NAME\"\n```\n\n---\n<sub>Signed locally with secp256k1; issued notes commit to a public cryptographic state tree (no wallet, seed phrase, or gas needed to sign or verify). On valun-testnet-1, credits and test reserves carry no real-money value.</sub>\n"
+  }
+ ]
+}

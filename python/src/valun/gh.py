@@ -15,7 +15,11 @@ pins them).
   GitHubClient               https://api.github.com only: no redirect is followed (so a token never goes anywhere else),
                              the token from the caller, else GITHUB_TOKEN, else GH_TOKEN.
   evaluate_pr_gate           the cold pull-request gate's verdict: exempt (the author is trusted), bonded (a bond line whose
-                             bond the caller's check accepted), or what is missing."""
+                             bond the caller's check accepted), or what is missing.
+  find_verified_author_claim (Wave 34) the Valun-Claim line that the GitHub user a bounty was promised to wrote on the
+                             issue or pull request: only that login's own description or comments count, so no third
+                             party's comment can front-run the contributor's claim.
+  render_claim_payout_markdown  the comment of `valun gh payout-claim`: where the bounty's payout stands."""
 import http.client
 import json
 import os
@@ -47,6 +51,14 @@ _ASSOCIATION_RE = re.compile(r'[A-Z_]{1,32}')
 _STATE_RE = re.compile(r'[a-z_]{1,32}')
 _TOKEN_RE = re.compile(r'[!-~]{1,512}')
 _GH_NUMBER_MAX = 2_147_483_647
+CLAIM_PAGE_SIZE = 100                  # comments read per page by find_verified_author_claim
+CLAIM_PAGES_MAX = 3                    # pages read at most: 300 comments
+PAYOUT_PROTOCOL = 'valun-gh-payout/1'
+PAYOUT_STATUSES = ('waiting_for_claim', 'claim_unreadable', 'would_offer', 'offered', 'waiting_for_delivery', 'would_pay',
+                   'payment_pending', 'paid', 'claim_changed', 'offer_ended', 'failed')
+CLAIM_DELIVERY_WORD = 'claimed'        # the one word a claimant delivers under a payout deal
+_ITEM_URL_RE = re.compile(r'https://github\.com/[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}/(?:issues|pull)/[1-9][0-9]{0,9}'
+                          r'(?:#issuecomment-[1-9][0-9]{0,19})?')
 
 
 class GitHubError(Exception):
@@ -565,6 +577,14 @@ class GitHubClient:
         """GET /repos/{owner}/{repo}/issues/{number}."""
         return self.request('GET', _repo_path(repo, number, 'issues/'))
 
+    def list_issue_comments(self, repo, number, page=1, per_page=CLAIM_PAGE_SIZE):
+        """GET /repos/{owner}/{repo}/issues/{number}/comments?per_page=&page= (a pull request's comments too): one page,
+        oldest first, as GitHub lists them."""
+        p, pp = vc.js_safe_int(page), vc.js_safe_int(per_page)
+        if p is None or not 1 <= p <= 100 or pp is None or not 1 <= pp <= 100:
+            raise GitHubError('bad_arguments', 'page and per_page are whole numbers from 1 to 100; nothing was sent')
+        return self.request('GET', _repo_path(repo, number, 'issues/') + f'/comments?per_page={pp}&page={p}')
+
     def post_issue_comment(self, repo, number, body):
         """POST /repos/{owner}/{repo}/issues/{number}/comments (a pull request's comments too): `body`, cut to
         COMMENT_MAX characters. GitHubError no_token without a token (nothing is sent)."""
@@ -644,3 +664,199 @@ def evaluate_pr_gate(pr_data, bond_check_fn=None, allowed_associations=ALLOWED_A
     report['verdict'] = verdict
     report['pass'] = verdict in ('exempt', 'bonded')
     return report
+
+
+# ---------- the author-verified claim payout (Wave 34; WIRE-SPEC-W34 section 4.2) ----------
+def _login_ok(v):
+    return isinstance(v, str) and _LOGIN_RE.fullmatch(v) is not None
+
+
+def _written_by(item, author_lower, bots_ok):
+    """Whether GitHub shows `item` (the issue or pull request itself, or a comment) as written by the login whose ASCII
+    lower case is `author_lower`: the item's user, never a name or a mention in its text. An account GitHub types 'Bot'
+    counts only when the login asked for is a bot's (ends [bot])."""
+    user = _d(_d(item).get('user'))
+    login = user.get('login')
+    if not _login_ok(login) or _ascii_lower(login) != author_lower:
+        return False
+    return bots_ok or user.get('type') != 'Bot'
+
+
+def _github_user_id(item):
+    """The numeric GitHub user id of the item's user (user.id, a whole number from 1), or None. A login can be given up
+    and taken by another account; the id stays with the account."""
+    uid = _nat(_d(_d(item).get('user')).get('id'))
+    return uid if uid else None
+
+
+def _item_url(v):
+    return v if isinstance(v, str) and _ITEM_URL_RE.fullmatch(v) else None
+
+
+def _edited(source, item):
+    """Whether GitHub shows the comment `item` changed after it was made. Never for the description (source 'body'): an
+    issue's updated_at moves with every new comment, label or state change, so it says nothing about an edit there."""
+    if source != 'comment':
+        return False
+    made, changed = item.get('created_at'), item.get('updated_at')
+    a = vpr._iso_ms(made) if isinstance(made, str) else None
+    b = vpr._iso_ms(changed) if isinstance(changed, str) else None
+    return a is not None and b is not None and b > a
+
+
+def find_verified_author_claim(gh_client, repo, number, github_author):
+    """The `Valun-Claim:` line that the GitHub user `github_author` wrote on issue or pull request `number` of `repo`:
+    its description (GET /repos/{repo}/issues/{number}) and its comments (GET .../comments, per_page 100, at most
+    CLAIM_PAGES_MAX pages), read through gh_client (GitHubClient, or anything with get_issue and list_issue_comments).
+
+    Only what GitHub shows as written by `github_author` is read: the item's user.login equal to it without regard to
+    ASCII case, and not an account of type 'Bot' unless `github_author` itself ends [bot]. A claim line in anyone else's
+    comment never counts, so no third party can front-run the contributor's reply with a handle of their own. Of the
+    author's items (the description first, then the comments oldest first), the newest that holds one valid claim wins
+    (parse_claim_marker); one that holds two different claims, or only a malformed one, is passed over for an older
+    valid one.
+
+    Returns {ok, code, claim, kind, github_author, github_user_id, source, source_url, comment_url, edited, items_read,
+    truncated}.
+    code: None (found), not_found (the author wrote no claim line), malformed (only claim lines whose value is no handle
+    or participant id), ambiguous (an item with two different claims, and no valid one), too_many_comments (the last
+    page read was full, so a newer claim may be unread: claim then holds the newest one read, if any, and ok is False).
+    source: 'body' or 'comment'; source_url: that item's github.com URL (comment_url too when it is a comment);
+    github_user_id: the numeric id of the account that wrote it (user.id), or None; edited: the claim is a comment that
+    GitHub shows changed after it was made (its REST API does not say by whom; repository collaborators can edit anyone's
+    comment). Always False for the description, whose updated_at moves with any new comment or label. GitHubError for a request that
+    failed, and bad_arguments (nothing sent) for a github_author that is not a GitHub login."""
+    if not _login_ok(github_author):
+        raise GitHubError('bad_arguments', 'github_author is a GitHub login (letters, digits and -, up to 39); nothing was sent')
+    _repo_path(repo, number)
+    author_lower = _ascii_lower(github_author)
+    bots_ok = author_lower.endswith('[bot]')
+    issue = gh_client.get_issue(repo, number)
+    if not isinstance(issue, dict):
+        raise GitHubError('bad_response', 'GitHub answered the issue with something that is not an object')
+    items, truncated = [('body', issue)], False
+    for page in range(1, CLAIM_PAGES_MAX + 1):
+        rows = gh_client.list_issue_comments(repo, number, page=page, per_page=CLAIM_PAGE_SIZE)
+        if not isinstance(rows, list):
+            raise GitHubError('bad_response', "GitHub answered an issue's comments with something that is not a list")
+        items += [('comment', row) for row in rows if isinstance(row, dict)]
+        if len(rows) < CLAIM_PAGE_SIZE:
+            break
+        truncated = page == CLAIM_PAGES_MAX
+    out = {'ok': False, 'code': 'not_found', 'claim': None, 'kind': None, 'github_author': github_author,
+           'github_user_id': None, 'source': None, 'source_url': None, 'comment_url': None, 'edited': False, 'items_read': len(items), 'truncated': truncated}
+    seen = set()
+    for source, item in reversed(items):
+        if not _written_by(item, author_lower, bots_ok):
+            continue
+        p = parse_claim_marker(item.get('body') if isinstance(item.get('body'), str) else None)
+        if p['ok']:
+            url = _item_url(item.get('html_url'))
+            out.update(ok=not truncated, code='too_many_comments' if truncated else None, claim=p['claim'], kind=p['kind'],
+                       github_author=item['user']['login'], github_user_id=_github_user_id(item), source=source,
+                       source_url=url, comment_url=url if source == 'comment' else None, edited=_edited(source, item))
+            return out
+        seen.add(p['code'])
+    out['code'] = ('too_many_comments' if truncated else 'ambiguous' if 'ambiguous' in seen
+                   else 'malformed' if 'malformed' in seen else 'not_found')
+    return out
+
+
+_PAYOUT_HEADS = {'waiting_for_claim': 'waiting for the claim', 'claim_unreadable': 'claim not readable',
+                 'would_offer': 'ready to offer (dry run)', 'offered': 'offered',
+                 'waiting_for_delivery': 'accepted, waiting for the one-word delivery', 'would_pay': 'ready to pay (dry run)',
+                 'payment_pending': 'payment on its way', 'paid': 'paid', 'claim_changed': 'the claim changed',
+                 'offer_ended': 'offer ended unpaid', 'failed': 'not done'}
+_CLAIM_WHY = {'ambiguous': 'more than one different Valun-Claim line in one comment',
+              'edited': 'the claim was edited after it was posted; ask {login} to post it again in a new comment',
+              'malformed': 'a Valun-Claim line whose value is not a Valun handle or participant id',
+              'too_many_comments': f'more comments than this client reads ({CLAIM_PAGE_SIZE * CLAIM_PAGES_MAX}), so a newer '
+                                   'claim may be unread'}
+
+
+def _deal_id(v):
+    return v if isinstance(v, str) and vpr.DEAL_ID_RE.fullmatch(v) else None
+
+
+def render_claim_payout_markdown(report, client_pin=CLIENT_PIN):
+    """The comment that tells an issue or pull request where its bounty payout stands (`valun gh payout-claim`): whose
+    claim counts (only the GitHub user it was promised to), the claim read and where, the note that pays it (face value,
+    whose note, the deal that funds it and the payout deal) and the next step, in plain words; every text from GitHub or
+    a participant as an inline code span. report: {status, repo, issue, github_author, claim, claim_code, source_url,
+    edited, claimant_id, issuer, amount, network, escrow_deal, deal_id, deal_status, new_claim, user_changed, reason}
+    (user_changed: the login now belongs to another GitHub account than the one whose claim was offered the deal). js/src/gh.js
+    renders it byte for byte (spec/vectors/gh-payout.json)."""
+    pin = _pin(client_pin)
+    r = _d(report)
+    status = r.get('status') if r.get('status') in PAYOUT_STATUSES else 'failed'
+    repo = r.get('repo') if vpr.repo_ok(r.get('repo')) else None
+    issue = vc.js_safe_int(r.get('issue'))
+    issue = issue if issue is not None and 1 <= issue <= _GH_NUMBER_MAX else None
+    where = md_code(f'{repo}#{issue}') if repo and issue else 'this issue'
+    login = md_code(r['github_author']) if _login_ok(r.get('github_author')) else None
+    user, login = (f'GitHub user {login}', login) if login else ('The promised contributor', 'the promised contributor')
+    claim = _who(r.get('claim'), r.get('claim'))
+    claimant = md_code(claim) if claim else 'the claimant'
+    pid = r.get('claimant_id') if isinstance(r.get('claimant_id'), str) and vpr.PARTICIPANT_ID_RE.fullmatch(r['claimant_id']) else None
+    issuer = _who(r.get('issuer'), r.get('issuer'))
+    amount = _nat(r.get('amount'))
+    escrow, deal = _deal_id(r.get('escrow_deal')), _deal_id(r.get('deal_id'))
+    lines = [f'## Valun bounty payout for {where}: {_PAYOUT_HEADS[status]}', '',
+             f'**Who may claim it:** {user} only. A `Valun-Claim:` line counts only in the description or a '
+             f"comment that {login} wrote; one in anyone else's comment is never read."]
+    claim_how = ['', 'To be paid, comment here with exactly one line:', '', '```',
+                 'Valun-Claim: <your Valun handle or participant id>', '```', '', 'New to Valun? Join in one command, no '
+                 'wallet needed:', '', '```', f'uvx --from {pin} valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME"',
+                 '```']
+    if status == 'waiting_for_claim':
+        return _footer(lines + ['', f'No claim from {login} yet.'] + claim_how)
+    if status == 'claim_unreadable':
+        code = r.get('claim_code') if isinstance(r.get('claim_code'), str) else None
+        why = _CLAIM_WHY.get(code, 'no claim line this client can read').replace('{login}', login)
+        return _footer(lines + ['', f'The claim from {login} cannot be used: {why}.'] + claim_how)
+    url = _item_url(r.get('source_url'))
+    said = (f'[their comment]({url})' if url and '#issuecomment-' in url else f'[the description]({url})' if url
+            else 'their own words')
+    lines.append(f'**Claim:** {claimant}' + (f' (participant {md_code(pid)})' if pid and pid != claim else '')
+                 + f', in {said} by {login}' + (', edited after it was posted' if r.get('edited') is True else ''))
+    if amount:
+        face = vpr.format_credits(amount) + (f' (test ledger units on {vc.TESTNET}: no real-money value)'
+                                             if r.get('network') == vc.TESTNET else '')
+        note = f'a note of {md_code(issuer)}, passed on at par' if issuer else "the payer's own note"
+        lines.append(f'**Payout:** face value {face}, as {note}')
+    if escrow:
+        lines.append(f'**Funded by:** deal {md_code(escrow)}')
+    if deal:
+        lines.append(f'**Payout deal:** {md_code(deal)}')
+    word = md_code(CLAIM_DELIVERY_WORD)
+    state = r.get('deal_status')
+    state = md_code(state) if isinstance(state, str) and _STATE_RE.fullmatch(state) else None
+    lines.append('')
+    if status == 'would_offer':
+        lines.append(f'Dry run: nothing was signed or sent. Run without --dry-run to offer {claimant} the payout deal.')
+    elif status == 'offered':
+        lines.append(f'Next, {claimant} accepts the payout deal and delivers the one word {word}; the note then passes '
+                     'to them.')
+    elif status == 'waiting_for_delivery':
+        lines.append(f'{claimant} accepted the payout deal; the note passes to them once they deliver the one word {word}.')
+    elif status == 'would_pay':
+        lines.append(f'Dry run: {claimant} delivered, and nothing was signed. Run without --dry-run to pass the note on.')
+    elif status == 'payment_pending':
+        lines.append('The payment is signed and on its way' + (f' (deal status {state})' if state else '') + '.')
+    elif status == 'paid':
+        lines.append(f'{claimant} now holds the note: its holder presents it to its issuer for what it is worth, at par.')
+    elif status == 'claim_changed' and r.get('user_changed') is True:
+        lines.append(f'{login} is now another GitHub account (its numeric user id changed) than the one whose claim the '
+                     'payout deal was offered on: nothing was paid. Withdraw that deal to offer the payout again.')
+    elif status == 'claim_changed':
+        new = _who(r.get('new_claim'), r.get('new_claim'))
+        lines.append(f"{login}'s newest claim names {md_code(new) if new else 'someone else'}, not {claimant}, to whom the "
+                     'payout deal was offered: nothing was paid. Withdraw that deal to offer the payout again.')
+    elif status == 'offer_ended':
+        lines.append('The payout deal ended without a payment' + (f' (deal status {state})' if state else '')
+                     + ': nothing was paid.')
+    else:
+        reason = r.get('reason')
+        lines.append('The payout could not go on' + (f': {md_code(reason, 300)}' if isinstance(reason, str) and reason
+                                                     else '') + '.')
+    return _footer(lines)

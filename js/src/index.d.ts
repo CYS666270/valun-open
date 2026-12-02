@@ -3150,6 +3150,23 @@ export interface BondMarker {ok: boolean; code: 'not_found' | 'malformed' | 'amb
 export interface PrGateReport {protocol: 'valun-pr-gate/1'; verdict: 'exempt' | 'bonded' | 'needs_bond' | 'bad_marker' | 'bond_unverified' | 'bond_refused' | 'bad_pr';
   pass: boolean; repo: string | null; number: number | null; author: string | null; association: string | null; url: string | null;
   min_bond: number | null; claim: ClaimMarker; bond: BondMarker; bond_check: {ok: boolean; reason: string | null; amount: number | null} | null}
+/** Wave 34 (findVerifiedAuthorClaim): the Valun-Claim line the GitHub user a bounty was promised to wrote; no one else's counts. */
+export interface VerifiedAuthorClaim {ok: boolean; code: 'not_found' | 'malformed' | 'ambiguous' | 'too_many_comments' | null;
+  claim: string | null; kind: 'handle' | 'participant_id' | null; github_author: string; github_user_id: number | null;
+  source: 'body' | 'comment' | null;
+  source_url: string | null; comment_url: string | null; edited: boolean; items_read: number; truncated: boolean}
+/** What findVerifiedAuthorClaim reads GitHub through (GitHubClient, or a test double). */
+export interface GitHubIssueReader {
+  getIssue(repo: string, number: number): Promise<unknown> | unknown;
+  listIssueComments(repo: string, number: number, page: number, perPage: number): Promise<unknown> | unknown;
+}
+export type ClaimPayoutStatus = 'waiting_for_claim' | 'claim_unreadable' | 'would_offer' | 'offered' | 'waiting_for_delivery' | 'would_pay'
+  | 'payment_pending' | 'paid' | 'claim_changed' | 'offer_ended' | 'failed';
+/** The report renderClaimPayoutMarkdown reads (`valun gh payout-claim`); every field is checked before it is shown. */
+export interface ClaimPayoutReport {status: ClaimPayoutStatus; repo?: string | null; issue?: number | null; github_author?: string | null;
+  claim?: string | null; claim_code?: string | null; source_url?: string | null; edited?: boolean; claimant_id?: string | null;
+  issuer?: string | null; amount?: number | null; network?: string | null; escrow_deal?: string | null; deal_id?: string | null;
+  deal_status?: string | null; new_claim?: string | null; user_changed?: boolean; reason?: string | null}
 export type BondCheck = (kind: 'deal' | 'presentment', id: string) => {ok: boolean; reason?: string | null; amount?: number | null}
   | Promise<{ok: boolean; reason?: string | null; amount?: number | null}>;
 export namespace gh {
@@ -3172,7 +3189,17 @@ export namespace gh {
     getPullRequest(repo: string, number: number): Promise<Record<string, unknown>>;
     getIssue(repo: string, number: number): Promise<Record<string, unknown>>;
     postIssueComment(repo: string, number: number, body: string): Promise<Record<string, unknown>>;
+    listIssueComments(repo: string, number: number, page?: number, perPage?: number): Promise<unknown>;
   }
+  const CLAIM_PAGE_SIZE: 100;
+  const CLAIM_PAGES_MAX: 3;
+  const PAYOUT_PROTOCOL: 'valun-gh-payout/1';
+  const PAYOUT_STATUSES: readonly ClaimPayoutStatus[];
+  const CLAIM_DELIVERY_WORD: 'claimed';
+  function findVerifiedAuthorClaim(ghClient: GitHubIssueReader, repo: string, number: number, githubAuthor: string): Promise<VerifiedAuthorClaim>;
+  function renderClaimPayoutMarkdown(report: ClaimPayoutReport | unknown, clientPin?: string): string;
+  const find_verified_author_claim: typeof findVerifiedAuthorClaim;
+  const render_claim_payout_markdown: typeof renderClaimPayoutMarkdown;
   function resolveToken(token?: string | null, env?: Record<string, string | undefined>): string | null;
   function parseClaimMarker(text: unknown): ClaimMarker;
   function parseBondMarker(text: unknown): BondMarker;
@@ -3191,5 +3218,7 @@ export namespace gh {
 export function parseClaimMarker(text: unknown): ClaimMarker;
 export function parseBondMarker(text: unknown): BondMarker;
 export function evaluatePrGate(prData: unknown, bondCheckFn?: BondCheck | null, allowedAssociations?: readonly string[], minBond?: number | null): Promise<PrGateReport>;
+export function findVerifiedAuthorClaim(ghClient: GitHubIssueReader, repo: string, number: number, githubAuthor: string): Promise<VerifiedAuthorClaim>;
+export function renderClaimPayoutMarkdown(report: ClaimPayoutReport | unknown, clientPin?: string): string;
 export class GitHubClient extends gh.GitHubClient {}
 export class GitHubError extends gh.GitHubError {}

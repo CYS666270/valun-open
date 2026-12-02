@@ -130,4 +130,4 @@ export {
   CREDIT_SCALE, HONESTY_FOOTNOTE, CreditsError, formatCredits, parseCredits, verifyCounter, verifyPresentment, verifyProtest, verifyBill,
 } from './presentment.js';
 export * as gh from './gh.js';
-export {parseClaimMarker, parseBondMarker, evaluatePrGate, GitHubClient, GitHubError} from './gh.js';
+export {parseClaimMarker, parseBondMarker, evaluatePrGate, GitHubClient, GitHubError, findVerifiedAuthorClaim, renderClaimPayoutMarkdown} from './gh.js';
