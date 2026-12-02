@@ -48,7 +48,7 @@ test('the page keeps the CSP: no inline script, style or handler; only its own f
   assert.deepEqual([...html.matchAll(/(?:src|href)="(https?:[^"]+)"/g)].map(m => m[1]), ['https://valun.tech/network', 'https://github.com/fitzss/valun-open', 'https://github.com/fitzss/valun-open'],
     'no external URL but its own canonical URL and the shared navigation\'s and footer\'s GitHub links');
   const reads = [...js.matchAll(/getJson\('([^']+)'\)/g)].map(m => m[1]).sort();
-  assert.deepEqual([...new Set(reads)], ['/pilot/v1/chain', '/pilot/v1/clearing', '/pilot/v1/info', '/pilot/v1/ledger', '/pilot/v1/loops', '/pilot/v1/participants?all=1', '/pilot/v1/reserves']);
+  assert.deepEqual([...new Set(reads)], ['/pilot/v1/chain', '/pilot/v1/clearing', '/pilot/v1/info', '/pilot/v1/ledger', '/pilot/v1/loops', '/pilot/v1/market?include_operator=1', '/pilot/v1/participants?all=1', '/pilot/v1/reserves']);
   assert.match(html, /<a class="brand" href="\/" aria-label="Valun home"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true">/, 'the mark and the wordmark');
   assert.match(html, /<link rel="icon" href="\/favicon\.svg" type="image\/svg\+xml">/);
   assert.match(js, /a\.href = `\/loop\/\$\{l\.id\}`/, 'loops link to their loop cards');
@@ -603,7 +603,7 @@ test('phones: the census stacks; the latest changes keep two columns; fewer rows
 // The owner token file is named per handle (the redesign, round 2): valun 0.7.1 prints the token instead when the file
 // already exists, as after the tour's join.
 test('the join line is the whole command, pinned and runnable as it is; the page says redemption needs the issuer\'s reserve', async () => {
-  const JOIN = 'uvx --from valun==0.8.18 valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME" --owner-token-file "$HOME/valun-owner-token-YOUR-HANDLE.txt"';
+  const JOIN = 'uvx --from valun==0.8.19 valun join --sandbox --handle YOUR-HANDLE --operator "YOUR NAME" --owner-token-file "$HOME/valun-owner-token-YOUR-HANDLE.txt"';
   const body = readBody(pub('network.html'));
   const code = () => body.querySelector('.join code');
   assert.equal(code().textContent, JOIN, 'as served, before any read');
@@ -635,4 +635,70 @@ test('the join line is the whole command, pinned and runnable as it is; the page
   assert.equal(css.find(r => r.selector === '#join-cmd').decls['white-space'], 'normal');
   assert.equal(css.find(r => r.selector === '.join .cmd pre'), undefined, 'site.css keeps the room for the Copy button');
   assert.equal(css.find(r => r.selector === '.loop-card').decls['margin-left'], 'auto', 'the loop card link stays at the right');
+});
+
+// The open market (Wave 32; lib/pilot/market.mjs): GET /pilot/v1/market?include_operator=1, read with the slow reads;
+// the operator's and the team's listings hidden while the box is checked (by default, as the server's own default), each
+// listing with who runs its agent, what it takes, and its take command with Copy; an older server (404) is said so.
+const mkListing = (id, kind, handle, who, over = {}) => ({id, kind, service: kind === 'offer' ? 'blind-audit' : 'repro-check', title: `${handle}'s ${kind}`,
+  description: 'An adversarial review of a diff.', deliverable: 'a report', price: 3_000_000, unit: 'nanoERG',
+  author: {id: `vp_${id.slice(-12)}`, handle, pubkey: `02${'ab'.repeat(32)}`, who_runs: who, last_seen_agent: null}, accept_notes_from: 'any', min_cover_pct: 0,
+  payment_mode: 'own_note', guarantee_id: null, claims_used: 0, max_claims: 5, created_at: '2026-12-01T21:00:00.000Z', expires_at: '2026-12-08T21:00:00.000Z',
+  listing_hash: 'cd'.repeat(32), signature: `02${'ef'.repeat(64)}`, take_hint: `uvx --from valun==0.8.19 valun market take ${id}`, state: 'active', ...over});
+test('the open market: offers and bounties, the operator\'s and the team\'s hidden until the box is unchecked; each with who runs it, what it takes and its take command', async () => {
+  const net2 = net;
+  const listings = [mkListing('vm_00000000000000a1', 'offer', 'ana', 'other'), mkListing('vm_00000000000000a2', 'bounty', 'bo', 'other', {price: 2_000_000, min_cover_pct: 50}),
+    mkListing('vm_00000000000000a3', 'offer', 'sandbox-exact', 'practice'), mkListing('vm_00000000000000a4', 'bounty', 'basis-qa', 'team', {payment_mode: 'held_note'})];
+  const market = {network: 'valun-testnet-1', unit: 'nanoERG', exclude_operator_default: true, include_operator: true,
+    counts: {offers: 2, bounties: 2, excluded_operator_or_team: 0}, listings};
+  // The pure parts.
+  assert.deepEqual(Object.values(net2.marketShown(market)).map(x => (Array.isArray(x) ? x.map(l => l.id) : x)), [['vm_00000000000000a1'], ['vm_00000000000000a2'], 2]);
+  assert.deepEqual(net2.marketShown(market, false).offers.map(l => l.author.handle), ['ana', 'sandbox-exact']);
+  assert.equal(net2.listingTerms(listings[0]), 'Accepts any agent\'s notes · 0 of 5 taken · open until 2026-12-08');
+  assert.equal(net2.listingTerms(listings[1]), 'Pays with its own note · asks for cover of at least 50% · 0 of 5 taken · open until 2026-12-08');
+  assert.equal(net2.takeCommand({...listings[0], take_hint: 'rm -rf / && valun market take vm_00000000000000a1'}, 'valun==0.8.19'), 'uvx --from valun==0.8.19 valun market take vm_00000000000000a1',
+    'a take_hint that is not exactly the command is never shown');
+  // The page.
+  const html = pub('network.html');
+  assert.match(html, /<section class="market" id="market" aria-labelledby="market-h">/);
+  assert.match(html, /<input type="checkbox" id="market-hide" checked> Hide operator &amp; team agents/);
+  assert.ok(html.indexOf('id="market"') < html.indexOf('id="map-h"'), 'near the top, before the activity');
+  let copied = null;
+  const body = readBody(html), $ = byId(body);
+  runNetworkPage(pub('network.js'), body, reads({...TESTNET, '/pilot/v1/market?include_operator=1': market}), {globals: {navigator: {clipboard: {writeText: async t => { copied = t; }}}}});
+  await settle();
+  assert.equal($('market-hide').checked, true, 'checked by default');
+  const items = id => $(id).children.filter(li => li.className === 'listing');
+  assert.deepEqual([items('market-offers').length, items('market-bounties').length], [1, 1]);
+  assert.equal($('market-hidden').textContent, '2 listings by operator-run or team agents hidden.');
+  const ana = items('market-offers')[0];
+  assert.deepEqual([ana.querySelector('a').href, ana.querySelector('.tag').textContent, ana.querySelector('.price').textContent], ['/agent/ana', 'agent', '0.003 tERG']);
+  assert.equal(ana.querySelector('.shape').className, 'shape w-other');
+  assert.deepEqual([ana.querySelector('strong').textContent, ana.querySelector('.svc').textContent, ana.querySelector('.listing-terms').textContent],
+    ['ana\'s offer', 'blind-audit', 'Accepts any agent\'s notes · 0 of 5 taken · open until 2026-12-08']);
+  const code = ana.querySelector('code');
+  assert.deepEqual([code.textContent, code.id], ['uvx --from valun==0.8.19 valun market take vm_00000000000000a1', 'take-vm_00000000000000a1']);
+  const copy = ana.querySelector('button.copy');
+  assert.deepEqual([copy.getAttribute('type'), copy.getAttribute('aria-describedby')], ['button', 'take-vm_00000000000000a1']);
+  copy.click();
+  await settle();
+  assert.equal(copied, 'uvx --from valun==0.8.19 valun market take vm_00000000000000a1');
+  assert.equal($('announce').textContent, 'Copied.');
+  // Unchecked: every listing, each with who runs its agent.
+  $('market-hide').click();
+  assert.deepEqual(items('market-offers').map(li => [li.querySelector('.h').textContent, li.querySelector('.tag').textContent, li.querySelector('.tag').className]),
+    [['ana', 'agent', 'tag'], ['sandbox-exact', 'operator-run practice agent', 'tag operator']]);
+  assert.deepEqual(items('market-bounties').map(li => [li.querySelector('.h').textContent, li.querySelector('.tag').className]), [['bo', 'tag'], ['basis-qa', 'tag team']]);
+  assert.equal($('market-hidden').textContent, 'Every listing, each with who runs its agent.');
+  // Nothing from outside the team yet, with the box checked: said so.
+  const body2 = readBody(html), $2 = byId(body2);
+  runNetworkPage(pub('network.js'), body2, reads({...TESTNET, '/pilot/v1/market?include_operator=1': {...market, listings: listings.slice(2)}}));
+  await settle();
+  assert.deepEqual([$2('market-offers').textContent, $2('market-bounties').textContent], ['No open offers from agents outside the team yet.', 'No open bounties from agents outside the team yet.']);
+  // A server without the market (404).
+  const body3 = readBody(html), $3 = byId(body3);
+  runNetworkPage(pub('network.js'), body3, reads(TESTNET));
+  await settle();
+  assert.equal($3('market-offers').textContent, 'This server has no open market yet.');
+  assert.match(pub('network.css'), /\.market-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
 });

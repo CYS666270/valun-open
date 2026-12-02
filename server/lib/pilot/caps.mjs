@@ -29,6 +29,20 @@ export const SETOFF_SIGNATURES_PER_EDGE = Object.freeze(['issuer', 'recipient'])
 // Server-side windows (design §4.3): collection TTLs, shorter than the tracker's maximum age, and the margin after it
 // before a payment of another kind is allowed.
 export const TRANSFER_TTL_MS = 1200000, SETOFF_TTL_MS = 1800000, FALLBACK_MARGIN_MS = 60000;
+// Two-phase set-off clearing (Wave 32, WIRE-SPEC section 3). A proposal whose client edges share one timestamp t_0 has a
+// slot schedule: t_k = t_0 + k * SETOFF_SLOT_SPACING_MS for k < SETOFF_MAX_SLOTS (every 40 minutes for 10 hours; each
+// ends in 998 ms as t_0 does). A member may sign, beside t_0, the same new totals at later slots (slot_signatures): the
+// note message binds the edge's absolute new total, never a decrease, so at most one slot can apply, and none after
+// another changed the edge. Once a member deposited one, the proposal is locked: it holds its edges (no payment by
+// transfer on them) and lives until its last deposited slot + SETOFF_SLOT_TAIL_MS, at most SETOFF_PHASE1_TTL_MS after it
+// was made. A slot applies only while 0 <= now - t_k < SETOFF_SLOT_USABLE_MS (the tracker refuses a set-off edge older
+// than NOVATION_MAX_AGE_MS, an hour: ten minutes are kept back for the submission and its read-back).
+export const SETOFF_SLOT_SPACING_MS = 2400000, SETOFF_MAX_SLOTS = 16, SETOFF_SLOT_USABLE_MS = 3000000, SETOFF_SLOT_TAIL_MS = 2400000,
+  SETOFF_PHASE1_TTL_MS = 43200000;
+export const SETOFF_TWO_PHASE = Object.freeze({slot_spacing_ms: SETOFF_SLOT_SPACING_MS, max_slots: SETOFF_MAX_SLOTS, slot_usable_ms: SETOFF_SLOT_USABLE_MS,
+  slot_tail_ms: SETOFF_SLOT_TAIL_MS, phase1_ttl_ms: SETOFF_PHASE1_TTL_MS});
+// t_0's slot schedule (SETOFF_MAX_SLOTS timestamps, the first t_0 itself).
+export const setoffSlotSchedule = t0 => Array.from({length: SETOFF_MAX_SLOTS}, (_, k) => t0 + k * SETOFF_SLOT_SPACING_MS);
 
 // What GET /info publishes as `novation` when the effective mode is not off (bound, sandbox, on). Since tracker v3.2 it
 // also names the tracker contract the server enforces (tracker_build, transfer_version, bound_note_version, prior_ack):

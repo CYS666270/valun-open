@@ -1422,6 +1422,11 @@ export const CARD_SPECIMEN = {
       "public_guarantees": []
     }
   },
+  "tracker_commitment": {
+    "box_id": "b17304e895354e270c760900148ccde48bc336dc149fe8fb424720ffdbcccb83",
+    "digest": "34007f467f84b45761cddea31831ba0c616bcc3eff567e8739f5e7e41013da8f03",
+    "confirmed_height": null
+  },
   "anchor_proof": {
     "protocol": "valun-card-proof/1",
     "construction": "basis-avl/1",

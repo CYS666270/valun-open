@@ -169,7 +169,10 @@ const comparable = k => (k ? {total: k.total, timestamp: k.timestamp, signature:
 const attemptSha256 = a => a?.signature_sha256 ?? sigSha256(a?.signature);
 
 // ---------- the services (identical definitions to valun-open/python/src/valun/sandbox.py) ----------
-const FENCE = /^```[^\n]*\n([\s\S]*?)\n```/m, LABEL = /(?:^|\n)\s*TEXT\s*:\s*([\s\S]+)$/i;
+// LABEL's prefix reads blanks of one line only ([^\S\n]*, not \s*): it matches the same first "TEXT:" line as
+// (?:^|\n)\s*TEXT (a blank line before it is a later line start), in linear time on a description of 16,000 characters
+// of line breaks, where \s* took time quadratic in the length (100 ms at 16,000).
+const FENCE = /^```[^\n]*\n([\s\S]*?)\n```/m, LABEL = /(?:^|\n)[^\S\n]*TEXT\s*:\s*([\s\S]+)$/i;
 const QUOTED = /"([^"\n]{1,16000})"|\u201c([^\u201d\n]{1,16000})\u201d/g;
 // Python str.split() whitespace and str.splitlines() boundaries, so both implementations count the same way.
 const PY_SPACE = /[\t\n\v\f\r\x1c-\x1f \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/u;
@@ -861,9 +864,11 @@ export class Sandbox {
     };
     return p.serial(async () => {
       if (!p.circulating || p.writeRefusal()) return null;
+      // RT32-01: nor while a two-phase set-off holds either edge (one that applied or ended, its pre-signed slots still
+      // takeable: Pilot.edgeQuarantine), as for every other note.
       if (p.transfersOnEdge(edgeXM).length || p.transfersOnEdge(edgeMX).length
         || p.setoffsOnEdge(edgeXM).length || p.setoffsOnEdge(edgeMX).length
-        || p.pairHoldsNote(edgeXM) || p.pairHoldsNote(edgeMX)) return null;
+        || p.pairHoldsNote(edgeXM) || p.pairHoldsNote(edgeMX) || p.edgeQuarantine(edgeXM) || p.edgeQuarantine(edgeMX)) return null;
       const [xm, mx] = await Promise.all([p.basis.note(x.pubkey, m.pubkey), p.basis.note(m.pubkey, x.pubkey)]);
       const owesXM = Math.max(0, Number(xm?.amount_collected ?? 0) - Number(xm?.amount_redeemed ?? 0));
       const owesMX = Math.max(0, Number(mx?.amount_collected ?? 0) - Number(mx?.amount_redeemed ?? 0));

@@ -21,7 +21,13 @@ import {ENVIRONMENT, LOCAL, LOCAL_NOTE} from '../environment.mjs';
 import {trackerPin, trackerProbe} from '../basis.mjs';
 import {TRACKER_SHA256_TR20} from './pins.mjs';
 import {slidingWindow} from '../rate-window.mjs';
-import {A2A_PER_MINUTE, BODY_MAX_BYTES, IP_READS_PER_MINUTE, LIMIT_SETTINGS, WRITES_PER_MINUTE, limitSetting} from './limits.mjs';
+import {A2A_PER_MINUTE, BODY_MAX_BYTES, SETOFF_CONSENT_BODY_MAX_BYTES, IP_READS_PER_MINUTE, LIMIT_SETTINGS, WRITES_PER_MINUTE, limitSetting} from './limits.mjs';
+// Wave 32: the open market, first light and the canary, the agent's card attestation; the client release their commands
+// pin (lib/a2a.mjs CLIENT, imported after core.mjs: a2a.mjs reads core.mjs at its top level).
+import {CLIENT} from '../a2a.mjs';
+import {marketStatements, marketList, marketGet, marketPost, marketWithdraw, parseMarketQuery, LISTING_ID_RE as MARKET_LISTING_RE} from './market.mjs';
+import {computeFirstLight, computeCanaryStatus} from './first-light.mjs';
+import {attestCard} from './card.mjs';
 
 // The source text of each statement template, as /info publishes it (OQ-18).
 const sources = o => Object.fromEntries(Object.entries(o).map(([k, f]) => [k, f.toString().replace(/\s+/g, ' ')]));
@@ -393,9 +399,10 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
   const HEAD_REFUSED = 'HEAD is answered only on the public reads, as GET: a request with a token is authenticated, which a HEAD never is. Send it as GET, or with the method its route takes.';
   const headRefused = (res, send, allow) => send(res, 405, {error: 'method_not_allowed', message: HEAD_REFUSED}, undefined, {Allow: allow});
 
-  async function readJson(req) {
+  // `max`: BODY_MAX_BYTES, but SETOFF_CONSENT_BODY_MAX_BYTES for a set-off consent (RT32-13).
+  async function readJson(req, max = BODY_MAX_BYTES) {
     let size = 0; const chunks = [];
-    for await (const c of req) { size += c.length; if (size > BODY_MAX_BYTES) throw new PilotError('too_large', 'request body too large', 413); chunks.push(c); }
+    for await (const c of req) { size += c.length; if (size > max) throw new PilotError('too_large', 'request body too large', 413); chunks.push(c); }
     if (!chunks.length) return {};
     let v;
     try { v = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new PilotError('bad_json', 'body must be JSON'); }
@@ -486,6 +493,9 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         // Guarantees (fix inbox #18; modes sandbox and on): the protocol, its bounds and the statements each party signs;
         // with a chain, what a /3 shared_reserve's collateral_ref must name (surety.mjs).
         ...(mode === 'sandbox' || mode === 'on' ? {guarantees: {...GUARANTEE_INFO, ...suretyInfo(pilot)}, guarantee_statements: sources(guaranteeStatements), tab_statements: TAB_INFO} : {}),
+        // The open market (Wave 32, lib/pilot/market.mjs): what a listing's author signs, from mode bound up (in mode
+        // off /info stays v15's, word for word).
+        ...(mode !== 'off' ? {market_statements: sources(marketStatements)} : {}),
         // MIG-1 (release v16.1): only while pilot writes are refused (Pilot.writeRefusal), so that the operator's live
         // check sees it; absent otherwise (a v15 state in mode off answers exactly as before). Cached like the rest of
         // /info, so it shows at most PUBLIC_CACHE_MS after the refusal starts or ends.
@@ -656,6 +666,22 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
       assertBackerPublic(pilot, x);
       return sendCached(res, send, `backer:${x.id}`, () => backerView(pilot, x));
     }
+    // ---------- Wave 32: the open market, first light and the canary (public reads, cached as the others) ----------
+    // GET /market (lib/pilot/market.mjs): the active listings, by default without those of the agents the operator or the
+    // team runs (include_operator=1 lists them, each with who_runs); kind= and service= narrow it. GET /market/<id>: one
+    // listing in any state (404 for an id it never held).
+    if (R && p === '/market') {
+      const q = parseMarketQuery(url.searchParams);
+      return sendCached(res, send, `market:${q.includeOperator ? 1 : 0}:${q.kind}:${q.service ?? ''}`, () => marketList(pilot, q, pilot.now(), {client: CLIENT}));
+    }
+    if (R && (m = /^\/market\/([^/]+)$/.exec(p))) {
+      if (!MARKET_LISTING_RE.test(m[1])) throw new PilotError('not_found', 'unknown listing: a listing id is vm_ and 16 hex digits', 404);
+      return sendCached(res, send, `market-listing:${m[1]}`, () => marketGet(pilot, m[1], pilot.now(), {client: CLIENT}));
+    }
+    // GET /first-light (lib/pilot/first-light.mjs): the second-hand acceptances among three independent participants
+    // (fix inbox #190), counted from the record; GET /canary: the synthetic canary's latest run, which never counts.
+    if (R && p === '/first-light') return sendCached(res, send, 'first-light', () => computeFirstLight(pilot, {client: CLIENT}));
+    if (R && p === '/canary') return sendCached(res, send, 'canary', () => computeCanaryStatus(pilot));
     // The reconciliation rows are v15's in every mode (SV-PRIV-1, owner decision 9): no per-edge journal columns here.
     if (R && p === '/ledger') return sendCached(res, send, 'ledger', async () => { const l = await pilot.ledger(); return {unit: pilot.unit, notes: l, reconciliation: await pilot.reconcile(l, {public: true})}; });
     // Closed loops (applied set-offs; lib/pilot/loops.mjs): public handles and amounts only, newest first. In every mode
@@ -742,6 +768,12 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
     if ((wait = limited(`tok:${who.p.id}:${who.role}:${G ? 'r' : 'w'}`, G ? readsPerMinute : perMinute)))
       throw rateLimited(wait, {kind: G ? 'reads' : 'writes', per: 'token', max: G ? readsPerMinute : perMinute});
     const me = who.p;
+
+    // The open market (Wave 32, lib/pilot/market.mjs): a listing, and its withdrawal, signed by the author's agent key.
+    if (P && p === '/market') return send(res, 201, await marketPost(pilot, who, await readJson(req), {client: CLIENT}));
+    if (P && (m = /^\/market\/(vm_[0-9a-f]{16})\/withdraw$/.exec(p))) return send(res, 200, await marketWithdraw(pilot, who, m[1], await readJson(req), {client: CLIENT}));
+    // The agent's own signature on its budget card, bound to a tracker box (Wave 32, lib/pilot/card.mjs attestCard).
+    if (P && p === '/me/card-attest') return send(res, 200, await attestCard(pilot, who, await readJson(req)));
 
     // The bearer identifies a party; every write also needs the creditor's signature.
     if (G && p === '/tabs') return send(res, 200, await pilot.tabStatement(me, url.searchParams.get('with')));
@@ -984,6 +1016,9 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
         if (who.role === 'agent') await pilot.proposeDischarges(me);
         if (who.role === 'agent' && pilot.clearing) await pilot.clearing.proposeFor(me);
         if (who.role === 'agent') await pilot.proposeSubrogations(me);
+        // Two-phase clearing (Wave 32): each locked set-off of the member's carries its best slot (one every client signed
+        // in advance applies now), so a member that wakes signs the slot that is usable now.
+        if (who.role === 'agent' && typeof pilot.rollSetoffSlotsFor === 'function') await pilot.rollSetoffSlotsFor(me);
         return send(res, 200, pilot.consentsFor(me));
       }
       if (G && (m = /^\/transfers\/(vt_[0-9a-f]{16})$/.exec(p))) return send(res, 200, pilot.transferFor(me, m[1]));
@@ -991,9 +1026,14 @@ export function createPilotRoutes({pilot, cfg, adminTokenHash = null}) {
       if (P && who.role === 'agent') {
         if ((m = /^\/deals\/(vd_[0-9a-f]{16})\/pay-by-transfer$/.exec(p))) return send(res, 200, await pilot.payByTransfer(me, m[1], await readJson(req)));
         if ((m = /^\/deals\/(vd_[0-9a-f]{16})\/cancel-transfer$/.exec(p))) { await readJson(req); return send(res, 200, await pilot.cancelTransfer(me, m[1])); }
-        // A consent to a transfer (vt_) or a set-off (vs_).
-        if ((m = /^\/consents\/(v[st]_[0-9a-f]{16})$/.exec(p))) return send(res, 200, await pilot.submitConsent(me, m[1], await readJson(req)));
+        // A consent to a transfer (vt_) or a set-off (vs_). A set-off's may carry every later slot's signatures of its
+        // signer's edges (two-phase clearing): its body may be up to SETOFF_CONSENT_BODY_MAX_BYTES (RT32-13).
+        if ((m = /^\/consents\/(v[st]_[0-9a-f]{16})$/.exec(p)))
+          return send(res, 200, await pilot.submitConsent(me, m[1], await readJson(req, m[1].startsWith('vs_') ? SETOFF_CONSENT_BODY_MAX_BYTES : BODY_MAX_BYTES)));
         if ((m = /^\/consents\/(v[st]_[0-9a-f]{16})\/refuse$/.exec(p))) return send(res, 200, await pilot.refuseConsent(me, m[1], await readJson(req)));
+        // The same consent to a set-off under its own name (Wave 32, WIRE-SPEC section 3): {signatures, slot_signatures,
+        // revisions}, as POST /consents/vs_... takes it.
+        if ((m = /^\/setoffs\/(vs_[0-9a-f]{16})\/sign$/.exec(p))) return send(res, 200, await pilot.submitConsent(me, m[1], await readJson(req, SETOFF_CONSENT_BODY_MAX_BYTES)));
       }
     }
 

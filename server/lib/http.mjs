@@ -8,8 +8,9 @@ import {PROTOCOL_VERSIONS, unavailableReply} from './mcp.mjs';
 import {renderLoopNotFound} from './pilot/loops.mjs';
 import {renderAgentNotFound, renderMaintainersPage} from './pilot/agents.mjs';
 import {renderBackerNotFound} from './pilot/backer.mjs';
-import {A2A_PATHS, LOCAL_MCP} from './a2a.mjs';
-import {ON_TESTNET, PUBLIC_ORIGIN} from './pilot/units.mjs';
+import {A2A_PATHS, LOCAL_MCP, CLIENT} from './a2a.mjs';
+import {ON_TESTNET, PUBLIC_ORIGIN, NETWORK} from './pilot/units.mjs';
+import {BUILD_SHA} from './pilot/http.mjs';
 import {ipKey} from './ipkey.mjs';
 import {STAGING_DOCS, stagingPage} from './staging-docs.mjs';
 import {LOCAL_FILES, localPage} from './local-pages.mjs';
@@ -72,6 +73,31 @@ const STATIC = new Map([['/', 'index.html'], ['/app.js', 'app.js'], ['/styles.cs
   ...(LOCAL ? [['/start', 'start-local.html'], ['/start/', 'start-local.html']] : [])]);
 // Files too large to read into memory for each request, streamed from disk with byte ranges (streamFile below): the film.
 const STREAMED = new Map([['/media/at-par.mp4', 'media/at-par.mp4']]);
+// GET /.well-known/valun-release.json (Wave 32, WIRE-SPEC section 6): what a client release pins, so that a client checks
+// the skill.md it fetched byte for byte (valun verify-skill): the client release the docs pin (lib/a2a.mjs CLIENT), and
+// the sha256 of the exact bytes of public/skill-testnet.md (what /skill.md serves on the testnet) and of
+// public/llms-testnet.txt, with the commit this server runs (VALUN_BUILD_SHA, else null). Staging serves its own
+// skill.md (lib/staging-docs.mjs: its origin, its note): it adds testnet_skill_sha256 (the testnet's file, the same as
+// skill_sha256) and staging_skill_sha256 (what its /skill.md serves). A local server adds local_skill_sha256, its own
+// skill.md as served. A file the image lacks is null. Public, CORS *, cached a minute.
+export const RELEASE_PATH = '/.well-known/valun-release.json';
+const shaKept = new Map();   // path -> {key (size and mtime), sha}
+function fileSha(file, render = null) {
+  let st;
+  try { st = fs.statSync(file); } catch { return null; }
+  const key = `${st.size}:${st.mtimeMs}:${render ? 'r' : ''}`, kept = shaKept.get(file + (render ? '#r' : ''));
+  if (kept?.key === key) return kept.sha;
+  const raw = fs.readFileSync(file), sha = crypto.createHash('sha256').update(render ? Buffer.from(render(raw), 'utf8') : raw).digest('hex');
+  shaKept.set(file + (render ? '#r' : ''), {key, sha});
+  return sha;
+}
+export function releaseDoc(publicDir) {
+  const skill = fileSha(path.join(publicDir, 'skill-testnet.md'));
+  return {network: NETWORK, client_pin: CLIENT, client_version: CLIENT.replace(/^valun==/, ''), skill_sha256: skill,
+    llms_sha256: fileSha(path.join(publicDir, 'llms-testnet.txt')), build_sha: BUILD_SHA,
+    ...(STAGING ? {testnet_skill_sha256: skill, staging_skill_sha256: fileSha(path.join(publicDir, 'skill-testnet.md'), raw => STAGING_DOCS['/skill.md'](raw, PUBLIC_ORIGIN))} : {}),
+    ...(LOCAL ? {local_skill_sha256: fileSha(path.join(publicDir, SKILL_FILE), raw => skillText(raw))} : {})};
+}
 // The one range of a Range header (RFC 9110 section 14) on a file of `size` bytes: {start, end}, inclusive; null when the
 // header is to be ignored and the whole file sent (none, another unit, or a list of ranges); false when it is no range of
 // this file (past its end, backwards or malformed): 416.
@@ -259,6 +285,8 @@ export function createHandler({service, mcp, cfg, publicDir, pilotRoutes = null,
     // The A2A front door (lib/a2a.mjs): the Agent Card and the JSON-RPC endpoint, with their own CORS and rate limit.
     if (a2a && A2A_PATHS.has(p)) return a2a(req, res, p, send, clientIp);
     if (GH && (p === '/llms.txt' || (ON_TESTNET && !LOCAL && p === '/llms-testnet.txt'))) return send(res, 200, llmsText(publicDir), TYPES['.txt']);
+    // The release pins a client checks its skill.md against (Wave 32; RELEASE_PATH above).
+    if (GH && p === RELEASE_PATH) return send(res, 200, releaseDoc(publicDir), 'application/json; charset=utf-8', {'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=60'});
     if (GH && STREAMED.has(p)) return streamFile(req, res, path.join(publicDir, STREAMED.get(p)));
     if (GH && STATIC.has(p)) {
       const f = STATIC.get(p);

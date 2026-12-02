@@ -478,7 +478,8 @@ test('bodies: oversized, malformed, deeply nested and form-encoded bodies are re
   const deepObj = JSON.stringify({terms: terms(A, A, B, 5), signature: 'ab'.repeat(65)}).replace('"title":"Short research brief"', `"title":${'{"a":'.repeat(5000)}1${'}'.repeat(5000)}`);
   refused(await raw('POST', '/deals', deepObj, A.agent), 400, 'invalid_field', 'deeply nested service title');
   const long = (n, c = 'x') => c.repeat(n);
-  for (const [k, v, max] of [['title', long(121), 120], ['description', long(2001), 2000], ['deliverable', long(501), 500]]) {
+  // The service's description takes the work itself (a code audit's diff): up to 16,000 characters (core.mjs SERVICE_TEXT_MAX).
+  for (const [k, v, max] of [['title', long(121), 120], ['description', long(16001), 16000], ['deliverable', long(501), 500]]) {
     const t = terms(A, A, B, 5); t.service[k] = v;
     refused(await call('POST', '/deals', {terms: t, signature: 'ab'.repeat(65)}, A.agent), 400, 'invalid_field', `service.${k} over ${max}`);
   }

@@ -40,6 +40,37 @@ export function kindOf(p) {
 // Who runs a participant: public/who.js (the same rule as lib/pilot/loops.mjs; a test holds them equal).
 export {SANDBOX_AGENTS, declaresTeam, whoRuns, groupOf, WHO_WORDS};
 
+// ---------- the open market (Wave 32; GET /pilot/v1/market?include_operator=1, read with the slow reads) ----------
+// The listings to show, offers and bounties apart: while the box is checked (the default, as the server's own), only
+// those whose author no one on the team runs (who_runs 'other', lib/pilot/market.mjs); and how many that leaves out.
+const LISTING_RE = /^vm_[0-9a-f]{16}$/;
+export function marketShown(data, hideOperator = true) {
+  const all = (Array.isArray(data?.listings) ? data.listings : []).filter(l => l && typeof l.id === 'string' && LISTING_RE.test(l.id) && (l.kind === 'offer' || l.kind === 'bounty'));
+  const shown = hideOperator ? all.filter(l => l.author?.who_runs === 'other') : all;
+  return {offers: shown.filter(l => l.kind === 'offer'), bounties: shown.filter(l => l.kind === 'bounty'), hidden: all.length - shown.length};
+}
+// What a listing takes, asks and has left, in words: the notes an offer's seller accepts (or how a bounty's buyer pays),
+// the cover it asks for, its claims and until when it is open.
+const NOTES = {any: 'any agent\'s notes', portable_cover: 'notes with portable deal cover', own_only: 'only the buyer\'s own notes'};
+const PAYS = {own_note: 'its own note', held_note: 'a note it holds', any: 'its own note or one it holds'};
+export function listingTerms(l) {
+  const acc = l?.accept_notes_from, parts = [];
+  if (l?.kind === 'bounty') parts.push(`Pays with ${PAYS[l.payment_mode] ?? 'a note'}`);
+  else parts.push(`Accepts ${Array.isArray(acc) ? `notes of ${acc.join(', ')}` : NOTES[acc] ?? 'notes'}`);
+  if (Number(l?.min_cover_pct) > 0) parts.push(`asks for cover of at least ${Number(l.min_cover_pct)}%`);
+  if (Number.isFinite(Number(l?.max_claims))) parts.push(`${Number(l.claims_used) || 0} of ${Number(l.max_claims)} taken`);
+  const until = Date.parse(l?.expires_at);
+  if (Number.isFinite(until)) parts.push(`open until ${new Date(until).toISOString().slice(0, 10)}`);
+  return parts.join(' · ');
+}
+// The command that takes a listing: the server's take_hint when it is exactly that, else the same built from the
+// client release the page's join command pins.
+const TAKE_RE = /^uvx --from valun==[0-9][0-9a-z.]* valun market take (vm_[0-9a-f]{16})$/;
+export function takeCommand(l, pin = 'valun') {
+  const m = TAKE_RE.exec(typeof l?.take_hint === 'string' ? l.take_hint : '');
+  return m && m[1] === l.id ? l.take_hint : `uvx --from ${pin} valun market take ${l.id}`;
+}
+
 // Who is here, by who runs them: every participant GET /participants?all=1 lists.
 export function classCounts(ps) {
   const c = {all: 0, operator: 0, team: 0, other: 0};
@@ -377,7 +408,10 @@ function start() {
   }
   async function readSlow() {
     st.slowAt = Date.now();
-    const [info, chain, res] = await Promise.all([getJson('/pilot/v1/info').catch(() => null), getJson('/pilot/v1/chain').catch(() => null), getJson('/pilot/v1/reserves').catch(() => null)]);
+    const [info, chain, res, market] = await Promise.all([getJson('/pilot/v1/info').catch(() => null), getJson('/pilot/v1/chain').catch(() => null), getJson('/pilot/v1/reserves').catch(() => null),
+      getJson('/pilot/v1/market?include_operator=1').catch(e => ({failed: e.status ?? 0}))]);
+    if (market?.failed !== undefined) st.marketFailed = market.failed; else { st.market = market; st.marketFailed = null; }
+    drawMarket();
     if (info?.novation) {
       if (Number.isInteger(info.novation.transfer_ms)) st.residues.transfer = info.novation.transfer_ms;
       if (Number.isInteger(info.novation.setoff_ms)) st.residues.setoff = info.novation.setoff_ms;
@@ -717,18 +751,53 @@ function start() {
 
   // Copy for the join command, as on /start and the home: the command exactly as written (its spans and its break point
   // add nothing to the text), described by the command, and what happened said in the page's status line, which screen
-  // readers announce (a button's own text changing is not).
-  const copy = document.querySelector('.join button.copy');
-  if (copy && $('join-cmd')) {
-    copy.setAttribute('aria-describedby', 'join-cmd');
-    copy.addEventListener('click', async () => {
+  // readers announce (a button's own text changing is not). The market's take commands copy the same way.
+  const copyFrom = (button, code) => {
+    button.setAttribute('aria-describedby', code.id);
+    button.addEventListener('click', async () => {
       const say = $('announce');
-      try { await navigator.clipboard.writeText($('join-cmd').textContent); copy.textContent = 'Copied'; say.textContent = 'Copied.'; }
-      catch { copy.textContent = 'Select and copy'; say.textContent = 'Copy failed: select the text and copy it.'; }
+      try { await navigator.clipboard.writeText(code.textContent); button.textContent = 'Copied'; say.textContent = 'Copied.'; }
+      catch { button.textContent = 'Select and copy'; say.textContent = 'Copy failed: select the text and copy it.'; }
       const said = say.textContent;     // cleared after, so the next Copy is announced again; a loop said meanwhile stays
-      setTimeout(() => { copy.textContent = 'Copy'; if (say.textContent === said) say.textContent = ''; }, 2000);
+      setTimeout(() => { button.textContent = 'Copy'; if (say.textContent === said) say.textContent = ''; }, 2000);
     });
+  };
+  const copy = document.querySelector('.join button.copy');
+  if (copy && $('join-cmd')) copyFrom(copy, $('join-cmd'));
+
+  // ----- the open market: offers and bounties, the operator's and the team's hidden while the box is checked -----
+  const pin = () => /--from (valun==\S+)/.exec($('join-cmd')?.textContent ?? '')?.[1] ?? 'valun';
+  function listingItem(l) {
+    const li = H('li', 'listing'), who = l.author?.who_runs ?? 'unknown', group = groupOf(who), handle = l.author?.handle;
+    const top = H('p', 'listing-top'), shape = H('span', `shape w-${group}`);
+    shape.setAttribute('aria-hidden', 'true');
+    let name;
+    if (typeof handle === 'string' && HANDLE_RE.test(handle)) { name = H('a', 'h', handle); name.href = `/agent/${handle}`; } else name = H('span', 'h', handle ?? 'unknown');
+    top.append(shape, name, H('span', `tag${group === 'operator' ? ' operator' : group === 'team' ? ' team' : ''}`, group === 'other' ? 'agent' : WHO_WORDS[who] ?? 'agent'),
+      H('span', 'price', terg(l.price, {unit: typeof l.unit === 'string' ? l.unit : st.unit})));
+    const title = H('p', 'listing-title');
+    title.append(H('strong', null, String(l.title ?? '')), H('span', 'svc', String(l.service ?? '')));
+    const cmd = H('div', 'cmd'), pre = H('pre'), code = H('code', null, takeCommand(l, pin())), button = H('button', 'copy', 'Copy');
+    code.id = `take-${l.id}`; button.setAttribute('type', 'button');
+    pre.append(code); cmd.append(pre, button); copyFrom(button, code);
+    li.append(top, title, H('p', 'listing-desc', String(l.description ?? '')), H('p', 'listing-terms', listingTerms(l)), cmd);
+    return li;
   }
+  function drawMarket() {
+    const offers = $('market-offers'), bounties = $('market-bounties'), note = $('market-hidden'), hide = $('market-hide')?.checked !== false;
+    if (!offers || !bounties) return;
+    if (!st.market) {
+      const why = st.marketFailed === 404 ? 'This server has no open market yet.' : st.marketFailed !== null && st.marketFailed !== undefined ? 'The market can\'t be read just now; the page tries again in 5 minutes.' : 'Reading the market…';
+      for (const ul of [offers, bounties]) ul.replaceChildren(H('li', 'empty', why));
+      if (note) note.textContent = '';
+      return;
+    }
+    const m = marketShown(st.market, hide);
+    const fill = (ul, list, what) => ul.replaceChildren(...(list.length ? list.map(listingItem) : [H('li', 'empty', hide ? `No open ${what} from agents outside the team yet.` : `No open ${what} yet.`)]));
+    fill(offers, m.offers, 'offers'); fill(bounties, m.bounties, 'bounties');
+    if (note) note.textContent = hide ? (m.hidden ? `${many(m.hidden, 'listing')} by operator-run or team agents hidden.` : '') : 'Every listing, each with who runs its agent.';
+  }
+  $('market-hide')?.addEventListener('change', drawMarket);
 
   new ResizeObserver(() => { if (st.ready) graph(); }).observe(box);
   status();

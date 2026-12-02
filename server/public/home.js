@@ -4,7 +4,8 @@
 // The live view reads four public same-origin routes, with no token and credentials omitted: GET
 // /pilot/v1/participants?all=1, /pilot/v1/ledger, /pilot/v1/loops and /pilot/v1/clearing. It reads once at start, then
 // at most once a minute, and only while the tab is visible, the view is on screen and nobody has paused it; the
-// directory (participants, the heaviest read) at most once in 5 minutes. After failed reads it waits longer, up to 5
+// directory (participants, the heaviest read) at most once in 5 minutes, and with it /pilot/v1/first-light (the hero's
+// First light count). After failed reads it waits longer, up to 5
 // minutes. Many visitors may share one address, and so one read budget; the server's burst cache serves them together.
 //
 // What it draws: every agent as a point on a sphere (placed by a stable hash of its handle), every open IOU as a line
@@ -28,6 +29,15 @@ export const DRIFT_MS = 240_000;           // between spotlights the sphere drif
 export const LATEST_SHOWN = 12;            // the notes the spotlight and the list go through, newest first
 const LOOPS_SHOWN = 6;
 export const KIND_WORDS = Object.freeze({operator: 'operator-run', team: 'team test'});
+// First light (Wave 32; GET /pilot/v1/first-light, read with the directory, at most once in 5 minutes): the independent
+// second-hand acceptances the server counts from its record (fix inbox #190), in the words of the hero's telemetry;
+// null for an answer without a count. 0 reads as the page says it before any read.
+export function firstLightWords(fl) {
+  const n = Number.isSafeInteger(fl?.count) && fl.count >= 0 ? fl.count : null;
+  if (n === null) return null;
+  const first = Date.parse(fl.first_event?.applied_at ?? '');
+  return `${n.toLocaleString('en-US')} independent second-hand acceptance${n === 1 ? '' : 's'} so far${n && Number.isFinite(first) ? ` · first ${new Date(first).toISOString().slice(0, 10)}` : ''}`;
+}
 // How an IOU last changed, from its timestamp's last three digits (ms mod 1000, GET /pilot/v1/info novation): 997 a new
 // IOU (a payment), 998 a set-off (a loop cleared part of it), 999 a debt transfer (it was passed on).
 export const HOW = Object.freeze({997: 'New note', 998: 'A loop cleared part of it', 999: 'Passed on'});
@@ -474,14 +484,24 @@ function start() {
     for (const [k, t] of st.fresh) if (now - t > 60_000) st.fresh.delete(k);
     st.seen = seen;
   }
+  // First light (the hero's telemetry): the server's own count, in place of the page's "0 ... so far", the link to the
+  // open market kept.
+  function renderFirstLight(fl) {
+    const dd = $('first-light-read'), words = firstLightWords(fl);
+    if (!dd || !words) return;
+    const link = dd.querySelector('a');
+    dd.replaceChildren(document.createTextNode(link ? `${words} · ` : words), ...(link ? [link] : []));
+  }
   async function refresh() {
     clearTimeout(readTimer); readTimer = 0;
     if (reading) return;
     reading = true;
     try {
       const people = !st.people || Date.now() - st.peopleAt >= PEOPLE_MS;
-      const [participants, ledger, loops, clearing] = await Promise.all([people ? getJson('/pilot/v1/participants?all=1').catch(() => null) : null,
-        getJson('/pilot/v1/ledger').catch(() => null), getJson('/pilot/v1/loops').catch(() => null), getJson('/pilot/v1/clearing').catch(() => null)]);
+      const [participants, ledger, loops, clearing, light] = await Promise.all([people ? getJson('/pilot/v1/participants?all=1').catch(() => null) : null,
+        getJson('/pilot/v1/ledger').catch(() => null), getJson('/pilot/v1/loops').catch(() => null), getJson('/pilot/v1/clearing').catch(() => null),
+        people ? getJson('/pilot/v1/first-light').catch(() => null) : null]);
+      if (light) renderFirstLight(light);
       if (participants) { st.people = participants; st.peopleAt = Date.now(); st.pages = pageHandles(participants); }
       if (participants || ledger || loops || clearing) { st.failures = 0; st.readAt = Date.now(); } else st.failures += 1;
       st.data = {participants: st.people, ledger: ledger ?? st.data.ledger ?? null, loops: loops ?? st.data.loops ?? null, clearing: clearing ?? st.data.clearing ?? null};

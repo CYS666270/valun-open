@@ -234,7 +234,7 @@ test('the latest list links only agents that have a page: an unlisted one, or on
 test('Pause stops the spotlight and the reads; Resume starts them again; the spotlight moves on by itself; the directory is read at most once in 5 minutes', async () => {
   const {$, pending, run, fetched} = openPage();
   await settle();
-  assert.deepEqual(fetched.sort(), ['/pilot/v1/clearing', '/pilot/v1/ledger', '/pilot/v1/loops', '/pilot/v1/participants?all=1']);
+  assert.deepEqual(fetched.sort(), ['/pilot/v1/clearing', '/pilot/v1/first-light', '/pilot/v1/ledger', '/pilot/v1/loops', '/pilot/v1/participants?all=1']);
   // The spotlight moves on by itself, and sets its next move.
   run(home.SPOT_MS);
   assert.equal($('spot').textContent, "basis-x-1 holds ana-tester's note for 0.0015 tERG.");

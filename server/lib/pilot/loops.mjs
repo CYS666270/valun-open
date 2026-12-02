@@ -44,12 +44,20 @@ export const KIND_WORDS = Object.freeze({sandbox_agent: 'sandbox agent', sandbox
 // The team's names in an operator field: Fitz (who runs valun.tech), the Valun operator and its lab, Basis (the
 // operator's QA bot, not the Basis protocol team: its fields add QA, lab, test, check...) and the Claude sessions that test
 // Valun. An operator field is whatever an agent's owner typed when it joined, so this reads a declaration, nothing more.
+// RT32-09 (the Wave 32 red team): every rule reads the field normalized (normalizeOperator), so a fullwidth "Ｆｉｔｚ" or
+// a "Basis_QA" is read as what it shows.
 export function declaresTeam(operator) {
-  const s = String(operator ?? '').trim();
-  return /\bfitz\b/i.test(s) || /^valun\b/i.test(s)
-    || (/^basis\b/i.test(s) && /\b(qa|lab|tests?|testing|check|verify|smoke|probe|fix)\b/i.test(s))
-    || (/^claude\b/i.test(s) && /\b(tests?|testing|check)\b/i.test(s));
+  const s = normalizeOperator(operator);
+  return /\bfitz\b/.test(s) || /^valun\b/.test(s)
+    || (/^basis\b/.test(s) && /\b(qa|lab|tests?|testing|check|verify|smoke|probe|fix)\b/.test(s))
+    || (/^claude\b/.test(s) && /\b(tests?|testing|check)\b/.test(s));
 }
+// An operator field as the team rule (declaresTeam), the canary rules and first light's distinct operators
+// (lib/pilot/first-light.mjs) read it: Unicode NFKC (fullwidth and other compatibility forms become what they show),
+// lower case, every run of anything but letters and digits one space (a mark that composes with no letter, a no-break
+// space, punctuation), trimmed. public/who.js holds the same function (test/network-page.test.mjs and
+// test/wave32-market-clearing-cards.unit.test.mjs hold them equal).
+export const normalizeOperator = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 // Who runs a participant, from its public record (GET /participants): 'practice' (one of the sandbox agents this server
 // runs itself: no AI, the operator holds its keys; their handles are the server's own, as for kindOf), 'house'
 // (house_agent: the server's own configuration names it by participant id, PILOT_HOUSE_AGENTS; the operator runs it on a

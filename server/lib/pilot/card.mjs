@@ -188,6 +188,77 @@ export function backingOf(pilot, p) {
 
 // card_hash: what a reader can keep to tell later whether the mandate it relied on changed (its version is in it).
 export const cardHash = (p, mandate) => sha256(canonical({card: CARD_VERSION, network: NETWORK, agent: p.id, mandate}));
+
+// ---------- the agent's own signature on its card, bound to a tracker box (Wave 32, WIRE-SPEC section 7) ----------
+// The card is the server's statement; its agent can sign it too: POST /pilot/v1/me/card-attest {card_hash,
+// tracker_box_id, tracker_digest, signature}, the agent key over
+//   valun-pilot/card-attest/1\n<participant id>\n<agent pubkey>\n<card_hash>\n<tracker_box_id or unanchored>\n<tracker_digest or none>
+// for the card as it is now (card_hash) and the tracker box it read (the box the card's tracker_commitment names). The
+// card and the check carry it (agent_attestation) while the agent's key and the card's hash are still the ones it
+// signed; a reader checks the signature offline, and the box against the chain. tracker_commitment: the tracker box
+// confirmed now ({box_id, digest, confirmed_height}; nulls when there is none or the tracker cannot be read in
+// TRACKER_COMMITMENT_READ_MS). RT32-15 (the Wave 32 red team): only a commitment of the shape both clients verify is
+// published (a box id of 64 lowercase hex with its AVL+ digest of 66, and a confirmed height that is a whole number >= 0,
+// or null when the tracker gives none); a tracker answer with any part otherwise is no commitment (nulls), never a
+// malformed one, and an attestation names such a box and digest, or neither.
+export const CARD_ATTEST_PROTOCOL = 'valun-pilot/card-attest/1';
+export const cardStatements = {
+  attest: (pid, pubkey, hash, boxId, digest) => `valun-pilot/card-attest/1\n${pid}\n${pubkey}\n${hash}\n${boxId ?? 'unanchored'}\n${digest ?? 'none'}`,
+};
+export const TRACKER_COMMITMENT_READ_MS = 3000;
+export async function trackerCommitment(pilot) {
+  const none = {box_id: null, digest: null, confirmed_height: null};
+  if (typeof pilot.basis?.trackerState !== 'function') return none;
+  let timer;
+  try {
+    const late = new Promise(r => { timer = setTimeout(r, TRACKER_COMMITMENT_READ_MS, null); timer.unref?.(); });
+    const st = await Promise.race([Promise.resolve().then(() => pilot.basis.trackerState()), late]);
+    // A height the tracker does not give is null, as the clients take it; one it gives that is not a whole number from 0
+    // makes the whole answer suspect (nulls).
+    const box = st?.confirmed_box_id, digest = st?.confirmed_digest, height = st?.confirmed_height ?? null;
+    return typeof box === 'string' && HEX64_RE.test(box) && typeof digest === 'string' && DIGEST_RE.test(digest)
+      && (height === null || (Number.isSafeInteger(height) && height >= 0)) ? {box_id: box, digest, confirmed_height: height} : none;
+  } catch { return none; } finally { clearTimeout(timer); }
+}
+// The agent's attestation of card `hash`, while its key and that hash are still the ones it signed; otherwise null.
+export function agentAttestation(p, hash) {
+  const a = p?.card_attestation;
+  return a && p.pubkey && a.pubkey === p.pubkey && a.card_hash === hash
+    ? {pubkey: a.pubkey, card_hash: a.card_hash, tracker_box_id: a.tracker_box_id, tracker_digest: a.tracker_digest, signed_at: a.signed_at, signature: a.signature} : null;
+}
+// A tracker box id (32 bytes) and its AVL+ digest (33 bytes: the root hash and the tree height), lowercase hex, as the
+// clients' card verifiers take them (RT32-15).
+const HEX64_RE = /^[0-9a-f]{64}$/, DIGEST_RE = /^[0-9a-f]{66}$/, SIG65_RE = /^0[23][0-9a-f]{128}$/;
+// POST /pilot/v1/me/card-attest by the agent (its key signs): the body checked, card_hash the card's as it is now (409
+// stale_card otherwise, with the current one), the signature over the statement under the agent's key; kept as
+// p.card_attestation (one per participant: a new one replaces it). Answers it, the statement, the card's
+// tracker_commitment now and whether the attested box is that one.
+export async function attestCard(pilot, who, body) {
+  if (who.role !== 'agent') throw new PilotError('agent_only', 'a card attestation is signed by the agent\'s own key', 403);
+  const b = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  for (const k of Object.keys(b)) if (!['card_hash', 'tracker_box_id', 'tracker_digest', 'signature'].includes(k)) throw new PilotError('invalid_field', `unknown field ${k}: POST /me/card-attest takes card_hash, tracker_box_id, tracker_digest and signature`);
+  if (typeof b.card_hash !== 'string' || !HEX64_RE.test(b.card_hash)) throw new PilotError('invalid_field', 'card_hash: the card_hash of your card as GET /participants/{id}/card gives it (64 hex)');
+  const box = b.tracker_box_id ?? null, digest = b.tracker_digest ?? null;
+  if (box !== null && (typeof box !== 'string' || !HEX64_RE.test(box))) throw new PilotError('invalid_field', 'tracker_box_id: the confirmed tracker box id (64 lowercase hex) your card\'s tracker_commitment names, or null');
+  if (digest !== null && (typeof digest !== 'string' || !DIGEST_RE.test(digest))) throw new PilotError('invalid_field', 'tracker_digest: that box\'s AVL+ digest (66 lowercase hex) as your card\'s tracker_commitment names it, or null');
+  // RT32-15: both, or neither (unanchored): a box without its digest, or a digest without its box, is no commitment.
+  if ((box === null) !== (digest === null)) throw new PilotError('invalid_field', 'tracker_box_id and tracker_digest: both (the box your card\'s tracker_commitment names and its digest), or both null (unanchored)');
+  if (typeof b.signature !== 'string' || !SIG65_RE.test(b.signature)) throw new PilotError('bad_signature', `signature: 65 bytes hex, your agent key over ${CARD_ATTEST_PROTOCOL}`, 403);
+  const out = await pilot.serial(async () => {
+    const p = who.p;
+    if (!p.pubkey || p.status !== 'active') throw new PilotError('no_key', 'your participant has no active agent key', 403);
+    const current = cardHash(p, cardMandate(pilot, p));
+    if (b.card_hash !== current) throw new PilotError('stale_card', 'card_hash is not your card\'s as it is now (its mandate changed): read your card again and sign its card_hash', 409, {card_hash: current});
+    const statement = cardStatements.attest(p.id, p.pubkey, current, box, digest);
+    if (!(await pilot.safeVerify(p.pubkey, Buffer.from(statement, 'utf8').toString('hex'), b.signature)))
+      throw new PilotError('bad_signature', `the signature does not verify for your registered key over ${JSON.stringify(statement)}`, 403);
+    p.card_attestation = {pubkey: p.pubkey, card_hash: current, tracker_box_id: box, tracker_digest: digest, signed_at: iso(pilot.now()), signature: b.signature};
+    pilot.save(); pilot.store.audit({type: 'card.attested', id: p.id, card_hash: current, tracker_box_id: box});
+    return {participant_id: p.id, card_public: cardPublic(p, pilot), statement, agent_attestation: agentAttestation(p, current)};
+  });
+  const tc = await trackerCommitment(pilot);
+  return {...out, tracker_commitment: tc, tracker_box_current: box !== null && tc.box_id === box && (digest === null || tc.digest === digest)};
+}
 export const checkTemplate = p => `${PUBLIC_ORIGIN}/pilot/v1/participants/${p.id}/check?amount={amount}&payee={payee}`;
 
 // ---------- the card's state commitment (fix inbox #90, item 2) ----------
@@ -229,8 +300,11 @@ export async function budgetCard(pilot, p, {ledger = null} = {}) {
     mandate, room: {...room, as_of: iso(pilot.now())}, backing, ...(reserve ? {ergo_reserve: reserve} : {}),
     record: recordOf(await pilot.position(p, ledger)), ...signed,
     card_hash: hash, card_commitment: cardCommitment(pilot, p, {mandate, room, backing, cardHash: hash}),
-    check: checkTemplate(p), page: agentPageShown(p) ? `${PUBLIC_ORIGIN}/agent/${p.handle}` : null};
+    check: checkTemplate(p), page: agentPageShown(p) ? `${PUBLIC_ORIGIN}/agent/${p.handle}` : null,
+    // Wave 32: the tracker box confirmed now, and the agent's own signature on this card when it made one.
+    tracker_commitment: await trackerCommitment(pilot), ...attested(p, hash)};
 }
+const attested = (p, hash) => { const a = agentAttestation(p, hash); return a ? {agent_attestation: a} : {}; };
 
 // ---------- the card's anchor proof (fix inbox #90, phase 1) ----------
 // GET /participants/{vp}/card?proof=1 is the card (budgetCard, unchanged) with `anchor_proof`: every note of the tracker
@@ -935,5 +1009,7 @@ export async function checkPayer(pilot, p, {amount, payee, showCover = false, de
     card_hash: card ? card.card_hash : null, checked_at: iso(pilot.now()), took_ms: Math.round(performance.now() - started),
     ...(deal ? {deal_id: deal.id} : {}), ...(counted.length ? {counted_offers: counted} : {}), ...(path !== null ? {path} : {}),
     payer_side: card ? P : null, ...(Q ? {payee_side: Q} : {}), ...(payerReserve ? {payer_ergo_reserve: payerReserve} : {}),
-    ...(loopFit ? {loop_fit: loopFit} : {})};
+    ...(loopFit ? {loop_fit: loopFit} : {}),
+    // Wave 32: the tracker box confirmed now (the card's), and the payer agent's own signature on its card, if it made one.
+    tracker_commitment: card ? card.tracker_commitment : await trackerCommitment(pilot), ...(card?.agent_attestation ? {agent_attestation: card.agent_attestation} : {})};
 }

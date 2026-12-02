@@ -18,6 +18,11 @@ export const IP_READS_PER_MINUTE = 1800;
 export const A2A_PER_MINUTE = 120;
 // The largest request body a /pilot/v1 route or the A2A endpoint reads (413 too_large above it).
 export const BODY_MAX_BYTES = 65_536;
+// The largest body of a set-off consent (POST /consents/vs_... and POST /setoffs/<vs>/sign; 413 too_large above it).
+// RT32-13: a member that signs every later slot of its edges at once sends up to core.mjs SETOFF_SLOT_SIGNATURES_MAX
+// (256) of them, some 370 bytes each in the list form: a hub on 14 edges sends 210, about 80 KB, more than
+// BODY_MAX_BYTES. Four times it leaves room for the clients' formatting; what the lock does is bounded by the count.
+export const SETOFF_CONSENT_BODY_MAX_BYTES = 262_144;
 
 export const DEFAULT_LIMITS = Object.freeze({
   sandbox_joins: Object.freeze({per_address_per_hour: SANDBOX_JOINS_PER_HOUR_PER_ADDRESS, per_hour: SANDBOX_JOINS_PER_HOUR_TOTAL, per_day: SANDBOX_JOINS_PER_DAY}),

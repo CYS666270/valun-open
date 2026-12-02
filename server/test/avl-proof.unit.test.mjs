@@ -469,7 +469,7 @@ test('GET /card?proof=1 (or proof=true): the card as it was, and anchor_proof; a
   const call = await serve(pilot);
   const plain = await call(`/pilot/v1/participants/${amy.id}/card`);
   assert.equal(plain.status, 200);
-  assert.deepEqual(Object.keys(plain.body), ['card', 'network', 'unit', 'agent', 'mandate', 'room', 'backing', 'record', 'card_hash', 'card_commitment', 'check', 'page']);
+  assert.deepEqual(Object.keys(plain.body), ['card', 'network', 'unit', 'agent', 'mandate', 'room', 'backing', 'record', 'card_hash', 'card_commitment', 'check', 'page', 'tracker_commitment']);
   assert.deepEqual(plain.body, JSON.parse(JSON.stringify(await budgetCard(pilot, amy))), 'without proof= the card is budgetCard\'s, as before');
   assert.equal((await call(`/pilot/v1/participants/${amy.id}/card?other=1`)).status, 200, 'other parameters are ignored, as before');
   for (const q of ['proof=1', 'proof=true']) {

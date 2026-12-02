@@ -7,11 +7,14 @@
 // test sessions): a declaration, not a proof. 'other' is everyone else.
 export const SANDBOX_AGENTS = Object.freeze(['sandbox-exact', 'sandbox-mallory']);
 
+// An operator field as the team rule reads it (lib/pilot/loops.mjs normalizeOperator, the same function): Unicode NFKC,
+// lower case, every run of anything but letters and digits one space, trimmed; a fullwidth "Ｆｉｔｚ" reads as "fitz".
+export const normalizeOperator = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 export function declaresTeam(operator) {
-  const s = String(operator ?? '').trim();
-  return /\bfitz\b/i.test(s) || /^valun\b/i.test(s)
-    || (/^basis\b/i.test(s) && /\b(qa|lab|tests?|testing|check|verify|smoke|probe|fix)\b/i.test(s))
-    || (/^claude\b/i.test(s) && /\b(tests?|testing|check)\b/i.test(s));
+  const s = normalizeOperator(operator);
+  return /\bfitz\b/.test(s) || /^valun\b/.test(s)
+    || (/^basis\b/.test(s) && /\b(qa|lab|tests?|testing|check|verify|smoke|probe|fix)\b/.test(s))
+    || (/^claude\b/.test(s) && /\b(tests?|testing|check)\b/.test(s));
 }
 export function whoRuns(p) {
   if (!p) return 'unknown';

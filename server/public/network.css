@@ -114,6 +114,29 @@ figure.graph figcaption .tag[hidden] { display: none; }   /* Live only while the
 .loop-who { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; margin: 0; font-size: 0.86rem; color: var(--dust); }
 .loop-card { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.9rem; margin-left: auto; }   /* at the right, on its own line too */
 
+/* ---------- the open market (Wave 32): offers and bounties, the operator's and the team's hidden by default ---------- */
+.market-head .small, .market-cover { max-width: 46em; }
+.market-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1rem; margin: 0.4rem 0 1rem; }
+.market-filter label { display: inline-flex; align-items: center; gap: 0.55rem; min-height: 44px; cursor: pointer; }
+.market-filter input { width: 1.1rem; height: 1.1rem; accent-color: var(--line); }
+.market-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.4rem 2.4rem; }
+.market-col { min-width: 0; }
+.market-col h3 { font-size: 1.15rem; margin-bottom: 0.2rem; }
+.market-col > .small { margin: 0 0 0.7rem; color: var(--dust); }
+.listings { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.listings li { padding: 0.8rem 0 0.2rem; border-bottom: 1px solid var(--rule); min-width: 0; }
+.listings li.empty { padding: 0.8rem 0; color: var(--dust); font-size: 0.92rem; }
+.listing-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; margin: 0 0 0.3rem; font: 400 0.84rem/1.5 var(--mono); }
+.listing-top .h { overflow-wrap: anywhere; }
+.listing-top .price { margin-left: auto; font-family: var(--sans); font-variant-numeric: tabular-nums; color: var(--line); }
+.listing-title { margin: 0 0 0.25rem; overflow-wrap: anywhere; }
+.listing-title .svc { margin-left: 0.4rem; font: 400 0.78rem/1.4 var(--mono); color: var(--dust); }
+.listing-desc { margin: 0 0 0.35rem; font-size: 0.92rem; color: var(--line); overflow-wrap: anywhere; white-space: pre-line; }
+.listing-terms { margin: 0 0 0.5rem; font-size: 0.84rem; color: var(--dust); }
+.listings .cmd { margin: 0 0 0.6rem; }
+.listings .cmd code { overflow-wrap: anywhere; }
+.market-cover { margin: 1.2rem 0 0; color: var(--line); }
+
 /* ---------- the tables ---------- */
 .changes > .small, .totals > .small { max-width: 46em; }
 td.pair { font-family: var(--mono); font-size: 0.86rem; }
@@ -155,6 +178,7 @@ details#all-open .table-wrap { margin-top: 0.6rem; max-height: 32rem; overflow-y
   .head .intro { padding-top: 1.6rem; }
   .head > .who { margin-top: 0; }
   .activity-grid { grid-template-columns: minmax(0, 1fr) minmax(260px, 300px); }
+  .market-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 999px) {
   .loops li:nth-child(n + 4) { display: none; }

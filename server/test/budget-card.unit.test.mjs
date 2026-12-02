@@ -191,7 +191,7 @@ test('the card: its shape, the mandate the server enforces, the room as checkMan
   const call = await serve(pilot), r = await call('GET', `/pilot/v1/participants/${amy.id}/card`);
   assert.equal(r.status, 200);
   const card = r.body;
-  assert.deepEqual(Object.keys(card), ['card', 'network', 'unit', 'agent', 'mandate', 'room', 'backing', 'record', 'card_hash', 'card_commitment', 'check', 'page']);
+  assert.deepEqual(Object.keys(card), ['card', 'network', 'unit', 'agent', 'mandate', 'room', 'backing', 'record', 'card_hash', 'card_commitment', 'check', 'page', 'tracker_commitment']);
   // Fix inbox #90 item 2: the state commitment beside card_hash (test/card-commitment-and-shield.test.mjs tests it).
   assert.deepEqual([card.card_commitment.protocol, card.card_commitment.card_hash, card.card_commitment.covers], ['valun-card-commitment/1', card.card_hash, ['mandate', 'room', 'backing']]);
   assert.deepEqual([card.card, card.network, card.unit], [CARD_VERSION, NETWORK, 'PC']);
@@ -260,7 +260,7 @@ test('the verdicts, each the answer the server gives when the payer\'s agent pro
   const ann = published('ann-payer');
   owe(ann, bob, 9);
   let c = await check(ann, 5);
-  assert.deepEqual(Object.keys(c), ['verdict', 'reasons', 'rule', 'payer', 'payee', 'amount', 'mandate', 'room_left', 'approval_needed', 'cover', 'record', 'card_hash', 'checked_at', 'took_ms', 'payer_side']);
+  assert.deepEqual(Object.keys(c), ['verdict', 'reasons', 'rule', 'payer', 'payee', 'amount', 'mandate', 'room_left', 'approval_needed', 'cover', 'record', 'card_hash', 'checked_at', 'took_ms', 'payer_side', 'tracker_commitment']);
   assert.deepEqual([c.verdict, c.rule, c.approval_needed, c.amount, c.room_left], ['accept', null, false, 5, 31]);
   assert.deepEqual(c.payer_side.reasons, ['Within its budget: up to 5 PC a deal, 31 PC of 40 PC left.']);
   assert.deepEqual([c.payer, c.payee], [{id: ann.id, handle: 'ann-payer'}, {id: bob.id, handle: 'bob-payee'}]);

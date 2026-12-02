@@ -7,7 +7,9 @@ import path from 'node:path';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {statusClass, bucketCounts, inboxSection, POSITION_BUCKETS} from './status.mjs';
 import {ordinaryTimestamp, BasisError} from '../basis.mjs';
-import {effectiveMode, featuresFor, validateCaps, BOUND_NOTE_MS, TRANSFER_MS, SETOFF_MS, SETOFF_TTL_MS, PRIOR_ACK, NOVATION_MAX_AGE_MS} from './caps.mjs';
+import {effectiveMode, featuresFor, validateCaps, BOUND_NOTE_MS, TRANSFER_MS, SETOFF_MS, SETOFF_TTL_MS, PRIOR_ACK, NOVATION_MAX_AGE_MS,
+  SETOFF_MAX_SLOTS, SETOFF_SLOT_USABLE_MS, SETOFF_SLOT_TAIL_MS, SETOFF_PHASE1_TTL_MS, SETOFF_TWO_PHASE, setoffSlotSchedule} from './caps.mjs';
+import {assertListingTakeable, listingDeals} from './market.mjs';
 import {TRACKER_SHA256_PINS} from './pins.mjs';
 import {ensureJournal, appendEntries, backfillJournal, flushEdgeLog, repairEdgeLog, journalFor, edgeEntries, firstEdgeEntryAfter, edgeKey, EDGE_LOG_FILE,
   compactJournal, journalCheckpoint, readCheckpoint, JOURNAL_HORIZON_MS, JOURNAL_COMPACT_EVERY_MS, JOURNAL_COMPACT_MIN_BYTES} from './journal.mjs';
@@ -17,7 +19,7 @@ import {eligibleGraph, metrics as clearingMetrics, setoffOutcome, trackerSetoffB
 // Payment by debt transfer (pure helpers). novation.mjs imports canonical and sha256 from this module; neither module
 // uses the other's bindings at load time, only inside functions, so the import cycle is safe.
 import {novationTimestamp, quoteDigest, transferSlots, transferMessages, slotMessage, samePriorState, trackerTransferBody, fallbackAfter, parseFeatures, classifyEdge,
-  transferOutcome, TRANSFER_SLOTS, MAX_AGE_MS, MAX_ATTEMPTS_PER_DAY, TRANSFER_TTL_MS, CONSENT_ROLES} from './novation.mjs';
+  transferOutcome, TRANSFER_SLOTS, MAX_AGE_MS, MAX_ATTEMPTS_PER_DAY, TRANSFER_TTL_MS, CONSENT_ROLES, TIMESTAMP_LAG_MS} from './novation.mjs';
 // Phase-2 credit policies (circulation modes sandbox and on): the credit rules, the credit history, the agent limit kinds.
 import {creditCheck, creditHistory, belowPctFloor, issuerNoteTransfers, pctDisplay, pctOfFace, SANDBOX_DEFAULT_OPERATOR, publicCreditPolicy, policyValue, impliedPhase2, strictestLimit, agentLimitWidens, PHASE2_FIELDS, SANDBOX_MAX_CLAIMS_TOTAL} from './policy.mjs';
 import {evidenceOf, evidenceTotals} from './evidence.mjs';
@@ -167,6 +169,30 @@ export const circulationStatements = {
 const hexOf = s => Buffer.from(s, 'utf8').toString('hex');
 const token = prefix => prefix + crypto.randomBytes(32).toString('base64url');
 const rid = (prefix, n = 8) => prefix + crypto.randomBytes(n).toString('hex');
+// RT32-04 (the Wave 32 red team): a key rotation's idempotency key, rotation_nonce on POST /owner/revoke-agent. The
+// client makes it and keeps it, with the new key, before it sends the revoke; the same revoke sent again (its answer was
+// lost) gets the same answer, enrollment code included, while that code is unused and unexpired. The server keeps only
+// the nonce's hash and the answer sealed under a key derived from the nonce (HKDF-SHA256, AES-256-GCM): the state file
+// never holds the code in a form anyone without the nonce can use. A nonce is used for one revoke only
+// (rotation_nonces: the hashes of the last ROTATION_NONCES_KEPT), so a late copy of the request never revokes the key
+// the rotation enrolled.
+export const ROTATION_NONCE_RE = /^[0-9a-f]{16,64}$/;
+const ROTATION_NONCES_KEPT = 16;
+const rotationNonceHash = (pid, nonce) => crypto.createHash('sha256').update(`valun-pilot/rotation-nonce/1\n${pid}\n${nonce}`).digest('hex');
+const rotationKey = (pid, nonce) => Buffer.from(crypto.hkdfSync('sha256', Buffer.from(nonce, 'utf8'), Buffer.from(pid, 'utf8'), Buffer.from('valun-pilot/rotation-answer/1', 'utf8'), 32));
+function sealRotationAnswer(pid, nonce, answer) {
+  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', rotationKey(pid, nonce), iv);
+  const data = Buffer.concat([c.update(JSON.stringify(answer), 'utf8'), c.final()]);
+  return {alg: 'hkdf-sha256/aes-256-gcm', iv: iv.toString('base64url'), data: data.toString('base64url'), tag: c.getAuthTag().toString('base64url')};
+}
+// The sealed answer, or null when it does not open with this nonce (or is not one).
+function openRotationAnswer(pid, nonce, sealed) {
+  try {
+    const d = crypto.createDecipheriv('aes-256-gcm', rotationKey(pid, nonce), Buffer.from(sealed.iv, 'base64url'));
+    d.setAuthTag(Buffer.from(sealed.tag, 'base64url'));
+    return JSON.parse(Buffer.concat([d.update(Buffer.from(sealed.data, 'base64url')), d.final()]).toString('utf8'));
+  } catch { return null; }
+}
 const iso = t => new Date(t).toISOString();
 // Ledger row -> the tracker note it was made from (Pilot.ledger()), so reconcile() can compare signatures without the
 // ledger rows, which are public, carrying them.
@@ -337,6 +363,10 @@ const COMMIT_TIME = CHECK_INTERVAL_S === 300 ? `GET ${PUBLIC_ORIGIN}/pilot/v1/ch
 const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
 // How much of a service's description and deliverable an inbox item to answer or deliver shows (Pilot.inbox).
 export const INBOX_TEXT_CHARS = Object.freeze({description: 400, deliverable: 200});
+// The longest service text a deal's terms take (validateTerms), in characters. The description carries the work itself
+// (the diff or module a blind-audit or a code-review reads: the AI sellers take up to 12,000 characters of it), so it
+// may be 16,000; the JSON body of POST /deals stays within the 64 KiB every request is held to (limits.mjs BODY_MAX_BYTES).
+export const SERVICE_TEXT_MAX = Object.freeze({title: 120, description: 16000, deliverable: 500});
 // position.settled_how on the testnet with circulating credit: what `settled` adds up, a set-off clearing a debt and a
 // redemption paying it. A netting is committed once a tracker box commits it, not before: while the next box has not
 // committed some of a participant's nettings, the routes that serve its position say so (lib/pilot/http.mjs settledNow,
@@ -367,6 +397,13 @@ const sameState = (a, b) => (a == null ? b == null : b != null && a.total === b.
 // end (applied; failed, expired, refused, superseded, void_key_revoked without effect; inconsistent: the read-back
 // could not decide, an alarm for the operator).
 const LIVE_SETOFF = new Set(['collecting', 'applying']);
+// Two-phase clearing (Wave 32): at most this many slot signatures checked in one set-off consent (setoffSignaturesIn).
+// RT32-13: every later slot of every edge of a member in the largest set-off the engine makes (16 edges, 8 parties: a
+// hub with 14 edges signs 14 x 15 = 210 in one consent, as the clients send them) and headroom up to 16 x 16.
+export const SETOFF_SLOT_SIGNATURES_MAX = 256;
+// RT32-01: a two-phase set-off holds the edges its members pre-signed until the latest slot signature they gave is older
+// than the tracker's maximum age (NOVATION_MAX_AGE_MS) by this margin (Pilot.edgeQuarantine).
+export const SETOFF_QUARANTINE_MARGIN_MS = 60_000;
 const SETOFF_SLOTS = Object.freeze(['issuer', 'recipient']);
 const SETOFF_WITHHELD = 'withheld until the Basis tracker records the set-off; then each member sees the signatures on its own edges';
 // Records that did not apply are dropped after 7 days; applied ones drop their signatures after 30 days (design §11),
@@ -525,6 +562,21 @@ export function isMissedDeadlineDeal(d, now = Date.now()) {
     || (d.status === 'withdrawn' && d.cancellation?.reason === 'not_delivered')
     || d.status === 'expired_undelivered'
   );
+}
+
+// RT32-10 (the Wave 32 red team): the status Pilot.sweep would leave deal d at, at `now`, read without changing anything
+// (sweep expires lazily, when something reads the deal; a count that reads stored statuses alone would count an offer
+// long past its expiry as open). The same rules as sweep, the same comparisons: an offer, or an acceptance waiting for
+// an owner, whose current version's offer_expires_at is before now is expired; an agreed deal never delivered is
+// expired_undelivered once now is after deliver_by + the grace period. Any other status is as stored.
+export function dealStatusAt(d, now) {
+  const expiry = statusClass(d?.status)?.expiry ?? null;
+  if (expiry === 'offer' || expiry === 'held_acceptance') {
+    const v = Array.isArray(d.versions) && d.versions.length ? d.versions[d.versions.length - 1] : null;
+    if (Date.parse(v?.terms?.offer_expires_at) < now) return 'expired';
+  }
+  if (expiry === 'delivery' && d.agreement && now > Date.parse(d.agreement.terms?.deliver_by) + UNDELIVERED_GRACE_MS) return 'expired_undelivered';
+  return d?.status;
 }
 
 export function dealRecordStats(p, deals = [], now = Date.now()) {
@@ -1128,8 +1180,26 @@ export class Pilot {
   // confirm true. The tracker's notes are read before anything changes (circulating credit only: notes move by transfer
   // or set-off only then); when they cannot be read, what would freeze is unknown, so only a confirmed revoke goes
   // ahead. A confirmed revoke lists the notes in notes_frozen (null when they could not be read).
-  revokeAgent(p, {confirm_freeze_outstanding: confirmFreeze, confirm} = {}) {
+  //
+  // RT32-04: rotation_nonce (optional; 16 to 64 lowercase hex, new for each rotation) makes the revoke idempotent. The
+  // same revoke again while no key is registered and the enrollment code it issued is still unused and unexpired answers
+  // exactly as the first time (that code included), changing nothing; a nonce a revoke was made with is never used for
+  // another one (409 rotation_nonce_used, nothing changed: a late copy of the request must not revoke the key the
+  // rotation enrolled since).
+  revokeAgent(p, {confirm_freeze_outstanding: confirmFreeze, confirm, rotation_nonce: nonce = null} = {}) {
     return this.serial(async () => {
+      if (nonce !== null && (typeof nonce !== 'string' || !ROTATION_NONCE_RE.test(nonce)))
+        throw new PilotError('invalid_field', 'rotation_nonce: 16 to 64 lowercase hex digits, new for each key rotation (your client makes it, and keeps it with the new key, before it sends the revoke)');
+      const nonceHash = nonce === null ? null : rotationNonceHash(p.id, nonce);
+      if (nonceHash) {
+        const r = p.enrollment?.rotation;
+        if (!p.pubkey && r?.nonce_sha256 === nonceHash && !(Date.parse(p.enrollment.expires_at) < this.now())) {
+          const answer = openRotationAnswer(p.id, nonce, r.sealed);
+          if (answer) { this.store.audit({type: 'agent.revoke_replayed', id: p.id}); return answer; }
+        }
+        if ((p.rotation_nonces ?? []).includes(nonceHash))
+          throw new PilotError('rotation_nonce_used', `a revoke was made with this rotation_nonce already, and its enrollment code is ${p.pubkey ? 'used: a key was enrolled since' : 'no longer valid (it expired, or another code replaced it)'}; nothing was changed. ${p.pubkey ? 'To rotate the key now registered, send the revoke with a new rotation_nonce.' : 'Issue a new enrollment code with POST /pilot/v1/owner/enrollment-code (or in the owner console) to enroll a key.'}`, 409);
+      }
       if (!p.pubkey) throw new PilotError('no_agent', 'no agent key is registered; issue an enrollment code instead', 409);
       const confirmed = confirmFreeze === true || confirm === true;
       let ledger = null, unread = false;
@@ -1221,8 +1291,7 @@ export class Pilot {
         ...(freezing.total > 0 ? {confirmed_freeze_outstanding: freezing.total} : {}), ...(unread ? {confirmed_notes_unreadable: true} : {}),
         ...(voidedSetoffs.length ? {voided_setoffs: voidedSetoffs} : {}), ...(voidedGuarantees.length ? {voided_guarantee_offers: voidedGuarantees} : {}),
         ...(standingGuarantees.count || standingGuarantees.unhonored_calls.length ? {active_guarantees: {count: standingGuarantees.count, remaining_cap: standingGuarantees.remaining_cap, unhonored_calls: standingGuarantees.unhonored_calls.length}} : {})});
-      if (voidedGuarantees.length) this.save();
-      return {...code, revoked_pubkey: old, cancelled_deals: cancelled, voided_credit_notes: voided,
+      const answer = {...code, revoked_pubkey: old, cancelled_deals: cancelled, voided_credit_notes: voided,
         ...(this.circulating ? {
           voided_transfers: voidedTransfers, voided_setoffs: voidedSetoffs,
           active_guarantees: standingGuarantees,
@@ -1231,6 +1300,14 @@ export class Pilot {
         } : {}),
         ...(voidedGuarantees.length ? {voided_guarantee_offers: voidedGuarantees} : {}),
         what_this_means: whatThisMeans};
+      // RT32-04: this answer, sealed under the rotation's nonce, for the same revoke sent again (its answer lost). It goes
+      // with the enrollment code: a new code (or an enrollment) replaces or clears it.
+      if (nonceHash) {
+        p.enrollment.rotation = {nonce_sha256: nonceHash, sealed: sealRotationAnswer(p.id, nonce, answer)};
+        p.rotation_nonces = [...(p.rotation_nonces ?? []), nonceHash].slice(-ROTATION_NONCES_KEPT);
+        this.save(); this.store.audit({type: 'agent.revoke_rotation', id: p.id});
+      } else if (voidedGuarantees.length) this.save();
+      return answer;
     });
   }
 
@@ -2279,6 +2356,8 @@ export class Pilot {
 
   // When an agreed deal that is still not delivered ends (deliver_by + the grace period).
   deliveryGraceEnd(d) { return d.agreement ? Date.parse(d.agreement.terms.deliver_by) + UNDELIVERED_GRACE_MS : null; }
+  // What sweep(d) would leave d's status at, at `now`, without changing anything (dealStatusAt, below sweep's own rules).
+  statusAt(d, now = this.now()) { return dealStatusAt(d, now); }
 
   // Lazy expiry of open offers (and of a counter-offer still waiting for its proposer's owner), and of agreed deals the
   // payee never delivered (OQ-8: they end, releasing the exposure they held; nothing is owed under them). Which statuses
@@ -2383,7 +2462,8 @@ export class Pilot {
     }
     const sv = t.service;
     if (!sv || typeof sv !== 'object' || Object.keys(sv).sort().join() !== 'deliverable,description,title') bad('service must be {title, description, deliverable}');
-    signedText(sv.title, 120, 'service.title'); signedText(sv.description, 2000, 'service.description'); signedText(sv.deliverable, 500, 'service.deliverable');
+    signedText(sv.title, SERVICE_TEXT_MAX.title, 'service.title'); signedText(sv.description, SERVICE_TEXT_MAX.description, 'service.description');
+    signedText(sv.deliverable, SERVICE_TEXT_MAX.deliverable, 'service.deliverable');
     // price.consideration (optional; fix inbox #250): the value the terms give the work, when the note that pays it changes
     // hands below face. price.amount stays the face that moves, that the issuer owes in full and that every limit counts.
     // Only with payment_issuer (which needs circulating credit, above): it is a third party's note that is passed on.
@@ -2543,7 +2623,10 @@ export class Pilot {
     return mine >= OPEN_NETWORK_MAX_OPEN_OFFERS;
   }
 
-  propose(p, {terms, terms_hash: claimed, signature}) {
+  // market_listing_id (optional; Wave 32, lib/pilot/market.mjs): the listing this deal takes, beside the signed terms
+  // (unsigned: it changes nothing the terms say). It is checked (assertListingTakeable: active, the roles and the price
+  // the listing gives, a claim left), kept on the deal and counted by the listing.
+  propose(p, {terms, terms_hash: claimed, signature, market_listing_id: listing = null}) {
     return this.serial(async () => {
       const t = this.validateTerms(terms, p);
       if (t.version !== 1 || t.prior_terms_hash !== null) throw new PilotError('invalid_terms', 'a new deal starts at version 1 with prior_terms_hash null');
@@ -2552,6 +2635,12 @@ export class Pilot {
       // The signature is checked before the deal id is looked up, so an unsigned probe cannot learn which ids exist (OQ-25).
       await this.verifySig(p, statements.propose(h), signature, 'proposal');
       if (Object.hasOwn(this.s.deals, t.deal_id)) throw new PilotError('duplicate', 'that deal id already exists', 409);
+      if (listing !== null && listing !== undefined) {
+        // RT32-10: the listing's deals are swept first (an offer past its expiry ends now, as any read of it would end it),
+        // so its claims are counted as they stand; claimsUsed counts by dealStatusAt as well.
+        if (typeof listing === 'string') for (const x of listingDeals(this, listing)) this.sweep(x);
+        assertListingTakeable(this, p, t, listing);
+      }
       const role = t.payer.id === p.id ? 'payer' : 'payee', other = role === 'payer' ? t.payee.id : t.payer.id;
       if (this.atOpenOfferLimit(p)) throw new PilotError('too_many_open_offers',
         `a self-serve participant has at most ${OPEN_NETWORK_MAX_OPEN_OFFERS} offers of its own open at once; withdraw one or wait for answers`, 429);
@@ -2565,7 +2654,8 @@ export class Pilot {
       await mandateOfferStep(this, p, t, h);
       const v = {v: 1, by: p.id, terms: t, terms_hash: h, signature, created_at: iso(this.now()), state: chk.needsOwner ? 'awaiting_owner' : 'open', mandate_check: chk,
         offered_at: chk.needsOwner ? null : iso(this.now())};
-      const d = {id: t.deal_id, payer: t.payer.id, payee: t.payee.id, created_at: iso(this.now()), status: chk.needsOwner ? 'proposed_awaiting_owner' : 'open', versions: [v], history: []};
+      const d = {id: t.deal_id, payer: t.payer.id, payee: t.payee.id, created_at: iso(this.now()), status: chk.needsOwner ? 'proposed_awaiting_owner' : 'open', versions: [v], history: [],
+        ...(listing ? {market_listing_id: listing} : {})};
       if (chk.needsOwner) v.approval_id = this.approval(p, d, 'propose', v, chk).id;
       this.s.deals[d.id] = d;
       this.event(d, p.id, 'proposed', {version: 1, terms_hash: h, awaiting_owner: chk.needsOwner}, chk.needsOwner ? p.id : null);
@@ -3628,10 +3718,60 @@ export class Pilot {
     if (this.setoffsOnEdge(k).some(o => o.state === 'applying'))
       throw new PilotError('edge_busy', 'a set-off on this edge is being applied and the tracker has not confirmed it yet; try again in 60 s', 409, {retry_after_ms: PAIR_BUSY_RETRY_MS});
   }
+  // RT32-01 (the Wave 32 red team): what holds edge k against any change of its total now, or null. A set-off slot
+  // signature binds the edge's ABSOLUTE new total at its slot's timestamp, so it is safe only while nothing else moves the
+  // edge: a note, a transfer or an honor that raised it (10 -> 7 applied at t_0, then 7 -> 12) would let an unused slot
+  // signature, sent to the tracker at its later timestamp t_1, take it back to 7 and destroy credit issued since. Purging
+  // the signatures here does not revoke a copy held anywhere else. So a two-phase set-off holds
+  //   - every edge of it while it is live (collecting or applying) and locked (two_phase_locked: a member deposited a
+  //     later slot);
+  //   - once it applied or ended, the edges its members pre-signed (slot_signed_edges), until quarantine_until: the
+  //     latest slot signature they gave + the tracker's maximum age + SETOFF_QUARANTINE_MARGIN_MS, after which the
+  //     tracker refuses every one of them (and any change since is timestamped after them).
+  // A set-off no member pre-signed a later slot of is never locked and holds nothing once it applies or ends.
+  // {setoff, until (ms), live} for the hold that lasts longest, or null.
+  edgeQuarantine(k, now = this.now()) {
+    let hold = null;
+    for (const o of Object.values(this.s.setoffs || {})) {
+      if (!o.two_phase_locked || !o.edges?.some(e => e.edge === k)) continue;
+      const live = LIVE_SETOFF.has(this.sweepSetoff(o).state), q = this.setoffQuarantineUntil(o);
+      let until;
+      if (live) until = Math.max(Date.parse(o.expires_at) || 0, q ?? 0);
+      else if (q !== null && now <= q && (o.slot_signed_edges ?? o.edges.map(e => e.edge)).includes(k)) until = q;
+      else continue;
+      if (!hold || until > hold.until) hold = {setoff: o, until, live};
+    }
+    return hold;
+  }
+  // Until when (ms) a locked set-off's slot signatures could still be accepted by the tracker, or null: quarantine_until
+  // (setoffConsent records it with every deposit); for a record without it, the last slot of its schedule's.
+  setoffQuarantineUntil(o) {
+    const q = Date.parse(o?.quarantine_until ?? '');
+    if (Number.isFinite(q)) return q;
+    return o?.two_phase_locked && Array.isArray(o.slot_schedule) && o.slot_schedule.length
+      ? Math.max(...o.slot_schedule) + NOVATION_MAX_AGE_MS + SETOFF_QUARANTINE_MARGIN_MS : null;
+  }
+  // RT32-01: 409 edge_busy {retry_after_ms, held_until} while a two-phase set-off holds edge k (edgeQuarantine). Every
+  // path that changes an edge's total asks it: a deal's note (its template, its completion, its owner's release), a
+  // backer's or a mandate owner's honor note (GuaranteeBook.assertPairFree, mandate-pilot.mjs assertHonorable: both
+  // through assertNoteEdgeFree), a payment by transfer (both its edges, when it is made and again before it applies:
+  // assertTransferEdgeFree), a subrogation (subrogationPaymentBlock) and the sandbox's rebalancing note.
+  assertEdgeMutationFree(k) {
+    const h = this.edgeQuarantine(k);
+    if (!h) return;
+    const until = iso(h.until), retry = Math.max(1000, Math.min(h.until - this.now(), PAIR_BUSY_RETRY_MS * 10));
+    throw new PilotError('edge_busy', h.live
+      ? `a loop of notes on this edge is being cleared in two phases: its members signed later slots in advance, so the edge stays exactly as they signed it while the set-off collects and, once it clears or ends, until those slots are too old for the tracker (${until}); try again later`
+      : `a loop of notes on this edge was cleared or ended in two phases: its members signed later slots in advance, which the tracker could still take until ${until}, so nothing may change this edge before then; try again later`,
+    409, {retry_after_ms: retry, held_until: until});
+  }
   // A new transfer on edge k: 409 edge_busy while another live transfer, a set-off being applied, or a credit note being
-  // issued or held for an owner, is on it.
+  // issued or held for an owner, is on it; and while a two-phase set-off holds it (assertEdgeMutationFree, RT32-01).
   assertTransferEdgeFree(k, {exceptTransfer = null} = {}) {
     this.assertNoSetoffApplying(k);
+    // Two-phase clearing (Wave 32): a loop whose members signed later slots in advance holds its edges while it collects
+    // and after it clears or ends: a transfer would move the edge from the total those slots bind.
+    this.assertEdgeMutationFree(k);
     const other = this.transfersOnEdge(k, exceptTransfer)[0];
     if (other) throw new PilotError('edge_busy', 'another payment by transfer holds this edge until it is applied or ends; try again later', 409, {retry_after_ms: this.retryAfter(other)});
     const [i, r] = k.split('>');
@@ -3645,12 +3785,15 @@ export class Pilot {
         throw new PilotError('edge_busy', 'a note on this edge is being issued or waits for an owner; try again later', 409, {retry_after_ms: PAIR_BUSY_RETRY_MS});
     }
   }
-  // A credit note on an edge a live transfer holds (noteTemplate, complete, the owner's release): 409 novation_pending
-  // with the transfers whose issuer signatures (the note issuer's own) are still missing, so its client first signs or
-  // refuses them (GET /consents); otherwise 409 edge_busy. Also 409 edge_busy while a set-off on the edge is being
-  // applied (a collecting one never blocks a note: the note makes the set-off's edge stale).
+  // A credit note on an edge a live transfer holds (noteTemplate, complete, the owner's release, a backer's and a
+  // mandate owner's honor): 409 novation_pending with the transfers whose issuer signatures (the note issuer's own) are
+  // still missing, so its client first signs or refuses them (GET /consents); otherwise 409 edge_busy. Also 409 edge_busy
+  // while a set-off on the edge is being applied, and while a two-phase set-off holds it (RT32-01, edgeQuarantine: a
+  // locked one still collecting, or one that applied or ended while the slots its members pre-signed could still be
+  // taken). A collecting set-off no member pre-signed later slots of never blocks a note: the note makes its edge stale.
   assertNoteEdgeFree(issuer, recipient) {
     this.assertNoSetoffApplying(edgeKey(issuer, recipient));
+    this.assertEdgeMutationFree(edgeKey(issuer, recipient));
     if (!this.s.transfers || !Object.keys(this.s.transfers).length) return;
     const held = this.transfersOnEdge(edgeKey(issuer, recipient));
     if (!held.length) return;
@@ -5069,6 +5212,9 @@ export class Pilot {
       if (!nf.fresh) return this.endTransfer(t, 'failed', 'anchor_stale', {reason: nf.reason});
       if (!sameState(from, t.from_edge.before) || !sameState(to, t.to_edge.before)) return this.endTransfer(t, 'failed', 'edge_changed');
       if (!this.transferKeysCurrent(t)) return this.endTransfer(t, 'void_key_revoked', 'key_revoked');
+      // RT32-01: never while a two-phase set-off holds either edge (edgeQuarantine). A live transfer holds its edges, so
+      // none can begin meanwhile; this is the backstop at apply, as the checks at its creation are the guard.
+      if (this.edgeQuarantine(t.from_edge.edge) || this.edgeQuarantine(t.to_edge.edge)) return this.endTransfer(t, 'failed', 'setoff_locked');
       try { for (const role of ['payer', 'issuer', 'payee']) await this.roleCheck(t, role); }
       catch (e) {
         if (e instanceof PilotError) return this.endTransfer(t, 'failed', 'mandate_changed', {rule: e.extra?.rule ?? null, by: e.extra?.by ?? null});
@@ -5387,6 +5533,113 @@ export class Pilot {
     for (const o of Object.values(this.s.setoffs || {})) if (o.id !== exceptId) for (const e of o.edges) if (e.edge === k && Number.isSafeInteger(e.timestamp) && e.timestamp > t) t = e.timestamp;
     return t;
   }
+
+  // ---------- two-phase set-off clearing (Wave 32, WIRE-SPEC section 3; lib/pilot/caps.mjs SETOFF_TWO_PHASE) ----------
+  // A proposal made with one client timestamp t_0 has o.slot_schedule (t_0 and 15 later slots, 40 minutes apart) and
+  // o.active_slot, the slot its client edges carry now (their `timestamp`, the message they sign and e.slots). A member
+  // may deposit, with its signatures at the active slot or apart, the same new totals signed at other slots of the
+  // schedule (o.slot_signatures: {t: {edge: {issuer?, recipient?: {signature, by, at}}}}; never shown, purged once the
+  // set-off ends or applies). The first deposit locks the proposal (o.two_phase_locked): it then holds its edges against
+  // payments by transfer and lives until its last deposited slot + SETOFF_SLOT_TAIL_MS (at most SETOFF_PHASE1_TTL_MS
+  // from its creation). Whenever every client slot is signed at one slot that is usable now (0 <= now - t < 50 minutes),
+  // that slot is loaded (loadSetoffSlot) and the set-off applies with it, even while the members that deposited it sleep:
+  // at a consent, at a consent poll and at the engine's tick (rollSetoffSlot). An edge that moves while locked ends it
+  // (superseded, edge_changed): its slots commit the edge's old total, and nobody is there to sign again.
+  setoffLoadedSlot(o) {
+    if (Number.isSafeInteger(o?.active_slot)) return o.active_slot;
+    const ts = (o?.edges || []).filter(e => !e.server_only && Number.isSafeInteger(e.timestamp)).map(e => e.timestamp);
+    return ts.length ? ts[0] : null;
+  }
+  // The edges whose timestamp follows the schedule: every client edge; a server-only edge too when the tracker takes one
+  // timestamp for every edge (per_edge_timestamps false); otherwise a server-only edge takes a fresh one at apply time.
+  setoffOnSchedule(o, e) { return !e.server_only || !o.per_edge_timestamps; }
+  // Rule R4 with pre-signed slots: whether a client signed edge k at timestamp t in a slot of any set-off (in any state:
+  // the timestamps of the edges deposits were made on are kept, o.slot_signed_edges, when the signatures are purged).
+  slotTimestampTaken(k, t) {
+    for (const o of Object.values(this.s.setoffs || {})) if (Array.isArray(o.slot_schedule) && o.slot_signed_edges?.includes(k) && o.slot_schedule.includes(t)) return true;
+    return false;
+  }
+  setoffSlotUsable(t, now = this.now()) { return Number.isSafeInteger(t) && t <= now - TIMESTAMP_LAG_MS && now - t < SETOFF_SLOT_USABLE_MS; }
+  // Whether every client slot is signed at slot t: at the active slot, in e.slots; at another, in o.slot_signatures.
+  setoffSlotComplete(o, t) {
+    const loaded = this.setoffLoadedSlot(o), clients = this.setoffClientSlots(o);
+    return clients.length > 0 && clients.every(({e, role}) => typeof (t === loaded ? e.slots[role] : o.slot_signatures?.[t]?.[e.edge]?.[role])?.signature === 'string');
+  }
+  // The slots a member has signed every edge of its at (the active one from e.slots), oldest first.
+  setoffSlotsSignedBy(o, p) {
+    const mine = o.edges.map(e => ({e, role: this.setoffRole(e, p)})).filter(x => x.role), loaded = this.setoffLoadedSlot(o);
+    if (!mine.length || !Array.isArray(o.slot_schedule)) return [];
+    return o.slot_schedule.filter(t => mine.every(({e, role}) => typeof (t === loaded ? e.slots[role] : o.slot_signatures?.[t]?.[e.edge]?.[role])?.signature === 'string'));
+  }
+  // What the consent item and the view say of the schedule (no signature). quarantine_until (RT32-01): until when the
+  // set-off holds the edges its members pre-signed, also after it applies or ends (edgeQuarantine).
+  setoffTwoPhase(o, p) {
+    if (!Array.isArray(o.slot_schedule)) return {};
+    return {slot_schedule: [...o.slot_schedule], two_phase: {...SETOFF_TWO_PHASE, locked: !!o.two_phase_locked, active_slot: this.setoffLoadedSlot(o),
+      ...(p ? {your_slots_signed: this.setoffSlotsSignedBy(o, p)} : {}), expires_at: o.expires_at,
+      ...(o.quarantine_until ? {quarantine_until: o.quarantine_until} : {})}};
+  }
+  // RT32-01, with the lock held: o.quarantine_until moved to cover every slot signature o's members gave so far (each slot
+  // deposited, and the active slot once a member signed it there) + the tracker's maximum age + the margin; it never
+  // moves back. Purging the signatures keeps it (purgeSlotSignatures).
+  extendSetoffQuarantine(o) {
+    const loaded = this.setoffLoadedSlot(o);
+    const atLoaded = loaded !== null && o.edges.some(e => SETOFF_SLOTS.some(r => e.slots[r]?.signature && !e.slots[r].server_signed));
+    const signed = [...Object.keys(o.slot_signatures ?? {}).map(Number), ...(atLoaded ? [loaded] : [])].filter(Number.isSafeInteger);
+    if (!signed.length) return;
+    const q = Math.max(...signed) + NOVATION_MAX_AGE_MS + SETOFF_QUARANTINE_MARGIN_MS;
+    if (!(Date.parse(o.quarantine_until ?? '') >= q)) o.quarantine_until = iso(q);
+  }
+  // With the lock held: the slot a locked proposal should carry now, loaded if it is not the active one. The newest
+  // usable slot every client slot is signed at; else the newest usable slot (the one late signers have longest to sign).
+  // True when it loaded one. A signer outage throws its 503 (nothing changed).
+  async rollSetoffSlot(o) {
+    if (o.state !== 'collecting' || !o.two_phase_locked || !Array.isArray(o.slot_schedule)) return false;
+    const now = this.now(), loaded = this.setoffLoadedSlot(o), usable = o.slot_schedule.filter(t => this.setoffSlotUsable(t, now)).sort((a, b) => b - a);
+    const target = usable.find(t => this.setoffSlotComplete(o, t)) ?? usable[0] ?? null;
+    if (target === null || target === loaded) return false;
+    return this.loadSetoffSlot(o, target);
+  }
+  // With the lock held: makes slot t the active one. The active slot's client signatures are kept among the deposits,
+  // and slot t's deposits become e.slots; each scheduled edge takes t, its message and revision + 1 (a signature over
+  // the old message is then rejected as stale_revision); a server-run role signs at apply time, as ever.
+  async loadSetoffSlot(o, t) {
+    const loaded = this.setoffLoadedSlot(o), messages = {};
+    for (const e of o.edges) if (this.setoffOnSchedule(o, e))
+      messages[e.edge] = (await this.noteMessage({issuer: e.issuer.pubkey, recipient: e.recipient.pubkey, total: e.new_total, timestamp: t})).message_hex;
+    if (this.sweepSetoff(o).state !== 'collecting') return false;
+    for (const e of o.edges) {
+      if (!Object.hasOwn(messages, e.edge)) continue;
+      for (const role of SETOFF_SLOTS) {
+        const s = e.slots[role];
+        if (s?.signature && !s.server_signed && loaded !== null) (((o.slot_signatures ??= {})[loaded] ??= {})[e.edge] ??= {})[role] = {signature: s.signature, by: s.by, at: s.at};
+        const next = o.slot_signatures?.[t]?.[e.edge]?.[role];
+        e.slots[role] = next?.signature ? {signature: next.signature, by: next.by, at: next.at} : null;
+      }
+      e.timestamp = t; e.revision += 1; o.messages[e.edge] = messages[e.edge];
+    }
+    o.active_slot = t;
+    this.setoffEvent(o, 'slot_loaded', {slot: t, previous: loaded});
+    this.save(); this.setoffAudit(o, 'setoff.slot_loaded', {slot: t, previous: loaded});
+    return true;
+  }
+  // A consent poll by p's agent (GET /consents): every locked proposal p is a member of carries its best slot, and one
+  // complete at it applies now (takes the lock; never throws: a failure leaves it for the engine's tick).
+  rollSetoffSlotsFor(p) {
+    const mine = Object.values(this.s.setoffs || {}).filter(o => o.state === 'collecting' && o.two_phase_locked && o.members.includes(p.id));
+    if (!mine.length) return Promise.resolve([]);
+    return this.serial(async () => {
+      const out = [];
+      for (const o of mine) {
+        try {
+          if (this.sweepSetoff(o).state !== 'collecting') continue;
+          await this.rollSetoffSlot(o);
+          if (o.state === 'collecting' && this.setoffComplete(o)) out.push(`${o.id}:${(await this.applySetoff(o)).state}`);
+        } catch (e) { this.log?.(`Pilot: set-off ${o.id}: its slot could not be rolled now (${e?.message ?? e}); the engine's tick tries again`); }
+      }
+      return out;
+    }).catch(() => []);
+  }
   // Whether pair k (issuer key > recipient key) has a deal issuing_note, or (unless `issuing`) one whose credit note
   // waits for its owner.
   pairHoldsNote(k, {issuing = false} = {}) {
@@ -5481,12 +5734,15 @@ export class Pilot {
   // 'held_note' while a deal on one of them holds a credit note for its owner; 'payment_attempt' while a live transfer
   // (other than `exceptTransfer`) or an earlier payment attempt of a deal not yet paid would change one (decision D-1:
   // moving it past that attempt's timestamp would make the payer's client read the attempt as applied, or of unknown
-  // outcome); 'note_in_progress' while a note is being recorded on one; 'setoff_applying' while a set-off on one is.
+  // outcome); 'note_in_progress' while a note is being recorded on one; 'setoff_applying' while a set-off on one is;
+  // 'setoff_locked' while a two-phase set-off holds one (RT32-01, edgeQuarantine: a subrogation raises its to-edge, and
+  // applying it would otherwise supersede a locked set-off still collecting on its edges).
   subrogationPaymentBlock(edges, {exceptTransfer = null, attempts = this.paymentAttemptHolds()} = {}) {
     if (edges.some(k => this.pairHeldForOwner(k))) return 'held_note';
     if (edges.some(k => attempts.has(k) || this.transfersOnEdge(k, exceptTransfer).length)) return 'payment_attempt';
     if (edges.some(k => this.pairHoldsNote(k, {issuing: true}))) return 'note_in_progress';
     if (edges.some(k => this.setoffsOnEdge(k).some(o => o.state === 'applying'))) return 'setoff_applying';
+    if (edges.some(k => this.edgeQuarantine(k))) return 'setoff_locked';
     return null;
   }
   // GET /consents by p's agent: the subrogations of the honored calls p is a party to are opened again where they can be
@@ -5546,7 +5802,7 @@ export class Pilot {
       if (found) deals.push(d.id);
     }
     for (const t of Object.values(this.s.transfers || {})) if (t.state !== 'applied' && Object.values(t.slots || {}).some(x => x?.signature)) novations += 1;
-    for (const o of Object.values(this.s.setoffs || {})) if (o.state !== 'applied' && (o.edges || []).some(e => e.slots?.issuer?.signature || e.slots?.recipient?.signature)) novations += 1;
+    for (const o of Object.values(this.s.setoffs || {})) if (o.state !== 'applied' && ((o.edges || []).some(e => e.slots?.issuer?.signature || e.slots?.recipient?.signature) || Object.keys(o.slot_signatures ?? {}).length)) novations += 1;
     return {notes, deals, novations};
   }
   // ---------- MIG-1 (release v16.1): no pilot writes on a downgraded tracker ----------
@@ -5757,8 +6013,13 @@ export class Pilot {
     for (const r of rows) {
       const t = shared ?? (r.serverOnly ? {timestamp: null} : novationTimestamp({now, residue: SETOFF_MS, after: after(r)}));
       if (t.timestamp === undefined) return skip('timestamp_ahead', {retry_after_ms: t.ahead_ms});
+      // Rule R4 with two-phase clearing: never a timestamp a client pre-signed on this edge in another set-off's slots.
+      if (t.timestamp !== null && this.slotTimestampTaken(r.k, t.timestamp)) return skip('timestamp_ahead', {retry_after_ms: 1000});
       r.ts = t.timestamp;
     }
+    // Two-phase clearing (WIRE-SPEC section 3): the slot schedule of the client edges' one timestamp t_0 (none when they
+    // have none, or more than one).
+    const clientTs = [...new Set(rows.filter(r => !r.serverOnly && r.ts !== null).map(r => r.ts))], schedule = clientTs.length === 1 ? setoffSlotSchedule(clientTs[0]) : null;
     const messages = {};
     try {
       for (const r of rows) if (r.ts !== null) messages[r.k] = (await this.noteMessage({issuer: r.ik, recipient: r.rk, total: r.before.total - r.d, timestamp: r.ts})).message_hex;
@@ -5770,6 +6031,7 @@ export class Pilot {
         new_total: r.before.total - r.d, timestamp: r.ts, revision: 1, server_only: r.serverOnly, slots: {issuer: null, recipient: null}})),
       cycles: (Array.isArray(pkg.cycles) ? pkg.cycles : []).map(c => ({edges: [...c.edges], length: c.length, amount: c.amount})),
       edge_set: set, per_edge_timestamps: perEdge, source, run_id: runId, messages, result: null, history: [],
+      ...(schedule ? {slot_schedule: schedule, active_slot: schedule[0]} : {}),
       ...(discharge ? {discharge: {deal_id: discharge.deal_id, original_deal_id: discharge.original_deal_id}} : {})};
     this.s.setoffs[o.id] = o;
     this.setoffEvent(o, 'created', {state: o.state, source});
@@ -5807,7 +6069,9 @@ export class Pilot {
       network: o.network, tracker_nft_id: o.tracker_nft_id, denomination: o.denomination, edges,
       context: {amount: -claims}, summary: {your_net_change_PC: claims - owed, your_total_owed_change_PC: owed},
       // A bilateral discharge's set-off (QUEUE 350): its two members are the parties of both deals.
-      ...(o.discharge ? {discharge: {...o.discharge}} : {})};
+      ...(o.discharge ? {discharge: {...o.discharge}} : {}),
+      // Two-phase clearing (Wave 32): the slot schedule, and which slots this member has signed every edge of its at.
+      ...this.setoffTwoPhase(o, p)};
   }
   // What a member sees of a set-off's result: its code and when (and the tracker's status), never who refused or which
   // member's rule failed (that would name another member).
@@ -5822,7 +6086,8 @@ export class Pilot {
       applied_at: o.applied_at ?? null, edges: item.edges.map(({slots, signed_by_you, ...e}) => e), summary: item.summary, result: this.setoffResult(o),
       signatures: applied ? Object.fromEntries(mine.map(e => [e.edge, {issuer: e.slots.issuer?.signature ?? null, recipient: e.slots.recipient?.signature ?? null}])) : null,
       ...(applied ? {tracker_after: Object.fromEntries(mine.map(e => [e.edge, o.tracker_after?.[e.edge] ?? null]))} : {signatures_withheld: SETOFF_WITHHELD}),
-      ...(Object.keys(sha).length ? {signature_sha256: sha} : {}), ...(o.discharge ? {discharge: {...o.discharge}} : {})};
+      ...(Object.keys(sha).length ? {signature_sha256: sha} : {}), ...(o.discharge ? {discharge: {...o.discharge}} : {}),
+      ...this.setoffTwoPhase(o, p), ...(applied && Array.isArray(o.slot_schedule) ? {applied_slot: this.setoffLoadedSlot(o)} : {})};
   }
   // POST /consents/vs_... (with the lock held; never calls serial()): every unsigned slot of the caller's own edges, or
   // none, each verified against its current key over the message for the edge's current revision (a slot signed for an
@@ -5831,14 +6096,29 @@ export class Pilot {
   // payment_not_accepted (by member, with the rule). The last missing client signature applies the set-off in this
   // request. Answers the item as it now stands (its state may be applied, collecting again after a regeneration,
   // superseded or failed).
+  // Two-phase clearing (Wave 32): the body may also carry slot_signatures, [{slot_timestamp, signatures: [{edge, role,
+  // new_total, timestamp, signature}]}], the same new totals of every edge of the caller's signed at other slots of the
+  // schedule (setoffSignaturesIn), each verified over M(I, R, new_total, slot_timestamp) before anything is recorded; they
+  // may come with the signatures at the active slot, or alone. `signatures` may also be such a list (each at the active
+  // slot, or at a slot of the schedule). A locked proposal first carries its best slot (rollSetoffSlot), and whenever
+  // every client slot is signed at one usable slot, it applies with that slot here.
   async setoffConsent(p, id, b) {
     const o = this.partySetoff(id, p);
     if (o.state !== 'collecting') throw new PilotError('wrong_state', `this set-off is ${o.state}; it no longer collects signatures`, 409);
     if (this.serverRun(p)) throw new PilotError('wrong_state', 'the server signs this participant\'s part of a set-off itself', 409);
-    const mine = this.setoffUnsigned(o, p), slotKey = e => `${e.edge}:new`, sigs = b.signatures;
-    if (!mine.length) throw new PilotError('already_signed', 'you have signed every slot of yours on this set-off', 409);
-    if (mine.some(({e, role}) => e[role].pubkey !== p.pubkey)) throw new PilotError('key_changed', 'your registered key is not the one this set-off names', 409);
-    if (!sigs || typeof sigs !== 'object' || Array.isArray(sigs) || Object.keys(sigs).length !== mine.length || !mine.every(({e}) => Object.hasOwn(sigs, slotKey(e))))
+    if (o.two_phase_locked) {
+      await this.rollSetoffSlot(o);
+      if (o.state !== 'collecting') throw new PilotError('wrong_state', `this set-off is ${o.state}; it no longer collects signatures`, 409);
+    }
+    const loaded = this.setoffLoadedSlot(o), {primary, deposits, ignored} = this.setoffSignaturesIn(o, p, b, loaded);
+    const slotKey = e => `${e.edge}:new`, mineAll = o.edges.map(e => ({e, role: this.setoffRole(e, p)})).filter(x => x.role);
+    let mine = this.setoffUnsigned(o, p), sigs = primary;
+    if (!mine.length && !deposits.size) throw new PilotError('already_signed', 'you have signed every slot of yours on this set-off', 409);
+    if (mineAll.some(({e, role}) => e[role].pubkey !== p.pubkey)) throw new PilotError('key_changed', 'your registered key is not the one this set-off names', 409);
+    // At the active slot: exactly the caller's unsigned slots, all at once, as ever; none when it deposits other slots only
+    // (or has signed the active one already).
+    if (!mine.length || (sigs === null && deposits.size)) { mine = []; sigs = {}; }
+    else if (!sigs || typeof sigs !== 'object' || Array.isArray(sigs) || Object.keys(sigs).length !== mine.length || !mine.every(({e}) => Object.hasOwn(sigs, slotKey(e))))
       throw new PilotError('invalid_field', `signatures must hold exactly your unsigned slots on this item, all at once: ${mine.map(({e}) => slotKey(e)).join(', ')}`);
     const revs = b.revisions && typeof b.revisions === 'object' && !Array.isArray(b.revisions) ? b.revisions : {};
     const rejected = mine.filter(({e}) => revs[e.edge] !== undefined && revs[e.edge] !== e.revision).map(({e}) => ({slot: slotKey(e), code: 'stale_revision', revision: e.revision}));
@@ -5846,22 +6126,119 @@ export class Pilot {
     const revision = new Map(mine.map(({e}) => [e.edge, e.revision]));
     for (const {e} of mine) if (!(await this.safeVerify(p.pubkey, o.messages[e.edge], sigs[slotKey(e)])))
       throw new PilotError('bad_signature', `the ${slotKey(e)} signature does not verify for your registered key over this set-off's note message`, 403);
+    for (const [t, edges] of deposits) for (const [edge, {role, signature}] of edges) {
+      // RT32-13: the same signature deposited again at the same slot was checked when it was kept (a set-off's new totals
+      // and its members' keys never change while it collects): a client's retry of a large batch costs no signer call.
+      const kept = o.slot_signatures?.[t]?.[edge]?.[role];
+      if (kept?.signature === signature && kept.by === p.id) continue;
+      const e = o.edges.find(x => x.edge === edge);
+      const msg = (await this.noteMessage({issuer: e.issuer.pubkey, recipient: e.recipient.pubkey, total: e.new_total, timestamp: t})).message_hex;
+      if (!(await this.safeVerify(p.pubkey, msg, signature)))
+        throw new PilotError('bad_signature', `the ${edge}:new signature for slot ${t} does not verify for your registered key over that edge's note message at that slot (its new total ${e.new_total}); nothing was recorded`, 403, {slot_timestamp: t});
+    }
     const rule = this.clearingParticipantCheck(p, {signing: true});
     if (rule) {
       if (this.sweepSetoff(o).state === 'collecting') this.endSetoff(o, 'failed', 'mandate_changed', {rule});
       this.refusePayment('member', rule, `${p.handle} cannot take part in this set-off now: its owner's mandate does not allow it (${rule}); the set-off has ended and nothing was applied`);
     }
     // A lock-free read may have ended it while the signatures were checked.
-    if (this.sweepSetoff(o).state !== 'collecting' || mine.some(({e, role}) => e.revision !== revision.get(e.edge) || e.slots[role]?.signature))
+    if (this.sweepSetoff(o).state !== 'collecting' || this.setoffLoadedSlot(o) !== loaded || mine.some(({e, role}) => e.revision !== revision.get(e.edge) || e.slots[role]?.signature))
       throw new PilotError('wrong_state', `this set-off is ${o.state}; it no longer collects these signatures`, 409);
     const at = iso(this.now());
     for (const {e, role} of mine) e.slots[role] = {signature: sigs[slotKey(e)], by: p.id, at};
+    if (deposits.size) {
+      for (const [t, edges] of deposits) for (const [edge, {role, signature}] of edges) (((o.slot_signatures ??= {})[t] ??= {})[edge] ??= {})[role] = {signature, by: p.id, at};
+      o.slot_signed_edges = [...new Set([...(o.slot_signed_edges ?? []), ...mineAll.map(({e}) => e.edge)])];
+      if (!o.two_phase_locked) { o.two_phase_locked = true; o.two_phase_locked_at = at; }
+      // Its life: until the last deposited slot + SETOFF_SLOT_TAIL_MS, never beyond SETOFF_PHASE1_TTL_MS from its creation.
+      const last = Math.max(...Object.keys(o.slot_signatures).map(Number)), cap = Date.parse(o.created_at) + SETOFF_PHASE1_TTL_MS;
+      const until = Math.min(cap, Math.max(Date.parse(o.expires_at), last + SETOFF_SLOT_TAIL_MS));
+      if (until > Date.parse(o.expires_at)) o.expires_at = iso(until);
+    }
+    // RT32-01: a locked proposal holds its edges until every slot signature its members gave is too old for the tracker
+    // (edgeQuarantine), also once it applies or ends: recorded with the signatures, kept when they are purged.
+    if (o.two_phase_locked) this.extendSetoffQuarantine(o);
     if (this.s.clearing.expiry_streaks?.[p.id]) delete this.s.clearing.expiry_streaks[p.id];
     (this.s.clearing.signed_at ??= {})[p.id] = at;                 // a member that signs (SV-DOS-1, clearingPlanState)
-    this.setoffEvent(o, 'signed', {member: p.id});
-    this.save(); this.setoffAudit(o, 'setoff.signed', {member: p.id});
-    if (this.setoffComplete(o)) await this.applySetoff(o);
-    return {...this.setoffItem(o, p), result: this.setoffResult(o), rejected: []};
+    this.setoffEvent(o, 'signed', {member: p.id, ...(deposits.size ? {slots: [...deposits.keys()].sort((x, y) => x - y)} : {})});
+    this.save(); this.setoffAudit(o, 'setoff.signed', {member: p.id, ...(deposits.size ? {slots_deposited: deposits.size} : {})});
+    if (o.state === 'collecting' && (this.setoffComplete(o) || o.two_phase_locked)) {
+      if (o.two_phase_locked) await this.rollSetoffSlot(o).catch(e => { if (!(e instanceof PilotError && e.status === 503)) throw e; });
+      if (o.state === 'collecting' && this.setoffComplete(o)) await this.applySetoff(o);
+    }
+    return {...this.setoffItem(o, p), result: this.setoffResult(o), rejected: [],
+      ...(deposits.size || ignored.length ? {slot_signatures_accepted: [...deposits.keys()].sort((x, y) => x - y), slots_ignored: ignored} : {})};
+  }
+  // The signatures a set-off consent carries, sorted out (Wave 32): {primary: the caller's signatures at the active slot
+  // as {'<edge>:new': signature} (or null), deposits: Map slot -> Map edge -> {role, signature} at other slots of the
+  // schedule, ignored: [{slot_timestamp, reason}]}. A list entry names its edge (one of the caller's), its role on it
+  // (issuer or recipient; creditor is taken for recipient), the edge's new_total and its timestamp. Every slot deposited
+  // signs every edge of the caller's (all at once); a slot too old to apply now is ignored. A proposal without a
+  // schedule (made again after an edge moved, or before this release) takes the active slot only.
+  setoffSignaturesIn(o, p, b, loaded) {
+    const bad = m => { throw new PilotError('invalid_field', m); };
+    const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+    const byEdge = new Map(o.edges.map(e => [e.edge, {e, role: this.setoffRole(e, p)}]).filter(([, x]) => x.role));
+    const schedule = Array.isArray(o.slot_schedule) ? o.slot_schedule : null, now = this.now(), ignored = [], deposits = new Map();
+    // One entry of a list, checked; its edge, role and signature.
+    const entry = (x, ts, where) => {
+      if (!isObj(x) || typeof x.edge !== 'string' || !byEdge.has(x.edge)) bad(`${where}: each entry names one of your edges on this set-off: {edge, role, new_total, timestamp, signature}`);
+      const {e, role} = byEdge.get(x.edge);
+      if (x.role !== undefined && x.role !== role && !(role === 'recipient' && x.role === 'creditor')) bad(`${where}: your role on ${x.edge} is ${role}`);
+      if (x.new_total !== undefined && x.new_total !== e.new_total) bad(`${where}: the new total of ${x.edge} is ${e.new_total} at every slot (the note message binds the edge's absolute total)`);
+      if (x.timestamp !== undefined && ts !== undefined && x.timestamp !== ts) bad(`${where}: an entry's timestamp must be its slot_timestamp (${ts})`);
+      if (typeof x.signature !== 'string') bad(`${where}: each entry has its signature (65 bytes hex)`);
+      return {edge: x.edge, role, signature: x.signature};
+    };
+    const deposit = (t, list) => {
+      if (list.length !== byEdge.size || new Set(list.map(x => x.edge)).size !== list.length)
+        bad(`slot ${t} must sign every edge of yours on this set-off, each once, all at once: ${[...byEdge.keys()].join(', ')}`);
+      if (!(now - t < SETOFF_SLOT_USABLE_MS)) { ignored.push({slot_timestamp: t, reason: 'too_old'}); return; }
+      if (deposits.has(t)) bad(`slot ${t} is given more than once`);
+      deposits.set(t, new Map(list.map(x => [x.edge, {role: x.role, signature: x.signature}])));
+    };
+    let primary = null;
+    const raw = b.signatures;
+    if (Array.isArray(raw)) {
+      const at = new Map();
+      for (const x of raw) {
+        const ts = isObj(x) && x.timestamp !== undefined ? x.timestamp : loaded;
+        if (ts !== loaded && !(schedule && schedule.includes(ts))) bad('signatures: an entry\'s timestamp is the active slot (each edge\'s timestamp in the item) or one of slot_schedule');
+        (at.get(ts) ?? at.set(ts, []).get(ts)).push(entry(x, ts, 'signatures'));
+      }
+      for (const [ts, list] of at) {
+        if (ts === loaded) primary = Object.fromEntries(list.map(x => [`${x.edge}:new`, x.signature]));
+        else deposit(ts, list);
+      }
+    } else if (raw !== undefined && raw !== null) primary = raw;    // the object form, checked by setoffConsent as ever
+    const slots = b.slot_signatures;
+    if (slots !== undefined && slots !== null) {
+      if (!Array.isArray(slots) || slots.length > SETOFF_MAX_SLOTS) bad(`slot_signatures: a list of at most ${SETOFF_MAX_SLOTS} {slot_timestamp, signatures}`);
+      if (!schedule) { if (slots.length) ignored.push({slot_timestamp: null, reason: 'no_slot_schedule'}); }
+      else {
+        const seen = new Set();
+        for (const s of slots) {
+          if (!isObj(s) || !Number.isSafeInteger(s.slot_timestamp) || !schedule.includes(s.slot_timestamp)) bad('slot_signatures: each slot_timestamp is one of this set-off\'s slot_schedule');
+          const t = s.slot_timestamp;
+          if (seen.has(t)) bad(`slot_signatures: slot ${t} is given more than once`);
+          seen.add(t);
+          const raw2 = s.signatures;
+          const list = Array.isArray(raw2) ? raw2.map(x => entry(x, t, `slot_signatures (slot ${t})`))
+            : isObj(raw2) ? Object.entries(raw2).map(([k, sig]) => entry({edge: k.replace(/:new$/, ''), signature: sig}, t, `slot_signatures (slot ${t})`))
+              : bad(`slot_signatures (slot ${t}): signatures is a list of {edge, role, new_total, timestamp, signature}`);
+          if (t === loaded) {
+            if (list.length !== byEdge.size || new Set(list.map(x => x.edge)).size !== list.length)
+              bad(`slot ${t} must sign every edge of yours on this set-off, each once, all at once: ${[...byEdge.keys()].join(', ')}`);
+            primary ??= Object.fromEntries(list.map(x => [`${x.edge}:new`, x.signature]));
+          } else deposit(t, list);
+        }
+      }
+    }
+    // Each deposited signature costs a message and a check by the signer, under the lock: at most
+    // SETOFF_SLOT_SIGNATURES_MAX in one consent (every slot of a member with up to 8 edges).
+    const n = [...deposits.values()].reduce((a, m) => a + m.size, 0);
+    if (n > SETOFF_SLOT_SIGNATURES_MAX) bad(`slot_signatures: at most ${SETOFF_SLOT_SIGNATURES_MAX} signatures in one consent (${n} given); send the rest in another`);
+    return {primary, deposits, ignored};
   }
   // POST /consents/vs_.../refuse {reason?} (with the lock held): the set-off ends (refused, purged; nothing applies) and a
   // 24-hour cooldown starts for this member and its edge set (and each cycle packaged in it). Not signed: a refusal
@@ -5903,6 +6280,10 @@ export class Pilot {
   // Lock-free reads sweep, so they can expire it while this awaits: after every await it must still be collecting, else
   // nothing more happens.
   async applySetoff(o) {
+    // Two-phase clearing (Wave 32): a locked proposal applies with its best slot (rollSetoffSlot); a signer outage waits.
+    if (o.two_phase_locked && this.sweepSetoff(o).state === 'collecting') {
+      try { await this.rollSetoffSlot(o); } catch (e) { if (e instanceof PilotError && e.status === 503) return o; throw e; }
+    }
     const ready = () => this.sweepSetoff(o).state === 'collecting' && this.setoffComplete(o);
     const mandates = () => {
       for (const id of o.members) { const rule = this.clearingParticipantCheck(this.s.participants[id], {signing: true}); if (rule) return rule; }
@@ -5985,6 +6366,8 @@ export class Pilot {
       }
       if (sameState(st, e.before)) continue;
       if (!perEdge) return end('edge_changed');                // one timestamp for every edge: the whole proposal is stale
+      // Two-phase clearing (Wave 32): the slots deposited on it commit its old total, and their signers may sleep.
+      if (o.two_phase_locked) return end('edge_changed');
       if (!st || room < e.decrease) return end('insufficient');
       if (!exact(e.edge, n, st)) return end('not_reconciled');
       if (attempts.has(e.edge)) return end('payment_attempt');
@@ -6010,6 +6393,8 @@ export class Pilot {
       e.before = st; e.new_total = st.total - e.decrease; e.timestamp = ts; e.revision += 1; o.messages[e.edge] = message;
     }
     const edges = next.map(x => x.e.edge);
+    // The client edges no longer share one timestamp: no slot schedule from here (its edges take their own timestamps).
+    if (Array.isArray(o.slot_schedule)) { delete o.slot_schedule; delete o.active_slot; o.slot_schedule_dropped = 'regenerated'; }
     this.setoffEvent(o, 'regenerated', {edges});
     this.save(); this.setoffAudit(o, 'setoff.regenerated', {regenerated: edges});
     return {status: 'regenerated'};
@@ -6083,6 +6468,8 @@ export class Pilot {
   setoffApplied(o, states, r) {
     const at = iso(this.now());
     o.state = 'applied'; o.applied_at = at;
+    // Two-phase clearing: the slot it applied with; the other deposits are purged (the applied ones are its receipt).
+    if (Array.isArray(o.slot_schedule)) { o.applied_slot = this.setoffLoadedSlot(o); this.purgeSlotSignatures(o); }
     o.result = {code: 'applied', at, ...(r ? {tracker_status: r.status} : {recovered: true})};
     o.tracker_after = Object.fromEntries(o.edges.map((e, i) => [e.edge, states[i]]));
     appendEntries(this, o.edges.map(e => ({kind: 'setoff', ref: o.id, issuer_pubkey: e.issuer.pubkey, recipient_pubkey: e.recipient.pubkey, delta: -e.decrease,
@@ -6125,6 +6512,16 @@ export class Pilot {
       const s = e.slots[r];
       if (s?.signature) { ((o.signature_sha256 ??= {})[e.edge] ??= {})[r] = sigSha256(s.signature); delete s.signature; }
     }
+    this.purgeSlotSignatures(o);
+  }
+  // Two-phase clearing: the slot signatures deposited, dropped (their count kept). Once a set-off ends or applies, none
+  // may remain: a slot signed for a later timestamp could otherwise set an edge back to the total it binds.
+  purgeSlotSignatures(o) {
+    if (!o.slot_signatures) return;
+    let n = 0;
+    for (const edges of Object.values(o.slot_signatures)) for (const roles of Object.values(edges ?? {})) n += Object.values(roles ?? {}).filter(x => x?.signature).length;
+    delete o.slot_signatures;
+    if (n) o.slot_signatures_purged = (o.slot_signatures_purged ?? 0) + n;
   }
   // Lazy expiry (design §11): a set-off still collecting past expires_at ends as expired. Called from every read that
   // shows set-offs, the engine's snapshot, the checks, recover() and the engine's tick.
@@ -6176,7 +6573,12 @@ export class Pilot {
   // outage), with the lock held: applied now where they can be. '<vs id>:<state>' each.
   async applyReadySetoffs() {
     const out = [];
-    for (const o of Object.values(this.s.setoffs || {})) if (this.sweepSetoff(o).state === 'collecting' && this.setoffComplete(o)) out.push(`${o.id}:${(await this.applySetoff(o)).state}`);
+    for (const o of Object.values(this.s.setoffs || {})) {
+      if (this.sweepSetoff(o).state !== 'collecting') continue;
+      // Two-phase clearing (Wave 32): a slot every client signed in advance applies once it is usable, its signers asleep.
+      if (o.two_phase_locked) { try { await this.rollSetoffSlot(o); } catch (e) { if (e instanceof PilotError && e.status === 503) continue; throw e; } }
+      if (o.state === 'collecting' && this.setoffComplete(o)) out.push(`${o.id}:${(await this.applySetoff(o)).state}`);
+    }
     return out;
   }
   async applyReadySetoff(id) { const o = this.setoff(id); return o ? this.applySetoff(o) : null; }
@@ -6521,6 +6923,8 @@ export class Pilot {
       if (v.payment_issuer) v.payment_issuer = {...v.payment_issuer, ...floor};
     }
     const wait = this.circulating ? this.waitHint(d, p, v.next_actions) : null;
+    // Wave 32: the market listing the deal took (lib/pilot/market.mjs), named only on a deal that took one.
+    if (d.market_listing_id) v.market_listing_id = d.market_listing_id;
     return wait ? {...v, retry_after_seconds: wait} : v;
   }
   // Whether deal view v shows a price below the redemption minimum that a reserve stands behind: the payment issuer's

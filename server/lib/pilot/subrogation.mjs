@@ -44,8 +44,8 @@ export const SUBROGATION_RETRY_MS = 30e3;
 // (a mandate changed, the tracker refused it), for this long.
 export const SUBROGATION_REFUSED_COOLDOWN_MS = 24 * 3600e3, SUBROGATION_FAILED_COOLDOWN_MS = 3600e3;
 // What failed because something else changed meanwhile: opened again at the next poll.
-const RETRY_AT_ONCE = new Set(['edge_changed', 'payment_attempt', 'held_note', 'note_in_progress', 'setoff_applying', 'anchor_stale', 'key_revoked',
-  'novation_expired', 'claim_not_held', 'redemption_in_flight']);
+const RETRY_AT_ONCE = new Set(['edge_changed', 'payment_attempt', 'held_note', 'note_in_progress', 'setoff_applying', 'setoff_locked', 'anchor_stale',
+  'key_revoked', 'novation_expired', 'claim_not_held', 'redemption_in_flight']);
 const LIVE = new Set(['collecting', 'applying']), UNRESOLVED = new Set(['outcome_unknown', 'inconsistent']);
 const NOTE_CLOCK_WAIT_MS = 3000;
 const iso = t => new Date(t).toISOString();

@@ -134,6 +134,9 @@ export const GUARANTEE_INFO = Object.freeze({
   covers_means: COVERS_TEXT,
   limits: GUARANTEE_LIMITS,
   means: WHAT_IT_MEANS,
+  // Wave 32 (WIRE-SPEC section 8): what the clients offer by default for a guarantee of a deal's note (origin_deal_id
+  // given): portable deal cover, which follows the note to whoever holds it (valun-guarantee/1 stays as it is).
+  recommended_default: Object.freeze({protocol: GUARANTEE_PROTOCOL_V2, covers: COVERS_PORTABLE_DEAL, scope: 'current_holder_of_deal', allocation: 'fifo'}),
 });
 
 const iso = t => new Date(t).toISOString();
