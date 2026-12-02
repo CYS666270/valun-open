@@ -477,5 +477,105 @@ class Differential(unittest.TestCase):
         return {'value': vh.verify_harness_result(c['result'], c['job'])}
 
 
+def _w36_job_text(depth, smuggle=False):
+    """A patch-audit job whose text nests `depth` deep (the object and depth - 1 arrays under x); smuggle: the arrays
+    under a first `files` key that a second, empty `files` then replaces in the decoded value."""
+    key = 'files' if smuggle else 'x'
+    head = json.dumps({'protocol': J, 'job_type': PA, 'patch': modify('.github/workflows/ci.yml', new='run: x')})[:-1]
+    tail = ',"files":{}}' if smuggle else '}'
+    return head + f',"{key}":' + '[' * (depth - 1) + ']' * (depth - 1) + tail
+
+
+BENIGN_JOB = {'protocol': J, 'job_type': PA, 'patch': modify()}
+
+
+def wave36_cases():
+    """The Wave 36 100k-fuzz root causes (A..E), each as a runner case and the outcome both clients must give (None:
+    a value, compared with JavaScript's by the differential test)."""
+    pa = modify()
+    entry = {'protocol': J, 'service': 'repro-check', 'entry': 'a.py', 'files': [{'path': 'a.py', 'content': 'x'}]}
+    result = vh.run_patch_audit(BENIGN_JOB)
+    lone_paths = copy.deepcopy(result)
+    lone_paths['patch_audit']['paths'] = ['\ud800']
+    lone_lim = copy.deepcopy(result)
+    lone_lim['limitations'] = ['\udfff']
+    ref = lambda code, field: {'refused': {'code': code, 'field': field}}  # noqa: E731
+    mismatch = lambda field: {'value': {'ok': False, 'code': 'audit_mismatch', 'field': field,  # noqa: E731
+                                        'job_sha256': result['job_sha256'], 'verdict': 'clean'}}
+    return [
+        # A: an option given as null is checked, never read as left out
+        ({'op': 'audit', 'patch': pa, 'options': {'forbid_paths': None}}, ref('bad_forbid_paths', 'forbid_paths')),
+        ({'op': 'audit', 'patch': pa, 'options': {'require_tests': None}}, ref('bad_require_tests', 'require_tests')),
+        ({'op': 'audit', 'patch': pa, 'options': {'require_tests': 'yes'}}, ref('bad_require_tests', 'require_tests')),
+        ({'op': 'audit', 'patch': pa, 'options': {'forbid_paths': 'x'}}, ref('bad_forbid_paths', 'forbid_paths')),
+        # B: files an object of text, checked before the patch is read
+        ({'op': 'apply', 'patch': pa, 'files': None}, ref('bad_files', 'files')),
+        ({'op': 'apply', 'patch': pa, 'files': ['README.md']}, ref('bad_files', 'files')),
+        ({'op': 'apply', 'patch': pa, 'files': 'hello\n'}, ref('bad_files', 'files')),
+        ({'op': 'apply', 'patch': pa, 'files': {'README.md': 5}}, ref('bad_content', 'README.md')),
+        ({'op': 'apply', 'patch': pa, 'files': {'b': 1.5, 'a': {}}}, ref('bad_content', 'a')),
+        ({'op': 'apply', 'patch': 'not a diff\n', 'files': {'README.md': None}}, ref('bad_content', 'README.md')),
+        ({'op': 'apply', 'patch': pa, 'files': {}}, None),
+        # C: a job's text nests at most JOB_JSON_DEPTH_MAX deep, whatever either parser could read
+        ({'op': 'parse', 'text': _w36_job_text(32)}, ref('unknown_field', 'x')),
+        ({'op': 'parse', 'text': _w36_job_text(33)}, ref('no_job', None)),
+        ({'op': 'parse', 'text': _w36_job_text(30000) + '\n'}, ref('no_job', None)),
+        ({'op': 'parse', 'text': _w36_job_text(40, True) + '\n' + json.dumps(BENIGN_JOB) + '\n'},
+         {'value': vh.parse_job_spec(BENIGN_JOB)}),
+        ({'op': 'parse', 'text': _w36_job_text(30000, True) + '\n' + json.dumps(BENIGN_JOB) + '\n'},
+         {'value': vh.parse_job_spec(BENIGN_JOB)}),
+        # D: a character Unicode 17 assigned (U+0C5C, U+1FA54) is refused as unassigned in Unicode 16 by both
+        ({'op': 'parse', 'text': json.dumps({**entry, 'question': 'q ౜'})}, ref('bad_question', 'question')),
+        ({'op': 'parse', 'text': json.dumps({**entry, 'question': '\U0001fa54'})}, ref('bad_question', 'question')),
+        ({'op': 'parse', 'text': json.dumps({**entry, 'question': 'café \U0001f600?'})}, None),
+        # E: a lone surrogate in a result is a mismatch, never an exception
+        ({'op': 'verify', 'result': lone_paths, 'job': BENIGN_JOB}, mismatch('patch_audit.paths')),
+        ({'op': 'verify', 'result': lone_lim, 'job': BENIGN_JOB}, mismatch('limitations')),
+    ]
+
+
+class Wave36Parity(unittest.TestCase):
+    """The five root causes of the Wave 36 100k differential fuzz, closed in both clients."""
+
+    def test_cases(self):
+        for case, want in wave36_cases():
+            got = Differential._ours(case)
+            if want is not None:
+                self.assertEqual(got, want, case['op'])
+            else:
+                self.assertIn('value', got, case)
+
+    def test_unsafe_table_is_unicode_16(self):
+        import unicodedata
+        if unicodedata.unidata_version != vh.UNSAFE_RANGES_UNICODE:
+            self.skipTest(f'unicodedata is {unicodedata.unidata_version}')
+        ign = ((0x034F, 0x034F), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F), (0x3164, 0x3164),
+               (0xFE00, 0xFE0F), (0xFFA0, 0xFFA0), (0xE0100, 0xE01EF))
+        for cp in range(0x110000):
+            want = cp not in (9, 10, 13) and (unicodedata.category(chr(cp)) in ('Cc', 'Cf', 'Cs', 'Co', 'Cn')
+                                              or any(lo <= cp <= hi for lo, hi in ign))
+            if vh._unsafe_text(chr(cp)) != want:
+                self.fail(f'U+{cp:04X}')
+
+    def test_js_holds_the_same_table(self):
+        import re
+        with open(os.path.join(ROOT, 'js', 'src', 'harness.js'), encoding='utf-8') as f:
+            src = f.read()
+        body = re.search(r'\nconst UNSAFE_RANGES = \(\n(.*?)\);\n', src, re.S).group(1)
+        self.assertEqual(''.join(re.findall(r"'([^']*)'", body)), vh._UNSAFE_RANGES)
+        self.assertIn(f"UNSAFE_RANGES_UNICODE = '{vh.UNSAFE_RANGES_UNICODE}'", src)
+
+    @unittest.skipUnless(shutil.which('node'), 'node is not on PATH')
+    def test_javascript_agrees(self):
+        cases = [c for c, _w in wave36_cases()]
+        proc = subprocess.run(['node', JS_RUNNER], input=json.dumps(cases, ensure_ascii=True).encode('ascii'),
+                              capture_output=True, timeout=300)
+        self.assertEqual(proc.returncode, 0, proc.stderr.decode('utf-8', 'replace'))
+        theirs = json.loads(proc.stdout.decode('utf-8'))
+        for c, b in zip(cases, theirs):
+            a = json.loads(json.dumps(Differential._ours(c)))
+            self.assertTrue(same(a, b), f'{c["op"]}\npython: {a!r}\njavascript: {b!r}')
+
+
 if __name__ == '__main__':
     unittest.main()
