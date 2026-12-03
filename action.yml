@@ -1,6 +1,6 @@
 # The Valun composite GitHub Action (WIRE-SPEC-W38 section 2.1): docs/GITHUB-ACTION.md.
 # Security: every input reaches scripts/gh_action_runner.py through `env:` only. No `run:` script below interpolates an
-# input or event value, so no pull-request text can become shell. gate-pr needs no Valun secret and no checkout;
+# input or event value, so no pull-request text can become shell. gate-pr and audit-pr need no Valun secret and no checkout;
 # verify-bundles reads no network; payout-watch refuses pull-request events before it reads its secret.
 name: 'Valun'
 description: 'GitBills & Valun fork-safe pull-request gate, offline bundle verification, and unattended GitHub bounty payouts.'
@@ -11,7 +11,7 @@ branding:
 
 inputs:
   mode:
-    description: "gate-pr (default), verify-bundles, or payout-watch"
+    description: "gate-pr (default), audit-pr, verify-bundles, or payout-watch"
     required: false
     default: 'gate-pr'
   payee:
@@ -23,7 +23,7 @@ inputs:
     required: false
     default: '0'
   post-comment:
-    description: "'true' to keep one sticky verdict comment (gate-pr) or post payout status comments (payout-watch)"
+    description: "'true' to keep one sticky verdict comment (gate-pr, audit-pr) or post payout status comments (payout-watch)"
     required: false
     default: 'false'
   fail-on-unbonded:
@@ -31,7 +31,7 @@ inputs:
     required: false
     default: 'true'
   pr-number:
-    description: "gate-pr: the pull request to read when the event carries none (workflow_dispatch)"
+    description: "gate-pr, audit-pr: the pull request to read when the event carries none (workflow_dispatch)"
     required: false
     default: ''
   bundle-glob:
@@ -71,7 +71,7 @@ outputs:
     description: "the mode that ran"
     value: ${{ steps.valun.outputs.mode }}
   verdict:
-    description: "gate-pr: exempt, bonded, needs_bond, bad_marker, bond_unverified, bond_refused, or bad_pr"
+    description: "gate-pr: exempt, bonded, needs_bond, bad_marker, bond_unverified, bond_refused, or bad_pr; audit-pr: clean or flagged"
     value: ${{ steps.valun.outputs.verdict }}
   bond-id:
     description: "gate-pr: the bond line's deal or presentment id"
