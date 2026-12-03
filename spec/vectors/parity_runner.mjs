@@ -110,7 +110,8 @@ const KINDS = {
   award_markdown: a => ({markdown: gh.renderAwardReceiptMarkdown(a.view, a.url ?? null)}),
   gate_markdown: a => ({markdown: gh.renderPrGateMarkdown(a.report)}),
   gate,
-  md_code: a => ({text: gh.mdCode(a.text, a.limit ?? 300)}),
+  // A null limit reaches the client (TypeError there, as in Python); only a missing limit defaults to 300.
+  md_code: a => ({text: gh.mdCode(a.text, a.limit === undefined ? 300 : a.limit)}),
 };
 
 /** The JavaScript client's answer to case `c` (JSON-able), or {error} when it threw. */
