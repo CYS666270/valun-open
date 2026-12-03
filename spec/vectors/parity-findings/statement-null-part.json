@@ -1,0 +1,1 @@
+{"args":{"args":[null],"fn":"counter_publish_statement"},"credit":"Drop 3 #2 differential fuzzing","expect":{"error":"TypeError"},"generated_by":"differential fuzzing for Drop 3 #2","kind":"statement","name":"statement() refuses a null part (Python raises TypeError; the JavaScript client coerced null to '', the same text as an empty part)"}

@@ -1,0 +1,1 @@
+{"args":{"args":[5],"fn":"counter_publish_statement"},"credit":"Drop 3 #2 differential fuzzing","expect":{"error":"TypeError"},"generated_by":"differential fuzzing for Drop 3 #2","kind":"statement","name":"statement() refuses a non-string part (Python raises TypeError; the JavaScript client coerced 5 to '5')"}

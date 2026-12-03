@@ -1,0 +1,1 @@
+{"args":{"limit":null,"text":"hello"},"credit":"Drop 3 #2 differential fuzzing","expect":{"error":"TypeError"},"generated_by":"differential fuzzing for Drop 3 #2","kind":"md_code","name":"md_code() with a null limit (both clients raise TypeError; the JavaScript parity runner substituted the 300 default instead of passing null through)"}
