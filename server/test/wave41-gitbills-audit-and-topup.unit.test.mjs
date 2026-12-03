@@ -216,6 +216,22 @@ test('Wave 41 hunks: omitted counts, zero ranges, and no-newline markers preserv
   }
 });
 
+test('Wave 41 hunks: a blank line inside a hunk is a context line, not a malformed line', () => {
+  // Drop 3 differential bounty #1: git apply reads a blank hunk line as a context line whose leading space an
+  // editor stripped, and the Python engine counts it as context; auditPrDiff flagged it malformed_hunk_line.
+  const patch = ['diff --git a/foo.txt b/foo.txt', '--- a/foo.txt', '+++ b/foo.txt', '@@ -1,3 +1,3 @@',
+    ' context', '', '-old', '+new', ''].join('\n');
+  const receipt = auditPrDiff(patch, META);
+  assert.equal(receipt.verdict, 'clean');
+  assert.deepEqual(receipt.hunk_problems, []);
+  assert.equal(receipt.lines_added, 1);
+  assert.equal(receipt.lines_removed, 1);
+  // A blank line after a hunk's counts are complete is still not hunk content: git apply rejects it there.
+  const between = ['diff --git a/foo.txt b/foo.txt', '--- a/foo.txt', '+++ b/foo.txt', '@@ -1,1 +1,1 @@',
+    ' context', '', '@@ -3,1 +3,1 @@', '-old', '+new', ''].join('\n');
+  assert.ok(problems(auditPrDiff(between, META)).includes('malformed_hunk_line'));
+});
+
 test('Wave 41 hunks: concatenated plain unified diffs keep file headers separate from header-like source', () => {
   const patch = [
     '--- a/src/widget.mjs', '+++ b/src/widget.mjs', '@@ -1,2 +1,2 @@',
