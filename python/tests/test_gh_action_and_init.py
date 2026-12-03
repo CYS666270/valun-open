@@ -4,6 +4,8 @@ GitHub, a fake public Valun reader for the gate, the shared payout-watch fakes f
 
   - gate-pr: zero secrets; the pull request from the event or the REST API; one sticky comment, created once, edited
     only when its text changes, skipped cleanly on a read-only token (HTTP 403); fail-on-unbonded;
+  - audit-pr: zero secrets, zero checkout; the pull request and its unified diff from the REST API; the deterministic
+    patch audit with the cold gate; one sticky `<!-- valun-pr-audit -->` comment, skipped cleanly on a read-only token;
   - verify-bundles: every socket blocked; a glob or symbolic link that leaves the workspace refused; no match fails;
   - payout-watch: pull-request and fork events refused before the secret is read; the profile in a private temporary
     home that is wiped; the payout book rebuilt from the server so nothing is offered twice; secrets redacted;
@@ -637,6 +639,149 @@ class GateTest(ActionBase):
         self.assertEqual((rc, o['ok'], o['claim']), (1, 'false', 'carol'))
         self.assertEqual(set(o), {'ok', 'mode', 'verdict', 'bond-id', 'claim', 'verified-count', 'summary-json'})
         self.assertNotIn(TOKEN, self.summary())
+
+
+# ---------- audit-pr ----------
+CLEAN_DIFF = ('diff --git a/src/hello.py b/src/hello.py\n--- a/src/hello.py\n+++ b/src/hello.py\n'
+              '@@ -1,0 +1,1 @@\n+print("hello")\n')
+SECRET_DIFF = CLEAN_DIFF.replace('print("hello")', 'key = "AKIAIOSFODNN7EXAMPLE"')
+SENSITIVE_DIFF = ('diff --git a/.github/workflows/x.yml b/.github/workflows/x.yml\n--- a/.github/workflows/x.yml\n'
+                  '+++ b/.github/workflows/x.yml\n@@ -1,0 +1,1 @@\n+name: x\n')
+
+
+class AuditGitHub:
+    """The GitHub reads audit-pr makes: the pull request, its unified diff, and the sticky comment calls."""
+
+    has_token = True
+
+    def __init__(self, pr=None, diff=''):
+        self.pr, self.diff, self.comments, self.writes, self.fail_status, self.n = pr, diff, [], [], None, 100
+
+    def _fail(self):
+        if self.fail_status:
+            raise vgh.GitHubError('forbidden' if self.fail_status == 403 else 'http_error',
+                                  f'GitHub answered {self.fail_status}', self.fail_status)
+
+    def get_pull_request(self, repo, number):
+        self.writes.append(('GET', repo, number))
+        return dict(self.pr, number=number)
+
+    def get_pull_request_diff(self, repo, number):
+        self.writes.append(('GET-DIFF', repo, number))
+        return self.diff
+
+    def list_issue_comments(self, repo, number, page=1, per_page=100):
+        return [dict(c) for c in self.comments] if page == 1 else []
+
+    def post_issue_comment(self, repo, number, body):
+        self._fail()
+        self.n += 1
+        self.writes.append(('POST', repo, number))
+        c = {'id': self.n, 'user': {'login': 'github-actions[bot]'}, 'body': body,
+             'html_url': f'https://github.com/{repo}/pull/{number}#issuecomment-{self.n}'}
+        self.comments.append(c)
+        return c
+
+    def request(self, method, path, body=None):
+        self._fail()
+        self.writes.append((method, path))
+        cid = int(path.rsplit('/', 1)[1])
+        for c in self.comments:
+            if c['id'] == cid:
+                c['body'] = body['body']
+        return {}
+
+    def api_writes(self):
+        return [w for w in self.writes if w[0] in ('POST', 'PATCH')]
+
+
+class AuditTest(ActionBase):
+    def audit(self, pr, diff, **inputs):
+        self.gh = getattr(self, 'gh', None) or AuditGitHub(pr, diff)
+        self.gh.pr, self.gh.diff = pr, diff
+        env = self.env(INPUT_MODE='audit-pr', GITHUB_EVENT_NAME='pull_request_target',
+                       GITHUB_EVENT_PATH=self.event({'action': 'opened', 'number': pr['number'], 'pull_request': pr}))
+        env.update({f"INPUT_{k.upper()}": v for k, v in inputs.items()})
+        return self.run_main(env, gh_client=self.gh)
+
+    def test_clean_pr_from_trusted_author_passes(self):
+        rc, out = self.audit(pull(assoc='OWNER', login='fitzss'), CLEAN_DIFF)
+        self.assertEqual(rc, 0, out)
+        o = self.outputs()
+        self.assertEqual((o['ok'], o['mode'], o['verdict']), ('true', 'audit-pr', 'clean'))
+        self.assertEqual(set(o), {'ok', 'mode', 'verdict', 'bond-id', 'claim', 'verified-count', 'summary-json'})
+        s = json.loads(o['summary-json'])
+        self.assertEqual((s['verdict'], s['patch_audit']['verdict'], s['pr_gate']['verdict']),
+                         ('clean', 'clean', 'exempt'))
+        self.assertIn('Valun PR audit: clean', self.summary())
+        self.assertIn(('GET', REPO, 7), self.gh.writes)
+        self.assertIn(('GET-DIFF', REPO, 7), self.gh.writes)
+
+    def test_flagged_secret_and_sensitive_path_prs(self):
+        for diff, finding in ((SECRET_DIFF, 'secret_findings'), (SENSITIVE_DIFF, 'sensitive_paths')):
+            with self.subTest(diff=diff[:60]):
+                rc, out = self.audit(pull(assoc='OWNER', login='fitzss'), diff)
+                self.assertEqual(rc, 1, out)
+                o = self.outputs()
+                self.assertEqual((o['ok'], o['verdict']), ('false', 'flagged'))
+                s = json.loads(o['summary-json'])
+                self.assertTrue(s['patch_audit']['patch_audit'][finding])
+                self.assertIn('Valun PR audit: flagged', self.summary())
+                os.remove(self.out_path)
+
+    def test_clean_diff_from_outsider_is_flagged_by_the_gate(self):
+        # No Valun secret is held, so no bond line can be checked: an outside contributor's clean diff is still
+        # flagged by its gate verdict (needs_bond), and the summary says why.
+        rc, _ = self.audit(pull(), CLEAN_DIFF)
+        self.assertEqual(rc, 1)
+        s = json.loads(self.outputs()['summary-json'])
+        self.assertEqual((s['verdict'], s['patch_audit']['verdict'], s['pr_gate']['verdict']),
+                         ('flagged', 'clean', 'needs_bond'))
+        self.assertIn('No bond could be checked here', self.summary())
+
+    def test_sticky_comment_created_once_unchanged_then_patched(self):
+        rc, _ = self.audit(pull(assoc='OWNER', login='fitzss'), CLEAN_DIFF, post_comment='true')
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.gh.api_writes(), [('POST', REPO, 7)])
+        self.assertTrue(self.gh.comments[0]['body'].startswith('<!-- valun-pr-audit -->\n## Valun PR audit: clean'))
+        self.audit(pull(assoc='OWNER', login='fitzss'), CLEAN_DIFF, post_comment='true')   # same verdict: nothing sent
+        self.assertEqual(len(self.gh.api_writes()), 1)
+        with open(self.out_path, encoding='utf-8') as f:
+            runs = re.findall(r'summary-json<<(ghadelim_[0-9a-f]{32})\n(.*)\n\1\n', f.read())
+        self.assertEqual([json.loads(v)['comment_status'] for _d, v in runs], ['created', 'unchanged'])
+        self.audit(pull(assoc='OWNER', login='fitzss'), SECRET_DIFF, post_comment='true')  # new verdict: one PATCH
+        self.assertEqual(self.gh.api_writes()[1:], [('PATCH', f'/repos/{REPO}/issues/comments/101')])
+        self.assertEqual(len(self.gh.comments), 1)
+        self.assertIn('Secrets added', self.gh.comments[0]['body'])
+
+    def test_readonly_token_403_skips_comment_cleanly(self):
+        self.gh = AuditGitHub()
+        self.gh.fail_status = 403
+        rc, out = self.audit(pull(assoc='OWNER', login='fitzss'), SECRET_DIFF, post_comment='true')
+        self.assertEqual(rc, 1, out)
+        s = json.loads(self.outputs()['summary-json'])
+        self.assertEqual((s['verdict'], s['comment_status'], s['comment_error']),
+                         ('flagged', 'skipped_readonly_token', None))
+        self.assertNotIn('::warning::', out)
+
+    def test_pr_and_diff_fetched_through_rest_when_event_has_none(self):
+        self.gh = AuditGitHub(pull(), CLEAN_DIFF)
+        env = self.env(INPUT_MODE='audit-pr', INPUT_PR_NUMBER='42', GITHUB_EVENT_NAME='workflow_dispatch',
+                       GITHUB_EVENT_PATH=self.event({'inputs': {}}))
+        rc, out = self.run_main(env, gh_client=self.gh)
+        self.assertEqual(rc, 1, out)      # an outsider's clean diff: flagged by the gate, but read and audited
+        self.assertIn(('GET', REPO, 42), self.gh.writes)
+        self.assertIn(('GET-DIFF', REPO, 42), self.gh.writes)
+        self.assertEqual(json.loads(self.outputs()['summary-json'])['number'], 42)
+
+    def test_bad_inputs_refused_with_exit_2(self):
+        for inputs in ({'post_comment': 'yes'}, {'mode': 'shell'}):
+            with self.subTest(inputs=inputs):
+                rc, out = self.audit(pull(), CLEAN_DIFF, **inputs)
+                self.assertEqual(rc, 2, out)
+                self.assertIn('::error::', out)
+                self.assertEqual(self.outputs()['ok'], 'false')
+                os.remove(self.out_path)
 
 
 # ---------- verify-bundles ----------
