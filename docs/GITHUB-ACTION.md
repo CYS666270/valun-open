@@ -259,16 +259,55 @@ Some payments complete without a separate pending observation. Owner approvals, 
 
 With `post-comment: 'true'`, the watcher posts transition comments for `offered`, `paid`, `claim_unreadable`, `claim_changed` and `offer_ended`, remembering the last successfully commented status in the payout book.
 
+## Mode 4: `audit-pr`
+
+Audit a pull request's diff and its cold gate in one fork-safe step: the deterministic patch audit (diff hunk integrity, secrets in added lines, sensitive paths) combined with `evaluate_pr_gate`, as `valun gh audit-pr` reports it. Like `gate-pr`, it needs no code checkout and no Valun secret, so it runs under `pull_request_target`.
+
+Save as `.github/workflows/valun-audit-pr.yml`:
+
+```yaml
+name: Valun PR Audit
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  valun-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Audit pull request diff and gate
+        id: audit
+        uses: fitzss/valun-open@v0.8.28
+        with:
+          mode: audit-pr
+          post-comment: 'true'
+```
+
+The verdict is `clean` when the patch audit is clean and the gate passes, else `flagged`. A flagged result exits 1. No bond is checked: this mode holds no Valun secret, so a pull request that is not from a trusted author is flagged by its gate verdict (`needs_bond` or `bond_unverified`) even when its diff is clean; the summary says so.
+
+With `post-comment: 'true'`, the action maintains one comment beginning with:
+
+```html
+<!-- valun-pr-audit -->
+```
+
+It updates an existing matching comment authored by `github-actions[bot]` or the authenticated account, skips an unchanged body, and creates one when none exists. A comment API HTTP 403 records `comment_status: skipped_readonly_token` without crashing the audit. The findings name a pattern, never the secret itself.
+
 ## Inputs reference
 
 Quote boolean and numeric input values as strings in workflow YAML.
 
 | Input | Default | Applies to | Meaning |
 |---|---|---|---|
-| `mode` | `'gate-pr'` | All | Exactly `gate-pr`, `verify-bundles` or `payout-watch`. |
+| `mode` | `'gate-pr'` | All | Exactly `gate-pr`, `audit-pr`, `verify-bundles` or `payout-watch`. |
 | `payee` | Unset | `gate-pr` | Required maintainer Valun handle or `vp_...` participant ID. |
 | `min-bond` | `'0'` | `gate-pr` | Minimum bond in whole Credits. Positive values are converted to Credits × 1,000,000 nanoERG; zero adds no positive minimum. |
-| `post-comment` | `'false'` | `gate-pr`, `payout-watch` | `'true'` enables the sticky gate comment or payout transition comments. |
+| `post-comment` | `'false'` | `gate-pr`, `audit-pr`, `payout-watch` | `'true'` enables the sticky gate comment, the sticky audit comment, or payout transition comments. |
 | `fail-on-unbonded` | `'true'` | `gate-pr` | Exits 1 unless the verdict is `exempt` or `bonded`. Set `'false'` for advisory evaluation. |
 | `bundle-glob` | `'evidence/**/*.json'` | `verify-bundles` | Glob relative to `$GITHUB_WORKSPACE`. Paths and symlinks resolving outside the workspace are refused. |
 | `expected-network` | `'valun-testnet-1'` | `verify-bundles` | Network the verified evidence must name. |
@@ -286,7 +325,7 @@ GitHub Actions exposes outputs as strings. Mode-specific fields are meaningful w
 |---|---|
 | `ok` | Result as `'true'` or `'false'`. An advisory gate’s successful process exit does not turn a failing verdict into passing evidence. |
 | `mode` | Selected action mode. |
-| `verdict` | Mode-specific verdict, including the PR gate verdict in `gate-pr`. |
+| `verdict` | Mode-specific verdict, including the PR gate verdict in `gate-pr` and `clean` or `flagged` in `audit-pr`. |
 | `bond-id` | Bond deal or presentment identifier reported by the PR gate, when present. |
 | `claim` | Claim marker value when available. Parsed claim text alone does not authorize a payout. |
 | `verified-count` | Number of files successfully verified by `verify-bundles`. |
