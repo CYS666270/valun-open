@@ -147,6 +147,12 @@ export function auditPrDiff(patchText, prMeta = {}) {
       else { hunk.oldSeen++; hunk.newSeen++; }
       continue;
     }
+    // A blank line inside a hunk is a context line whose leading space an editor stripped: git apply reads it
+    // the same way, and the Python engine counts it as context. Only while the hunk still needs lines, and
+    // never the final split element: that empty string is the trailing newline, not a hunk line.
+    if (hunk && line === '' && i !== lines.length - 1 && (hunk.oldSeen < hunk.oldCount || hunk.newSeen < hunk.newCount)) {
+      hunk.oldSeen++; hunk.newSeen++; continue;
+    }
     if (line === '\\ No newline at end of file') continue;
     if (line.startsWith('--- ')) {
       finishHunk();
