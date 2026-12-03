@@ -193,8 +193,11 @@ export function termsHash(terms) {
   return sha256Hex(canonical(terms));
 }
 
-/** A statement text: "valun-pilot/<kind>/1" and the parts, joined by LF, no trailing newline. */
+/** A statement text: "valun-pilot/<kind>/1" and the parts, joined by LF, no trailing newline. Every part is text: a
+ * part that is not a string is refused (the Python client's statement() raises TypeError for one), never coerced —
+ * coercion lets distinct inputs sign the same text (null, [] and '' all join as empty). */
 export function statement(kind, ...parts) {
+  for (const p of parts) if (typeof p !== 'string') throw new TypeError('statement parts are text');
   return [`valun-pilot/${kind}/1`, ...parts].join('\n');
 }
 
