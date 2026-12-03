@@ -241,6 +241,13 @@ class Security(unittest.TestCase):
         self.assertFalse(vh.is_sensitive_path('.envrc'))
         self.assertFalse(vh.is_sensitive_path('docs/github.md'))
 
+    def test_blank_line_inside_hunk_is_a_context_line(self):
+        # git apply reads a blank line inside a hunk as a context line whose leading space an editor stripped;
+        # auditPrDiff (server/lib/pilot/gitbills-audit.mjs) used to flag it malformed_hunk_line (Drop 3 #1).
+        a = audit(P('--- a/x', '+++ b/x', '@@ -1,3 +1,3 @@', ' context', '', '-old', '+new'))
+        self.assertTrue(a['clean'], a)
+        self.assertEqual((a['lines_added'], a['lines_removed']), (1, 1))
+
     def test_hunk_lines_past_the_count_cannot_smuggle_a_header(self):
         a = self.flagged(P('--- a/x', '+++ b/x', '@@ -1 +1 @@', '-a', '+b', '+++ b/.github/workflows/ci.yml',
                            '@@ -0,0 +1 @@', '+on: push'))
