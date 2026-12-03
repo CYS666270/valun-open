@@ -10,6 +10,15 @@ through `env:` and runs `python "${GITHUB_ACTION_PATH}/scripts/gh_action_runner.
                   sticky comment (STICKY_MARKER) is created once and edited only when its text changes. A read-only
                   token (a fork's pull request: HTTP 403) is comment_status skipped_readonly_token, never a crash.
                   A Valun-Bond deal line cannot be read without the maintainer's own profile: bond_unverified.
+  audit-pr        the fork-safe pull-request audit (gh.audit_pull_request) with ZERO Valun secrets and ZERO code checkout: the
+                  pull request and its unified diff are read through GitHubClient (get_pull_request +
+                  get_pull_request_diff), the deterministic patch audit (hunks, secrets, sensitive paths) runs with the cold
+                  pull-request gate, and with INPUT_POST_COMMENT 'true' one sticky comment (STICKY_AUDIT_MARKER) is created
+                  once and edited only when its text changes. A read-only token (a fork's pull request: HTTP 403) is
+                  comment_status skipped_readonly_token, never a crash. No bond is checked: without a profile no bond line
+                  can be verified, so a pull request that is not from a trusted author is flagged by its gate verdict
+                  (needs_bond or bond_unverified) even when its diff is clean. Exit 0 when the verdict is clean, 1 when
+                  it is flagged.
   verify-bundles  every .json file INPUT_BUNDLE_GLOB matches inside realpath($GITHUB_WORKSPACE), found by os.walk
                   without following links and checked offline by presentment.verify_bundle, with every network socket
                   and name lookup blocked (install_socket_guard). A symbolic link the glob could select (a file, or a
@@ -50,11 +59,13 @@ if os.path.isdir(os.path.join(_SRC, 'valun')) and _SRC not in sys.path:
 
 from valun import client as vc            # noqa: E402
 from valun import gh as vgh               # noqa: E402
+from valun import harness as vharness     # noqa: E402
 from valun import payout_watch as vpw     # noqa: E402
 from valun import presentment as vpr      # noqa: E402
 
-MODES = ('gate-pr', 'verify-bundles', 'payout-watch')
+MODES = ('gate-pr', 'audit-pr', 'verify-bundles', 'payout-watch')
 STICKY_MARKER = '<!-- valun-pr-gate -->'
+STICKY_AUDIT_MARKER = '<!-- valun-pr-audit -->'
 STICKY_AUTHORS = ('github-actions[bot]',)
 STICKY_PAGES_MAX = 10                       # 1,000 comments read at most looking for the sticky one
 # payout-watch (the one mode that reads a Valun secret) runs on these events only, plus issue_comment on an issue (not a
@@ -285,13 +296,13 @@ def _pr_number(env, event):
     return n
 
 
-def upsert_sticky_comment(gh, repo, number, markdown, create=True):
-    """One sticky comment of this Action on pull request `number`: STICKY_MARKER, a line break and `markdown`. The
+def upsert_sticky_comment(gh, repo, number, markdown, create=True, marker=STICKY_MARKER):
+    """One sticky comment of this Action on pull request `number`: `marker`, a line break and `markdown`. The
     first comment by STICKY_AUTHORS that starts with the marker is edited when its text differs (unchanged when it is
     the same: nothing is sent), else one is created (when `create`; skipped_exempt otherwise). Returns {comment_status,
     comment_url, comment_error}: created, updated, unchanged, skipped_exempt, skipped_readonly_token (HTTP 403: the
     read-only token of a fork's pull request), skipped_no_token, or failed. Never raises for a GitHub answer."""
-    body = vgh._cut(f'{STICKY_MARKER}\n{markdown}', vgh.COMMENT_MAX)
+    body = vgh._cut(f'{marker}\n{markdown}', vgh.COMMENT_MAX)
     res = {'comment_status': None, 'comment_url': None, 'comment_error': None}
     try:
         found = None
@@ -304,7 +315,7 @@ def upsert_sticky_comment(gh, repo, number, markdown, create=True):
                 user = row.get('user') if isinstance(row.get('user'), dict) else {}
                 login = user.get('login') if isinstance(user.get('login'), str) else ''
                 text = row.get('body') if isinstance(row.get('body'), str) else ''
-                if login.lower() in STICKY_AUTHORS and text.startswith(STICKY_MARKER):
+                if login.lower() in STICKY_AUTHORS and text.startswith(marker):
                     found = row
                     break
             if found is not None or len(rows) < 100:
@@ -398,6 +409,128 @@ def run_gate_pr(env, out, *, gh_client=None, valun_client=None):
         print(f"::warning::{command_text('valun gate-pr: comment ' + redact(comment['comment_error'], secret_values))}",
               file=out)
     return 1 if enforce and report['verdict'] not in ('exempt', 'bonded') else 0
+
+
+# ---------- audit-pr ----------
+_AUDIT_PR_LISTS = (('Form problems', 'problems'), ('Unsafe paths', 'unsafe_paths'),
+                   ('Sensitive paths', 'sensitive_paths'), ('Secrets added', 'secret_findings'))
+_AUDIT_PR_SHOWN = 5             # entries of each list the summary shows (summary-json has them all)
+
+
+def render_pr_audit_markdown(report):
+    """The sticky comment / step summary for an audit-pr report: the patch audit's verdict and findings, then the cold
+    gate's verdict, in plain words. Every text from the diff or the pull request goes through md_code, so no
+    pull-request text can become markdown; the findings name a pattern, never the secret itself."""
+    r = report if isinstance(report, dict) else {}
+    result = r.get('patch_audit') if isinstance(r.get('patch_audit'), dict) else {}
+    pa = result.get('patch_audit') if isinstance(result.get('patch_audit'), dict) else {}
+    gate = r.get('pr_gate') if isinstance(r.get('pr_gate'), dict) else None
+    verdict = r.get('verdict') if r.get('verdict') in vgh.PR_AUDIT_VERDICTS else 'flagged'
+    where = f"{r['repo']}#{r['number']}" if isinstance(r.get('repo'), str) and isinstance(r.get('number'), int) \
+        else 'this pull request'
+    files = pa.get('files_changed') if isinstance(pa.get('files_changed'), int) else 0
+    added = pa.get('lines_added') if isinstance(pa.get('lines_added'), int) else 0
+    removed = pa.get('lines_removed') if isinstance(pa.get('lines_removed'), int) else 0
+    lines = [f'## Valun PR audit: {verdict}', '',
+             f"Pull request {vgh.md_code(where, 120)}: {vgh.md_code(result.get('verdict'), 20)} patch audit, "
+             f"{files} file{'s' if files != 1 else ''}, +{added} -{removed}"
+             + ('; touches tests' if pa.get('touches_tests') is True else '') + '.']
+    for label, key in _AUDIT_PR_LISTS:
+        items = pa.get(key) if isinstance(pa.get(key), list) else []
+        items = [x for x in items if isinstance(x, str)]
+        if items:
+            more = f' (and {len(items) - _AUDIT_PR_SHOWN} more)' if len(items) > _AUDIT_PR_SHOWN else ''
+            lines.append(f'- {label}: ' + '; '.join(vgh.md_code(x, 160) for x in items[:_AUDIT_PR_SHOWN]) + more)
+    if gate is None:
+        lines += ['', 'PR gate: not run (no pull request was read).']
+    else:
+        gverdict = gate.get('verdict') if isinstance(gate.get('verdict'), str) else 'bad_pr'
+        parts = [f"{gverdict} ({'passes' if gate.get('pass') is True else 'does not pass'})"]
+        if isinstance(gate.get('author'), str) and gate['author']:
+            parts.append(f"author {vgh.md_code(gate['author'], 40)}"
+                         + (f" ({vgh.md_code(gate['association'], 20)})" if isinstance(gate.get('association'), str)
+                            and gate['association'] else ''))
+        bond = gate.get('bond') if isinstance(gate.get('bond'), dict) else {}
+        check = gate.get('bond_check') if isinstance(gate.get('bond_check'), dict) else {}
+        if bond.get('ok') is True and isinstance(bond.get('id'), str):
+            amount = check.get('amount') if isinstance(check.get('amount'), int) else None
+            parts.append(f"{bond.get('kind')} {vgh.md_code(bond['id'], 40)}"
+                         + (f' ({vpr.format_credits(amount)})' if amount else ''))
+        if isinstance(check.get('reason'), str) and check['reason']:
+            parts.append(vgh.md_code(check['reason'], 200))
+        claim = gate.get('claim') if isinstance(gate.get('claim'), dict) else {}
+        if claim.get('ok') is True and isinstance(claim.get('claim'), str):
+            parts.append(f"claim {vgh.md_code(claim['claim'], 40)}")
+        lines += ['', 'PR gate: ' + ' · '.join(parts) + '.']
+        if gverdict in ('needs_bond', 'bond_unverified'):
+            lines.append('No bond could be checked here: this Action holds no Valun secret.')
+    sha = result.get('patch_sha256')
+    if isinstance(sha, str) and sha:
+        lines += ['', f'Patch SHA-256: {vgh.md_code(sha, 80)}.']
+    for lim in result.get('limitations') if isinstance(result.get('limitations'), list) else []:
+        if isinstance(lim, str) and lim:
+            lines.append(f'_{lim}_')
+    return '\n'.join(lines) + '\n'
+
+
+def run_audit_pr(env, out, *, gh_client=None):
+    post = _bool_input(env, 'INPUT_POST_COMMENT', 'false')
+    event = read_event(env)
+    repo = env.get('GITHUB_REPOSITORY') or ''
+    if not vpr.repo_ok(repo):
+        base = event.get('pull_request') if isinstance(event.get('pull_request'), dict) else {}
+        base = base.get('base') if isinstance(base.get('base'), dict) else {}
+        base = base.get('repo') if isinstance(base.get('repo'), dict) else {}
+        repo = base.get('full_name') if isinstance(base.get('full_name'), str) else ''
+    if not vpr.repo_ok(repo):
+        raise ActionError('bad_input', 'GITHUB_REPOSITORY is not owner/repo')
+    if isinstance(event.get('pull_request'), dict):
+        number = vc.js_safe_int(event['pull_request'].get('number'))
+        if number is None or number < 1:
+            raise ActionError('no_pull_request', 'this event names no pull request (run on pull_request_target, or '
+                                                 'give pr-number)')
+    else:
+        number = _pr_number(env, event)
+    gh = _gh_client(env, gh_client)
+    try:
+        pr = gh.get_pull_request(repo, number)
+    except vgh.GitHubError as e:
+        raise ActionError(f'github_{e.code}', f'the pull request could not be read: {e}') from None
+    try:
+        diff = gh.get_pull_request_diff(repo, number)
+    except vgh.GitHubError as e:
+        raise ActionError(f'github_{e.code}', f'the pull request diff could not be read: {e}') from None
+    try:
+        report = vgh.audit_pull_request(f'{repo}#{number}', diff_text=diff, pr_data=pr)
+    except vharness.HarnessValidationError as e:
+        raise ActionError(e.code, str(e)) from None
+    md = render_pr_audit_markdown(report)
+    comment = {'comment_status': 'disabled', 'comment_url': None, 'comment_error': None}
+    if post:
+        if report['repo'] is None or report['number'] is None:
+            comment['comment_status'] = 'failed'
+            comment['comment_error'] = 'no repository or pull request number to comment on'
+        else:
+            comment = upsert_sticky_comment(gh, report['repo'], report['number'], md, marker=STICKY_AUDIT_MARKER)
+    summary = dict(report, **comment)
+    gate = report['pr_gate'] if isinstance(report['pr_gate'], dict) else {}
+    bond = gate.get('bond') if isinstance(gate.get('bond'), dict) else {}
+    claim = gate.get('claim') if isinstance(gate.get('claim'), dict) else {}
+    bond_id = bond.get('id') if bond.get('ok') is True else None
+    claim_v = claim.get('claim') if claim.get('ok') is True else None
+    secret_values = [env.get('INPUT_GITHUB_TOKEN'), env.get('GITHUB_TOKEN')]
+    summary_text = redact(json.dumps(summary, sort_keys=True, ensure_ascii=True), secret_values)
+    outputs = {'ok': 'true' if report['verdict'] == 'clean' else 'false', 'mode': 'audit-pr',
+               'verdict': report['verdict'], 'bond-id': bond_id or '', 'claim': claim_v or '', 'verified-count': '',
+               'summary-json': summary_text}
+    write_outputs(env.get('GITHUB_OUTPUT'), outputs)
+    append_summary(env.get('GITHUB_STEP_SUMMARY'), md + f"\n\n_Valun Action audit-pr: verdict `{report['verdict']}`; "
+                   f"comment {comment['comment_status']}._\n", secret_values)
+    print(f"valun audit-pr: verdict {report['verdict']}; comment {comment['comment_status']}", file=out)
+    if comment['comment_error']:
+        print(f"::warning::{command_text('valun audit-pr: comment ' + redact(comment['comment_error'], secret_values))}",
+              file=out)
+    return 0 if report['verdict'] == 'clean' else 1
 
 
 # ---------- verify-bundles ----------
@@ -803,6 +936,8 @@ def main(env=None, out=None, **deps):
             raise ActionError('bad_input', f"mode is one of {', '.join(MODES)}")
         if mode == 'gate-pr':
             return run_gate_pr(env, out, **{k: v for k, v in deps.items() if k in ('gh_client', 'valun_client')})
+        if mode == 'audit-pr':
+            return run_audit_pr(env, out, **{k: v for k, v in deps.items() if k in ('gh_client',)})
         if mode == 'verify-bundles':
             return run_verify_bundles(env, out)
         return run_payout_watch(env, out, **{k: v for k, v in deps.items() if k in ('gh_client', 'client_factory')})
